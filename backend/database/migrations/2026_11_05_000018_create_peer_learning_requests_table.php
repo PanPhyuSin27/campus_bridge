@@ -1,0 +1,38 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('peer_learning_requests', function (Blueprint $table) {
+            $table->engine = 'InnoDB';
+            $table->charset = 'utf8mb4';
+            $table->collation = 'utf8mb4_unicode_ci';
+            $table->id();
+            $table->unsignedBigInteger('learner_id');
+            $table->unsignedBigInteger('subject_offering_id');
+            $table->string('title', 180);
+            $table->text('description')->nullable();
+            $table->text('learning_goal')->nullable();
+            $table->enum('preferred_mode', ['online', 'in_person', 'either'])->default('either');
+            $table->text('preferred_availability')->nullable();
+            $table->enum('status', ['open', 'matched', 'closed', 'cancelled'])->default('open');
+            $table->timestamp('created_at')->nullable()->useCurrent();
+            $table->timestamp('updated_at')->nullable()->useCurrent()->useCurrentOnUpdate();
+            $table->index(['learner_id', 'status'], 'idx_peer_learning_requests_learner_status');
+            $table->index(['subject_offering_id', 'status'], 'idx_peer_learning_requests_offering_status');
+            $table->foreign('learner_id', 'fk_peer_learning_requests_learner')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
+            $table->foreign('subject_offering_id', 'fk_peer_learning_requests_offering')->references('id')->on('subject_offerings')->restrictOnDelete()->cascadeOnUpdate();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('peer_learning_requests');
+    }
+};
