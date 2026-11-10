@@ -24,6 +24,7 @@ return new class extends Migration
             $table->unique('user_id', 'uq_mentor_profiles_user');
             $table->index('is_active', 'idx_mentor_profiles_active');
             $table->foreign('user_id', 'fk_mentor_profiles_user')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
+            $table->foreignId('campus_location_id')->nullable()->constrained('campus_locations')->nullOnDelete();
         });
     }
 

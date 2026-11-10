@@ -48,4 +48,12 @@ class MentorProfile extends Model
     {
         return $this->hasMany(PeerLearningMatch::class);
     }
+    public function availability()
+    {
+        return $this->hasMany(Availability::class, 'mentor_profile_id');
+    }
+    public function campusLocation()
+    {
+        return $this->belongsTo(CampusLocation::class, 'campus_location_id');
+    }
 }

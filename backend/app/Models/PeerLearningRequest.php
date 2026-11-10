@@ -36,4 +36,21 @@ class PeerLearningRequest extends Model
     {
         return $this->hasMany(PeerLearningMatch::class);
     }
+
+    public function Availability()
+    {
+        return $this->belongsTo(Availability::class,'availability_id');
+    }
+    public function campusLocation()
+    {
+        return $this->belongsTo(CampusLocation::class, 'campus_location_id');
+    }
+    public function subjectOfferingRelation()
+    {
+        return $this->belongsTo(SubjectOffering::class, 'subject_offering_id');
+    }
+    public function customTopic()
+    {
+        return $this->belongsTo(CustomTopic::class, 'custom_topic_id');
+    }
 }
