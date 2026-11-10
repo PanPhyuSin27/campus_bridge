@@ -15,7 +15,8 @@ return new class extends Migration
             $table->collation = 'utf8mb4_unicode_ci';
             $table->id();
             $table->unsignedBigInteger('learner_id');
-            $table->unsignedBigInteger('subject_offering_id');
+            // A request must target either a catalog offering or a custom topic.
+            $table->unsignedBigInteger('subject_offering_id')->nullable();
             $table->string('title', 180);
             $table->text('description')->nullable();
             $table->text('learning_goal')->nullable();
@@ -30,9 +31,10 @@ return new class extends Migration
             $table->foreign('subject_offering_id', 'fk_peer_learning_requests_offering')->references('id')->on('subject_offerings')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreignId('availability_id')->nullable()->constrained('availability')->nullOnDelete();
             $table->foreignId('campus_location_id')->nullable()->constrained('campus_locations')->nullOnDelete();
-            $table->foreignId('subject_offering_id')->nullable()->constrained('subject_offerings')->nullOnDelete();
-            $table->foreignId('custom_topic_id')->nullable()->constrained('custom_topics')->nullOnDelete();
+            $table->foreignId('custom_topic_id')->nullable()->constrained('custom_topics')->restrictOnDelete();
         });
+
+        DB::statement('ALTER TABLE `peer_learning_requests` ADD CONSTRAINT `chk_peer_learning_request_topic` CHECK ((subject_offering_id IS NOT NULL AND custom_topic_id IS NULL) OR (subject_offering_id IS NULL AND custom_topic_id IS NOT NULL))');
     }
 
     public function down(): void

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Availability extends Model
 {
@@ -21,13 +23,12 @@ class Availability extends Model
         'day_of_week',
     ];
 
-    
-    public function mentorProfile()
+    public function mentorProfile(): BelongsTo
     {
         return $this->belongsTo(MentorProfile::class, 'mentor_profile_id');
     }
 
-    public function learningRequests()
+    public function learningRequests(): HasMany
     {
         return $this->hasMany(PeerLearningRequest::class, 'availability_id');
     }

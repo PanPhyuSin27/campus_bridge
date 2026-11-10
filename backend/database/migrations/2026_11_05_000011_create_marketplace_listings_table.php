@@ -31,7 +31,7 @@ return new class extends Migration
             $table->foreign('user_id', 'fk_marketplace_listings_user')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign('category_id', 'fk_marketplace_listings_category')->references('id')->on('marketplace_categories')->restrictOnDelete()->cascadeOnUpdate();
         });
-        DB::statement("ALTER TABLE `marketplace_listings` ADD CONSTRAINT `chk_marketplace_listing_price` CHECK (price IS NULL OR price >= 0)");
+        DB::statement('ALTER TABLE `marketplace_listings` ADD CONSTRAINT `chk_marketplace_listing_price` CHECK (price IS NULL OR price >= 0)');
     }
 
     public function down(): void

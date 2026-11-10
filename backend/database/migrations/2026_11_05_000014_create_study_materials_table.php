@@ -38,7 +38,7 @@ return new class extends Migration
             $table->foreign('user_id', 'fk_study_materials_user')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign('subject_offering_id', 'fk_study_materials_subject_offering')->references('id')->on('subject_offerings')->restrictOnDelete()->cascadeOnUpdate();
         });
-        DB::statement("ALTER TABLE `study_materials` ADD CONSTRAINT `chk_study_materials_file_size` CHECK (file_size > 0)");
+        DB::statement('ALTER TABLE `study_materials` ADD CONSTRAINT `chk_study_materials_file_size` CHECK (file_size > 0)');
     }
 
     public function down(): void
