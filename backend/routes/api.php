@@ -1,7 +1,9 @@
+<<<<<<< HEAD
 
 
 <?php
 
+use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use Illuminate\Support\Facades\Route;
@@ -18,3 +20,18 @@ Route::prefix('v1/auth')->group(function () {
         Route::post('/logout', LogoutController::class);
     });
 });
+
+
+
+// Academic Management API
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        Route::apiResource(
+            'academic-years',
+            AcademicYearController::class
+        );
+
+    });
+

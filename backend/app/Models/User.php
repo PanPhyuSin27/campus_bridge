@@ -80,6 +80,11 @@ class User extends Authenticatable
         return $this->hasMany(PeerLearningRequest::class, 'learner_id');
     }
 
+    public function customTopics(): HasMany
+    {
+        return $this->hasMany(CustomTopic::class);
+    }
+
     public function reports(): HasMany
     {
         return $this->hasMany(Report::class, 'reporter_id');
