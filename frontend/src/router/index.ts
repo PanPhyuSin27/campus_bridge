@@ -14,6 +14,13 @@ const router = createRouter({
           component: () => import('../views/student/DashboardView.vue'),
           meta: { title: 'Dashboard' },
         },
+        {
+          path: 'peer-learning/requests',
+          name: 'peer-learning-requests',
+          component: () =>
+            import('../features/peer-learning/pages/PeerLearningRequestsPage.vue'),
+          meta: { title: 'My Learning Requests' },
+        },
       ],
     },
   ],

@@ -83,7 +83,11 @@ const studentGroups: NavigationGroup[] = [
     label: 'PEER LEARNING',
     items: [
       { icon: Handshake, label: 'Find Mentors' },
-      { icon: FileText, label: 'My Learning Requests' },
+      {
+        icon: FileText,
+        label: 'My Learning Requests',
+        routeName: 'peer-learning-requests',
+      },
       { icon: Search, label: 'Learning Needs Feed' },
       { icon: Sparkles, label: 'Matched Mentors' },
       { icon: GraduationCap, label: 'Become / Manage Mentor' },

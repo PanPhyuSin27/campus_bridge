@@ -33,8 +33,7 @@ class UpdatePeerLearningRequest extends FormRequest
                 'sometimes',
                 'nullable',
                 'integer',
-                Rule::exists('custom_topics', 'id')
-                    ->where('user_id', $this->user()->id),
+                Rule::exists('custom_topics', 'id'),
             ],
 
             'title' => ['sometimes', 'required', 'string', 'max:180'],
