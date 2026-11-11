@@ -7,7 +7,9 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 
+
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
+use App\Http\Controllers\Api\V1\Auth\MeController;
 
 // Authentication Routes
 Route::prefix('v1/auth')->group(function () {
@@ -18,9 +20,13 @@ Route::prefix('v1/auth')->group(function () {
     Route::post('/login', LoginController::class)
         ->name('api.v1.auth.login');
 
-    Route::post('/logout', LogoutController::class)
-        ->middleware('auth:sanctum')
-        ->name('api.v1.auth.logout');
+    Route::middleware('auth:sanctum')->group(function () {
+
+        Route::post('/logout', LogoutController::class);
+
+        Route::get('/me', MeController::class);
+
+    });
 });
 
 // Academic Year Routes
