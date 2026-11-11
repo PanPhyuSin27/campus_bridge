@@ -12,16 +12,23 @@ class AcademicYearRepository implements AcademicYearRepositoryInterface
         protected AcademicYear $model
     ) {}
 
-    public function paginate(
-        array $filters = [],
-        int $perPage = 10
-    ): LengthAwarePaginator {
-
+    /**
+     * Get all academic years with pagination and filters.
+     */
+    public function getAll(array $filters = []): LengthAwarePaginator
+    {
         return $this->model
             ->newQuery()
-            ->when($filters['search'] ?? null, function ($query, $search) {
-                $query->where('name', 'like', "%{$search}%");
-            })
+            ->when(
+                !empty($filters['search']),
+                function ($query) use ($filters) {
+                    $query->where(
+                        'name',
+                        'like',
+                        '%' . $filters['search'] . '%'
+                    );
+                }
+            )
             ->when(
                 array_key_exists('is_active', $filters),
                 function ($query) use ($filters) {
@@ -31,33 +38,46 @@ class AcademicYearRepository implements AcademicYearRepositoryInterface
                     );
                 }
             )
-            ->latest('id')
-            ->paginate($perPage);
+            ->orderByDesc('id')
+            ->paginate($filters['per_page'] ?? 10)
+            ->withQueryString();
     }
 
-    public function findById(int $id): AcademicYear
+    /**
+     * Find academic year by ID.
+     */
+    public function findById(int $id): ?AcademicYear
     {
-        return $this->model->newQuery()->findOrFail($id);
+        return $this->model
+            ->newQuery()
+            ->find($id);
     }
 
+    /**
+     * Create a new academic year.
+     */
     public function create(array $data): AcademicYear
     {
         return $this->model->create($data);
     }
 
-    public function update(int $id, array $data): AcademicYear
-    {
-        $academicYear = $this->findById($id);
-
+    /**
+     * Update an existing academic year.
+     */
+    public function update(
+        AcademicYear $academicYear,
+        array $data
+    ): AcademicYear {
         $academicYear->update($data);
 
         return $academicYear->refresh();
     }
 
-    public function delete(int $id): bool
+    /**
+     * Delete an academic year.
+     */
+    public function delete(AcademicYear $academicYear): bool
     {
-        $academicYear = $this->findById($id);
-
         return (bool) $academicYear->delete();
     }
 }

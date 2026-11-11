@@ -1,0 +1,238 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { Component } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  Bell,
+  BookOpen,
+  Bookmark,
+  Building2,
+  Calendar,
+  FileText,
+  Flag,
+  GraduationCap,
+  Handshake,
+  Heart,
+  House,
+  Inbox,
+  MapPin,
+  Package,
+  Search,
+  ShieldAlert,
+  ShoppingCart,
+  Sparkles,
+  Upload,
+  UserRound,
+} from '@lucide/vue'
+
+const props = withDefaults(
+  defineProps<{
+    open?: boolean
+    variant?: 'student' | 'admin'
+  }>(),
+  {
+    open: false,
+    variant: 'student',
+  },
+)
+
+defineEmits<{
+  navigate: []
+}>()
+
+const route = useRoute()
+
+type NavigationItem = {
+  icon: Component
+  label: string
+  routeName?: string
+  badge?: string
+}
+
+type NavigationGroup = {
+  label: string
+  items: NavigationItem[]
+}
+
+const studentGroups: NavigationGroup[] = [
+  {
+    label: 'OVERVIEW',
+    items: [
+      { icon: House, label: 'Dashboard', routeName: 'home' },
+      { icon: Bell, label: 'Notifications', badge: '3' },
+    ],
+  },
+  {
+    label: 'MARKETPLACE',
+    items: [
+      { icon: ShoppingCart, label: 'Browse Marketplace' },
+      { icon: Package, label: 'My Listings' },
+      { icon: Inbox, label: 'Item Requests' },
+      { icon: Heart, label: 'Wishlist (Demo)' },
+    ],
+  },
+  {
+    label: 'STUDY MATERIALS',
+    items: [
+      { icon: BookOpen, label: 'Browse Materials' },
+      { icon: Upload, label: 'My Uploads' },
+      { icon: Bookmark, label: 'Bookmarked Materials' },
+    ],
+  },
+  {
+    label: 'PEER LEARNING',
+    items: [
+      { icon: Handshake, label: 'Find Mentors' },
+      { icon: FileText, label: 'My Learning Requests' },
+      { icon: Search, label: 'Learning Needs Feed' },
+      { icon: Sparkles, label: 'Matched Mentors' },
+      { icon: GraduationCap, label: 'Become / Manage Mentor' },
+      { icon: Calendar, label: 'My Bookings' },
+    ],
+  },
+  {
+    label: 'MY ACCOUNT',
+    items: [
+      { icon: Flag, label: 'My Reports' },
+      { icon: UserRound, label: 'My Profile' },
+    ],
+  },
+]
+
+const adminGroup: NavigationGroup = {
+  label: 'ADMINISTRATION',
+  items: [
+    { icon: Building2, label: 'Academic Management' },
+    { icon: MapPin, label: 'Approved Locations' },
+    { icon: ShieldAlert, label: 'Reports & Warnings' },
+  ],
+}
+
+const navigationGroups = computed(() =>
+  props.variant === 'admin' ? [adminGroup] : studentGroups,
+)
+</script>
+
+<template>
+  <aside
+    id="sidebar"
+    class="sidebar"
+    :class="{ open: props.open }"
+    aria-label="Main navigation"
+  >
+    <div class="brand"><span class="brand-icon" aria-hidden="true">◆</span>CampusBridge</div>
+
+    <nav>
+      <section v-for="group in navigationGroups" :key="group.label">
+        <div class="side-label">{{ group.label }}</div>
+        <template v-for="item in group.items" :key="item.label">
+          <RouterLink
+            v-if="item.routeName"
+            class="side-nav"
+            :class="{ active: route.name === item.routeName }"
+            :to="{ name: item.routeName }"
+            :aria-current="route.name === item.routeName ? 'page' : undefined"
+            @click="$emit('navigate')"
+          >
+            <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+            {{ item.label }}
+            <span v-if="item.badge" class="sidenum">{{ item.badge }}</span>
+          </RouterLink>
+          <span v-else class="side-nav side-nav--static" aria-disabled="true">
+            <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+            {{ item.label }}
+            <span v-if="item.badge" class="sidenum">{{ item.badge }}</span>
+          </span>
+        </template>
+      </section>
+
+    </nav>
+  </aside>
+</template>
+
+<style scoped>
+.sidebar {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--sidebar-width);
+  overflow: auto;
+  padding: var(--sidebar-padding);
+  background: var(--sidebar-gradient);
+  color: #fff;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--brand-gap);
+  padding: var(--brand-padding);
+  font-size: 22px;
+  font-weight: 850;
+  letter-spacing: -0.7px;
+}
+
+.brand-icon {
+  color: #a96cff;
+  font-size: 29px;
+}
+
+.side-label {
+  padding: var(--sidebar-label-padding);
+  color: #a99ccc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.side-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sidebar-nav-gap);
+  width: 100%;
+  margin: 2px 0;
+  padding: var(--sidebar-nav-padding);
+  border: 0;
+  border-radius: var(--sidebar-nav-radius);
+  background: transparent;
+  color: #e3dff2;
+  text-align: left;
+  text-decoration: none;
+  transition: 0.15s;
+}
+
+.side-nav span.icon {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+}
+
+.side-nav.active,
+.side-nav:not(.side-nav--static):hover {
+  background: var(--sidebar-active-gradient);
+  color: #fff;
+}
+
+.sidenum {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 40px;
+  background: #a85aff;
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .sidebar {
+    transform: translateX(-100%);
+    transition: 0.2s;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+}
+</style>
