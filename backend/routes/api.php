@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
-
+use App\Http\Controllers\Api\V1\Admin\UserController;
 
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
@@ -25,9 +25,17 @@ Route::prefix('v1/auth')->group(function () {
         Route::post('/logout', LogoutController::class);
 
         Route::get('/me', MeController::class);
-
     });
 });
+
+Route::prefix('v1/admin')
+    ->middleware(['auth:sanctum', 'role:admin'])
+    ->group(function () {
+        Route::get('/students', [UserController::class, 'index']);
+        Route::patch('/users/{user}', [UserController::class, 'update']);
+
+        Route::delete('/users/{user}', [UserController::class, 'destroy']);
+    });
 
 // Academic Year Routes
 Route::prefix('v1/academic')
@@ -38,5 +46,4 @@ Route::prefix('v1/academic')
             'academic-years',
             AcademicYearController::class
         );
-
     });
