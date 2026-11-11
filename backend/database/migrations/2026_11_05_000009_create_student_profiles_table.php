@@ -26,7 +26,7 @@ return new class extends Migration
             $table->unique('avatar_cloudinary_asset_id', 'uq_student_profiles_avatar_asset');
             $table->foreign('user_id', 'fk_student_profiles_user')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
         });
-        DB::statement("ALTER TABLE `student_profiles` ADD CONSTRAINT `chk_student_avatar_pair` CHECK ((avatar_cloudinary_public_id IS NULL AND avatar_cloudinary_asset_id IS NULL) OR (avatar_cloudinary_public_id IS NOT NULL AND avatar_cloudinary_asset_id IS NOT NULL))");
+        DB::statement('ALTER TABLE `student_profiles` ADD CONSTRAINT `chk_student_avatar_pair` CHECK ((avatar_cloudinary_public_id IS NULL AND avatar_cloudinary_asset_id IS NULL) OR (avatar_cloudinary_public_id IS NOT NULL AND avatar_cloudinary_asset_id IS NOT NULL))');
     }
 
     public function down(): void

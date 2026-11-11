@@ -27,7 +27,7 @@ return new class extends Migration
             $table->index(['scheduled_at', 'status'], 'idx_mentoring_bookings_schedule_status');
             $table->foreign('peer_learning_match_id', 'fk_mentoring_bookings_match')->references('id')->on('peer_learning_matches')->restrictOnDelete()->cascadeOnUpdate();
         });
-        DB::statement("ALTER TABLE `mentoring_bookings` ADD CONSTRAINT `chk_mentoring_booking_duration` CHECK (duration_minutes BETWEEN 1 AND 480)");
+        DB::statement('ALTER TABLE `mentoring_bookings` ADD CONSTRAINT `chk_mentoring_booking_duration` CHECK (duration_minutes BETWEEN 1 AND 480)');
     }
 
     public function down(): void

@@ -12,13 +12,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+        use HasApiTokens, HasFactory, Notifiable;
 
     /**
      * Get the attributes that should be cast.
@@ -77,6 +78,11 @@ class User extends Authenticatable
     public function peerLearningRequests(): HasMany
     {
         return $this->hasMany(PeerLearningRequest::class, 'learner_id');
+    }
+
+    public function customTopics(): HasMany
+    {
+        return $this->hasMany(CustomTopic::class);
     }
 
     public function reports(): HasMany
