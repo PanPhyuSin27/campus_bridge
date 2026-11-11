@@ -13,11 +13,26 @@ class AuthService
     {
         return DB::transaction(function () use ($data) {
 
+            // 1. Create User
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'password' => $data['password'],
+                'role' => $data['role'] ?? 'student',
+                'status' => 'active',
             ]);
+
+            // 2. Create Student Profile
+            if ($user->role === 'student') {
+
+                $user->studentProfile()->create([
+                    'student_number' => $data['student_number'],
+                    'bio' => null,
+                    'avatar_cloudinary_public_id' => null,
+                    'avatar_cloudinary_asset_id' => null,
+                ]);
+            }
+
             return [
                 'user' => $user,
             ];
