@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'experience',
     'availability',
     'is_active',
+    'campus_location_id',
 ])]
 class MentorProfile extends Model
 {
@@ -47,5 +48,15 @@ class MentorProfile extends Model
     public function peerLearningMatches(): HasMany
     {
         return $this->hasMany(PeerLearningMatch::class);
+    }
+
+    public function availability(): HasMany
+    {
+        return $this->hasMany(Availability::class, 'mentor_profile_id');
+    }
+
+    public function campusLocation(): BelongsTo
+    {
+        return $this->belongsTo(CampusLocation::class, 'campus_location_id');
     }
 }
