@@ -1,14 +1,17 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+
+use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
+use App\Http\Controllers\Api\V1\Academic\MajorController;
+use App\Http\Controllers\Api\V1\Academic\SemesterController;
+use App\Http\Controllers\Api\V1\Academic\SubjectController;
+use App\Http\Controllers\Api\V1\Academic\YearLevelController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
-
-use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 
 // Authentication Routes
@@ -38,6 +41,7 @@ Route::prefix('v1/admin')
     });
 
 // Academic Year Routes
+// Academic Management API
 Route::prefix('v1/academic')
     ->middleware('auth:sanctum')
     ->group(function () {
@@ -47,3 +51,40 @@ Route::prefix('v1/academic')
             AcademicYearController::class
         );
     });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'year-levels',
+            YearLevelController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'majors',
+            MajorController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'semesters',
+            SemesterController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'subjects',
+            SubjectController::class
+        );
+    });
+

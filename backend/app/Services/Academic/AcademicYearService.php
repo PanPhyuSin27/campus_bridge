@@ -10,21 +10,28 @@ use Illuminate\Support\Facades\DB;
 class AcademicYearService
 {
     public function __construct(
-        protected AcademicYearRepositoryInterface $repository
+        protected AcademicYearRepositoryInterface $academicYearRepository
     ) {}
 
-    public function getAll(
-        array $filters = [],
-        int $perPage = 10
-    ): LengthAwarePaginator {
-        return $this->repository->paginate($filters, $perPage);
-    }
-
-    public function getById(int $id): AcademicYear
+    /**
+     * Get all academic years with pagination and filters.
+     */
+    public function getAll(array $filters = []): LengthAwarePaginator
     {
-        return $this->repository->findById($id);
+        return $this->academicYearRepository->getAll($filters);
     }
 
+    /**
+     * Find academic year by ID.
+     */
+    public function findById(int $id): ?AcademicYear
+    {
+        return $this->academicYearRepository->findById($id);
+    }
+
+    /**
+     * Create a new academic year.
+     */
     public function create(array $data): AcademicYear
     {
         return DB::transaction(function () use ($data) {
@@ -37,14 +44,18 @@ class AcademicYearService
             // Set new academic year as active
             $data['is_active'] = true;
 
-            // Create new academic year
-            return $this->repository->create($data);
+            return $this->academicYearRepository->create($data);
         });
     }
 
-    public function update(int $id, array $data): AcademicYear
-    {
-        return DB::transaction(function () use ($id, $data) {
+    /**
+     * Update an existing academic year.
+     */
+    public function update(
+        AcademicYear $academicYear,
+        array $data
+    ): AcademicYear {
+        return DB::transaction(function () use ($academicYear, $data) {
 
             if (($data['is_active'] ?? false) === true) {
 
@@ -53,12 +64,18 @@ class AcademicYearService
                 ]);
             }
 
-            return $this->repository->update($id, $data);
+            return $this->academicYearRepository->update(
+                $academicYear,
+                $data
+            );
         });
     }
 
-    public function delete(int $id): bool
+    /**
+     * Delete an academic year.
+     */
+    public function delete(AcademicYear $academicYear): bool
     {
-        return $this->repository->delete($id);
+        return $this->academicYearRepository->delete($academicYear);
     }
 }
