@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Component } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+
 import {
   Bell,
   BookOpen,
@@ -15,6 +16,7 @@ import {
   Heart,
   House,
   Inbox,
+  LogOut,
   MapPin,
   Package,
   Search,
@@ -24,6 +26,12 @@ import {
   Upload,
   UserRound,
 } from '@lucide/vue'
+
+import { useLogout } from '@/modules/auth/composables/useLogout'
+
+// ==========================================
+// PROPS
+// ==========================================
 
 const props = withDefaults(
   defineProps<{
@@ -36,11 +44,45 @@ const props = withDefaults(
   },
 )
 
-defineEmits<{
+// ==========================================
+// EMITS
+// ==========================================
+
+const emit = defineEmits<{
   navigate: []
 }>()
 
+// ==========================================
+// ROUTER
+// ==========================================
+
 const route = useRoute()
+
+// ==========================================
+// AUTHENTICATION — LOGOUT
+// ==========================================
+
+const {
+  mutate: logout,
+  isPending: isLoggingOut,
+  isError: logoutFailed,
+} = useLogout()
+
+function handleLogout() {
+  if (isLoggingOut.value) {
+    return
+  }
+
+  logout()
+}
+
+function handleNavigation() {
+  emit('navigate')
+}
+
+// ==========================================
+// NAVIGATION TYPES
+// ==========================================
 
 type NavigationItem = {
   icon: Component
@@ -54,62 +96,142 @@ type NavigationGroup = {
   items: NavigationItem[]
 }
 
+// ==========================================
+// STUDENT NAVIGATION
+// ==========================================
+
 const studentGroups: NavigationGroup[] = [
   {
     label: 'OVERVIEW',
     items: [
-      { icon: House, label: 'Dashboard', routeName: 'home' },
-      { icon: Bell, label: 'Notifications', badge: '3' },
+      {
+        icon: House,
+        label: 'Dashboard',
+        routeName: 'home',
+      },
+      {
+        icon: Bell,
+        label: 'Notifications',
+        badge: '3',
+      },
     ],
   },
+
   {
     label: 'MARKETPLACE',
     items: [
-      { icon: ShoppingCart, label: 'Browse Marketplace' },
-      { icon: Package, label: 'My Listings' },
-      { icon: Inbox, label: 'Item Requests' },
-      { icon: Heart, label: 'Wishlist (Demo)' },
+      {
+        icon: ShoppingCart,
+        label: 'Browse Marketplace',
+      },
+      {
+        icon: Package,
+        label: 'My Listings',
+      },
+      {
+        icon: Inbox,
+        label: 'Item Requests',
+      },
+      {
+        icon: Heart,
+        label: 'Wishlist (Demo)',
+      },
     ],
   },
+
   {
     label: 'STUDY MATERIALS',
     items: [
-      { icon: BookOpen, label: 'Browse Materials' },
-      { icon: Upload, label: 'My Uploads' },
-      { icon: Bookmark, label: 'Bookmarked Materials' },
+      {
+        icon: BookOpen,
+        label: 'Browse Materials',
+      },
+      {
+        icon: Upload,
+        label: 'My Uploads',
+      },
+      {
+        icon: Bookmark,
+        label: 'Bookmarked Materials',
+      },
     ],
   },
+
   {
     label: 'PEER LEARNING',
     items: [
-      { icon: Handshake, label: 'Find Mentors' },
-      { icon: FileText, label: 'My Learning Requests' },
-      { icon: Search, label: 'Learning Needs Feed' },
-      { icon: Sparkles, label: 'Matched Mentors' },
-      { icon: GraduationCap, label: 'Become / Manage Mentor' },
-      { icon: Calendar, label: 'My Bookings' },
+      {
+        icon: Handshake,
+        label: 'Find Mentors',
+      },
+      {
+        icon: FileText,
+        label: 'My Learning Requests',
+      },
+      {
+        icon: Search,
+        label: 'Learning Needs Feed',
+      },
+      {
+        icon: Sparkles,
+        label: 'Matched Mentors',
+      },
+      {
+        icon: GraduationCap,
+        label: 'Become / Manage Mentor',
+      },
+      {
+        icon: Calendar,
+        label: 'My Bookings',
+      },
     ],
   },
+
   {
     label: 'MY ACCOUNT',
     items: [
-      { icon: Flag, label: 'My Reports' },
-      { icon: UserRound, label: 'My Profile' },
+      {
+        icon: Flag,
+        label: 'My Reports',
+      },
+      {
+        icon: UserRound,
+        label: 'My Profile',
+      },
     ],
   },
 ]
 
+// ==========================================
+// ADMIN NAVIGATION
+// ==========================================
+
 const adminGroup: NavigationGroup = {
   label: 'ADMINISTRATION',
   items: [
-    { icon: Building2, label: 'Academic Management' },
-    { icon: MapPin, label: 'Approved Locations' },
-    { icon: ShieldAlert, label: 'Reports & Warnings' },
+    {
+      icon: Building2,
+      label: 'Academic Management',
+    },
+    {
+      icon: MapPin,
+      label: 'Approved Locations',
+    },
+    {
+      icon: ShieldAlert,
+      label: 'Reports & Warnings',
+    },
   ],
 }
 
+// ==========================================
+// COMPUTED NAVIGATION
+// ==========================================
+
 const navigationGroups = computed(() =>
-  props.variant === 'admin' ? [adminGroup] : studentGroups,
+  props.variant === 'admin'
+    ? [adminGroup]
+    : studentGroups,
 )
 </script>
 
@@ -120,37 +242,126 @@ const navigationGroups = computed(() =>
     :class="{ open: props.open }"
     aria-label="Main navigation"
   >
-    <div class="brand"><span class="brand-icon" aria-hidden="true">◆</span>CampusBridge</div>
+    <!-- BRAND -->
+    <div class="brand">
+      <span
+        class="brand-icon"
+        aria-hidden="true"
+      >
+        ◆
+      </span>
 
+      CampusBridge
+    </div>
+
+    <!-- NAVIGATION -->
     <nav>
-      <section v-for="group in navigationGroups" :key="group.label">
-        <div class="side-label">{{ group.label }}</div>
-        <template v-for="item in group.items" :key="item.label">
+      <section
+        v-for="group in navigationGroups"
+        :key="group.label"
+      >
+        <div class="side-label">
+          {{ group.label }}
+        </div>
+
+        <template
+          v-for="item in group.items"
+          :key="item.label"
+        >
+          <!-- ACTIVE NAVIGATION LINK -->
           <RouterLink
             v-if="item.routeName"
             class="side-nav"
-            :class="{ active: route.name === item.routeName }"
+            :class="{
+              active: route.name === item.routeName,
+            }"
             :to="{ name: item.routeName }"
-            :aria-current="route.name === item.routeName ? 'page' : undefined"
-            @click="$emit('navigate')"
+            :aria-current="
+              route.name === item.routeName
+                ? 'page'
+                : undefined
+            "
+            @click="handleNavigation"
           >
-            <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+            <span class="icon">
+              <component
+                :is="item.icon"
+                :size="18"
+                aria-hidden="true"
+              />
+            </span>
+
             {{ item.label }}
-            <span v-if="item.badge" class="sidenum">{{ item.badge }}</span>
+
+            <span
+              v-if="item.badge"
+              class="sidenum"
+            >
+              {{ item.badge }}
+            </span>
           </RouterLink>
-          <span v-else class="side-nav side-nav--static" aria-disabled="true">
-            <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+
+          <!-- STATIC NAVIGATION ITEM -->
+          <span
+            v-else
+            class="side-nav side-nav--static"
+            aria-disabled="true"
+          >
+            <span class="icon">
+              <component
+                :is="item.icon"
+                :size="18"
+                aria-hidden="true"
+              />
+            </span>
+
             {{ item.label }}
-            <span v-if="item.badge" class="sidenum">{{ item.badge }}</span>
+
+            <span
+              v-if="item.badge"
+              class="sidenum"
+            >
+              {{ item.badge }}
+            </span>
           </span>
         </template>
       </section>
 
+      <!-- LOGOUT BUTTON -->
+      <button
+        type="button"
+        class="side-nav logout-button"
+        :disabled="isLoggingOut"
+        :aria-busy="isLoggingOut"
+        @click="handleLogout"
+      >
+        <span class="icon">
+          <LogOut
+            :size="18"
+            aria-hidden="true"
+          />
+        </span>
+
+        {{ isLoggingOut ? 'Signing out...' : 'Sign out' }}
+      </button>
+
+      <!-- LOGOUT ERROR -->
+      <p
+        v-if="logoutFailed"
+        class="logout-error"
+        role="alert"
+      >
+        Could not sign out. Please try again.
+      </p>
     </nav>
   </aside>
 </template>
 
 <style scoped>
+/* ==========================================
+   SIDEBAR
+========================================== */
+
 .sidebar {
   position: fixed;
   z-index: 20;
@@ -163,6 +374,10 @@ const navigationGroups = computed(() =>
   background: var(--sidebar-gradient);
   color: #fff;
 }
+
+/* ==========================================
+   BRAND
+========================================== */
 
 .brand {
   display: flex;
@@ -179,6 +394,10 @@ const navigationGroups = computed(() =>
   font-size: 29px;
 }
 
+/* ==========================================
+   NAVIGATION LABELS
+========================================== */
+
 .side-label {
   padding: var(--sidebar-label-padding);
   color: #a99ccc;
@@ -186,6 +405,10 @@ const navigationGroups = computed(() =>
   font-weight: 800;
   letter-spacing: 0.14em;
 }
+
+/* ==========================================
+   NAVIGATION ITEMS
+========================================== */
 
 .side-nav {
   display: flex;
@@ -217,6 +440,10 @@ const navigationGroups = computed(() =>
   color: #fff;
 }
 
+/* ==========================================
+   BADGE
+========================================== */
+
 .sidenum {
   margin-left: auto;
   padding: 1px 8px;
@@ -224,6 +451,34 @@ const navigationGroups = computed(() =>
   background: #a85aff;
   font-size: 11px;
 }
+
+/* ==========================================
+   LOGOUT BUTTON
+========================================== */
+
+.logout-button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.logout-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+/* ==========================================
+   LOGOUT ERROR
+========================================== */
+
+.logout-error {
+  margin: 8px 12px;
+  color: #ffd8de;
+  font-size: 12px;
+}
+
+/* ==========================================
+   RESPONSIVE SIDEBAR
+========================================== */
 
 @media (max-width: 760px) {
   .sidebar {
