@@ -1,13 +1,11 @@
 
 <?php
 
-use Illuminate\Support\Facades\Route;
-
-use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
-
-use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
+use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use Illuminate\Support\Facades\Route;
 
 // Authentication Routes
 Route::prefix('v1/auth')->group(function () {

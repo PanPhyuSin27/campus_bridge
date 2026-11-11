@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers\Api\V1\Academic;
 
-
 use App\Http\Requests\Academic\StoreAcademicYearRequest;
 use App\Http\Requests\Academic\UpdateAcademicYearRequest;
 use App\Http\Resources\Academic\AcademicYearResource;
 use App\Models\AcademicYear;
 use App\Services\Academic\AcademicYearService;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Routing\Controller as RoutingController;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller as RoutingController;
 
 class AcademicYearController extends RoutingController
 {
-     use AuthorizesRequests;
+    use AuthorizesRequests;
+
     public function __construct(
         protected AcademicYearService $service
     ) {}
