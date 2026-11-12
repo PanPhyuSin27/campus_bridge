@@ -24,12 +24,16 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::post('/logout', LogoutController::class);
 
-        Route::get('/me', MeController::class);
+       Route::get('/me', MeController::class)
+    ->middleware('active');
     });
 });
-
 Route::prefix('v1/admin')
-    ->middleware(['auth:sanctum', 'role:admin'])
+    ->middleware([
+        'auth:sanctum',
+        'active',
+        'role:admin',
+    ])
     ->group(function () {
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
@@ -39,7 +43,10 @@ Route::prefix('v1/admin')
 
 // Academic Year Routes
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware([
+        'auth:sanctum',
+        'active',
+    ])
     ->group(function () {
 
         Route::apiResource(
