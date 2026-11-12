@@ -60,6 +60,16 @@ class AppServiceProvider extends ServiceProvider
             SubjectRepositoryInterface::class,
             SubjectRepository::class
         );
+
+        $this->app->bind(
+            PeerLearningRequestRepositoryInterface::class,
+            PeerLearningRequestRepository::class
+        );
+
+        $this->app->bind(
+            CustomTopicRepositoryInterface::class,
+            CustomTopicRepository::class
+        );
     }
 
     public function boot(): void
