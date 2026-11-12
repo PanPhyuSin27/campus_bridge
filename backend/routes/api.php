@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
+use App\Http\Controllers\Api\V1\Profile\ProfileController;
 
 // Authentication Routes
 Route::prefix('v1/auth')->group(function () {
@@ -49,6 +50,15 @@ Route::prefix('v1/academic')
             'academic-years',
             AcademicYearController::class
         );
+    });
+Route::prefix('v1/profile')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        Route::post('/avatar', [
+            ProfileController::class,
+            'uploadAvatar'
+        ])->name('api.v1.profile.avatar.upload');
     });
 
 Route::prefix('v1/academic')
