@@ -7,6 +7,7 @@ import type {
   CreatePeerLearningRequestPayload,
   PeerLearningRequest,
   PeerLearningRequestFilters,
+  UpdatePeerLearningRequestPayload,
 } from '../interfaces/peerLearningRequest.interface'
 
 export async function fetchPeerLearningRequests(
@@ -27,4 +28,20 @@ export async function createPeerLearningRequest(
   >('/peer-learning/requests', payload)
 
   return response.data.data
+}
+
+export async function updatePeerLearningRequest(
+  id: number,
+  payload: UpdatePeerLearningRequestPayload,
+): Promise<PeerLearningRequest> {
+  const response = await http.patch<LaravelResourceResponse<PeerLearningRequest>>(
+    `/peer-learning/requests/${id}`,
+    payload,
+  )
+
+  return response.data.data
+}
+
+export async function deletePeerLearningRequest(id: number): Promise<void> {
+  await http.delete(`/peer-learning/requests/${id}`)
 }

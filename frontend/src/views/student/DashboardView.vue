@@ -5,7 +5,7 @@ import {
   BookOpen,
   Building2,
   GraduationCap,
-  ,
+  Handshake,
   Inbox,
   MapPin,
   PackagePlus,
@@ -20,6 +20,7 @@ import BaseEmptyState from '../../components/ui/BaseEmptyState.vue'
 const statistics: { icon: Component; label: string }[] = [
   { icon: PackagePlus, label: 'My marketplace listings' },
   { icon: BookOpen, label: 'My study uploads' },
+  { icon: Handshake, label: 'My learning requests' },
   { icon: Sparkles, label: 'Mentor matches' },
   { icon: Bell, label: 'Unread alerts' },
 ]

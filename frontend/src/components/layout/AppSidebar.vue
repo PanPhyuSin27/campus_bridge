@@ -167,6 +167,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: FileText,
         label: 'My Learning Requests',
+        routeName: 'peer-learning-requests',
       },
       {
         icon: Search,
