@@ -5,13 +5,13 @@ import {
   BookOpen,
   Building2,
   GraduationCap,
-  Handshake,
   Inbox,
   MapPin,
   PackagePlus,
   School,
   Sparkles,
   Upload,
+  Handshake,
 } from '@lucide/vue'
 import BaseButton from '../../components/ui/BaseButton.vue'
 import BaseCard from '../../components/ui/BaseCard.vue'

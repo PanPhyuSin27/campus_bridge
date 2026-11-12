@@ -2,51 +2,62 @@
 
 namespace App\Http\Controllers\Api\V1\Academic;
 
-
 use App\Http\Requests\Academic\StoreAcademicYearRequest;
 use App\Http\Requests\Academic\UpdateAcademicYearRequest;
 use App\Http\Resources\Academic\AcademicYearResource;
 use App\Models\AcademicYear;
 use App\Services\Academic\AcademicYearService;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+
+
 use Illuminate\Routing\Controller as RoutingController;
-use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class AcademicYearController extends RoutingController
 {
-     use AuthorizesRequests;
+
+    use AuthorizesRequests;
+
     public function __construct(
         protected AcademicYearService $service
     ) {}
 
     /**
-     * Display all academic years.
+     * Display a listing of academic years.
      */
     public function index(Request $request)
     {
         $validated = $request->validate([
-            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'is_active' => ['sometimes', 'boolean'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'search' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:100',
+            ],
+
+            'is_active' => [
+                'sometimes',
+                'boolean',
+            ],
+
+            'per_page' => [
+                'sometimes',
+                'integer',
+                'min:1',
+                'max:100',
+            ],
         ]);
 
         $this->authorize('viewAny', AcademicYear::class);
 
-        $perPage = $validated['per_page'] ?? 10;
-
-        unset($validated['per_page']);
-
-        $academicYears = $this->service->getAll(
-            $validated,
-            $perPage
+        return AcademicYearResource::collection(
+            $this->service->getAll($validated)
         );
-
-        return AcademicYearResource::collection($academicYears);
     }
 
     /**
-     * Store a new academic year.
+     * Store a newly created academic year.
      */
     public function store(StoreAcademicYearRequest $request): JsonResponse
     {
@@ -62,45 +73,50 @@ class AcademicYearController extends RoutingController
     }
 
     /**
-     * Display one academic year.
+     * Display the specified academic year.
      */
-    public function show(int $academicYear): AcademicYearResource
+    public function show(int $academicYear)
     {
-        $record = $this->service->getById($academicYear);
+        $academicYear = $this->service->findById($academicYear);
 
-        $this->authorize('view', $record);
+        abort_if(!$academicYear, 404, 'Academic year not found.');
 
-        return new AcademicYearResource($record);
+        $this->authorize('view', $academicYear);
+
+        return new AcademicYearResource($academicYear);
     }
 
     /**
-     * Update an academic year.
+     * Update the specified academic year.
      */
     public function update(
         UpdateAcademicYearRequest $request,
         int $academicYear
-    ): AcademicYearResource {
+    ) {
+        $academicYear = $this->service->findById($academicYear);
 
-        $record = $this->service->getById($academicYear);
+        abort_if(!$academicYear, 404, 'Academic year not found.');
 
-        $this->authorize('update', $record);
+        $this->authorize('update', $academicYear);
 
-        $updated = $this->service->update(
+        $updatedAcademicYear = $this->service->update(
             $academicYear,
             $request->validated()
         );
 
-        return new AcademicYearResource($updated);
+        return new AcademicYearResource($updatedAcademicYear);
     }
 
     /**
-     * Delete an academic year.
+     * Remove the specified academic year.
      */
     public function destroy(int $academicYear): JsonResponse
     {
-        $record = $this->service->getById($academicYear);
+        $academicYear = $this->service->findById($academicYear);
 
-        $this->authorize('delete', $record);
+        abort_if(!$academicYear, 404, 'Academic year not found.');
+
+        $this->authorize('delete', $academicYear);
 
         $this->service->delete($academicYear);
 

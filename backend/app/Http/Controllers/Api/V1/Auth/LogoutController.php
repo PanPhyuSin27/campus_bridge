@@ -12,7 +12,8 @@ class LogoutController
     public function __invoke(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
-         return response()->json([
+
+        return response()->json([
             'message' => 'Logout successful',
         ], 200);
     }

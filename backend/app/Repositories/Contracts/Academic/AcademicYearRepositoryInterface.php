@@ -7,16 +7,13 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface AcademicYearRepositoryInterface
 {
-    public function paginate(
-        array $filters = [],
-        int $perPage = 10
-    ): LengthAwarePaginator;
+    public function getAll(array $filters = []): LengthAwarePaginator;
 
-    public function findById(int $id): AcademicYear;
+    public function findById(int $id): ?AcademicYear;
 
     public function create(array $data): AcademicYear;
 
-    public function update(int $id, array $data): AcademicYear;
+    public function update(AcademicYear $academicYear, array $data): AcademicYear;
 
-    public function delete(int $id): bool;
+    public function delete(AcademicYear $academicYear): bool;
 }
