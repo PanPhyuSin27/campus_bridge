@@ -14,7 +14,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
-
+/*
 // Authentication Routes
 Route::prefix('v1/auth')->group(function () {
 
@@ -30,7 +30,7 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::get('/me', MeController::class);
     });
-});
+});*/
 
 Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'role:admin'])
