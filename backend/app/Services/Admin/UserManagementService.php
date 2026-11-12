@@ -7,8 +7,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 class UserManagementService
 {
-    private const STUDENTS_PER_PAGE = 10;
-
     public function update(User $user, array $data): User
     {
         if (isset($data['name'])) {
@@ -42,17 +40,18 @@ class UserManagementService
 
     public function delete(User $user): void
     {
+        // Revoke all tokens belonging to this user
         $user->tokens()->delete();
+
+        // Soft delete the user
         $user->delete();
     }
 
-   public function getAllStudents(): LengthAwarePaginator
-{
-    return User::query()
-        ->where('role', 'student')
-        ->latest()
-        ->paginate(
-            (int) config('pagination.default_per_page', 15)
-        );
-}
+    public function getAllStudents(): LengthAwarePaginator
+    {
+        return User::query()
+            ->where('role', 'student')
+            ->latest()
+            ->paginate(15);
+    }
 }

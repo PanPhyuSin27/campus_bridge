@@ -28,6 +28,13 @@ const router = createRouter({
             title: 'Dashboard',
           },
         },
+        {
+          path: 'peer-learning/requests',
+          name: 'peer-learning-requests',
+          component: () =>
+            import('../features/peer-learning/pages/PeerLearningRequestsPage.vue'),
+          meta: { title: 'My Learning Requests' },
+        },
       ],
     },
   ],

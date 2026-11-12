@@ -1,14 +1,17 @@
 <?php
 
 namespace App\Providers;
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Gate;
 
 use App\Models\AcademicYear;
 use App\Policies\Academic\AcademicYearPolicy;
-
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
+use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
 
 use App\Models\YearLevel;
 use App\Policies\Academic\YearLevelPolicy;
