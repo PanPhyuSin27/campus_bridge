@@ -172,6 +172,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Search,
         label: 'Learning Needs Feed',
+        routeName: 'learning-needs-feed',
       },
       {
         icon: Sparkles,

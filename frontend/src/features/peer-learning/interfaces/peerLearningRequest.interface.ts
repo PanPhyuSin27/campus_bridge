@@ -20,11 +20,22 @@ export interface PeerLearningRequest {
   subject_offering_id: number | null
   custom_topic_id: number | null
   custom_topic: { id: number; title: string } | null
+  topic_title?: string | null
   campus_location_id: number | null
   status: PeerLearningRequestStatus
   matches_count?: number
   created_at: string
   updated_at: string
+}
+
+export interface LearningNeedFeedItem extends PeerLearningRequest {
+  learner: { id: number; name: string }
+}
+
+export interface LearningNeedsFeedFilters {
+  search?: string
+  per_page?: number
+  page?: number
 }
 
 export interface PeerLearningRequestFilters {

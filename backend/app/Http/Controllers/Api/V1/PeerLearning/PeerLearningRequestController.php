@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\PeerLearning;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PeerLearning\IndexPeerLearningRequest;
+use App\Http\Requests\PeerLearning\IndexLearningNeedsFeedRequest;
 use App\Http\Requests\PeerLearning\StorePeerLearningRequest;
 use App\Http\Requests\PeerLearning\UpdatePeerLearningRequest;
 use App\Http\Resources\PeerLearning\PeerLearningRequestResource;
@@ -28,6 +29,23 @@ class PeerLearningRequestController extends Controller
 
         $requests = $this->service->getAllForLearner(
             (int) $request->user()->getAuthIdentifier(),
+            $filters,
+            $perPage
+        );
+
+        return PeerLearningRequestResource::collection($requests);
+    }
+
+    public function feed(IndexLearningNeedsFeedRequest $request)
+    {
+        $learner = $this->activeStudent($request);
+        $filters = $request->validated();
+        $perPage = $filters['per_page'] ?? null;
+
+        unset($filters['per_page']);
+
+        $requests = $this->service->getOpenRequestsForFeed(
+            $learner->id,
             $filters,
             $perPage
         );

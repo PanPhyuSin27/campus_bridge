@@ -24,7 +24,7 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         return $this->model
             ->newQuery()
             ->where('learner_id', $learnerId)
-            ->with(['subjectOffering', 'customTopic', 'campusLocation'])
+            ->with(['subjectOffering.subject', 'customTopic', 'campusLocation'])
             ->withCount('peerLearningMatches')
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $query->where(function ($query) use ($search) {
@@ -39,6 +39,42 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
             ->paginate($perPage);
     }
 
+    public function paginateOpenForFeed(
+        int $learnerId,
+        array $filters = [],
+        ?int $perPage = null
+    ): LengthAwarePaginator {
+        $perPage ??= self::DEFAULT_PER_PAGE;
+
+        return $this->model
+            ->newQuery()
+            ->where('learner_id', '!=', $learnerId)
+            ->where('status', 'open')
+            ->whereHas('learner', function ($query) {
+                $query->where('role', 'student')
+                    ->where('status', 'active');
+            })
+            ->with([
+                'customTopic:id,title',
+                'learner:id,name',
+                'subjectOffering.subject',
+            ])
+            ->when($filters['search'] ?? null, function ($query, $search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhereHas('customTopic', function ($topicQuery) use ($search) {
+                            $topicQuery->where('title', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('subjectOffering.subject', function ($subjectQuery) use ($search) {
+                            $subjectQuery->where('subject_name', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->latest('id')
+            ->paginate($perPage);
+    }
+
     public function findForLearner(
         int $learnerId,
         int $requestId
@@ -46,7 +82,7 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         return $this->model
             ->newQuery()
             ->where('learner_id', $learnerId)
-            ->with(['subjectOffering', 'customTopic', 'campusLocation'])
+            ->with(['subjectOffering.subject', 'customTopic', 'campusLocation'])
             ->withCount('peerLearningMatches')
             ->findOrFail($requestId);
     }

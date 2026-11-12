@@ -48,7 +48,6 @@ class StorePeerLearningRequest extends FormRequest
             ],
             'preferred_end_date' => [
                 'nullable',
-                'required_with:preferred_start_date,preferred_start_time,preferred_end_time',
                 'date_format:Y-m-d',
                 'after_or_equal:preferred_start_date',
             ],

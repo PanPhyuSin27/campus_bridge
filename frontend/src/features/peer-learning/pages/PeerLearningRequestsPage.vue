@@ -191,7 +191,6 @@ function formatDate(value: string | null): string {
           Ask for help with a topic and connect with learners who can support your goals.
         </p>
       </div>
-      <Handshake class="hero-icon" :size="62" stroke-width="1.7" aria-hidden="true" />
     </header>
 
     <p v-if="pageNotice" class="success-message" role="status">
@@ -594,9 +593,10 @@ function formatDate(value: string | null): string {
 }
 
 .topic-chip {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 70%;
+  width: fit-content;
+  max-width: min(65%, 360px);
   padding: 5px 10px;
   overflow: hidden;
   border-radius: 999px;

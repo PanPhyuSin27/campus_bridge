@@ -54,7 +54,6 @@ function submitForm(): void {
     includeSchedule.value
     && (
       !preferredStartDate.value
-      || !preferredEndDate.value
       || !preferredStartTime.value
       || !preferredEndTime.value
     )
@@ -157,28 +156,39 @@ function submitForm(): void {
       </label>
 
       <div v-if="includeSchedule" class="schedule-fields">
-        <div class="form-field">
-          <label class="field-label" for="preferred-start-date">From date *</label>
-          <input
-            id="preferred-start-date"
-            v-model="preferredStartDate"
-            class="field-control"
-            type="date"
-            required
-            :disabled="props.submitting"
-          />
-        </div>
-        <div class="form-field">
-          <label class="field-label" for="preferred-end-date">To date *</label>
-          <input
-            id="preferred-end-date"
-            v-model="preferredEndDate"
-            class="field-control"
-            type="date"
-            required
-            :min="preferredStartDate || undefined"
-            :disabled="props.submitting"
-          />
+        <div class="date-range-group">
+          <div class="date-range-heading">
+            <strong>Preferred date</strong>
+            <span>Choose one day or a date range.</span>
+          </div>
+          <div class="date-range-inputs">
+            <div class="form-field">
+              <label class="field-label" for="preferred-start-date">Start date *</label>
+              <input
+                id="preferred-start-date"
+                v-model="preferredStartDate"
+                class="field-control"
+                type="date"
+                required
+                :disabled="props.submitting"
+              />
+            </div>
+            <span class="date-range-connector" aria-hidden="true">to</span>
+            <div class="form-field">
+              <label class="field-label optional-date-label" for="preferred-end-date">
+                End date <span>Optional</span>
+              </label>
+              <input
+                id="preferred-end-date"
+                v-model="preferredEndDate"
+                class="field-control"
+                type="date"
+                :min="preferredStartDate || undefined"
+                :disabled="props.submitting"
+              />
+            </div>
+          </div>
+          <small class="field-hint">Leave the end date blank if you only want to choose one day.</small>
         </div>
         <div class="form-field">
           <label class="field-label" for="preferred-start-time">From *</label>
@@ -378,6 +388,67 @@ textarea.field-control {
   gap: 13px;
 }
 
+.date-range-group {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 12px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #e2dafa;
+  border-radius: 13px;
+  background: #fcfbff;
+}
+
+.date-range-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 10px;
+}
+
+.date-range-heading strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.date-range-heading > span,
+.field-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.date-range-inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+
+.date-range-connector {
+  display: grid;
+  width: 30px;
+  height: 48px;
+  place-items: center;
+  color: #8a829f;
+  font-size: 12px;
+}
+
+.optional-date-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.optional-date-label span {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #f1eaff;
+  color: #7043c4;
+  font-size: 10px;
+  font-weight: 700;
+}
+
 .availability-note {
   margin: 0;
   padding: 14px 16px;
@@ -405,6 +476,20 @@ textarea.field-control {
 @media (max-width: 620px) {
   .schedule-fields {
     grid-template-columns: 1fr;
+  }
+
+  .date-range-group {
+    grid-column: auto;
+    padding: 13px;
+  }
+
+  .date-range-inputs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 11px;
+  }
+
+  .date-range-connector {
+    display: none;
   }
 
   .form-footer {

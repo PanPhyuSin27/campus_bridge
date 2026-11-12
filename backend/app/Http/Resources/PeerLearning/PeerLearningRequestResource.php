@@ -37,6 +37,18 @@ class PeerLearningRequestResource extends JsonResource
                     'title' => $this->customTopic->title,
                 ]
                 : null),
+            'topic_title' => $this->when(
+                $this->relationLoaded('customTopic')
+                    || $this->relationLoaded('subjectOffering'),
+                fn () => $this->customTopic?->title
+                    ?? $this->subjectOffering?->subject?->subject_name
+            ),
+            'learner' => $this->whenLoaded('learner', fn () => $this->learner
+                ? [
+                    'id' => $this->learner->id,
+                    'name' => $this->learner->name,
+                ]
+                : null),
             'status' => $this->status,
             'matches_count' => $this->whenCounted('peerLearningMatches'),
             'created_at' => $this->created_at?->toISOString(),

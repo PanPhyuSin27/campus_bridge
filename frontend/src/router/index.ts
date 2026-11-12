@@ -37,6 +37,13 @@ const router = createRouter({
             import('../features/peer-learning/pages/PeerLearningRequestsPage.vue'),
           meta: { title: 'My Learning Requests' },
         },
+        {
+          path: 'peer-learning/feed',
+          name: 'learning-needs-feed',
+          component: () =>
+            import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
+          meta: { title: 'Learning Needs Feed' },
+        },
       ],
     },
   ],

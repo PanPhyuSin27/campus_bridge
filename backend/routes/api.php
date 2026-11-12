@@ -75,6 +75,8 @@ Route::prefix('v1/peer-learning')
     ->middleware('auth:sanctum')
     ->group(function () {
 
+        Route::get('feed', [PeerLearningRequestController::class, 'feed']);
+
         Route::apiResource('requests', PeerLearningRequestController::class)
             ->parameters([
                 'requests' => 'peerLearningRequest',
