@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
+use App\Http\Controllers\Api\V1\Academic\StudentEnrollmentController;
 use App\Http\Controllers\Api\V1\Academic\SubjectController;
+use App\Http\Controllers\Api\V1\Academic\SubjectOfferingController;
 use App\Http\Controllers\Api\V1\Academic\YearLevelController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
@@ -84,6 +86,24 @@ Route::prefix('v1/academic')
         Route::apiResource(
             'subjects',
             SubjectController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'subject-offerings',
+            SubjectOfferingController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'StudentAcademicEnrollments',
+            StudentEnrollmentController::class
         );
     });
 

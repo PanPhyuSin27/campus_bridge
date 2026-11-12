@@ -18,15 +18,23 @@ use App\Repositories\Eloquent\Academic\YearLevelRepository;
 
 use App\Models\Major;
 use App\Models\Semester;
+use App\Models\StudentAcademicEnrollment;
 use App\Models\Subject;
+use App\Models\SubjectOffering;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
+use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
+use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\SubjectPolicy;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
+use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
+use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
+use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
+use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 
 class AppServiceProvider extends ServiceProvider
@@ -57,6 +65,16 @@ class AppServiceProvider extends ServiceProvider
             SubjectRepositoryInterface::class,
             SubjectRepository::class
         );
+
+        $this->app->bind(
+            SubjectOfferingRepositoryInterface::class,
+            SubjectOfferingRepository::class
+        );
+
+        $this->app->bind(
+            StudentAcademicEnrollmentRepositoryInterface::class,
+            StudentAcademicEnrollmentRepository::class
+        );
     }
 
     public function boot(): void
@@ -84,6 +102,16 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             Subject::class,
             SubjectPolicy::class
+        );
+
+        Gate::policy(
+            SubjectOffering::class,
+            SubjectOfferingPolicy::class
+        );
+
+        Gate::policy(
+            StudentAcademicEnrollment::class,
+            StudentAcademicEnrollmentPolicy::class
         );
     }
 }
