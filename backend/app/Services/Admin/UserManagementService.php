@@ -38,8 +38,6 @@ class UserManagementService
         return $user->refresh();
     }
 
-
-
     public function delete(User $user): void
     {
         // Revoke all tokens belonging to this user
@@ -48,7 +46,6 @@ class UserManagementService
         // Soft delete the user
         $user->delete();
     }
-
 
     public function getAllStudents(): LengthAwarePaginator
     {

@@ -1,12 +1,12 @@
 <?php
 
 namespace App\Providers;
-
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Gate;
 
 // Models
 use App\Models\AcademicYear;
+
 use App\Models\YearLevel;
 use App\Models\Major;
 use App\Models\Semester;
