@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, Inbox, Search, Upload, X } from '@lucide/vue'
+import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -10,6 +12,12 @@ import type { CreateStudyMaterialPayload } from '../interfaces/studyMaterial.int
 const uploadDialog = ref<HTMLDialogElement | null>(null)
 const search = ref('')
 const uploadNotice = ref('')
+const route = useRoute()
+const router = useRouter()
+
+onMounted(() => {
+  if (route.query.upload === '1') openUploadDialog()
+})
 
 function openUploadDialog(): void {
   uploadNotice.value = ''
@@ -18,6 +26,10 @@ function openUploadDialog(): void {
 
 function closeUploadDialog(): void {
   uploadDialog.value?.close()
+
+  if (route.query.upload === '1') {
+    void router.replace({ name: 'study-materials' })
+  }
 }
 
 function handleDialogClick(event: MouseEvent): void {
@@ -33,16 +45,13 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
 
 <template>
   <section class="study-materials-page" aria-labelledby="study-materials-title">
-    <header class="materials-hero">
-      <div class="hero-copy">
-        <p class="eyebrow">SHARE WHAT YOU KNOW</p>
-        <h1 id="study-materials-title">Study Materials</h1>
-        <p>Browse course resources shared by your campus community.</p>
-      </div>
-      <span class="hero-icon" aria-hidden="true">
-        <BookOpen :size="54" stroke-width="1.6" />
-      </span>
-    </header>
+    <PageHero
+      eyebrow="SHARE WHAT YOU KNOW"
+      title="Study Materials"
+      title-id="study-materials-title"
+      description="Browse course resources shared by your campus community."
+      :icon="BookOpen"
+    />
 
     <BaseCard as="section" padded class="materials-panel" aria-labelledby="browse-heading">
       <div class="panel-heading">
@@ -54,7 +63,7 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
           <p>Find notes, slides, and documents for your courses.</p>
         </div>
         <BaseButton class="upload-button" @click="openUploadDialog">
-          <Upload :size="17" aria-hidden="true" />
+          <Upload :size="15" aria-hidden="true" />
           Upload Material
         </BaseButton>
       </div>
@@ -120,66 +129,12 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
   color: var(--text);
 }
 
-.materials-hero {
-  position: relative;
-  display: flex;
-  min-height: 150px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  overflow: hidden;
-  padding: 25px 30px;
-  border: 1px solid #e2d9fc;
-  border-radius: 19px;
-  background: linear-gradient(106deg, #f2ecff, #ece1ff 57%, #d1cdfc);
-}
-
-.materials-hero::after {
-  position: absolute;
-  right: -60px;
-  bottom: -180px;
-  width: 280px;
-  height: 245px;
-  border-radius: 50%;
-  background: #fff6;
-  content: '';
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 1;
-}
-
 .eyebrow {
   margin: 0 0 7px;
   color: #6a43cc;
   font-size: 11px;
   font-weight: 850;
   letter-spacing: 0.13em;
-}
-
-.materials-hero h1 {
-  margin: 0;
-  color: #172244;
-  font-size: 30px;
-}
-
-.materials-hero .hero-copy > p:last-child {
-  margin: 8px 0 0;
-  color: #625b7c;
-}
-
-.hero-icon {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  width: 86px;
-  height: 86px;
-  flex: none;
-  place-items: center;
-  border-radius: 24px;
-  background: #ffffff8c;
-  color: #7246db;
 }
 
 .materials-panel {
@@ -340,25 +295,6 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
 }
 
 @media (max-width: 560px) {
-  .materials-hero {
-    min-height: 125px;
-    padding: 20px;
-  }
-
-  .materials-hero h1 {
-    font-size: 25px;
-  }
-
-  .hero-icon {
-    width: 62px;
-    height: 62px;
-    border-radius: 18px;
-  }
-
-  .hero-icon svg {
-    width: 38px;
-  }
-
   .panel-heading {
     flex-wrap: wrap;
   }

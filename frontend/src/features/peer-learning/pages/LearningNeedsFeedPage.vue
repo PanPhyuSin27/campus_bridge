@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Inbox, Search, X } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Handshake, Inbox, Search, X } from '@lucide/vue'
+import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -73,15 +74,13 @@ function formatDate(value: string | null): string {
 
 <template>
   <section class="learning-feed" aria-labelledby="feed-title">
-    <header class="feed-hero">
-      <div>
-        <p class="eyebrow">LEARN TOGETHER</p>
-        <h1 id="feed-title">Learning Needs Feed</h1>
-        <p class="hero-description">
-          Find learners who are looking to study the same topics as you.
-        </p>
-      </div>
-    </header>
+    <PageHero
+      eyebrow="LEARN TOGETHER"
+      title="Learning Needs Feed"
+      title-id="feed-title"
+      description="Find learners who are looking to study the same topics as you."
+      :icon="Search"
+    />
 
     <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
       <div class="feed-toolbar">
@@ -233,35 +232,6 @@ function formatDate(value: string | null): string {
   color: var(--text);
 }
 
-.feed-hero {
-  display: flex;
-  min-height: 142px;
-  align-items: center;
-  padding: 25px 30px;
-  border: 1px solid #e2d9fc;
-  border-radius: 19px;
-  background: linear-gradient(106deg, #f2ecff, #ece1ff 57%, #d1cdfc);
-}
-
-.eyebrow {
-  margin: 0 0 7px;
-  color: #6a43cc;
-  font-size: 11px;
-  font-weight: 850;
-  letter-spacing: 0.13em;
-}
-
-.feed-hero h1 {
-  margin: 0;
-  color: #172244;
-  font-size: 30px;
-}
-
-.hero-description {
-  margin: 8px 0 0;
-  color: #625b7c;
-}
-
 .feed-panel {
   display: grid;
   gap: 20px;
@@ -386,7 +356,12 @@ function formatDate(value: string | null): string {
 }
 
 .details-heading .eyebrow {
-  margin-bottom: 4px;
+  margin: 0 0 4px;
+  color: #6a43cc;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
 .details-heading h2 {
@@ -495,15 +470,6 @@ function formatDate(value: string | null): string {
 }
 
 @media (max-width: 600px) {
-  .feed-hero {
-    min-height: 120px;
-    padding: 20px;
-  }
-
-  .feed-hero h1 {
-    font-size: 25px;
-  }
-
   .feed-toolbar {
     align-items: stretch;
     flex-direction: column;

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   Eye,
   FileText,
+  Handshake,
   Inbox,
   Pencil,
   Plus,
@@ -12,6 +13,7 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import PageHero from '@/components/layout/PageHero.vue'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
 import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearningRequest'
 import type {
@@ -182,15 +184,13 @@ function formatDate(value: string | null): string {
 
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
-    <header class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow">LEARN TOGETHER</div>
-        <h1 id="peer-learning-title">Peer Learning</h1>
-        <p>
-          Ask for help with a topic and connect with learners who can support your goals.
-        </p>
-      </div>
-    </header>
+    <PageHero
+      eyebrow="LEARN TOGETHER"
+      title="Peer Learning"
+      title-id="peer-learning-title"
+      description="Ask for help with a topic and connect with learners who can support your goals."
+      :icon="Handshake"
+    />
 
     <p v-if="pageNotice" class="success-message" role="status">
       {{ pageNotice }}
@@ -426,63 +426,6 @@ function formatDate(value: string | null): string {
   display: grid;
   gap: 18px;
   color: var(--text);
-}
-
-.hero {
-  position: relative;
-  display: flex;
-  min-height: 142px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  overflow: hidden;
-  padding: 25px 30px;
-  border: 1px solid #e2d9fc;
-  border-radius: 19px;
-  background: linear-gradient(106deg, #f2ecff, #ece1ff 57%, #d1cdfc);
-}
-
-.hero::after {
-  position: absolute;
-  right: -90px;
-  bottom: -180px;
-  width: 300px;
-  height: 250px;
-  border-radius: 50%;
-  background: #fff6;
-  content: '';
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 1;
-  max-width: 570px;
-}
-
-.eyebrow {
-  color: #6a43cc;
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.17em;
-}
-
-.hero h1 {
-  margin: 5px 0;
-  color: var(--text);
-  font-size: 29px;
-}
-
-.hero p {
-  margin: 0;
-  color: #545475;
-}
-
-.hero-icon {
-  position: absolute;
-  right: 18px;
-  bottom: -8px;
-  color: #6c2dea;
-  opacity: 0.12;
 }
 
 .panel {
@@ -830,16 +773,6 @@ function formatDate(value: string | null): string {
 }
 
 @media (max-width: 650px) {
-  .hero {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 20px;
-  }
-
-  .hero h1 {
-    font-size: 24px;
-  }
-
   .requests-toolbar {
     align-items: flex-start;
     flex-direction: column;

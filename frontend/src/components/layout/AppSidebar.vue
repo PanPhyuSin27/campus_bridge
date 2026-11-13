@@ -150,10 +150,12 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Upload,
         label: 'My Uploads',
+        routeName: 'my-uploads',
       },
       {
         icon: Bookmark,
         label: 'Bookmarked Materials',
+        routeName: 'bookmarked-materials',
       },
     ],
   },

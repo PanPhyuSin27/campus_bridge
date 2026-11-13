@@ -51,6 +51,20 @@ const router = createRouter({
             import('../features/study-materials/pages/StudyMaterialsPage.vue'),
           meta: { title: 'Study Materials' },
         },
+        {
+          path: 'study-materials/my-uploads',
+          name: 'my-uploads',
+          component: () =>
+            import('../features/study-materials/pages/MyUploadsPage.vue'),
+          meta: { title: 'My Uploads' },
+        },
+        {
+          path: 'study-materials/bookmarks',
+          name: 'bookmarked-materials',
+          component: () =>
+            import('../features/study-materials/pages/BookmarkedMaterialsPage.vue'),
+          meta: { title: 'Bookmarked Materials' },
+        },
       ],
     },
   ],
