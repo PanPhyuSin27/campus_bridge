@@ -5,7 +5,6 @@ import {
   BookOpen,
   Building2,
   GraduationCap,
-  ,
   Inbox,
   MapPin,
   PackagePlus,
