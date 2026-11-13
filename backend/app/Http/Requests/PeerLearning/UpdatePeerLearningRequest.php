@@ -12,11 +12,11 @@ class UpdatePeerLearningRequest extends FormRequest
     public function authorize(): bool
     {
         $request = $this->currentRequest();
+        $user = $this->user();
 
         return $request !== null
-            && $this->user()?->role === 'student'
-            && $this->user()?->status === 'active'
-            && $request->learner_id === $this->user()->id;
+            && $user !== null
+            && $user->can('update', $request);
     }
 
     public function rules(): array

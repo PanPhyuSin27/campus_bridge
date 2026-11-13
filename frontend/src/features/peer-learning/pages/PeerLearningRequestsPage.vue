@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import {
   Eye,
   FileText,
-  Handshake,
   Inbox,
   Pencil,
   Plus,

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\PeerLearning;
 
+use App\Models\PeerLearningRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,8 +10,7 @@ class StorePeerLearningRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === 'student'
-            && $this->user()?->status === 'active';
+        return $this->user()?->can('create', PeerLearningRequest::class) ?? false;
     }
 
     public function rules(): array

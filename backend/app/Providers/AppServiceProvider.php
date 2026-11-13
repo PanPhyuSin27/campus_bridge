@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\AcademicYear;
+use App\Models\PeerLearningRequest;
 use App\Policies\Academic\AcademicYearPolicy;
+use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
@@ -97,6 +99,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             Subject::class,
             SubjectPolicy::class
+        );
+
+        Gate::policy(
+            PeerLearningRequest::class,
+            PeerLearningRequestPolicy::class
         );
     }
 }
