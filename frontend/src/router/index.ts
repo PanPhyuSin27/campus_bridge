@@ -44,6 +44,13 @@ const router = createRouter({
             import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
           meta: { title: 'Learning Needs Feed' },
         },
+        {
+          path: 'study-materials',
+          name: 'study-materials',
+          component: () =>
+            import('../features/study-materials/pages/StudyMaterialsPage.vue'),
+          meta: { title: 'Study Materials' },
+        },
       ],
     },
   ],

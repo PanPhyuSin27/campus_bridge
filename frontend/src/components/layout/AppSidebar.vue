@@ -145,6 +145,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: BookOpen,
         label: 'Browse Materials',
+        routeName: 'study-materials',
       },
       {
         icon: Upload,
