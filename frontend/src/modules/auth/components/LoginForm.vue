@@ -44,17 +44,15 @@ const onSubmit = handleSubmit(async (values) => {
   authStatus.value = ''
 
   try {
-    // Send credentials to Laravel
-    await login.mutateAsync({
+    const response = await login.mutateAsync({
       email: values.email,
       password: values.password,
     })
 
-    // Token is saved by useLogin()
     authStatus.value = 'Login successful! Redirecting...'
 
-    // Navigate to Dashboard
-    await router.replace('/')
+    const targetRoute = response.user.role === 'admin' ? '/admin/dashboard' : '/dashboard'
+    await router.replace(targetRoute)
 
   } catch (error) {
     if (axios.isAxiosError(error)) {

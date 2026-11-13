@@ -16,6 +16,7 @@ import {
   Heart,
   House,
   Inbox,
+  LayoutDashboard,
   LogOut,
   MapPin,
   Package,
@@ -25,6 +26,7 @@ import {
   Sparkles,
   Upload,
   UserRound,
+  Users,
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
@@ -210,8 +212,19 @@ const adminGroup: NavigationGroup = {
   label: 'ADMINISTRATION',
   items: [
     {
+      icon: LayoutDashboard,
+      label: 'Admin Dashboard',
+      routeName: 'admin-dashboard',
+    },
+    {
+      icon: Users,
+      label: 'Student Management',
+      routeName: 'admin-students',
+    },
+    {
       icon: Building2,
       label: 'Academic Management',
+      routeName: 'admin-academics',
     },
     {
       icon: MapPin,
