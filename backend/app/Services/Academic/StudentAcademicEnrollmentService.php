@@ -1,6 +1,8 @@
 <?php
 
 namespace App\Services\Academic;
+use App\Models\AcademicYear;
+use Illuminate\Validation\ValidationException;
 
 use App\Models\StudentAcademicEnrollment;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
@@ -28,7 +30,20 @@ class StudentAcademicEnrollmentService
     {
         return $this->enrollmentRepository->findById($id);
     }
+    
+    /*  validation for the academic years */
+    private function validateActiveAcademicYear(int $academicYearId): void
+    {
+        $academicYear = AcademicYear::findOrFail($academicYearId);
 
+        if (!$academicYear->is_active) {
+            throw ValidationException::withMessages([
+                'academic_year_id' => [
+                    'Cannot enroll because the academic year is inactive.'
+                ],
+            ]);
+        }
+    }
     /**
      * Create a new student academic enrollment.
      */
@@ -36,8 +51,11 @@ class StudentAcademicEnrollmentService
     {
         return DB::transaction(function () use ($data) {
 
-            return $this->enrollmentRepository->create($data);
+            $this->validateActiveAcademicYear(
+                (int) $data['academic_year_id']
+            );
 
+            return $this->enrollmentRepository->create($data);
         });
     }
 
@@ -50,11 +68,17 @@ class StudentAcademicEnrollmentService
     ): StudentAcademicEnrollment {
         return DB::transaction(function () use ($enrollment, $data) {
 
+            $academicYearId = (int) (
+                $data['academic_year_id']
+                ?? $enrollment->academic_year_id
+            );
+
+            $this->validateActiveAcademicYear($academicYearId);
+
             return $this->enrollmentRepository->update(
                 $enrollment,
                 $data
             );
-
         });
     }
 

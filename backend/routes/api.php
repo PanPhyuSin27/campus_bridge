@@ -16,14 +16,12 @@ use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 
-/*
-=======
-use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
-use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
-use App\Http\Controllers\Api\V1\Profile\ProfileController;
 
->>>>>>> ef2497540feeca11ec36e5528762a7d7db45644e
-// Authentication Routes
+// use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
+// use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+
+
+
 Route::prefix('v1/auth')->group(function () {
 
     Route::post('/register', RegisterController::class)
@@ -36,9 +34,11 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::post('/logout', LogoutController::class);
 
-        Route::get('/me', MeController::class);
+       Route::get('/me', MeController::class)
+    ->middleware('active');
     });
-});*/
+
+});
 
 Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'role:admin'])
@@ -55,9 +55,12 @@ Route::prefix('v1/admin')
         Route::get('/me', MeController::class);
     });
 
-
 Route::prefix('v1/admin')
-    ->middleware(['auth:sanctum', 'role:admin'])
+    ->middleware([
+        'auth:sanctum',
+        'active',
+        'role:admin',
+    ])
     ->group(function () {
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
@@ -68,7 +71,10 @@ Route::prefix('v1/admin')
 // Academic Year Routes
 // Academic Management API
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware([
+        'auth:sanctum',
+        'active',
+    ])
     ->group(function () {
 
         Route::apiResource(
@@ -157,7 +163,7 @@ Route::prefix('v1/academic')
     ->middleware('auth:sanctum')
     ->group(function () {
         Route::apiResource(
-            'StudentAcademicEnrollments',
+            'studentacademicenrollments',
             StudentEnrollmentController::class
         );
     });

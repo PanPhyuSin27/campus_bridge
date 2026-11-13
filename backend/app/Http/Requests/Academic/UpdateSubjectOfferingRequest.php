@@ -22,6 +22,9 @@ class UpdateSubjectOfferingRequest extends FormRequest
                 'required',
                 'integer',
                 'exists:academic_years,id',
+
+                Rule::exists('academic_years', 'id')
+                    ->where('is_active', true),
             ],
 
             'year_level_id' => [
@@ -86,6 +89,13 @@ class UpdateSubjectOfferingRequest extends FormRequest
                     )
                     ->ignore($subjectOfferingId),
             ],
+        ];
+    }
+    public function messages(): array
+    {
+        return [
+            'academic_year_id.exists' =>
+                'Selected academic year is inactive or does not exist.',
         ];
     }
 }

@@ -7,12 +7,9 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "cloudinary/cloudinary_php": "*",
+        "cloudinary/cloudinary_php": "^3.3",
         "laravel/framework": "^13.17",
-<<<<<<< HEAD
-=======
         "laravel/sanctum": "^4.4",
->>>>>>> ef2497540feeca11ec36e5528762a7d7db45644e
         "laravel/tinker": "^3.0"
     },
     "require-dev": {

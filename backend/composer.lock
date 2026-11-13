@@ -4,11 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-<<<<<<< HEAD
-    "content-hash": "cda2add6397422fb1a2eb5b9207f1575",
-=======
-    "content-hash": "dfd8ce38de7f6edf597055924284047e",
->>>>>>> ef2497540feeca11ec36e5528762a7d7db45644e
+    "content-hash": "63fb894f8cb1db847bbe4e62ae44233b",
     "packages": [
         {
             "name": "brick/math",
@@ -1476,9 +1472,6 @@
             "support": {
                 "source": "https://github.com/laravel/prompts/tree/v0.3.26"
             },
-<<<<<<< HEAD
-            "time": "2026-10-09T14:45:13+00:00"
-=======
             "time": "2026-11-09T16:07:10+00:00"
         },
         {
@@ -1544,7 +1537,6 @@
                 "source": "https://github.com/laravel/sanctum"
             },
             "time": "2026-06-23T18:26:55+00:00"
->>>>>>> ef2497540feeca11ec36e5528762a7d7db45644e
         },
         {
             "name": "laravel/serializable-closure",
@@ -8661,5 +8653,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
