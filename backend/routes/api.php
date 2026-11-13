@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
+use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 
 // Authentication Routes
 Route::prefix('v1/auth')->group(function () {
@@ -101,6 +102,13 @@ Route::prefix('v1/profile')
             ProfileController::class,
             'uploadAvatar'
         ])->name('api.v1.profile.avatar.upload');
+    });
+
+Route::prefix('v1/study-materials')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::post('/', [StudyMaterialController::class, 'store'])
+            ->name('api.v1.study-materials.store');
     });
 
 Route::prefix('v1/academic')
