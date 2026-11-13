@@ -16,16 +16,18 @@ class CloudinaryService
     }
 
     /**
-     * Upload image to Cloudinary.
+     * Upload one image to Cloudinary.
      */
-    public function uploadImage(UploadedFile $file): array
-    {
+    public function uploadImage(
+        UploadedFile $file,
+        string $folder = 'campus_bridge/student_avatars'
+    ): array {
         $result = $this->cloudinary
             ->uploadApi()
             ->upload(
                 $file->getRealPath(),
                 [
-                    'folder' => 'campus_bridge/student_avatars',
+                    'folder' => $folder,
                     'resource_type' => 'image',
                 ]
             );
@@ -34,11 +36,13 @@ class CloudinaryService
             'public_id' => $result['public_id'],
             'asset_id' => $result['asset_id'],
             'secure_url' => $result['secure_url'],
+            'resource_type' => $result['resource_type'] ?? 'image',
+            'delivery_type' => $result['type'] ?? 'upload',
         ];
     }
 
     /**
-     * Delete image from Cloudinary.
+     * Delete one image from Cloudinary.
      */
     public function deleteImage(string $publicId): void
     {

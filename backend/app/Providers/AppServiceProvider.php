@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AcademicYear;
+use App\Models\CampusLocation;
 use App\Policies\Academic\AcademicYearPolicy;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
@@ -20,17 +21,30 @@ use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Eloquent\Academic\YearLevelRepository;
 
 use App\Models\Major;
+use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceListing;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
+use App\Policies\CampusLocationPolicy;
+use App\Policies\MarketplaceCategoryPolicy;
+use App\Policies\MarketplaceListingPolicy;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
+use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository as CampusEloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository as MarketplaceEloquentMarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -60,6 +74,18 @@ class AppServiceProvider extends ServiceProvider
             SubjectRepositoryInterface::class,
             SubjectRepository::class
         );
+        $this->app->bind(
+            CampusLocationRepositoryInterface::class,
+            CampusEloquentCampusLocationRepository::class
+        );
+        $this->app->bind(
+            MarketplaceCategoryRepositoryInterface::class,
+            MarketplaceEloquentMarketplaceCategoryRepository::class
+        );
+        $this->app->bind(
+            MarketplaceListingRepositoryInterface::class,
+            EloquentMarketplaceListingRepository::class
+        );
     }
 
     public function boot(): void
@@ -87,6 +113,18 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             Subject::class,
             SubjectPolicy::class
+        );
+        Gate::policy(
+            CampusLocation::class,
+            CampusLocationPolicy::class
+        );
+        Gate::policy(
+            MarketplaceCategory::class,
+            MarketplaceCategoryPolicy::class
+        );
+        Gate::policy(
+            MarketplaceListing::class,
+            MarketplaceListingPolicy::class
         );
     }
 }
