@@ -6,9 +6,17 @@ export interface AdminStudent {
   id: number
   name: string
   email: string
-  role: 'student' | 'admin'
+  role: 'student'
   status: StudentStatus
   created_at: string
+}
+
+export interface CreateStudentPayload {
+  name: string
+  email: string
+  student_number: string
+  password: string
+  password_confirmation: string
 }
 
 export interface LaravelPaginatedResponse<T> {
@@ -32,7 +40,6 @@ export interface StudentUpdatePayload {
   email?: string
   password?: string
   status?: StudentStatus
-  role?: 'student' | 'admin'
 }
 
 export async function fetchStudents(
@@ -66,6 +73,14 @@ export async function fetchAllStudents(): Promise<AdminStudent[]> {
   })
 
   return students
+}
+
+export async function createStudent(
+  payload: CreateStudentPayload,
+): Promise<AdminStudent> {
+  const response = await http.post<{ user: AdminStudent }>('/admin/students', payload)
+
+  return response.data.user
 }
 
 export async function updateStudent(
