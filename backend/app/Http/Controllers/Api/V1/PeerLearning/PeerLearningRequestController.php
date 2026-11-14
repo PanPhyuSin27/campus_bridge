@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Api\V1\PeerLearning;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PeerLearning\IndexLearningNeedsFeedRequest;
 use App\Http\Requests\PeerLearning\IndexPeerLearningRequest;
 use App\Http\Requests\PeerLearning\StorePeerLearningRequest;
 use App\Http\Requests\PeerLearning\UpdatePeerLearningRequest;
 use App\Http\Resources\PeerLearning\PeerLearningRequestResource;
 use App\Models\PeerLearningRequest as PeerLearningRequestModel;
-use App\Models\User;
 use App\Services\PeerLearning\PeerLearningRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,17 +35,33 @@ class PeerLearningRequestController extends Controller
         return PeerLearningRequestResource::collection($requests);
     }
 
+    public function feed(IndexLearningNeedsFeedRequest $request)
+    {
+        $filters = $request->validated();
+        $perPage = $filters['per_page'] ?? null;
+
+        unset($filters['per_page']);
+
+        $requests = $this->service->getOpenRequestsForFeed(
+            (int) $request->user()->getAuthIdentifier(),
+            $filters,
+            $perPage
+        );
+
+        return PeerLearningRequestResource::collection($requests);
+    }
+
     public function store(StorePeerLearningRequest $request): JsonResponse
     {
-        $learner = $this->activeStudent($request);
+        $learnerId = (int) $request->user()->getAuthIdentifier();
 
         $created = $this->service->createForLearner(
-            $learner->id,
+            $learnerId,
             $request->validated()
         );
 
         $record = $this->service->getByIdForLearner(
-            $learner->id,
+            $learnerId,
             $created->id
         );
 
@@ -58,10 +74,10 @@ class PeerLearningRequestController extends Controller
         Request $request,
         PeerLearningRequestModel $peerLearningRequest
     ): PeerLearningRequestResource {
-        $learner = $this->activeStudent($request);
+        $this->authorize('view', $peerLearningRequest);
 
         $record = $this->service->getByIdForLearner(
-            $learner->id,
+            (int) $request->user()->getAuthIdentifier(),
             $peerLearningRequest->id
         );
 
@@ -72,16 +88,16 @@ class PeerLearningRequestController extends Controller
         UpdatePeerLearningRequest $request,
         PeerLearningRequestModel $peerLearningRequest
     ): PeerLearningRequestResource {
-        $learner = $this->activeStudent($request);
+        $learnerId = (int) $request->user()->getAuthIdentifier();
 
         $this->service->updateForLearner(
-            $learner->id,
+            $learnerId,
             $peerLearningRequest->id,
             $request->validated()
         );
 
         $record = $this->service->getByIdForLearner(
-            $learner->id,
+            $learnerId,
             $peerLearningRequest->id
         );
 
@@ -92,10 +108,10 @@ class PeerLearningRequestController extends Controller
         Request $request,
         PeerLearningRequestModel $peerLearningRequest
     ): JsonResponse {
-        $learner = $this->activeStudent($request);
+        $this->authorize('delete', $peerLearningRequest);
 
         $deleted = $this->service->deleteForLearner(
-            $learner->id,
+            (int) $request->user()->getAuthIdentifier(),
             $peerLearningRequest->id
         );
 
@@ -108,19 +124,5 @@ class PeerLearningRequestController extends Controller
         return response()->json([
             'message' => 'Learning request deleted.',
         ]);
-    }
-
-    private function activeStudent(Request $request): User
-    {
-        $user = $request->user();
-
-        abort_unless(
-            $user instanceof User
-                && $user->role === 'student'
-                && $user->status === 'active',
-            403
-        );
-
-        return $user;
     }
 }

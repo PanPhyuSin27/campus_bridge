@@ -4,10 +4,23 @@ import type {
   LaravelResourceResponse,
 } from '../interfaces/apiResponse.interface'
 import type {
+  LearningNeedFeedItem,
+  LearningNeedsFeedFilters,
   CreatePeerLearningRequestPayload,
   PeerLearningRequest,
   PeerLearningRequestFilters,
+  UpdatePeerLearningRequestPayload,
 } from '../interfaces/peerLearningRequest.interface'
+
+export async function fetchLearningNeedsFeed(
+  filters: LearningNeedsFeedFilters = {},
+): Promise<LaravelPaginatedResponse<LearningNeedFeedItem>> {
+  const response = await http.get<
+    LaravelPaginatedResponse<LearningNeedFeedItem>
+  >('/peer-learning/feed', { params: filters })
+
+  return response.data
+}
 
 export async function fetchPeerLearningRequests(
   filters: PeerLearningRequestFilters = {},
@@ -27,4 +40,20 @@ export async function createPeerLearningRequest(
   >('/peer-learning/requests', payload)
 
   return response.data.data
+}
+
+export async function updatePeerLearningRequest(
+  id: number,
+  payload: UpdatePeerLearningRequestPayload,
+): Promise<PeerLearningRequest> {
+  const response = await http.patch<LaravelResourceResponse<PeerLearningRequest>>(
+    `/peer-learning/requests/${id}`,
+    payload,
+  )
+
+  return response.data.data
+}
+
+export async function deletePeerLearningRequest(id: number): Promise<void> {
+  await http.delete(`/peer-learning/requests/${id}`)
 }

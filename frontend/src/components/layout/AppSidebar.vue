@@ -147,14 +147,17 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: BookOpen,
         label: 'Browse Materials',
+        routeName: 'study-materials',
       },
       {
         icon: Upload,
         label: 'My Uploads',
+        routeName: 'my-uploads',
       },
       {
         icon: Bookmark,
         label: 'Bookmarked Materials',
+        routeName: 'bookmarked-materials',
       },
     ],
   },
@@ -169,10 +172,12 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: FileText,
         label: 'My Learning Requests',
+        routeName: 'peer-learning-requests',
       },
       {
         icon: Search,
         label: 'Learning Needs Feed',
+        routeName: 'learning-needs-feed',
       },
       {
         icon: Sparkles,

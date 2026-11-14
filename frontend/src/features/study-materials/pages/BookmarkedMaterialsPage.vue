@@ -1,0 +1,431 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import { Bookmark, BookOpen, Inbox, Search, X } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
+import PageHero from '@/components/layout/PageHero.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BookmarkedMaterialCard from '../components/BookmarkedMaterialCard.vue'
+import { bookmarkedMaterialsPreview } from '../data/bookmarkedMaterialsPreview.data'
+import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
+
+const search = ref('')
+const notice = ref('')
+const selectedMaterial = ref<BookmarkedStudyMaterial | null>(null)
+const detailsDialog = ref<HTMLDialogElement | null>(null)
+const bookmarks = ref<BookmarkedStudyMaterial[]>([...bookmarkedMaterialsPreview])
+
+const filteredBookmarks = computed(() => {
+  const term = search.value.trim().toLocaleLowerCase()
+  if (!term) return bookmarks.value
+
+  return bookmarks.value.filter((material) =>
+    [
+      material.title,
+      material.description ?? '',
+      material.original_filename,
+      material.uploader?.name ?? '',
+      String(material.subject_offering_id),
+    ].some((value) => value.toLocaleLowerCase().includes(term)),
+  )
+})
+
+async function showDetails(material: BookmarkedStudyMaterial): Promise<void> {
+  selectedMaterial.value = material
+  await nextTick()
+  if (detailsDialog.value && !detailsDialog.value.open) detailsDialog.value.showModal()
+}
+
+function closeDetails(): void {
+  detailsDialog.value?.close()
+}
+
+function handleDialogClick(event: MouseEvent): void {
+  if (event.target === detailsDialog.value) closeDetails()
+}
+
+function removeBookmark(material: BookmarkedStudyMaterial): void {
+  bookmarks.value = bookmarks.value.filter(({ id }) => id !== material.id)
+  notice.value = 'Removed from this preview. Bookmark changes will persist when the backend endpoint is connected.'
+}
+
+function formatDate(value: string | null): string {
+  if (!value) return 'Date unavailable'
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value))
+}
+
+function formatFileSize(size: number): string {
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+</script>
+
+<template>
+  <section class="bookmarked-page" aria-labelledby="bookmarked-title">
+    <PageHero
+      eyebrow="STUDY MATERIALS"
+      title="Bookmarked Materials"
+      title-id="bookmarked-title"
+      description="Keep useful class notes and resources close at hand."
+      :icon="Bookmark"
+    />
+
+    <p class="preview-notice" role="status">
+      These cards use preview data. Your saved materials will appear here when bookmarks are connected to the backend.
+    </p>
+
+    <BaseCard as="section" padded class="bookmarks-panel" aria-labelledby="bookmarks-list-title">
+      <div class="panel-heading">
+        <div class="heading-icon" aria-hidden="true"><BookOpen :size="20" /></div>
+        <div class="heading-copy">
+          <h2 id="bookmarks-list-title">Saved resources</h2>
+          <p>{{ bookmarks.length }} sample bookmarks</p>
+        </div>
+        <RouterLink class="browse-link" :to="{ name: 'study-materials' }">
+          Browse Materials
+        </RouterLink>
+      </div>
+
+      <div class="bookmarks-toolbar">
+        <label class="search-field">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search bookmarked materials</span>
+          <input v-model="search" type="search" placeholder="Search titles, files, or learners..." />
+        </label>
+        <span class="result-count">{{ filteredBookmarks.length }} shown</span>
+      </div>
+
+      <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
+
+      <BaseEmptyState
+        v-if="filteredBookmarks.length === 0"
+        :title="search.trim() ? 'No matching bookmarks' : 'No bookmarked materials yet'"
+        :description="search.trim()
+          ? 'Try a different title, filename, learner, or offering ID.'
+          : 'Bookmark an active resource from Browse Materials to save it here.'"
+      >
+        <template #icon><Inbox :size="38" /></template>
+        <template #action>
+          <RouterLink class="empty-browse-link" :to="{ name: 'study-materials' }">
+            Browse Materials
+          </RouterLink>
+        </template>
+      </BaseEmptyState>
+
+      <div v-else class="bookmarks-grid">
+        <BookmarkedMaterialCard
+          v-for="material in filteredBookmarks"
+          :key="material.id"
+          :material="material"
+          @view="showDetails"
+          @remove-bookmark="removeBookmark"
+        />
+      </div>
+    </BaseCard>
+
+    <dialog
+      ref="detailsDialog"
+      class="details-dialog"
+      aria-labelledby="bookmark-details-title"
+      @click="handleDialogClick"
+    >
+      <section v-if="selectedMaterial" class="details-shell">
+        <header class="details-heading">
+          <div>
+            <p class="eyebrow">BOOKMARKED RESOURCE</p>
+            <h2 id="bookmark-details-title">{{ selectedMaterial.title }}</h2>
+          </div>
+          <button class="close-button" type="button" aria-label="Close details" @click="closeDetails">
+            <X :size="19" aria-hidden="true" />
+          </button>
+        </header>
+        <div class="details-content">
+          <p class="details-description">
+            {{ selectedMaterial.description || 'No description provided.' }}
+          </p>
+          <dl class="details-list">
+            <div><dt>Subject offering</dt><dd>#{{ selectedMaterial.subject_offering_id }}</dd></div>
+            <div><dt>Shared by</dt><dd>{{ selectedMaterial.uploader?.name || 'Campus learner' }}</dd></div>
+            <div><dt>Filename</dt><dd>{{ selectedMaterial.original_filename }}</dd></div>
+            <div><dt>File type</dt><dd>{{ selectedMaterial.file_type.toUpperCase() }}</dd></div>
+            <div><dt>File size</dt><dd>{{ formatFileSize(selectedMaterial.file_size) }}</dd></div>
+            <div><dt>Bookmarked</dt><dd>{{ formatDate(selectedMaterial.bookmarked_at) }}</dd></div>
+          </dl>
+        </div>
+      </section>
+    </dialog>
+  </section>
+</template>
+
+<style scoped>
+.bookmarked-page {
+  display: grid;
+  gap: 17px;
+  color: var(--text);
+}
+
+.heading-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.preview-notice,
+.action-notice {
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #ded4ff;
+  border-radius: 11px;
+  background: #f8f5ff;
+  color: #5936a8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.bookmarks-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.heading-icon {
+  width: 45px;
+  height: 45px;
+  border-radius: 13px;
+  background: #f1eaff;
+  color: #7039dd;
+}
+
+.heading-copy {
+  min-width: 0;
+}
+
+.heading-copy h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+}
+
+.heading-copy p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.browse-link,
+.empty-browse-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid #a68af9;
+  border-radius: 10px;
+  background: #fff;
+  color: #6427d4;
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.empty-browse-link {
+  margin: 15px auto 0;
+}
+
+.browse-link:hover,
+.empty-browse-link:hover {
+  background: #f8f5ff;
+}
+
+.browse-link:focus-visible,
+.empty-browse-link:focus-visible,
+.close-button:focus-visible {
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
+}
+
+.bookmarks-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.search-field {
+  display: flex;
+  width: min(440px, 100%);
+  min-width: 0;
+  min-height: 43px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 11px;
+  background: #fff;
+  color: #817998;
+}
+
+.search-field:focus-within {
+  border-color: #966cf0;
+  box-shadow: 0 0 0 3px #966cf01a;
+}
+
+.search-field input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.result-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bookmarks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  align-items: stretch;
+  gap: 15px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.details-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(560px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #e7e0f5;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 80px #21134230;
+}
+
+.details-dialog::backdrop {
+  background: #17112b75;
+  backdrop-filter: blur(6px);
+}
+
+.details-shell {
+  overflow: hidden;
+}
+
+.details-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
+}
+
+.details-heading h2 {
+  margin: 0;
+  color: #172244;
+  font-size: 21px;
+  overflow-wrap: anywhere;
+}
+
+.close-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #6335c5;
+  cursor: pointer;
+}
+
+.details-content {
+  padding: 22px;
+}
+
+.details-description {
+  margin: 0 0 18px;
+  color: #6f6981;
+  line-height: 1.6;
+}
+
+.details-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.details-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid #f0edf6;
+}
+
+.details-list dt {
+  color: #77718b;
+  font-size: 12px;
+}
+
+.details-list dd {
+  margin: 0;
+  color: #292345;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .heading-copy {
+    flex: 1;
+  }
+
+  .browse-link {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
+  .bookmarks-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .search-field {
+    width: 100%;
+  }
+}
+</style>

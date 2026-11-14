@@ -2,14 +2,14 @@
 
 namespace App\Http\Requests\PeerLearning;
 
+use App\Models\PeerLearningRequest;
 use Illuminate\Foundation\Http\FormRequest;
 
 class IndexPeerLearningRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === 'student'
-            && $this->user()?->status === 'active';
+        return $this->user()?->can('viewAny', PeerLearningRequest::class) ?? false;
     }
 
     public function rules(): array

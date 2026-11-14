@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\PeerLearning;
 
+use App\Models\PeerLearningRequest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,8 +10,7 @@ class StorePeerLearningRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === 'student'
-            && $this->user()?->status === 'active';
+        return $this->user()?->can('create', PeerLearningRequest::class) ?? false;
     }
 
     public function rules(): array
@@ -34,13 +34,34 @@ class StorePeerLearningRequest extends FormRequest
             ],
 
             'title' => ['required', 'string', 'max:180'],
-            'description' => ['nullable', 'string'],
+            'description' => ['required', 'string'],
             'learning_goal' => ['nullable', 'string'],
             'preferred_mode' => [
                 'sometimes',
                 Rule::in(['online', 'in_person', 'either']),
             ],
             'preferred_availability' => ['nullable', 'string'],
+            'preferred_start_date' => [
+                'nullable',
+                'required_with:preferred_end_date,preferred_start_time,preferred_end_time',
+                'date_format:Y-m-d',
+            ],
+            'preferred_end_date' => [
+                'nullable',
+                'date_format:Y-m-d',
+                'after_or_equal:preferred_start_date',
+            ],
+            'preferred_start_time' => [
+                'nullable',
+                'required_with:preferred_start_date,preferred_end_date,preferred_end_time',
+                'date_format:H:i',
+            ],
+            'preferred_end_time' => [
+                'nullable',
+                'required_with:preferred_start_date,preferred_end_date,preferred_start_time',
+                'date_format:H:i',
+                'after:preferred_start_time',
+            ],
 
             'campus_location_id' => [
                 'nullable',

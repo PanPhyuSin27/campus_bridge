@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Models\AcademicYear;
+use App\Models\PeerLearningRequest;
 use App\Policies\Academic\AcademicYearPolicy;
+use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
@@ -22,15 +24,19 @@ use App\Repositories\Eloquent\Academic\YearLevelRepository;
 use App\Models\Major;
 use App\Models\Semester;
 use App\Models\Subject;
+use App\Models\StudyMaterial;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
+use App\Policies\StudyMaterial\StudyMaterialPolicy;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -60,6 +66,21 @@ class AppServiceProvider extends ServiceProvider
             SubjectRepositoryInterface::class,
             SubjectRepository::class
         );
+
+        $this->app->bind(
+            PeerLearningRequestRepositoryInterface::class,
+            PeerLearningRequestRepository::class
+        );
+
+        $this->app->bind(
+            CustomTopicRepositoryInterface::class,
+            CustomTopicRepository::class
+        );
+
+        $this->app->bind(
+            StudyMaterialRepositoryInterface::class,
+            StudyMaterialRepository::class
+        );
     }
 
     public function boot(): void
@@ -87,6 +108,16 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             Subject::class,
             SubjectPolicy::class
+        );
+
+        Gate::policy(
+            PeerLearningRequest::class,
+            PeerLearningRequestPolicy::class
+        );
+
+        Gate::policy(
+            StudyMaterial::class,
+            StudyMaterialPolicy::class
         );
     }
 }

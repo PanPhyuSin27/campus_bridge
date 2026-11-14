@@ -53,7 +53,6 @@ class AuthService
             throw new AuthorizationException("Your Account is not active");
         }
         $token = $user->createToken('auth-token')->plainTextToken;
-        $token = $user->createToken('auth-token')->plainTextToken;
 
         return [
             'user' => $user,
