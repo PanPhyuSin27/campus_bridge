@@ -11,6 +11,7 @@ import {
   fetchAllStudents,
   updateStudent,
   type AdminStudent,
+  type StudentUpdatePayload,
 } from '@/features/admin/api/adminStudents.api'
 
 const queryClient = useQueryClient()
@@ -90,7 +91,7 @@ watch(
 )
 
 const updateMutation = useMutation({
-  mutationFn: ({ studentId, payload }: { studentId: number; payload: Partial<AdminStudent> }) =>
+  mutationFn: ({ studentId, payload }: { studentId: number; payload: StudentUpdatePayload }) =>
     updateStudent(studentId, payload),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: ['admin-students'] })
@@ -127,7 +128,7 @@ async function saveStudentChanges() {
 }
 
 async function toggleStudentStatus(student: AdminStudent) {
-  const nextStatus = student.status === 'suspended' ? 'active' : 'suspended'
+  const nextStatus = student.status === 'active' ? 'suspended' : 'active'
 
   await updateMutation.mutateAsync({
     studentId: student.id,
@@ -136,7 +137,7 @@ async function toggleStudentStatus(student: AdminStudent) {
 }
 
 async function handleDelete(student: AdminStudent) {
-  if (!window.confirm(`Delete ${student.name}? This action cannot be undone.`)) {
+  if (!window.confirm(`Soft-delete ${student.name}'s account?`)) {
     return
   }
 
@@ -268,7 +269,7 @@ const statusOptions = [
             :disabled="updateMutation.isPending.value"
             @click="toggleStudentStatus(selectedStudent)"
           >
-            {{ selectedStudent.status === 'suspended' ? 'Reactivate' : 'Suspend' }}
+            {{ selectedStudent.status === 'active' ? 'Suspend' : 'Activate' }}
           </BaseButton>
 
           <BaseButton
