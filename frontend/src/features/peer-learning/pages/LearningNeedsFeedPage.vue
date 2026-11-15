@@ -59,12 +59,6 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === detailsDialog.value) {
-    closeDetails()
-  }
-}
-
 function formatDate(value: string | null): string {
   if (!value) return 'Not specified'
   const [year, month, day] = value.slice(0, 10).split('-')
@@ -158,7 +152,7 @@ function formatDate(value: string | null): string {
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="details-title"
-      @click="handleDialogClick"
+      @cancel.prevent
       @close="selectedRequest = null"
     >
       <section v-if="selectedRequest" class="details-shell">

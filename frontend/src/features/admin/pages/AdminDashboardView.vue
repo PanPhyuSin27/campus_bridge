@@ -33,7 +33,6 @@ const createMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard-students'] }),
     ])
     showCreatedNotice.value = true
-    createDialog.value?.close()
   },
 })
 
@@ -80,12 +79,6 @@ function closeCreateDialog(): void {
 function handleDialogClose(): void {
   formKey.value += 1
   createMutation.reset()
-}
-
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === createDialog.value) {
-    closeCreateDialog()
-  }
 }
 
 function handleCreateStudent(payload: CreateStudentPayload): void {
@@ -217,7 +210,7 @@ const createErrorMessage = computed(() => {
       ref="createDialog"
       class="create-dialog"
       aria-labelledby="create-student-title"
-      @click="handleDialogClick"
+      @cancel.prevent
       @close="handleDialogClose"
     >
       <BaseCard as="section" padded class="dialog-card">

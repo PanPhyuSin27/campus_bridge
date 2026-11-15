@@ -81,20 +81,12 @@ watch(isCreateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was created.'
-
-  if (createDialog.value?.open) {
-    createDialog.value.close()
-  }
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was updated.'
-
-  if (createDialog.value?.open) {
-    createDialog.value.close()
-  }
 })
 
 watch(isDeleteSuccess, (success) => {
@@ -140,12 +132,6 @@ function handleDialogClose(): void {
   activeRequest.value = null
   formKey.value += 1
   resetMutations()
-}
-
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === createDialog.value) {
-    closeCreateDialog()
-  }
 }
 
 function handleFormSubmit(payload: CreatePeerLearningRequestPayload): void {
@@ -316,7 +302,7 @@ function formatDate(value: string | null): string {
       ref="createDialog"
       class="create-dialog"
       aria-labelledby="request-dialog-title"
-      @click="handleDialogClick"
+      @cancel.prevent
       @close="handleDialogClose"
     >
       <section class="dialog-shell" aria-labelledby="request-dialog-title">

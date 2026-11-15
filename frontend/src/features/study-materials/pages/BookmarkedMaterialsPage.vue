@@ -40,10 +40,6 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === detailsDialog.value) closeDetails()
-}
-
 function removeBookmark(material: BookmarkedStudyMaterial): void {
   bookmarks.value = bookmarks.value.filter(({ id }) => id !== material.id)
   notice.value = 'Removed from this preview. Bookmark changes will persist when the backend endpoint is connected.'
@@ -127,7 +123,7 @@ function formatFileSize(size: number): string {
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="bookmark-details-title"
-      @click="handleDialogClick"
+      @cancel.prevent
     >
       <section v-if="selectedMaterial" class="details-shell">
         <header class="details-heading">

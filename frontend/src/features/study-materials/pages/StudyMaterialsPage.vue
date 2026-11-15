@@ -32,12 +32,6 @@ function closeUploadDialog(): void {
   }
 }
 
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === uploadDialog.value) {
-    closeUploadDialog()
-  }
-}
-
 function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
   uploadNotice.value = 'The upload form is ready. File upload will be connected next.'
 }
@@ -98,7 +92,7 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
       ref="uploadDialog"
       class="upload-dialog"
       aria-labelledby="upload-dialog-title"
-      @click="handleDialogClick"
+      @cancel.prevent
     >
       <section class="dialog-shell">
         <header class="dialog-heading">

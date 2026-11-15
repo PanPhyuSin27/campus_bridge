@@ -41,10 +41,6 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
-function handleDialogClick(event: MouseEvent): void {
-  if (event.target === detailsDialog.value) closeDetails()
-}
-
 function explainBackendPending(action: 'edit' | 'delete'): void {
   notice.value = action === 'edit'
     ? 'Editing and file replacement will be connected when the backend endpoints are ready.'
@@ -129,7 +125,7 @@ function formatFileSize(size: number): string {
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="upload-details-title"
-      @click="handleDialogClick"
+      @cancel.prevent
     >
       <section v-if="selectedMaterial" class="details-shell">
         <header class="details-heading">
