@@ -1,5 +1,10 @@
 <?php
 
+
+
+use App\Http\Controllers\Api\V1\Auth\RegisterController;
+
+
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
@@ -7,12 +12,19 @@ use App\Http\Controllers\Api\V1\Academic\StudentEnrollmentController;
 use App\Http\Controllers\Api\V1\Academic\SubjectController;
 use App\Http\Controllers\Api\V1\Academic\SubjectOfferingController;
 use App\Http\Controllers\Api\V1\Academic\YearLevelController;
+use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
+use App\Http\Controllers\Api\V1\Auth\ForgotPasswordController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
-use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
+use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
+use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
+use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 use Illuminate\Support\Facades\Route;
@@ -31,8 +43,22 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::get('/me', MeController::class)
             ->middleware('active');
+        Route::get('/me', MeController::class)
+            ->middleware('active');
     });
+});
 
+Route::prefix('v1/auth')->group(function () {
+
+    Route::post(
+        '/forgot-password',
+        [PasswordResetController::class, 'forgotPassword']
+    )->middleware('throttle:3,1');
+
+    Route::post(
+        '/reset-password',
+        [PasswordResetController::class, 'resetPassword']
+    )->middleware('throttle:5,1');
 });
 
 Route::prefix('v1/admin')
@@ -44,6 +70,7 @@ Route::prefix('v1/admin')
 
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
+
 Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/logout', LogoutController::class);
@@ -56,10 +83,23 @@ Route::prefix('v1/admin')
         'auth:sanctum',
         'active',
         'role:admin',
-    ])
+    ])->group(function () {
+
+        Route::post('/logout', LogoutController::class);
+
+        Route::get('/me', MeController::class);
+    });
+
+
+
+Route::prefix('v1/admin')
+    ->middleware(['auth:sanctum', 'role:admin'])
+
     ->group(function () {
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
+
+
 
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
@@ -155,6 +195,7 @@ Route::prefix('v1/academic')
         );
     });
 
+
 Route::prefix('v1/academic')
     ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
@@ -172,3 +213,47 @@ Route::prefix('v1/academic')
             StudentEnrollmentController::class
         );
     });
+
+
+
+Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
+
+    // Student and Admin: Active location dropdown
+    Route::get(
+        '/campus/locations/active',
+        [CampusLocationController::class, 'activeLocations']
+    );
+
+    // Admin: Campus location CRUD
+    Route::prefix('admin')->group(function () {
+
+        Route::apiResource(
+            'campus/locations',
+            CampusLocationController::class
+        );
+        Route::patch(
+            '/campus/locations/{id}/deactivate',
+            [CampusLocationController::class, 'deactivate']
+        );
+    });
+});
+Route::prefix('v1/marketplace')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'categories',
+            MarketplaceCategoryController::class
+        );
+
+        Route::apiResource(
+            'listings',
+            MarketplaceListingController::class
+        );
+    });
+Route::prefix('v1/auth')->group(function () {
+
+    Route::post(
+        '/forgot-password',
+        [ForgotPasswordController::class, 'sendOtp']
+    )->name('api.v1.auth.forgot-password');
+});
