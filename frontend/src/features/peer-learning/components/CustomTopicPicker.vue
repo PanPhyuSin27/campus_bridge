@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Plus, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { CustomTopic } from '../interfaces/customTopic.interface'
 import { useCreateCustomTopic } from '../mutations/useCreateCustomTopic'
 import { useRecentCustomTopics } from '../queries/useRecentCustomTopics'
+import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 
 const props = withDefaults(
   defineProps<{
     modelValue: number | null
     disabled?: boolean
+    initialTopic?: Pick<CustomTopic, 'id' | 'title'> | null
   }>(),
   { disabled: false },
 )
@@ -18,7 +21,9 @@ const emit = defineEmits<{
 }>()
 
 const searchText = ref('')
-const showSuggestions = ref(false)
+const suggestionTitle = ref('')
+const showSuggestForm = ref(false)
+const selectedTitle = ref('')
 
 const {
   data: recentTopics,
@@ -32,14 +37,21 @@ const {
   isPending: isCreatingTopic,
   isError: isCreateTopicError,
   error: createTopicError,
+  reset: resetCreateTopic,
 } = useCreateCustomTopic()
 
 const normalizedSearch = computed(() => searchText.value.trim().toLocaleLowerCase())
+const selectedTopicLabel = computed(() =>
+  selectedTitle.value
+  || (props.initialTopic?.id === props.modelValue ? props.initialTopic.title : '')
+  || recentTopics.value?.find((topic) => topic.id === props.modelValue)?.title
+  || 'Selected topic',
+)
+const visibleTopics = computed(() => {
+  const topics = recentTopics.value ?? []
+  if (!normalizedSearch.value) return topics
 
-const matchingTopics = computed(() => {
-  if (!normalizedSearch.value) return []
-
-  return (recentTopics.value ?? []).filter((topic) => {
+  return topics.filter((topic) => {
     const searchableText = [topic.title, topic.subtitle, topic.description]
       .filter(Boolean)
       .join(' ')
@@ -49,129 +61,155 @@ const matchingTopics = computed(() => {
   })
 })
 
-const exactRecentTopicExists = computed(() =>
-  (recentTopics.value ?? []).some(
-    (topic) => topic.title.trim().toLocaleLowerCase() === normalizedSearch.value,
-  ),
+const recentTopicsErrorMessage = computed(() =>
+  getPeerLearningApiErrorMessage(topicsError.value, 'load recent topics'),
+)
+const createTopicErrorMessage = computed(() =>
+  getPeerLearningApiErrorMessage(createTopicError.value, 'suggest this topic'),
 )
 
-function handleInput(): void {
-  showSuggestions.value = true
-  emit('update:modelValue', null)
-}
-
 function selectTopic(topic: CustomTopic): void {
+  selectedTitle.value = topic.title
   searchText.value = topic.title
-  showSuggestions.value = false
   emit('update:modelValue', topic.id)
 }
 
-function addCustomTopic(): void {
-  const title = searchText.value.trim()
+function clearSelection(): void {
+  selectedTitle.value = ''
+  searchText.value = ''
+  emit('update:modelValue', null)
+}
 
-  if (!title || exactRecentTopicExists.value || isCreatingTopic.value) return
+function openSuggestForm(): void {
+  resetCreateTopic()
+  suggestionTitle.value = searchText.value.trim()
+  showSuggestForm.value = !showSuggestForm.value
+}
+
+function suggestTopic(): void {
+  const title = suggestionTitle.value.trim()
+  if (!title || isCreatingTopic.value) return
 
   createTopic(
     { title },
     {
-      onSuccess: (topic) => selectTopic(topic),
+      onSuccess: (topic) => {
+        selectTopic(topic)
+        showSuggestForm.value = false
+      },
     },
   )
 }
 </script>
 
 <template>
-  <div class="topic-picker">
-    <label class="field-label" for="custom-topic-search">Learning topic</label>
-    <p class="field-hint">
-      Type to find one of the five recent topics, or add a new shared topic.
-    </p>
+  <section class="topic-picker" aria-labelledby="topic-picker-label">
+    <label id="topic-picker-label" class="field-label" for="topic-search">
+      Search Skills / Topics <span class="required-mark">*</span>
+    </label>
+    <input
+      id="topic-search"
+      v-model="searchText"
+      class="field-control"
+      type="search"
+      maxlength="255"
+      :disabled="props.disabled"
+      placeholder="Search Laravel, MySQL, Flutter..."
+      autocomplete="off"
+      @input="emit('update:modelValue', null); selectedTitle = ''"
+    />
 
-    <div class="topic-entry">
-      <div class="input-row">
+    <div v-if="visibleTopics.length" class="topic-chip-list" aria-label="Recent topics">
+      <button
+        v-for="topic in visibleTopics"
+        :key="topic.id"
+        class="topic-chip"
+        :class="{ 'topic-chip--selected': props.modelValue === topic.id }"
+        type="button"
+        :aria-pressed="props.modelValue === topic.id"
+        :disabled="props.disabled"
+        @click="selectTopic(topic)"
+      >
+        {{ topic.title }}
+      </button>
+    </div>
+    <p v-else-if="isTopicsPending" class="field-hint" role="status">
+      Loading the five newest shared topics...
+    </p>
+    <p v-else-if="isTopicsError" class="field-message field-message--error" role="alert">
+      {{ recentTopicsErrorMessage }}
+    </p>
+    <p v-else class="field-hint">No matching recent topics. You can suggest a new one.</p>
+
+    <div v-if="props.modelValue" class="selected-topic">
+      <span class="field-label">Your Selected Topic</span>
+      <span class="selected-topic-chip">
+        {{ selectedTopicLabel }}
+        <button
+          type="button"
+          aria-label="Remove selected topic"
+          :disabled="props.disabled"
+          @click="clearSelection"
+        >
+          <X :size="13" aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+
+    <BaseButton
+      class="suggest-topic-button"
+      variant="outline"
+      type="button"
+      :disabled="props.disabled"
+      @click="openSuggestForm"
+    >
+      <Plus :size="15" aria-hidden="true" />
+      {{ showSuggestForm ? 'Cancel Topic Suggestion' : 'Suggest New Topic' }}
+    </BaseButton>
+
+    <div v-if="showSuggestForm" class="suggest-topic-form">
+      <label class="field-label" for="suggest-topic-title">New topic name</label>
+      <div class="suggest-topic-row">
         <input
-          id="custom-topic-search"
-          v-model="searchText"
+          id="suggest-topic-title"
+          v-model="suggestionTitle"
           class="field-control"
           type="text"
           maxlength="255"
-          role="combobox"
-          aria-autocomplete="list"
-          aria-controls="custom-topic-suggestions"
-          :aria-expanded="showSuggestions && matchingTopics.length > 0"
-          :disabled="props.disabled"
-          placeholder="Start typing a topic..."
-          @input="handleInput"
-          @focus="showSuggestions = normalizedSearch.length > 0"
-          @keydown.esc="showSuggestions = false"
+          placeholder="Enter a topic to share"
+          :disabled="props.disabled || isCreatingTopic"
+          @keydown.enter.prevent="suggestTopic"
         />
-
         <BaseButton
           type="button"
           size="sm"
-          :disabled="
-            props.disabled ||
-            !normalizedSearch ||
-            exactRecentTopicExists ||
-            isCreatingTopic
-          "
-          @click="addCustomTopic"
+          :disabled="props.disabled || !suggestionTitle.trim() || isCreatingTopic"
+          @click="suggestTopic"
         >
-          {{ isCreatingTopic ? 'Adding...' : 'Add' }}
+          {{ isCreatingTopic ? 'Adding...' : 'Add Topic' }}
         </BaseButton>
       </div>
-
-      <ul
-        v-if="showSuggestions && matchingTopics.length"
-        id="custom-topic-suggestions"
-        class="suggestion-list"
-        role="listbox"
-        aria-label="Recent topic suggestions"
-      >
-        <li v-for="topic in matchingTopics" :key="topic.id" role="option">
-          <button
-            class="suggestion-option"
-            type="button"
-            :aria-selected="props.modelValue === topic.id"
-            @mousedown.prevent
-            @click="selectTopic(topic)"
-          >
-            <span>{{ topic.title }}</span>
-            <small v-if="topic.subtitle">{{ topic.subtitle }}</small>
-          </button>
-        </li>
-      </ul>
+      <p v-if="isCreateTopicError" class="field-message field-message--error" role="alert">
+        {{ createTopicErrorMessage }}
+      </p>
     </div>
-
-    <p v-if="isTopicsPending" class="field-hint" role="status">
-      Loading recent topics...
-    </p>
-    <p v-else-if="isTopicsError" class="field-message field-message--error" role="alert">
-      {{ topicsError?.message || 'Recent topics could not be loaded.' }}
-      You can still add a new one.
-    </p>
-    <p
-      v-else-if="normalizedSearch && !matchingTopics.length"
-      class="field-hint"
-    >
-      No recent topic matches. Use Add to create this topic.
-    </p>
-    <p v-if="isCreateTopicError" class="field-message field-message--error" role="alert">
-      {{ createTopicError?.message || 'Could not add the topic.' }}
-    </p>
-  </div>
+  </section>
 </template>
 
 <style scoped>
 .topic-picker {
   display: grid;
-  gap: 6px;
+  gap: 10px;
 }
 
 .field-label {
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
+}
+
+.required-mark {
+  color: #dc4860;
 }
 
 .field-hint,
@@ -185,24 +223,13 @@ function addCustomTopic(): void {
   color: var(--danger);
 }
 
-.topic-entry {
-  position: relative;
-}
-
-.input-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-
 .field-control {
   width: 100%;
   min-width: 0;
-  min-height: 42px;
-  padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  min-height: 48px;
+  padding: 11px 14px;
+  border: 1px solid #dcd8ef;
+  border-radius: 11px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -214,43 +241,95 @@ function addCustomTopic(): void {
   outline-offset: 1px;
 }
 
-.suggestion-list {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 5px);
-  right: 0;
-  left: 0;
-  max-height: 220px;
-  margin: 0;
-  padding: 5px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 10px 25px #2014381a;
-  list-style: none;
+.topic-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
 }
 
-.suggestion-option {
-  display: grid;
-  width: 100%;
-  gap: 2px;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
+.topic-chip {
+  min-height: 42px;
+  padding: 8px 15px;
+  border: 1px solid #ded6fa;
+  border-radius: 12px;
+  background: #fff;
+  color: #51447b;
+  font: inherit;
   cursor: pointer;
 }
 
-.suggestion-option:hover,
-.suggestion-option:focus-visible {
-  outline: none;
-  background: #f3edff;
+.topic-chip:hover:not(:disabled) {
+  border-color: #8c5bea;
+  background: #f8f4ff;
 }
 
-.suggestion-option small {
-  color: var(--muted);
+.topic-chip--selected {
+  border-color: #6d35df;
+  background: #6d35df;
+  color: #fff;
+}
+
+.topic-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.selected-topic {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.selected-topic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 999px;
+  background: #eee7ff;
+  color: #6032c6;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.selected-topic-chip button {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.selected-topic-chip button:hover:not(:disabled) {
+  background: #dcd0ff;
+}
+
+.suggest-topic-button {
+  justify-self: start;
+}
+
+.suggest-topic-form {
+  display: grid;
+  gap: 7px;
+  padding: 13px;
+  border: 1px solid #e2dafa;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+
+.suggest-topic-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .suggest-topic-row {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

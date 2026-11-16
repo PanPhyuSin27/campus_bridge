@@ -16,6 +16,7 @@ import {
   Heart,
   House,
   Inbox,
+  LayoutDashboard,
   LogOut,
   MapPin,
   Package,
@@ -25,6 +26,7 @@ import {
   Sparkles,
   Upload,
   UserRound,
+  Users,
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
@@ -145,14 +147,17 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: BookOpen,
         label: 'Browse Materials',
+        routeName: 'study-materials',
       },
       {
         icon: Upload,
         label: 'My Uploads',
+        routeName: 'my-uploads',
       },
       {
         icon: Bookmark,
         label: 'Bookmarked Materials',
+        routeName: 'bookmarked-materials',
       },
     ],
   },
@@ -167,10 +172,12 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: FileText,
         label: 'My Learning Requests',
+        routeName: 'peer-learning-requests',
       },
       {
         icon: Search,
         label: 'Learning Needs Feed',
+        routeName: 'learning-needs-feed',
       },
       {
         icon: Sparkles,
@@ -210,8 +217,19 @@ const adminGroup: NavigationGroup = {
   label: 'ADMINISTRATION',
   items: [
     {
+      icon: LayoutDashboard,
+      label: 'Admin Dashboard',
+      routeName: 'admin-dashboard',
+    },
+    {
+      icon: Users,
+      label: 'Student Management',
+      routeName: 'admin-students',
+    },
+    {
       icon: Building2,
       label: 'Academic Management',
+      routeName: 'admin-academics',
     },
     {
       icon: MapPin,

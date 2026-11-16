@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -33,8 +32,6 @@ return new class extends Migration
             $table->foreignId('campus_location_id')->nullable()->constrained('campus_locations')->nullOnDelete();
             $table->foreignId('custom_topic_id')->nullable()->constrained('custom_topics')->restrictOnDelete();
         });
-
-        DB::statement('ALTER TABLE `peer_learning_requests` ADD CONSTRAINT `chk_peer_learning_request_topic` CHECK ((subject_offering_id IS NOT NULL AND custom_topic_id IS NULL) OR (subject_offering_id IS NULL AND custom_topic_id IS NOT NULL))');
     }
 
     public function down(): void

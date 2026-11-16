@@ -1,8 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\Auth\RegisterController;
-
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
@@ -14,7 +11,14 @@ use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
+<<<<<<< HEAD
+=======
+use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
+>>>>>>> develop
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 
 
 // use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
@@ -24,13 +28,10 @@ use App\Http\Controllers\Api\V1\Profile\ProfileController;
 
 Route::prefix('v1/auth')->group(function () {
 
-    Route::post('/register', RegisterController::class)
-        ->name('api.v1.auth.register');
-
     Route::post('/login', LoginController::class)
         ->name('api.v1.auth.login');
 
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
         Route::post('/logout', LogoutController::class);
 
@@ -41,10 +42,12 @@ Route::prefix('v1/auth')->group(function () {
 });
 
 Route::prefix('v1/admin')
-    ->middleware(['auth:sanctum', 'role:admin'])
+    ->middleware(['auth:sanctum', 'active', 'role:admin'])
     ->group(function () {
+        Route::post('/students', [UserController::class, 'store']);
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
+<<<<<<< HEAD
 
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
@@ -65,16 +68,22 @@ Route::prefix('v1/admin')
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
 
+=======
+>>>>>>> develop
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
 
 // Academic Year Routes
 // Academic Management API
 Route::prefix('v1/academic')
+<<<<<<< HEAD
     ->middleware([
         'auth:sanctum',
         'active',
     ])
+=======
+    ->middleware(['auth:sanctum', 'active'])
+>>>>>>> develop
     ->group(function () {
 
         Route::apiResource(
@@ -85,8 +94,10 @@ Route::prefix('v1/academic')
 /*
 // Peer Learning Request Routes
 Route::prefix('v1/peer-learning')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
+
+        Route::get('feed', [PeerLearningRequestController::class, 'feed']);
 
         Route::apiResource('requests', PeerLearningRequestController::class)
             ->parameters([
@@ -96,7 +107,7 @@ Route::prefix('v1/peer-learning')
         Route::get('custom-topics/recent', [
             CustomTopicController::class,
             'recent',
-            ]);
+        ]);
 
         Route::post('custom-topics', [
             CustomTopicController::class,
@@ -105,17 +116,24 @@ Route::prefix('v1/peer-learning')
     });
 */
 Route::prefix('v1/profile')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
 
         Route::post('/avatar', [
             ProfileController::class,
-            'uploadAvatar'
+            'uploadAvatar',
         ])->name('api.v1.profile.avatar.upload');
     });
 
-Route::prefix('v1/academic')
+Route::prefix('v1/study-materials')
     ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::post('/', [StudyMaterialController::class, 'store'])
+            ->name('api.v1.study-materials.store');
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
         Route::apiResource(
             'year-levels',
@@ -124,7 +142,7 @@ Route::prefix('v1/academic')
     });
 
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
         Route::apiResource(
             'majors',
@@ -133,7 +151,7 @@ Route::prefix('v1/academic')
     });
 
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
         Route::apiResource(
             'semesters',
@@ -142,13 +160,14 @@ Route::prefix('v1/academic')
     });
 
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
         Route::apiResource(
             'subjects',
             SubjectController::class
         );
     });
+<<<<<<< HEAD
 
 Route::prefix('v1/academic')
     ->middleware('auth:sanctum')
@@ -168,3 +187,5 @@ Route::prefix('v1/academic')
         );
     });
 
+=======
+>>>>>>> develop

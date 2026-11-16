@@ -5,9 +5,13 @@ import {
   BookOpen,
   Building2,
   GraduationCap,
+<<<<<<< HEAD
   
   Handshake,
   
+=======
+  Handshake,
+>>>>>>> develop
   Inbox,
   MapPin,
   PackagePlus,
@@ -18,10 +22,12 @@ import {
 import BaseButton from '../../components/ui/BaseButton.vue'
 import BaseCard from '../../components/ui/BaseCard.vue'
 import BaseEmptyState from '../../components/ui/BaseEmptyState.vue'
+import PageHero from '../../components/layout/PageHero.vue'
 
 const statistics: { icon: Component; label: string }[] = [
   { icon: PackagePlus, label: 'My marketplace listings' },
   { icon: BookOpen, label: 'My study uploads' },
+  { icon: Handshake, label: 'My learning requests' },
   { icon: Sparkles, label: 'Mentor matches' },
   { icon: Bell, label: 'Unread alerts' },
 ]
@@ -56,14 +62,14 @@ const quickActions: {
 
 <template>
   <section class="dashboard" aria-labelledby="dashboard-title">
-    <header class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow">UCS PYAY · CAMPUSBRIDGE</div>
-        <h1 id="dashboard-title">Welcome to CampusBridge!</h1>
-        <p>Exchange resources, learn from peers, and collaborate safely at UCS Pyay.</p>
-      </div>
-      <School class="hero-art" :size="70" stroke-width="1.7" aria-hidden="true" />
-    </header>
+    <PageHero
+      class="dashboard-hero"
+      eyebrow="UCS PYAY · CAMPUSBRIDGE"
+      title="Welcome to CampusBridge!"
+      title-id="dashboard-title"
+      description="Exchange resources, learn from peers, and collaborate safely at UCS Pyay."
+      :icon="School"
+    />
 
     <section class="grid4" aria-label="Dashboard statistics">
       <BaseCard
@@ -170,59 +176,8 @@ const quickActions: {
   color: var(--text);
 }
 
-.hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 150px;
+.dashboard-hero {
   margin-bottom: 22px;
-  padding: 28px 33px;
-  overflow: hidden;
-  border: 1px solid #e2d9fc;
-  border-radius: 19px;
-  background: linear-gradient(106deg, #f2ecff, #ece1ff 57%, #d1cdfc);
-}
-
-.hero::after {
-  position: absolute;
-  right: -130px;
-  bottom: -240px;
-  width: 410px;
-  height: 310px;
-  border-radius: 50%;
-  background: #fff6;
-  content: '';
-}
-
-.hero-copy {
-  position: relative;
-  z-index: 1;
-}
-
-.eyebrow {
-  color: #6a43cc;
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.17em;
-  text-transform: uppercase;
-}
-
-.hero h1 {
-  font-size: 31px;
-}
-
-.hero p {
-  color: #545475;
-  font-size: 14px;
-}
-
-.hero-art {
-  z-index: 1;
-  flex: none;
-  color: #6c2dea;
-  filter: drop-shadow(0 9px 13px #6e42c540);
 }
 
 .grid4 {
@@ -369,19 +324,4 @@ const quickActions: {
   }
 }
 
-@media (max-width: 760px) {
-  .hero {
-    min-height: 110px;
-    padding: 20px;
-  }
-
-  .hero-art {
-    width: 48px;
-    height: 48px;
-  }
-
-  .hero h1 {
-    font-size: 23px;
-  }
-}
 </style>
