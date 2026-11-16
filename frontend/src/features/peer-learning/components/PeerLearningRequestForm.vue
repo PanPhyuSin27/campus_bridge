@@ -510,7 +510,9 @@ function submitForm(): void {
           || (topicSource === 'subject_offering' && !subjectOfferingId)
           || (topicSource === 'custom_topic' && !customTopicId)"
       >
-        {{ props.submitting ? 'Posting...' : 'Post Request' }}
+        {{ props.submitting
+          ? initialRequest ? 'Updating...' : 'Posting...'
+          : initialRequest ? 'Update Request' : 'Post Request' }}
       </BaseButton>
     </footer>
   </form>
@@ -519,12 +521,24 @@ function submitForm(): void {
 <style scoped>
 .request-form {
   display: grid;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  gap: 14px 22px;
 }
 
 .form-section {
   display: grid;
-  gap: 14px;
+  gap: 9px;
+}
+
+.request-form > .availability-section {
+  padding-top: 0;
+  padding-left: 24px;
+  border-top: 0;
+  border-left: 1px solid #e7e0f4;
+}
+
+.request-form > .form-footer {
+  grid-column: 1 / -1;
 }
 
 .topic-source-toggle {
@@ -538,7 +552,7 @@ function submitForm(): void {
 }
 
 .topic-source-toggle button {
-  min-height: 34px;
+  min-height: 31px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -561,8 +575,8 @@ function submitForm(): void {
 
 .academic-selection {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 8px;
+  padding: 10px;
   border: 1px solid #e9e3f7;
   border-radius: 12px;
   background: #fdfbff;
@@ -576,12 +590,12 @@ function submitForm(): void {
 .academic-filter-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .section-heading {
   display: flex;
-  min-height: 54px;
+  min-height: 42px;
   align-items: center;
   gap: 10px;
   padding: 9px 13px;
@@ -629,8 +643,8 @@ function submitForm(): void {
 
 .field-control {
   width: 100%;
-  min-height: 42px;
-  padding: 9px 11px;
+  min-height: 35px;
+  padding: 6px 10px;
   border: 1px solid #dcd8ef;
   border-radius: 9px;
   background: #fff;
@@ -653,15 +667,15 @@ textarea.field-control {
 }
 
 .description-control {
-  min-height: 96px;
+  min-height: 62px;
 }
 
 .notes-control {
-  min-height: 80px;
+  min-height: 50px;
 }
 
 .availability-section {
-  padding-top: 18px;
+  padding-top: 0;
   border-top: 1px solid #e7e0f4;
 }
 
@@ -669,7 +683,7 @@ textarea.field-control {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 12px;
+  padding: 9px;
   border: 1px solid #e2dafa;
   border-radius: 13px;
   background: #fbfaff;
@@ -702,15 +716,15 @@ textarea.field-control {
 .schedule-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .date-range-group {
   display: grid;
   grid-column: 1 / -1;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid #e2dafa;
   border-radius: 13px;
   background: #fcfbff;
@@ -768,7 +782,7 @@ textarea.field-control {
 
 .availability-note {
   margin: 0;
-  padding: 11px 13px;
+  padding: 9px 11px;
   border: 1px solid #b7f0d4;
   border-radius: 12px;
   background: #effcf5;
@@ -779,18 +793,33 @@ textarea.field-control {
 
 .form-footer {
   position: sticky;
-  bottom: -26px;
+  bottom: 0;
   z-index: 3;
   display: flex;
   justify-content: flex-end;
   gap: 9px;
-  margin: 0 -26px -26px;
-  padding: 12px 26px;
+  margin: 0;
+  padding: 12px 0 0;
   border-top: 1px solid #e7e0f4;
   background: #fcfbff;
 }
 
-@media (max-width: 620px) {
+@media (max-width: 760px) {
+  .request-form {
+    grid-template-columns: 1fr;
+  }
+
+  .request-form > .availability-section {
+    padding-top: 18px;
+    padding-left: 0;
+    border-top: 1px solid #e7e0f4;
+    border-left: 0;
+  }
+
+  .request-form > .form-footer {
+    grid-column: auto;
+  }
+
   .academic-filter-grid {
     grid-template-columns: 1fr;
   }
@@ -814,9 +843,7 @@ textarea.field-control {
   }
 
   .form-footer {
-    bottom: -16px;
-    margin: 0 -16px -16px;
-    padding: 13px 16px;
+    padding: 10px 0 0;
   }
 }
 </style>

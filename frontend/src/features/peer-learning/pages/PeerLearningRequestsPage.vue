@@ -19,7 +19,6 @@ import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearning
 import type {
   CreatePeerLearningRequestPayload,
   PeerLearningRequest,
-  UpdatePeerLearningRequestPayload,
 } from '../interfaces/peerLearningRequest.interface'
 import { usePeerLearningRequests } from '../queries/usePeerLearningRequests'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
@@ -100,6 +99,15 @@ const createDialog = ref<HTMLDialogElement | null>(null)
 const formKey = ref(0)
 const dialogMode = ref<'create' | 'edit' | 'details' | null>(null)
 const activeRequest = ref<PeerLearningRequest | null>(null)
+const activeSubjectOffering = computed(() => {
+  const subjectOfferingId = activeRequest.value?.subject_offering_id
+
+  if (!subjectOfferingId) return null
+
+  return subjectOfferingPage.value?.data.find(
+    (offering) => offering.id === subjectOfferingId,
+  ) ?? null
+})
 const pageNotice = ref('')
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
 const requestsErrorMessage = computed(() =>
@@ -189,12 +197,7 @@ function handleDialogClose(): void {
 
 function handleFormSubmit(payload: CreatePeerLearningRequestPayload): void {
   if (dialogMode.value === 'edit' && activeRequest.value) {
-    const updatePayload: UpdatePeerLearningRequestPayload = {
-      ...payload,
-      subject_offering_id: null,
-    }
-
-    updateRequest({ id: activeRequest.value.id, payload: updatePayload })
+    updateRequest({ id: activeRequest.value.id, payload })
     return
   }
 
@@ -365,8 +368,7 @@ function formatDate(value: string | null): string {
               <BaseButton
                 variant="outline"
                 size="sm"
-                :disabled="!request.custom_topic_id"
-                :title="request.custom_topic_id ? 'Edit this request' : 'Only custom-topic requests can be edited here'"
+                title="Edit this request"
                 @click="openEdit(request)"
               >
                 <Pencil :size="15" aria-hidden="true" />
@@ -433,6 +435,40 @@ function formatDate(value: string | null): string {
             </div>
             <h3>{{ activeRequest.title }}</h3>
             <dl class="detail-list">
+              <template v-if="activeRequest.subject_offering_id">
+                <div class="detail-section-heading">
+                  <dt>Academic details</dt>
+                  <dd></dd>
+                </div>
+                <div>
+                  <dt>Subject</dt>
+                  <dd>
+                    <template v-if="activeSubjectOffering?.subject">
+                      <span v-if="activeSubjectOffering.subject.subject_code">
+                        {{ activeSubjectOffering.subject.subject_code }} —
+                      </span>
+                      {{ activeSubjectOffering.subject.subject_name || 'Not specified' }}
+                    </template>
+                    <template v-else>Not available</template>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Academic year</dt>
+                  <dd>{{ activeSubjectOffering?.academic_year.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Year level</dt>
+                  <dd>{{ activeSubjectOffering?.year_level.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Major</dt>
+                  <dd>{{ activeSubjectOffering?.major.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Semester</dt>
+                  <dd>{{ activeSubjectOffering?.semester.name || 'Not specified' }}</dd>
+                </div>
+              </template>
               <div>
                 <dt>Description</dt>
                 <dd>{{ activeRequest.description || 'No description provided.' }}</dd>
@@ -473,7 +509,6 @@ function formatDate(value: string | null): string {
             <div class="detail-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
-                :disabled="!activeRequest.custom_topic_id"
                 @click="openEdit(activeRequest)"
               >
                 <Pencil :size="15" aria-hidden="true" />
@@ -524,6 +559,7 @@ function formatDate(value: string | null): string {
 
 .requests-toolbar .panel-heading {
   min-width: 0;
+  margin-right: auto;
   margin-bottom: 0;
 }
 
@@ -744,7 +780,7 @@ function formatDate(value: string | null): string {
 .create-dialog {
   position: fixed;
   inset: 0;
-  width: min(960px, calc(100vw - 28px));
+  width: min(1120px, calc(100vw - 28px));
   max-width: none;
   max-height: calc(100dvh - 24px);
   margin: auto;
@@ -775,7 +811,7 @@ function formatDate(value: string | null): string {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 25px 26px 26px;
+  padding: 18px 26px 20px;
 }
 
 .dialog-heading {
@@ -851,6 +887,23 @@ function formatDate(value: string | null): string {
   border-bottom: 0;
 }
 
+.detail-list > .detail-section-heading {
+  display: block;
+  padding: 11px 16px 7px;
+  background: #faf8ff;
+}
+
+.detail-section-heading dt {
+  color: #6335c5;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.detail-section-heading dd {
+  display: none;
+}
+
 .detail-list dt {
   color: #77718f;
   font-size: 12px;
@@ -877,7 +930,7 @@ function formatDate(value: string | null): string {
   }
 }
 
-@media (max-width: 650px) {
+@media (max-width: 760px) {
   .requests-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -885,6 +938,7 @@ function formatDate(value: string | null): string {
 
   .requests-toolbar .panel-heading {
     width: 100%;
+    margin-right: 0;
   }
 
   .request-filters {

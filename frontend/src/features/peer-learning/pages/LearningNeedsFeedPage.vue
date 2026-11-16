@@ -21,6 +21,15 @@ const selectedRequest = ref<LearningNeedFeedItem | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 let searchDebounce: ReturnType<typeof setTimeout> | undefined
 const { data: subjectOfferingPage } = useSubjectOfferings()
+const selectedSubjectOffering = computed(() => {
+  const subjectOfferingId = selectedRequest.value?.subject_offering_id
+
+  if (!subjectOfferingId) return null
+
+  return subjectOfferingPage.value?.data.find(
+    (offering) => offering.id === subjectOfferingId,
+  ) ?? null
+})
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
 
@@ -146,6 +155,7 @@ function formatDate(value: string | null): string {
         </label>
         <div class="feed-filters" aria-label="Filter learning requests">
           <div class="filter-field">
+            <label for="feed-topic-type">Topic</label>
             <select id="feed-topic-type" v-model="topicType">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
@@ -153,6 +163,7 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <div class="filter-field">
+            <label for="feed-academic-year">Year</label>
             <select
               id="feed-academic-year"
               v-model="academicYearId"
@@ -165,6 +176,7 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <div class="filter-field">
+            <label for="feed-year-level">Level</label>
             <select
               id="feed-year-level"
               v-model="yearLevelId"
@@ -260,6 +272,40 @@ function formatDate(value: string | null): string {
           </div>
           <h3>{{ selectedRequest.title }}</h3>
           <dl class="details-list">
+            <template v-if="selectedRequest.subject_offering_id">
+              <div class="details-section-heading">
+                <dt>Academic details</dt>
+                <dd></dd>
+              </div>
+              <div>
+                <dt>Subject</dt>
+                <dd>
+                  <template v-if="selectedSubjectOffering?.subject">
+                    <span v-if="selectedSubjectOffering.subject.subject_code">
+                      {{ selectedSubjectOffering.subject.subject_code }} —
+                    </span>
+                    {{ selectedSubjectOffering.subject.subject_name || 'Not specified' }}
+                  </template>
+                  <template v-else>Not available</template>
+                </dd>
+              </div>
+              <div>
+                <dt>Academic year</dt>
+                <dd>{{ selectedSubjectOffering?.academic_year.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Year level</dt>
+                <dd>{{ selectedSubjectOffering?.year_level.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Major</dt>
+                <dd>{{ selectedSubjectOffering?.major.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Semester</dt>
+                <dd>{{ selectedSubjectOffering?.semester.name || 'Not specified' }}</dd>
+              </div>
+            </template>
             <div>
               <dt>Description</dt>
               <dd>{{ selectedRequest.description || 'No description provided.' }}</dd>
@@ -322,6 +368,10 @@ function formatDate(value: string | null): string {
   gap: 14px;
 }
 
+.feed-toolbar > div:first-child {
+  margin-right: auto;
+}
+
 .feed-toolbar h2 {
   margin: 0;
   font-size: 19px;
@@ -363,6 +413,7 @@ function formatDate(value: string | null): string {
   display: flex;
   flex-wrap: wrap;
   flex: none;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -540,6 +591,23 @@ function formatDate(value: string | null): string {
   border-bottom: 0;
 }
 
+.details-section-heading {
+  display: block;
+  padding: 11px 15px 7px;
+  background: #faf8ff;
+}
+
+.details-section-heading dt {
+  color: #6335c5;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.details-section-heading dd {
+  display: none;
+}
+
 .details-list dt {
   color: #77718f;
   font-size: 12px;
@@ -582,6 +650,10 @@ function formatDate(value: string | null): string {
   .feed-toolbar {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .feed-toolbar > div:first-child {
+    margin-right: 0;
   }
 
   .search-field {
