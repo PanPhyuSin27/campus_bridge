@@ -19,19 +19,58 @@ import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearning
 import type {
   CreatePeerLearningRequestPayload,
   PeerLearningRequest,
-  UpdatePeerLearningRequestPayload,
 } from '../interfaces/peerLearningRequest.interface'
 import { usePeerLearningRequests } from '../queries/usePeerLearningRequests'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useUpdatePeerLearningRequest } from '../mutations/useUpdatePeerLearningRequest'
 import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearningRequest'
+import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const topicType = ref<'custom' | 'official' | ''>('')
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const requestFilters = computed(() => ({
+  academic_year_id: academicYearId.value
+    ? academicYearId.value
+    : undefined,
+  year_level_id: yearLevelId.value
+    ? yearLevelId.value
+    : undefined,
+  topic_type: topicType.value || undefined,
+  per_page: 10,
+}))
 const {
   data: requestPage,
   isPending: isRequestsPending,
   isError: isRequestsError,
   error: requestsError,
-} = usePeerLearningRequests({ per_page: 10 })
+} = usePeerLearningRequests(requestFilters)
 
 const {
   mutate: createRequest,
@@ -60,6 +99,15 @@ const createDialog = ref<HTMLDialogElement | null>(null)
 const formKey = ref(0)
 const dialogMode = ref<'create' | 'edit' | 'details' | null>(null)
 const activeRequest = ref<PeerLearningRequest | null>(null)
+const activeSubjectOffering = computed(() => {
+  const subjectOfferingId = activeRequest.value?.subject_offering_id
+
+  if (!subjectOfferingId) return null
+
+  return subjectOfferingPage.value?.data.find(
+    (offering) => offering.id === subjectOfferingId,
+  ) ?? null
+})
 const pageNotice = ref('')
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
 const requestsErrorMessage = computed(() =>
@@ -77,16 +125,29 @@ const deleteErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
 )
 
+watch(topicType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+})
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
+
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was created.'
+  closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was updated.'
+  closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
@@ -136,12 +197,7 @@ function handleDialogClose(): void {
 
 function handleFormSubmit(payload: CreatePeerLearningRequestPayload): void {
   if (dialogMode.value === 'edit' && activeRequest.value) {
-    const updatePayload: UpdatePeerLearningRequestPayload = {
-      ...payload,
-      subject_offering_id: null,
-    }
-
-    updateRequest({ id: activeRequest.value.id, payload: updatePayload })
+    updateRequest({ id: activeRequest.value.id, payload })
     return
   }
 
@@ -199,6 +255,42 @@ function formatDate(value: string | null): string {
             {{ requestPage.meta.total }} total
           </span>
         </div>
+        <div class="request-filters" aria-label="Filter my learning needs">
+          <div class="filter-field">
+          
+            <select id="my-topic-type" v-model="topicType">
+              <option value="">All topics</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom topics</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            
+            <select
+              id="my-academic-year"
+              v-model="academicYearId"
+              :disabled="topicType === 'custom' || !academicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="filter-field">
+          
+            <select
+              id="my-year-level"
+              v-model="yearLevelId"
+              :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+        </div>
         <BaseButton class="create-button" @click="openCreateDialog">
           <Plus :size="17" aria-hidden="true" />
           Create Learning Request
@@ -235,7 +327,7 @@ function formatDate(value: string | null): string {
         <li v-for="request in requestPage?.data ?? []" :key="request.id">
           <div class="request-card-top">
             <span class="topic-chip">
-              {{ request.custom_topic?.title || 'Peer learning topic' }}
+            {{ request.topic_title || request.custom_topic?.title || 'Peer learning topic' }}
             </span>
             <div class="request-top-actions">
               <span class="request-status">{{ request.status }}</span>
@@ -276,8 +368,7 @@ function formatDate(value: string | null): string {
               <BaseButton
                 variant="outline"
                 size="sm"
-                :disabled="!request.custom_topic_id"
-                :title="request.custom_topic_id ? 'Edit this request' : 'Only custom-topic requests can be edited here'"
+                title="Edit this request"
                 @click="openEdit(request)"
               >
                 <Pencil :size="15" aria-hidden="true" />
@@ -338,12 +429,46 @@ function formatDate(value: string | null): string {
           >
             <div class="detail-topic-status">
               <span class="topic-chip">
-                {{ activeRequest.custom_topic?.title || 'Peer learning topic' }}
+                {{ activeRequest.topic_title || activeRequest.custom_topic?.title || 'Peer learning topic' }}
               </span>
               <span class="request-status">{{ activeRequest.status }}</span>
             </div>
             <h3>{{ activeRequest.title }}</h3>
             <dl class="detail-list">
+              <template v-if="activeRequest.subject_offering_id">
+                <div class="detail-section-heading">
+                  <dt>Academic details</dt>
+                  <dd></dd>
+                </div>
+                <div>
+                  <dt>Subject</dt>
+                  <dd>
+                    <template v-if="activeSubjectOffering?.subject">
+                      <span v-if="activeSubjectOffering.subject.subject_code">
+                        {{ activeSubjectOffering.subject.subject_code }} —
+                      </span>
+                      {{ activeSubjectOffering.subject.subject_name || 'Not specified' }}
+                    </template>
+                    <template v-else>Not available</template>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Academic year</dt>
+                  <dd>{{ activeSubjectOffering?.academic_year.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Year level</dt>
+                  <dd>{{ activeSubjectOffering?.year_level.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Major</dt>
+                  <dd>{{ activeSubjectOffering?.major.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Semester</dt>
+                  <dd>{{ activeSubjectOffering?.semester.name || 'Not specified' }}</dd>
+                </div>
+              </template>
               <div>
                 <dt>Description</dt>
                 <dd>{{ activeRequest.description || 'No description provided.' }}</dd>
@@ -384,7 +509,6 @@ function formatDate(value: string | null): string {
             <div class="detail-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
-                :disabled="!activeRequest.custom_topic_id"
                 @click="openEdit(activeRequest)"
               >
                 <Pencil :size="15" aria-hidden="true" />
@@ -429,13 +553,13 @@ function formatDate(value: string | null): string {
 .requests-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   margin-bottom: 17px;
 }
 
 .requests-toolbar .panel-heading {
   min-width: 0;
+  margin-right: auto;
   margin-bottom: 0;
 }
 
@@ -476,6 +600,37 @@ function formatDate(value: string | null): string {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.request-filters {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px;
+}
+
+.filter-field {
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
+}
+
+.filter-field label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.filter-field select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 
 .request-list {
@@ -625,7 +780,7 @@ function formatDate(value: string | null): string {
 .create-dialog {
   position: fixed;
   inset: 0;
-  width: min(960px, calc(100vw - 28px));
+  width: min(1120px, calc(100vw - 28px));
   max-width: none;
   max-height: calc(100dvh - 24px);
   margin: auto;
@@ -656,7 +811,7 @@ function formatDate(value: string | null): string {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 25px 26px 26px;
+  padding: 18px 26px 20px;
 }
 
 .dialog-heading {
@@ -732,6 +887,23 @@ function formatDate(value: string | null): string {
   border-bottom: 0;
 }
 
+.detail-list > .detail-section-heading {
+  display: block;
+  padding: 11px 16px 7px;
+  background: #faf8ff;
+}
+
+.detail-section-heading dt {
+  color: #6335c5;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.detail-section-heading dd {
+  display: none;
+}
+
 .detail-list dt {
   color: #77718f;
   font-size: 12px;
@@ -758,13 +930,18 @@ function formatDate(value: string | null): string {
   }
 }
 
-@media (max-width: 650px) {
+@media (max-width: 760px) {
   .requests-toolbar {
     align-items: flex-start;
     flex-direction: column;
   }
 
   .requests-toolbar .panel-heading {
+    width: 100%;
+    margin-right: 0;
+  }
+
+  .request-filters {
     width: 100%;
   }
 

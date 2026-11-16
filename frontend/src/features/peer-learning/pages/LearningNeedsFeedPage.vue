@@ -9,16 +9,62 @@ import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const search = ref('')
 const searchTerm = ref('')
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const topicType = ref<'custom' | 'official' | ''>('')
 const currentPage = ref(1)
 const selectedRequest = ref<LearningNeedFeedItem | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 let searchDebounce: ReturnType<typeof setTimeout> | undefined
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const selectedSubjectOffering = computed(() => {
+  const subjectOfferingId = selectedRequest.value?.subject_offering_id
+
+  if (!subjectOfferingId) return null
+
+  return subjectOfferingPage.value?.data.find(
+    (offering) => offering.id === subjectOfferingId,
+  ) ?? null
+})
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
 
 const filters = computed(() => ({
   search: searchTerm.value || undefined,
+  academic_year_id: academicYearId.value
+    ? academicYearId.value
+    : undefined,
+  year_level_id: yearLevelId.value
+    ? yearLevelId.value
+    : undefined,
+  topic_type: topicType.value || undefined,
   per_page: 10,
   page: currentPage.value,
 }))
@@ -40,6 +86,21 @@ watch(search, () => {
     searchTerm.value = search.value.trim()
     currentPage.value = 1
   }, 250)
+})
+
+watch([topicType, academicYearId], () => {
+  currentPage.value = 1
+})
+
+watch(topicType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+})
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
 })
 
 onBeforeUnmount(() => {
@@ -92,6 +153,42 @@ function formatDate(value: string | null): string {
             placeholder="Search topics or requests..."
           />
         </label>
+        <div class="feed-filters" aria-label="Filter learning requests">
+          <div class="filter-field">
+            <label for="feed-topic-type">Topic</label>
+            <select id="feed-topic-type" v-model="topicType">
+              <option value="">All topics</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom topics</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="feed-academic-year">Year</label>
+            <select
+              id="feed-academic-year"
+              v-model="academicYearId"
+              :disabled="topicType === 'custom' || !academicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label for="feed-year-level">Level</label>
+            <select
+              id="feed-year-level"
+              v-model="yearLevelId"
+              :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+        </div>
       </div>
 
       <BaseEmptyState
@@ -175,6 +272,40 @@ function formatDate(value: string | null): string {
           </div>
           <h3>{{ selectedRequest.title }}</h3>
           <dl class="details-list">
+            <template v-if="selectedRequest.subject_offering_id">
+              <div class="details-section-heading">
+                <dt>Academic details</dt>
+                <dd></dd>
+              </div>
+              <div>
+                <dt>Subject</dt>
+                <dd>
+                  <template v-if="selectedSubjectOffering?.subject">
+                    <span v-if="selectedSubjectOffering.subject.subject_code">
+                      {{ selectedSubjectOffering.subject.subject_code }} —
+                    </span>
+                    {{ selectedSubjectOffering.subject.subject_name || 'Not specified' }}
+                  </template>
+                  <template v-else>Not available</template>
+                </dd>
+              </div>
+              <div>
+                <dt>Academic year</dt>
+                <dd>{{ selectedSubjectOffering?.academic_year.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Year level</dt>
+                <dd>{{ selectedSubjectOffering?.year_level.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Major</dt>
+                <dd>{{ selectedSubjectOffering?.major.name || 'Not specified' }}</dd>
+              </div>
+              <div>
+                <dt>Semester</dt>
+                <dd>{{ selectedSubjectOffering?.semester.name || 'Not specified' }}</dd>
+              </div>
+            </template>
             <div>
               <dt>Description</dt>
               <dd>{{ selectedRequest.description || 'No description provided.' }}</dd>
@@ -234,8 +365,11 @@ function formatDate(value: string | null): string {
 .feed-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 18px;
+  gap: 14px;
+}
+
+.feed-toolbar > div:first-child {
+  margin-right: auto;
 }
 
 .feed-toolbar h2 {
@@ -251,13 +385,13 @@ function formatDate(value: string | null): string {
 
 .search-field {
   display: flex;
-  width: min(340px, 100%);
-  min-height: 42px;
+  width: min(250px, 100%);
+  min-height: 36px;
   align-items: center;
   gap: 9px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid #ded7f2;
-  border-radius: 11px;
+  border-radius: 9px;
   color: #817998;
 }
 
@@ -273,6 +407,38 @@ function formatDate(value: string | null): string {
   outline: 0;
   color: var(--text);
   font: inherit;
+}
+
+.feed-filters {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.filter-field {
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
+}
+
+.filter-field label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.filter-field select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 
 .feed-list {
@@ -425,6 +591,23 @@ function formatDate(value: string | null): string {
   border-bottom: 0;
 }
 
+.details-section-heading {
+  display: block;
+  padding: 11px 15px 7px;
+  background: #faf8ff;
+}
+
+.details-section-heading dt {
+  color: #6335c5;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.details-section-heading dd {
+  display: none;
+}
+
 .details-list dt {
   color: #77718f;
   font-size: 12px;
@@ -469,7 +652,15 @@ function formatDate(value: string | null): string {
     flex-direction: column;
   }
 
+  .feed-toolbar > div:first-child {
+    margin-right: 0;
+  }
+
   .search-field {
+    width: 100%;
+  }
+
+  .feed-filters {
     width: 100%;
   }
 

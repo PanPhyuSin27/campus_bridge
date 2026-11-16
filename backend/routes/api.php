@@ -26,14 +26,11 @@ use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
 
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
-
+use Illuminate\Support\Facades\Route;
 
 // use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 // use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
-
-
 
 Route::prefix('v1/auth')->group(function () {
 
@@ -44,6 +41,8 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::post('/logout', LogoutController::class);
 
+        Route::get('/me', MeController::class)
+            ->middleware('active');
         Route::get('/me', MeController::class)
             ->middleware('active');
     });
@@ -120,7 +119,6 @@ Route::prefix('v1/academic')
             AcademicYearController::class
         );
     });
-/*
 // Peer Learning Request Routes
 Route::prefix('v1/peer-learning')
     ->middleware(['auth:sanctum', 'active'])
@@ -143,7 +141,7 @@ Route::prefix('v1/peer-learning')
             'store',
         ]);
     });
-*/
+
 Route::prefix('v1/profile')
     ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
@@ -199,7 +197,7 @@ Route::prefix('v1/academic')
 
 
 Route::prefix('v1/academic')
-    ->middleware('auth:sanctum')
+    ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
         Route::apiResource(
             'subject-offerings',
