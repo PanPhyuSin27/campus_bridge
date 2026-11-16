@@ -25,13 +25,53 @@ import { usePeerLearningRequests } from '../queries/usePeerLearningRequests'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useUpdatePeerLearningRequest } from '../mutations/useUpdatePeerLearningRequest'
 import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearningRequest'
+import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const topicType = ref<'custom' | 'official' | ''>('')
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const requestFilters = computed(() => ({
+  academic_year_id: academicYearId.value
+    ? academicYearId.value
+    : undefined,
+  year_level_id: yearLevelId.value
+    ? yearLevelId.value
+    : undefined,
+  topic_type: topicType.value || undefined,
+  per_page: 10,
+}))
 const {
   data: requestPage,
   isPending: isRequestsPending,
   isError: isRequestsError,
   error: requestsError,
-} = usePeerLearningRequests({ per_page: 10 })
+} = usePeerLearningRequests(requestFilters)
 
 const {
   mutate: createRequest,
@@ -76,6 +116,17 @@ const dialogErrorMessage = computed(() => {
 const deleteErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
 )
+
+watch(topicType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+})
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
 
 watch(isCreateSuccess, (success) => {
   if (!success) return
@@ -200,6 +251,42 @@ function formatDate(value: string | null): string {
           <span v-if="requestPage" class="total-count">
             {{ requestPage.meta.total }} total
           </span>
+        </div>
+        <div class="request-filters" aria-label="Filter my learning needs">
+          <div class="filter-field">
+          
+            <select id="my-topic-type" v-model="topicType">
+              <option value="">All topics</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom topics</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            
+            <select
+              id="my-academic-year"
+              v-model="academicYearId"
+              :disabled="topicType === 'custom' || !academicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="filter-field">
+          
+            <select
+              id="my-year-level"
+              v-model="yearLevelId"
+              :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
         </div>
         <BaseButton class="create-button" @click="openCreateDialog">
           <Plus :size="17" aria-hidden="true" />
@@ -431,8 +518,7 @@ function formatDate(value: string | null): string {
 .requests-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   margin-bottom: 17px;
 }
 
@@ -478,6 +564,37 @@ function formatDate(value: string | null): string {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.request-filters {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 8px;
+}
+
+.filter-field {
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
+}
+
+.filter-field label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.filter-field select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 
 .request-list {
@@ -767,6 +884,10 @@ function formatDate(value: string | null): string {
   }
 
   .requests-toolbar .panel-heading {
+    width: 100%;
+  }
+
+  .request-filters {
     width: 100%;
   }
 

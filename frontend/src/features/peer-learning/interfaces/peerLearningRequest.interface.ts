@@ -34,6 +34,9 @@ export interface LearningNeedFeedItem extends PeerLearningRequest {
 
 export interface LearningNeedsFeedFilters {
   search?: string
+  academic_year_id?: number
+  year_level_id?: number
+  topic_type?: 'custom' | 'official'
   per_page?: number
   page?: number
 }
@@ -41,6 +44,9 @@ export interface LearningNeedsFeedFilters {
 export interface PeerLearningRequestFilters {
   search?: string
   status?: PeerLearningRequestStatus
+  academic_year_id?: number
+  year_level_id?: number
+  topic_type?: 'custom' | 'official'
   per_page?: number
   page?: number
 }

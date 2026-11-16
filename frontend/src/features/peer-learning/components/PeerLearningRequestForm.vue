@@ -519,33 +519,33 @@ function submitForm(): void {
 <style scoped>
 .request-form {
   display: grid;
-  gap: 24px;
+  gap: 18px;
 }
 
 .form-section {
   display: grid;
-  gap: 18px;
+  gap: 14px;
 }
 
 .topic-source-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 5px;
+  gap: 6px;
+  padding: 4px;
   border: 1px solid #ded7f2;
   border-radius: 12px;
   background: #faf8ff;
 }
 
 .topic-source-toggle button {
-  min-height: 38px;
+  min-height: 34px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: #655d7e;
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -561,8 +561,8 @@ function submitForm(): void {
 
 .academic-selection {
   display: grid;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: 12px;
   border: 1px solid #e9e3f7;
   border-radius: 12px;
   background: #fdfbff;
@@ -576,15 +576,15 @@ function submitForm(): void {
 .academic-filter-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .section-heading {
   display: flex;
-  min-height: 64px;
+  min-height: 54px;
   align-items: center;
   gap: 10px;
-  padding: 12px 17px;
+  padding: 9px 13px;
   border-radius: 17px;
   background: #f4edff;
   color: #6231cc;
@@ -592,7 +592,7 @@ function submitForm(): void {
 
 .section-heading h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 800;
 }
 
@@ -603,8 +603,8 @@ function submitForm(): void {
 .step-number {
   display: grid;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border-radius: 50%;
   background: #7138df;
@@ -614,12 +614,12 @@ function submitForm(): void {
 
 .form-field {
   display: grid;
-  gap: 7px;
+  gap: 5px;
 }
 
 .field-label {
   color: var(--text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -629,10 +629,10 @@ function submitForm(): void {
 
 .field-control {
   width: 100%;
-  min-height: 48px;
-  padding: 11px 14px;
+  min-height: 42px;
+  padding: 9px 11px;
   border: 1px solid #dcd8ef;
-  border-radius: 11px;
+  border-radius: 9px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -653,23 +653,23 @@ textarea.field-control {
 }
 
 .description-control {
-  min-height: 115px;
-}
-
-.notes-control {
   min-height: 96px;
 }
 
+.notes-control {
+  min-height: 80px;
+}
+
 .availability-section {
-  padding-top: 24px;
+  padding-top: 18px;
   border-top: 1px solid #e7e0f4;
 }
 
 .schedule-toggle {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
+  gap: 10px;
+  padding: 12px;
   border: 1px solid #e2dafa;
   border-radius: 13px;
   background: #fbfaff;
@@ -702,15 +702,15 @@ textarea.field-control {
 .schedule-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px;
+  gap: 10px;
 }
 
 .date-range-group {
   display: grid;
   grid-column: 1 / -1;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
-  padding: 15px;
+  padding: 12px;
   border: 1px solid #e2dafa;
   border-radius: 13px;
   background: #fcfbff;
@@ -738,7 +738,7 @@ textarea.field-control {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -768,7 +768,7 @@ textarea.field-control {
 
 .availability-note {
   margin: 0;
-  padding: 14px 16px;
+  padding: 11px 13px;
   border: 1px solid #b7f0d4;
   border-radius: 12px;
   background: #effcf5;
@@ -783,9 +783,9 @@ textarea.field-control {
   z-index: 3;
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 9px;
   margin: 0 -26px -26px;
-  padding: 15px 26px;
+  padding: 12px 26px;
   border-top: 1px solid #e7e0f4;
   background: #fcfbff;
 }

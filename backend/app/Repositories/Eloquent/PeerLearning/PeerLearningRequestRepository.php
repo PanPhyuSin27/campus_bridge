@@ -35,6 +35,21 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
             ->when($filters['status'] ?? null, function ($query, $status) {
                 $query->where('status', $status);
             })
+            ->when($filters['academic_year_id'] ?? null, function ($query, $academicYearId) {
+                $query->whereHas('subjectOffering', function ($offeringQuery) use ($academicYearId) {
+                    $offeringQuery->where('academic_year_id', $academicYearId);
+                });
+            })
+            ->when($filters['year_level_id'] ?? null, function ($query, $yearLevelId) {
+                $query->whereHas('subjectOffering', function ($offeringQuery) use ($yearLevelId) {
+                    $offeringQuery->where('year_level_id', $yearLevelId);
+                });
+            })
+            ->when($filters['topic_type'] ?? null, function ($query, $topicType) {
+                $query->{$topicType === 'official' ? 'whereNotNull' : 'whereNull'}(
+                    'subject_offering_id'
+                );
+            })
             ->latest('id')
             ->paginate($perPage);
     }
@@ -70,6 +85,21 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
                             $subjectQuery->where('subject_name', 'like', "%{$search}%");
                         });
                 });
+            })
+            ->when($filters['academic_year_id'] ?? null, function ($query, $academicYearId) {
+                $query->whereHas('subjectOffering', function ($offeringQuery) use ($academicYearId) {
+                    $offeringQuery->where('academic_year_id', $academicYearId);
+                });
+            })
+            ->when($filters['year_level_id'] ?? null, function ($query, $yearLevelId) {
+                $query->whereHas('subjectOffering', function ($offeringQuery) use ($yearLevelId) {
+                    $offeringQuery->where('year_level_id', $yearLevelId);
+                });
+            })
+            ->when($filters['topic_type'] ?? null, function ($query, $topicType) {
+                $query->{$topicType === 'official' ? 'whereNotNull' : 'whereNull'}(
+                    'subject_offering_id'
+                );
             })
             ->latest('id')
             ->paginate($perPage);
