@@ -6,6 +6,7 @@ export interface AdminStudent {
   id: number
   name: string
   email: string
+  student_number: string | null
   role: 'student'
   status: StudentStatus
   created_at: string
