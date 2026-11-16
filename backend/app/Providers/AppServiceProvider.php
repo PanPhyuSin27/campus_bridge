@@ -2,10 +2,19 @@
 
 namespace App\Providers;
 
-use App\Models\PeerLearningRequest;
+
+
 use App\Models\StudyMaterial;
+
+
+
+use App\Models\CampusLocation;
+
+
+
+
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
-use App\Policies\StudyMaterial\StudyMaterialPolicy;
+
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
@@ -20,6 +29,9 @@ use App\Models\AcademicYear;
 
 use App\Models\YearLevel;
 use App\Models\Major;
+use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceListing;
+use App\Models\PeerLearningRequest;
 use App\Models\Semester;
 use App\Models\Subject;
 use App\Models\SubjectOffering;
@@ -31,12 +43,31 @@ use App\Policies\Academic\YearLevelPolicy;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
+
 use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
 
 // Repository Interfaces
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
+
+
+use App\Policies\CampusLocationPolicy;
+use App\Policies\MarketplaceCategoryPolicy;
+use App\Policies\MarketplaceListingPolicy;
+
+use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
+use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
+
+use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository as CampusEloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository as MarketplaceEloquentMarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
+
+use App\Policies\StudyMaterial\StudyMaterialPolicy;
+
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
@@ -51,6 +82,7 @@ use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
+
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -135,6 +167,7 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
+
             SubjectOffering::class,
             SubjectOfferingPolicy::class
         );
@@ -142,6 +175,21 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
+
+        );
+        Gate::policy(
+
+            CampusLocation::class,
+            CampusLocationPolicy::class
+        );
+        Gate::policy(
+            MarketplaceCategory::class,
+            MarketplaceCategoryPolicy::class
+        );
+        Gate::policy(
+            MarketplaceListing::class,
+            MarketplaceListingPolicy::class
+
         );
 
         Gate::policy(
@@ -152,6 +200,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
+
         );
     }
 }

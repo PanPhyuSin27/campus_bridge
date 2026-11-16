@@ -16,16 +16,18 @@ class CloudinaryService
     }
 
     /**
-     * Upload image to Cloudinary.
+     * Upload one image to Cloudinary.
      */
-    public function uploadImage(UploadedFile $file): array
-    {
+    public function uploadImage(
+        UploadedFile $file,
+        string $folder = 'campus_bridge/student_avatars'
+    ): array {
         $result = $this->cloudinary
             ->uploadApi()
             ->upload(
                 $file->getRealPath(),
                 [
-                    'folder' => 'campus_bridge/student_avatars',
+                    'folder' => $folder,
                     'resource_type' => 'image',
                 ]
             );
@@ -34,10 +36,15 @@ class CloudinaryService
             'public_id' => $result['public_id'],
             'asset_id' => $result['asset_id'],
             'secure_url' => $result['secure_url'],
+            'resource_type' => $result['resource_type'] ?? 'image',
+            'delivery_type' => $result['type'] ?? 'upload',
         ];
     }
 
     /**
+<<<<<<< HEAD
+     * Delete one image from Cloudinary.
+=======
      * Upload a study document as an authenticated Cloudinary raw asset.
      *
      * @return array{public_id: string, asset_id: string, resource_type: string, delivery_type: string}
@@ -67,6 +74,7 @@ class CloudinaryService
 
     /**
      * Delete image from Cloudinary.
+>>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
      */
     public function deleteImage(string $publicId): void
     {
