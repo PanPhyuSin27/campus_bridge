@@ -26,8 +26,12 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
+<<<<<<< HEAD
+     use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+=======
+>>>>>>> develop
     /**
      * Get the attributes that should be cast.
      *

@@ -5,7 +5,13 @@ import {
   BookOpen,
   Building2,
   GraduationCap,
+<<<<<<< HEAD
+  
   Handshake,
+  
+=======
+  Handshake,
+>>>>>>> develop
   Inbox,
   MapPin,
   PackagePlus,

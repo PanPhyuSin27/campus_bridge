@@ -1,3 +1,4 @@
+
 import { createRouter, createWebHistory } from 'vue-router'
 import axios from 'axios'
 
@@ -6,6 +7,7 @@ import AdminLayout from '../layouts/AdminLayout.vue'
 
 import { authApi } from '../modules/auth/api/authApi'
 import { getToken, clearToken } from '../modules/auth/authToken'
+
 
 
 const router = createRouter({
@@ -26,11 +28,17 @@ const router = createRouter({
     {
       path: '/',
       component: AppLayout,
+      meta: {
+        requiresAuth: true,
+      },
 
-      meta: { requiresAuth: true },
       children: [
         {
           path: '',
+          redirect: { name: 'home' },
+        },
+        {
+          path: 'dashboard',
           name: 'home',
           component: () =>
             import('../views/student/DashboardView.vue'),
@@ -38,15 +46,11 @@ const router = createRouter({
             title: 'Dashboard',
           },
         },
-        {
-          path: 'dashboard',
-          name: 'student-dashboard',
-          component: () =>
-            import('../views/student/DashboardView.vue'),
-          meta: {
-            title: 'Dashboard',
-          },
-        },
+
+        // ACADEMIC ROUTES
+        
+
+        // PEER LEARNING ROUTES
         {
           path: 'peer-learning/requests',
           name: 'peer-learning-requests',
@@ -62,29 +66,47 @@ const router = createRouter({
           path: 'peer-learning/feed',
           name: 'learning-needs-feed',
           component: () =>
-            import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
-          meta: { title: 'Learning Needs Feed' },
+            import(
+              '../features/peer-learning/pages/LearningNeedsFeedPage.vue'
+            ),
+          meta: {
+            title: 'Learning Needs Feed',
+          },
         },
+
+        // STUDY MATERIAL ROUTES
         {
           path: 'study-materials',
           name: 'study-materials',
           component: () =>
-            import('../features/study-materials/pages/StudyMaterialsPage.vue'),
-          meta: { title: 'Study Materials' },
+            import(
+              '../features/study-materials/pages/StudyMaterialsPage.vue'
+            ),
+          meta: {
+            title: 'Study Materials',
+          },
         },
         {
           path: 'study-materials/my-uploads',
           name: 'my-uploads',
           component: () =>
-            import('../features/study-materials/pages/MyUploadsPage.vue'),
-          meta: { title: 'My Uploads' },
+            import(
+              '../features/study-materials/pages/MyUploadsPage.vue'
+            ),
+          meta: {
+            title: 'My Uploads',
+          },
         },
         {
           path: 'study-materials/bookmarks',
           name: 'bookmarked-materials',
           component: () =>
-            import('../features/study-materials/pages/BookmarkedMaterialsPage.vue'),
-          meta: { title: 'Bookmarked Materials' },
+            import(
+              '../features/study-materials/pages/BookmarkedMaterialsPage.vue'
+            ),
+          meta: {
+            title: 'Bookmarked Materials',
+          },
         },
       ],
     },
@@ -97,6 +119,7 @@ const router = createRouter({
         requiresAuth: true,
         requiresAdmin: true,
       },
+
       children: [
         {
           path: '',
@@ -106,7 +129,9 @@ const router = createRouter({
           path: 'dashboard',
           name: 'admin-dashboard',
           component: () =>
-            import('../features/admin/pages/AdminDashboardView.vue'),
+            import(
+              '../features/admin/pages/AdminDashboardView.vue'
+            ),
           meta: {
             title: 'Admin Dashboard',
           },
@@ -115,7 +140,9 @@ const router = createRouter({
           path: 'students',
           name: 'admin-students',
           component: () =>
-            import('../features/admin/pages/AdminStudentsView.vue'),
+            import(
+              '../features/admin/pages/AdminStudentsView.vue'
+            ),
           meta: {
             title: 'Student Management',
           },
@@ -142,7 +169,7 @@ const router = createRouter({
   ],
 })
 
-// AUTHENTICATION AND AUTHORIZATION GUARD
+// GLOBAL AUTHENTICATION AND AUTHORIZATION GUARD
 router.beforeEach(async (to) => {
   const isLoginPage = to.name === 'login'
 
@@ -154,38 +181,48 @@ router.beforeEach(async (to) => {
     (record) => record.meta.requiresAdmin === true,
   )
 
+  // Allow public routes
   if (!requiresAuth && !isLoginPage) {
     return true
   }
 
   const token = getToken()
 
+  // No token
   if (!token) {
     return isLoginPage
       ? true
-      : { name: 'login', replace: true }
+      : {
+          name: 'login',
+          query: { redirect: to.fullPath },
+          replace: true,
+        }
   }
 
   try {
+    // Validate token with Laravel
     const user = await authApi.me()
 
+    // Validate account status and role
     const validRole =
       user.role === 'admin' || user.role === 'student'
 
     if (user.status !== 'active' || !validRole) {
       clearToken()
 
-      return isLoginPage
-        ? true
-        : { name: 'login', replace: true }
+      return {
+        name: 'login',
+        replace: true,
+      }
     }
 
+    // Determine dashboard according to role
     const dashboard =
       user.role === 'admin'
         ? '/admin/dashboard'
         : '/dashboard'
 
-    // Already authenticated
+    // Already authenticated users cannot access login
     if (isLoginPage) {
       return {
         path: dashboard,
@@ -210,7 +247,7 @@ router.beforeEach(async (to) => {
     }
 
     return true
-  } catch (error) {
+  } catch (error: unknown) {
     if (
       axios.isAxiosError(error) &&
       [401, 403].includes(error.response?.status ?? 0)
@@ -229,14 +266,4 @@ router.beforeEach(async (to) => {
   }
 })
 
-router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !getToken()) {
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath },
-    }
-  }
-})
-
 export default router
-
