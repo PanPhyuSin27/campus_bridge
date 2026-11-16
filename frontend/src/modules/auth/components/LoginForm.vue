@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useForm } from 'vee-validate'
 import axios from 'axios'
 
@@ -12,6 +12,7 @@ import { useLogin } from '../composables/useLogin'
 
 // Vue Router
 const router = useRouter()
+const route = useRoute()
 
 // Password Visibility
 const showPassword = ref(false)
@@ -51,6 +52,13 @@ const onSubmit = handleSubmit(async (values) => {
 
     authStatus.value = 'Login successful! Redirecting...'
 
+    // Navigate to Dashboard
+    const redirect = route.query.redirect
+    const destination =
+      typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+        ? redirect
+        : '/'
+    await router.replace(destination)
     const targetRoute = response.user.role === 'admin' ? '/admin/dashboard' : '/dashboard'
     await router.replace(targetRoute)
 

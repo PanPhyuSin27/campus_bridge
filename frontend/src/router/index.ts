@@ -7,6 +7,7 @@ import AdminLayout from '../layouts/AdminLayout.vue'
 import { authApi } from '../modules/auth/api/authApi'
 import { getToken, clearToken } from '../modules/auth/authToken'
 
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
 
@@ -25,9 +26,8 @@ const router = createRouter({
     {
       path: '/',
       component: AppLayout,
-      meta: {
-        requiresAuth: true,
-      },
+
+      meta: { requiresAuth: true },
       children: [
         {
           path: '',
@@ -57,6 +57,34 @@ const router = createRouter({
           meta: {
             title: 'My Learning Requests',
           },
+        },
+        {
+          path: 'peer-learning/feed',
+          name: 'learning-needs-feed',
+          component: () =>
+            import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
+          meta: { title: 'Learning Needs Feed' },
+        },
+        {
+          path: 'study-materials',
+          name: 'study-materials',
+          component: () =>
+            import('../features/study-materials/pages/StudyMaterialsPage.vue'),
+          meta: { title: 'Study Materials' },
+        },
+        {
+          path: 'study-materials/my-uploads',
+          name: 'my-uploads',
+          component: () =>
+            import('../features/study-materials/pages/MyUploadsPage.vue'),
+          meta: { title: 'My Uploads' },
+        },
+        {
+          path: 'study-materials/bookmarks',
+          name: 'bookmarked-materials',
+          component: () =>
+            import('../features/study-materials/pages/BookmarkedMaterialsPage.vue'),
+          meta: { title: 'Bookmarked Materials' },
         },
       ],
     },
@@ -201,4 +229,14 @@ router.beforeEach(async (to) => {
   }
 })
 
+router.beforeEach((to) => {
+  if (to.meta.requiresAuth && !getToken()) {
+    return {
+      name: 'login',
+      query: { redirect: to.fullPath },
+    }
+  }
+})
+
 export default router
+

@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
-
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class UpdateUserRequest extends FormRequest
 {
@@ -40,12 +39,6 @@ class UpdateUserRequest extends FormRequest
                 'string',
                 'confirmed',
                 Password::min(8),
-            ],
-
-            'role' => [
-                'sometimes',
-                'required',
-                Rule::in(['student', 'admin']),
             ],
 
             'status' => [

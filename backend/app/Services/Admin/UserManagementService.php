@@ -4,9 +4,29 @@ namespace App\Services\Admin;
 
 use App\Models\User;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class UserManagementService
 {
+    public function createStudent(array $data): User
+    {
+        return DB::transaction(function () use ($data): User {
+            $student = User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'role' => 'student',
+                'status' => 'active',
+            ]);
+
+            $student->studentProfile()->create([
+                'student_number' => $data['student_number'],
+            ]);
+
+            return $student->load('studentProfile');
+        });
+    }
+
     public function update(User $user, array $data): User
     {
         if (isset($data['name'])) {
@@ -19,10 +39,6 @@ class UserManagementService
 
         if (isset($data['password'])) {
             $user->password = $data['password'];
-        }
-
-        if (isset($data['role'])) {
-            $user->role = $data['role'];
         }
 
         if (isset($data['status'])) {

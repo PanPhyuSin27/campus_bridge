@@ -1,17 +1,40 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   ArrowRight,
   BookOpen,
   GraduationCap,
+  Plus,
   ShieldCheck,
   UserRoundCheck,
   UserRoundX,
 } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
-import { fetchAllStudents } from '@/features/admin/api/adminStudents.api'
+import {
+  createStudent,
+  fetchAllStudents,
+  type CreateStudentPayload,
+} from '@/features/admin/api/adminStudents.api'
+import CreateStudentForm from '@/features/admin/components/CreateStudentForm.vue'
+
+const queryClient = useQueryClient()
+const createDialog = ref<HTMLDialogElement | null>(null)
+const formKey = ref(0)
+const showCreatedNotice = ref(false)
+
+const createMutation = useMutation({
+  mutationFn: createStudent,
+  onSuccess: async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin-students'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-students'] }),
+    ])
+    showCreatedNotice.value = true
+  },
+})
 
 const { data, isLoading, isError } = useQuery({
   queryKey: ['admin-dashboard-students'],
@@ -42,6 +65,46 @@ const quickActions = [
     to: { name: 'admin-academics' },
   },
 ]
+
+function openCreateDialog(): void {
+  showCreatedNotice.value = false
+  createMutation.reset()
+  createDialog.value?.showModal()
+}
+
+function closeCreateDialog(): void {
+  createDialog.value?.close()
+}
+
+function handleDialogClose(): void {
+  formKey.value += 1
+  createMutation.reset()
+}
+
+function handleCreateStudent(payload: CreateStudentPayload): void {
+  createMutation.mutate(payload)
+}
+
+const createErrorMessage = computed(() => {
+  const error = createMutation.error.value
+  if (!error) return ''
+
+  if (
+    typeof error === 'object' &&
+    'response' in error &&
+    error.response &&
+    typeof error.response === 'object' &&
+    'data' in error.response &&
+    error.response.data &&
+    typeof error.response.data === 'object' &&
+    'message' in error.response.data &&
+    typeof error.response.data.message === 'string'
+  ) {
+    return error.response.data.message
+  }
+
+  return 'The student could not be created. Please try again.'
+})
 </script>
 
 <template>
@@ -57,6 +120,10 @@ const quickActions = [
       </div>
       <ShieldCheck class="hero-art" :size="72" stroke-width="1.7" aria-hidden="true" />
     </header>
+
+    <p v-if="showCreatedNotice" class="success-message" role="status">
+      Student account created successfully.
+    </p>
 
     <section class="stats" aria-label="Student statistics">
       <BaseCard v-if="isLoading" as="article" class="stat stat--loading">
@@ -112,8 +179,14 @@ const quickActions = [
     </section>
 
     <div class="bar">
-      <h2>Quick actions</h2>
-      <span class="fine">Student and academic management</span>
+      <div>
+        <h2>Quick actions</h2>
+        <span class="fine">Student and academic management</span>
+      </div>
+      <BaseButton type="button" @click="openCreateDialog">
+        <Plus :size="17" aria-hidden="true" />
+        Create Student
+      </BaseButton>
     </div>
 
     <section class="quick-actions" aria-label="Quick actions">
@@ -132,6 +205,41 @@ const quickActions = [
         </div>
       </RouterLink>
     </section>
+
+    <dialog
+      ref="createDialog"
+      class="create-dialog"
+      aria-labelledby="create-student-title"
+      @cancel.prevent
+      @close="handleDialogClose"
+    >
+      <BaseCard as="section" padded class="dialog-card">
+        <header class="dialog-heading">
+          <div>
+            <h2 id="create-student-title">Create Student</h2>
+            <p>Provision an active student account for UCS PYAY.</p>
+          </div>
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            aria-label="Close form"
+            @click="closeCreateDialog"
+          >
+            Close
+          </BaseButton>
+        </header>
+
+        <p v-if="createMutation.isError.value" class="error-message" role="alert">
+          {{ createErrorMessage }}
+        </p>
+
+        <CreateStudentForm
+          :key="formKey"
+          :submitting="createMutation.isPending.value"
+          @submit="handleCreateStudent"
+        />
+      </BaseCard>
+    </dialog>
   </section>
 </template>
 
@@ -247,6 +355,11 @@ const quickActions = [
   margin-bottom: 14px;
 }
 
+.bar > div {
+  display: grid;
+  gap: 4px;
+}
+
 .bar h2 {
   margin: 0;
   font-size: 20px;
@@ -317,6 +430,74 @@ const quickActions = [
   min-height: 118px;
 }
 
+.success-message,
+.error-message {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.success-message {
+  border: 1px solid #b9ead4;
+  background: #effbf5;
+  color: #0b7b58;
+}
+
+.error-message {
+  margin-bottom: 14px;
+  border: 1px solid #ffc0c9;
+  background: #fff6f6;
+  color: #b4233b;
+}
+
+.create-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  margin: 0;
+
+  width: min(560px, calc(100vw - 32px));
+  max-height: 90dvh;
+  padding: 0;
+  overflow-y: auto;
+
+  border: none;
+  border-radius: 18px;
+  background: transparent;
+}
+
+.create-dialog::backdrop {
+  background: rgba(33, 26, 55, 0.65);
+  backdrop-filter: blur(3px);
+}
+
+.dialog-card {
+  background: #fff;
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.dialog-heading p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 @media (max-width: 760px) {
   .stats,
   .quick-actions {
@@ -325,6 +506,10 @@ const quickActions = [
 
   .hero {
     padding: 22px 20px;
+  }
+
+  .bar {
+    align-items: flex-start;
   }
 }
 </style>
