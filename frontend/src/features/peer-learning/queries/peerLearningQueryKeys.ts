@@ -16,4 +16,6 @@ export const peerLearningQueryKeys = {
     [...peerLearningRootKey, 'feed', 'list', filters] as const,
   recentCustomTopics: () =>
     [...peerLearningRootKey, 'custom-topics', 'recent'] as const,
+  subjectOfferings: () =>
+    [...peerLearningRootKey, 'subject-offerings'] as const,
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import CustomTopicPicker from './CustomTopicPicker.vue'
 import type {
@@ -7,6 +7,7 @@ import type {
   PeerLearningRequest,
   PeerLearningMode,
 } from '../interfaces/peerLearningRequest.interface'
+import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const props = withDefaults(
   defineProps<{
@@ -22,6 +23,18 @@ const emit = defineEmits<{
 }>()
 
 const initialRequest = props.initialRequest
+const topicSource = ref<'subject_offering' | 'custom_topic'>(
+  initialRequest?.custom_topic_id && !initialRequest.subject_offering_id
+    ? 'custom_topic'
+    : 'subject_offering',
+)
+const subjectOfferingId = ref<number | null>(
+  initialRequest?.subject_offering_id ?? null,
+)
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const majorId = ref<number | null>(null)
+const semesterId = ref<number | null>(null)
 const customTopicId = ref<number | null>(initialRequest?.custom_topic_id ?? null)
 const title = ref(initialRequest?.title ?? '')
 const description = ref(initialRequest?.description ?? '')
@@ -39,6 +52,119 @@ const preferredStartTime = ref(initialRequest?.preferred_start_time ?? '')
 const preferredEndTime = ref(initialRequest?.preferred_end_time ?? '')
 const additionalNotes = ref(initialRequest?.preferred_availability ?? '')
 
+const {
+  data: subjectOfferingPage,
+  isPending: isSubjectOfferingsPending,
+  isError: isSubjectOfferingsError,
+} = useSubjectOfferings()
+
+const subjectOfferings = computed(() => subjectOfferingPage.value?.data ?? [])
+const filteredSubjectOfferings = computed(() => subjectOfferings.value.filter((offering) => (
+  (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+  && (!yearLevelId.value || offering.year_level.id === yearLevelId.value)
+  && (!majorId.value || offering.major.id === majorId.value)
+  && (!semesterId.value || offering.semester.id === semesterId.value)
+)))
+
+function uniqueOptions(
+  options: Array<{ id: number | null; name: string | null }>,
+): Array<{ id: number; name: string }> {
+  const seen = new Set<number>()
+
+  return options.reduce<Array<{ id: number; name: string }>>((result, option) => {
+    if (option.id !== null && !seen.has(option.id)) {
+      seen.add(option.id)
+      result.push({ id: option.id, name: option.name ?? 'Unnamed' })
+    }
+
+    return result
+  }, [])
+}
+
+const academicYearOptions = computed(() => uniqueOptions(
+  subjectOfferings.value.map((offering) => offering.academic_year),
+))
+const yearLevelOptions = computed(() => uniqueOptions(
+  subjectOfferings.value
+    .filter((offering) => !academicYearId.value || offering.academic_year.id === academicYearId.value)
+    .map((offering) => offering.year_level),
+))
+const majorOptions = computed(() => uniqueOptions(
+  subjectOfferings.value
+    .filter((offering) => (
+      (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+      && (!yearLevelId.value || offering.year_level.id === yearLevelId.value)
+    ))
+    .map((offering) => offering.major),
+))
+const semesterOptions = computed(() => uniqueOptions(
+  subjectOfferings.value
+    .filter((offering) => (
+      (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+      && (!yearLevelId.value || offering.year_level.id === yearLevelId.value)
+      && (!majorId.value || offering.major.id === majorId.value)
+    ))
+    .map((offering) => offering.semester),
+))
+
+let syncingAcademicFilters = false
+
+watch(academicYearId, () => {
+  if (syncingAcademicFilters) return
+  yearLevelId.value = null
+  majorId.value = null
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+
+watch(yearLevelId, () => {
+  if (syncingAcademicFilters) return
+  majorId.value = null
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+
+watch(majorId, () => {
+  if (syncingAcademicFilters) return
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+
+watch(semesterId, () => {
+  if (syncingAcademicFilters) return
+  subjectOfferingId.value = null
+})
+
+watch(subjectOfferingPage, (page) => {
+  const selectedOffering = page?.data.find(
+    (offering) => offering.id === initialRequest?.subject_offering_id,
+  )
+
+  if (!selectedOffering) return
+
+  syncingAcademicFilters = true
+  academicYearId.value = selectedOffering.academic_year.id
+  yearLevelId.value = selectedOffering.year_level.id
+  majorId.value = selectedOffering.major.id
+  semesterId.value = selectedOffering.semester.id
+  syncingAcademicFilters = false
+}, { immediate: true })
+
+function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
+  topicSource.value = source
+
+  if (source === 'subject_offering') {
+    customTopicId.value = null
+    return
+  }
+
+  subjectOfferingId.value = null
+  academicYearId.value = null
+  yearLevelId.value = null
+  majorId.value = null
+  semesterId.value = null
+}
+
 function toggleSchedule(): void {
   if (includeSchedule.value) return
 
@@ -49,7 +175,9 @@ function toggleSchedule(): void {
 }
 
 function submitForm(): void {
-  if (!customTopicId.value || !title.value.trim() || !description.value.trim()) return
+  if (!title.value.trim() || !description.value.trim()) return
+  if (topicSource.value === 'subject_offering' && !subjectOfferingId.value) return
+  if (topicSource.value === 'custom_topic' && !customTopicId.value) return
   if (
     includeSchedule.value
     && (
@@ -60,7 +188,12 @@ function submitForm(): void {
   ) return
 
   emit('submit', {
-    custom_topic_id: customTopicId.value,
+    subject_offering_id: topicSource.value === 'subject_offering'
+      ? subjectOfferingId.value
+      : null,
+    custom_topic_id: topicSource.value === 'custom_topic'
+      ? customTopicId.value
+      : null,
     title: title.value.trim(),
     description: description.value.trim(),
     learning_goal: learningGoal.value,
@@ -82,7 +215,135 @@ function submitForm(): void {
         <h3 id="topic-section-title">What do you want to learn?</h3>
       </div>
 
+      <div class="topic-source-toggle" role="group" aria-label="Topic source">
+        <button
+          type="button"
+          :class="{ active: topicSource === 'subject_offering' }"
+          :disabled="props.submitting"
+          @click="selectTopicSource('subject_offering')"
+        >
+          Official Subject
+        </button>
+        <button
+          type="button"
+          :class="{ active: topicSource === 'custom_topic' }"
+          :disabled="props.submitting"
+          @click="selectTopicSource('custom_topic')"
+        >
+          Custom Topic
+        </button>
+      </div>
+
+      <div v-if="topicSource === 'subject_offering'" class="academic-selection">
+        <p class="field-hint">
+          Select the academic context first. Only subjects configured by an administrator will appear.
+        </p>
+        <div class="academic-filter-grid">
+          <div class="form-field">
+            <label class="field-label" for="academic-year">
+              Academic Year <span class="required-mark">*</span>
+            </label>
+            <select
+              id="academic-year"
+              v-model="academicYearId"
+              class="field-control"
+              :disabled="props.submitting || isSubjectOfferingsPending || isSubjectOfferingsError"
+            >
+              <option :value="null">Select academic year</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="year-level">
+              Year Level <span class="required-mark">*</span>
+            </label>
+            <select
+              id="year-level"
+              v-model="yearLevelId"
+              class="field-control"
+              :disabled="props.submitting || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">Select year level</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="major">
+              Major <span class="required-mark">*</span>
+            </label>
+            <select
+              id="major"
+              v-model="majorId"
+              class="field-control"
+              :disabled="props.submitting || !yearLevelId || !majorOptions.length"
+            >
+              <option :value="null">Select major</option>
+              <option v-for="option in majorOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="form-field">
+            <label class="field-label" for="semester">
+              Semester <span class="required-mark">*</span>
+            </label>
+            <select
+              id="semester"
+              v-model="semesterId"
+              class="field-control"
+              :disabled="props.submitting || !majorId || !semesterOptions.length"
+            >
+              <option :value="null">Select semester</option>
+              <option v-for="option in semesterOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="subject-offering">
+            Subject <span class="required-mark">*</span>
+          </label>
+          <select
+            id="subject-offering"
+            v-model="subjectOfferingId"
+            class="field-control"
+            :disabled="props.submitting || !semesterId || !filteredSubjectOfferings.length"
+          >
+            <option :value="null">Select subject</option>
+            <option
+              v-for="offering in filteredSubjectOfferings"
+              :key="offering.id"
+              :value="offering.id"
+            >
+              {{ offering.subject.subject_code }} — {{ offering.subject.subject_name }}
+            </option>
+          </select>
+        </div>
+        <small v-if="isSubjectOfferingsPending" class="field-hint">
+          Loading official subjects...
+        </small>
+        <small v-else-if="isSubjectOfferingsError" class="field-message field-message--error">
+          Official subjects could not be loaded.
+        </small>
+        <small v-else-if="!subjectOfferings.length" class="field-hint">
+          No official subject offerings are available yet.
+        </small>
+        <small v-else-if="semesterId && !filteredSubjectOfferings.length" class="field-hint">
+          No subjects match this academic selection.
+        </small>
+      </div>
+
       <CustomTopicPicker
+        v-else
         v-model="customTopicId"
         :initial-topic="initialRequest?.custom_topic"
         :disabled="props.submitting"
@@ -243,7 +504,11 @@ function submitForm(): void {
       </BaseButton>
       <BaseButton
         type="submit"
-        :disabled="props.submitting || !customTopicId || !title.trim() || !description.trim()"
+        :disabled="props.submitting
+          || !title.trim()
+          || !description.trim()
+          || (topicSource === 'subject_offering' && !subjectOfferingId)
+          || (topicSource === 'custom_topic' && !customTopicId)"
       >
         {{ props.submitting ? 'Posting...' : 'Post Request' }}
       </BaseButton>
@@ -260,6 +525,58 @@ function submitForm(): void {
 .form-section {
   display: grid;
   gap: 18px;
+}
+
+.topic-source-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 5px;
+  border: 1px solid #ded7f2;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+
+.topic-source-toggle button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #655d7e;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.topic-source-toggle button.active {
+  background: #7039dd;
+  color: #fff;
+}
+
+.topic-source-toggle button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.academic-selection {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e9e3f7;
+  border-radius: 12px;
+  background: #fdfbff;
+}
+
+.academic-selection > .field-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.academic-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .section-heading {
@@ -474,6 +791,10 @@ textarea.field-control {
 }
 
 @media (max-width: 620px) {
+  .academic-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
   .schedule-fields {
     grid-template-columns: 1fr;
   }

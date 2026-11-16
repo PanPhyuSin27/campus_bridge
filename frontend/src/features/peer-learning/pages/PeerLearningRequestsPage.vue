@@ -81,12 +81,14 @@ watch(isCreateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was created.'
+  closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
   pageNotice.value = 'Your learning request was updated.'
+  closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
@@ -235,7 +237,7 @@ function formatDate(value: string | null): string {
         <li v-for="request in requestPage?.data ?? []" :key="request.id">
           <div class="request-card-top">
             <span class="topic-chip">
-              {{ request.custom_topic?.title || 'Peer learning topic' }}
+            {{ request.topic_title || request.custom_topic?.title || 'Peer learning topic' }}
             </span>
             <div class="request-top-actions">
               <span class="request-status">{{ request.status }}</span>
@@ -338,7 +340,7 @@ function formatDate(value: string | null): string {
           >
             <div class="detail-topic-status">
               <span class="topic-chip">
-                {{ activeRequest.custom_topic?.title || 'Peer learning topic' }}
+                {{ activeRequest.topic_title || activeRequest.custom_topic?.title || 'Peer learning topic' }}
               </span>
               <span class="request-status">{{ activeRequest.status }}</span>
             </div>
