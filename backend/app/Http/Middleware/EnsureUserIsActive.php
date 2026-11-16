@@ -8,7 +8,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserIsActive
 {
-<<<<<<< HEAD
     public function handle(
         Request $request,
         Closure $next
@@ -24,11 +23,6 @@ class EnsureUserIsActive
 
         // Block suspended and inactive accounts
         if ($user->status !== 'active') {
-=======
-    public function handle(Request $request, Closure $next): Response
-    {
-        if ($request->user()?->status !== 'active') {
->>>>>>> develop
             return response()->json([
                 'message' => 'Your account is not active.',
             ], 403);

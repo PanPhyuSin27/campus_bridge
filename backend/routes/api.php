@@ -11,11 +11,8 @@ use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
-<<<<<<< HEAD
-=======
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
->>>>>>> develop
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
@@ -47,7 +44,6 @@ Route::prefix('v1/admin')
         Route::post('/students', [UserController::class, 'store']);
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
-<<<<<<< HEAD
 
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
@@ -68,22 +64,17 @@ Route::prefix('v1/admin')
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
 
-=======
->>>>>>> develop
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
 
 // Academic Year Routes
 // Academic Management API
 Route::prefix('v1/academic')
-<<<<<<< HEAD
     ->middleware([
         'auth:sanctum',
         'active',
     ])
-=======
     ->middleware(['auth:sanctum', 'active'])
->>>>>>> develop
     ->group(function () {
 
         Route::apiResource(
@@ -167,7 +158,6 @@ Route::prefix('v1/academic')
             SubjectController::class
         );
     });
-<<<<<<< HEAD
 
 Route::prefix('v1/academic')
     ->middleware('auth:sanctum')
@@ -187,5 +177,3 @@ Route::prefix('v1/academic')
         );
     });
 
-=======
->>>>>>> develop

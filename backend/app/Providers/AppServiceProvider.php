@@ -1,23 +1,19 @@
 <?php
 
 namespace App\Providers;
-<<<<<<< HEAD
-=======
 
-use App\Models\AcademicYear;
 use App\Models\PeerLearningRequest;
-use App\Policies\Academic\AcademicYearPolicy;
+use App\Models\StudyMaterial;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
-use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
+use App\Policies\StudyMaterial\StudyMaterialPolicy;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
-use App\Repositories\Eloquent\Academic\AcademicYearRepository;
+use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 use Illuminate\Support\Facades\Gate;
->>>>>>> develop
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Gate;
 
 // Models
 use App\Models\AcademicYear;
@@ -26,7 +22,6 @@ use App\Models\YearLevel;
 use App\Models\Major;
 use App\Models\Semester;
 use App\Models\Subject;
-<<<<<<< HEAD
 use App\Models\SubjectOffering;
 use App\Models\StudentAcademicEnrollment;
 
@@ -56,21 +51,6 @@ use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
-=======
-use App\Models\StudyMaterial;
-use App\Policies\Academic\MajorPolicy;
-use App\Policies\Academic\SemesterPolicy;
-use App\Policies\Academic\SubjectPolicy;
-use App\Policies\StudyMaterial\StudyMaterialPolicy;
-use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
-use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
-use App\Repositories\Eloquent\Academic\MajorRepository;
-use App\Repositories\Eloquent\Academic\SemesterRepository;
-use App\Repositories\Eloquent\Academic\SubjectRepository;
-use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
->>>>>>> develop
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -102,7 +82,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
-<<<<<<< HEAD
             SubjectOfferingRepositoryInterface::class,
             SubjectOfferingRepository::class
         );
@@ -110,7 +89,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudentAcademicEnrollmentRepositoryInterface::class,
             StudentAcademicEnrollmentRepository::class
-=======
+        );
+
+        $this->app->bind(
             PeerLearningRequestRepositoryInterface::class,
             PeerLearningRequestRepository::class
         );
@@ -123,7 +104,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
->>>>>>> develop
         );
     }
 
@@ -155,7 +135,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
-<<<<<<< HEAD
             SubjectOffering::class,
             SubjectOfferingPolicy::class
         );
@@ -163,7 +142,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
-=======
+        );
+
+        Gate::policy(
             PeerLearningRequest::class,
             PeerLearningRequestPolicy::class
         );
@@ -171,7 +152,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
->>>>>>> develop
         );
     }
 }
