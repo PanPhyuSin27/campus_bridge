@@ -61,7 +61,6 @@ Route::prefix('v1/admin')
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
 
-
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
 Route::middleware('auth:sanctum')->group(function () {

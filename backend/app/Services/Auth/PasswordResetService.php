@@ -14,9 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class PasswordResetService
 {
-    /**
-     * Generate OTP and send it to user's email.
-     */
+
     public function sendOtp(string $email): void
     {
         $user = User::where('email', $email)->first();

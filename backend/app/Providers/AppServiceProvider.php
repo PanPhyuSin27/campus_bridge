@@ -3,11 +3,10 @@
 namespace App\Providers;
 
 use App\Models\AcademicYear;
-<<<<<<< HEAD
+
 use App\Models\CampusLocation;
-=======
 use App\Models\PeerLearningRequest;
->>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
+
 use App\Policies\Academic\AcademicYearPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
@@ -34,25 +33,21 @@ use App\Models\StudyMaterial;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
-<<<<<<< HEAD
+
 use App\Policies\CampusLocationPolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
-use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
-use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
 use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
 use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
 use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
-use App\Repositories\Eloquent\Academic\MajorRepository;
-use App\Repositories\Eloquent\Academic\SemesterRepository;
-use App\Repositories\Eloquent\Academic\SubjectRepository;
+
 use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository as CampusEloquentCampusLocationRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository as MarketplaceEloquentMarketplaceCategoryRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
-=======
+
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
@@ -62,7 +57,7 @@ use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
->>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
+
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -92,19 +87,6 @@ class AppServiceProvider extends ServiceProvider
             SubjectRepositoryInterface::class,
             SubjectRepository::class
         );
-<<<<<<< HEAD
-        $this->app->bind(
-            CampusLocationRepositoryInterface::class,
-            CampusEloquentCampusLocationRepository::class
-        );
-        $this->app->bind(
-            MarketplaceCategoryRepositoryInterface::class,
-            MarketplaceEloquentMarketplaceCategoryRepository::class
-        );
-        $this->app->bind(
-            MarketplaceListingRepositoryInterface::class,
-            EloquentMarketplaceListingRepository::class
-=======
 
         $this->app->bind(
             PeerLearningRequestRepositoryInterface::class,
@@ -119,7 +101,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
->>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
         );
     }
 
@@ -149,7 +130,7 @@ class AppServiceProvider extends ServiceProvider
             Subject::class,
             SubjectPolicy::class
         );
-<<<<<<< HEAD
+
         Gate::policy(
             CampusLocation::class,
             CampusLocationPolicy::class
@@ -161,7 +142,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             MarketplaceListing::class,
             MarketplaceListingPolicy::class
-=======
+        );
 
         Gate::policy(
             PeerLearningRequest::class,
@@ -171,7 +152,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
->>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
+
         );
     }
 }
