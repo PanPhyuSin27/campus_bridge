@@ -48,6 +48,52 @@ class PasswordResetService
             new PasswordOtpMail($otp)
         );
     }
+    public function verifyOtp(string $email, string $otp): void
+    {
+        $status = DB::transaction(function () use ($email, $otp) {
+            $record = PasswordResetOtp::where('email', $email)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$record) {
+                return 'invalid';
+            }
+
+            if ($record->expires_at->isPast()) {
+                return 'expired';
+            }
+
+            if ($record->attempts >= 5) {
+                return 'too_many_attempts';
+            }
+
+            if (!Hash::check($otp, $record->otp)) {
+                $record->increment('attempts');
+
+                return 'invalid';
+            }
+
+            return 'valid';
+        });
+
+        if ($status === 'expired') {
+            throw ValidationException::withMessages([
+                'otp' => ['OTP has expired. Please request a new OTP.'],
+            ]);
+        }
+
+        if ($status === 'too_many_attempts') {
+            throw ValidationException::withMessages([
+                'otp' => ['Too many attempts. Please request a new OTP.'],
+            ]);
+        }
+
+        if ($status !== 'valid') {
+            throw ValidationException::withMessages([
+                'otp' => ['Invalid OTP.'],
+            ]);
+        }
+    }
 
     /**
      * Verify OTP and reset user's password.

@@ -2,55 +2,37 @@
 
 namespace App\Providers;
 
-
-
-use App\Models\StudyMaterial;
-
-
+use App\Models\AcademicYear;
 
 use App\Models\CampusLocation;
+use App\Models\PeerLearningRequest;
 
-
-
-
+use App\Policies\Academic\AcademicYearPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
-
+use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
-use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
+use App\Repositories\Eloquent\Academic\AcademicYearRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
-use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
-// Models
-use App\Models\AcademicYear;
-
 use App\Models\YearLevel;
+use App\Policies\Academic\YearLevelPolicy;
+
+use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
+use App\Repositories\Eloquent\Academic\YearLevelRepository;
+
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
-use App\Models\PeerLearningRequest;
 use App\Models\Semester;
 use App\Models\Subject;
-use App\Models\SubjectOffering;
-use App\Models\StudentAcademicEnrollment;
-
-// Policies
-use App\Policies\Academic\AcademicYearPolicy;
-use App\Policies\Academic\YearLevelPolicy;
+use App\Models\StudyMaterial;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
-
-use App\Policies\Academic\SubjectOfferingPolicy;
-use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
-
-// Repository Interfaces
-use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
-use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
-
 
 use App\Policies\CampusLocationPolicy;
 use App\Policies\MarketplaceCategoryPolicy;
@@ -67,21 +49,14 @@ use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository 
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
 
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
-
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
-use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
-
-// Repositories
-use App\Repositories\Eloquent\Academic\AcademicYearRepository;
-use App\Repositories\Eloquent\Academic\YearLevelRepository;
+use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
-use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
-use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
+use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 
 
 class AppServiceProvider extends ServiceProvider
@@ -111,16 +86,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             SubjectRepositoryInterface::class,
             SubjectRepository::class
-        );
-
-        $this->app->bind(
-            SubjectOfferingRepositoryInterface::class,
-            SubjectOfferingRepository::class
-        );
-
-        $this->app->bind(
-            StudentAcademicEnrollmentRepositoryInterface::class,
-            StudentAcademicEnrollmentRepository::class
         );
 
         $this->app->bind(
@@ -167,18 +132,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
-
-            SubjectOffering::class,
-            SubjectOfferingPolicy::class
-        );
-
-        Gate::policy(
-            StudentAcademicEnrollment::class,
-            StudentAcademicEnrollmentPolicy::class
-
-        );
-        Gate::policy(
-
             CampusLocation::class,
             CampusLocationPolicy::class
         );
@@ -189,9 +142,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             MarketplaceListing::class,
             MarketplaceListingPolicy::class
-
         );
-
+        $this->app->bind(
+            MarketplaceListingRepositoryInterface::class,
+            EloquentMarketplaceListingRepository::class
+        );
         Gate::policy(
             PeerLearningRequest::class,
             PeerLearningRequestPolicy::class

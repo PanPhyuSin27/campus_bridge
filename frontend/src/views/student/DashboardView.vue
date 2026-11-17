@@ -1,63 +1,57 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import type { Component } from "vue";
 import {
   Bell,
   BookOpen,
   Building2,
   GraduationCap,
-<<<<<<< HEAD
-  
   Handshake,
-  
-=======
-  Handshake,
->>>>>>> develop
   Inbox,
   MapPin,
   PackagePlus,
   School,
   Sparkles,
   Upload,
-} from '@lucide/vue'
-import BaseButton from '../../components/ui/BaseButton.vue'
-import BaseCard from '../../components/ui/BaseCard.vue'
-import BaseEmptyState from '../../components/ui/BaseEmptyState.vue'
-import PageHero from '../../components/layout/PageHero.vue'
+} from "@lucide/vue";
+import BaseButton from "../../components/ui/BaseButton.vue";
+import BaseCard from "../../components/ui/BaseCard.vue";
+import BaseEmptyState from "../../components/ui/BaseEmptyState.vue";
+import PageHero from "../../components/layout/PageHero.vue";
 
 const statistics: { icon: Component; label: string }[] = [
-  { icon: PackagePlus, label: 'My marketplace listings' },
-  { icon: BookOpen, label: 'My study uploads' },
-  { icon: Handshake, label: 'My learning requests' },
-  { icon: Sparkles, label: 'Mentor matches' },
-  { icon: Bell, label: 'Unread alerts' },
-]
+  { icon: PackagePlus, label: "My marketplace listings" },
+  { icon: BookOpen, label: "My study uploads" },
+  { icon: Handshake, label: "My learning requests" },
+  { icon: Sparkles, label: "Mentor matches" },
+  { icon: Bell, label: "Unread alerts" },
+];
 
 const quickActions: {
-  icon: Component
-  title: string
-  description: string
+  icon: Component;
+  title: string;
+  description: string;
 }[] = [
   {
     icon: PackagePlus,
-    title: 'Create Listing',
-    description: 'Sell, donate or post a wanted item',
+    title: "Create Listing",
+    description: "Sell, donate or post a wanted item",
   },
   {
     icon: Upload,
-    title: 'Upload Material',
-    description: 'Share class notes and lecture files',
+    title: "Upload Material",
+    description: "Share class notes and lecture files",
   },
   {
     icon: Handshake,
-    title: 'Request Learning Help',
-    description: 'Choose a topic; time is optional',
+    title: "Request Learning Help",
+    description: "Choose a topic; time is optional",
   },
   {
     icon: GraduationCap,
-    title: 'Become a Mentor',
-    description: 'Create one profile with several skills',
+    title: "Become a Mentor",
+    description: "Create one profile with several skills",
   },
-]
+];
 </script>
 
 <template>
@@ -105,7 +99,12 @@ const quickActions: {
         disabled
         :aria-label="`${action.title}. Unavailable until this feature is implemented.`"
       >
-        <component :is="action.icon" class="quick-icon" :size="23" aria-hidden="true" />
+        <component
+          :is="action.icon"
+          class="quick-icon"
+          :size="23"
+          aria-hidden="true"
+        />
         <strong>{{ action.title }}</strong>
         <small>{{ action.description }}</small>
       </button>
@@ -130,7 +129,10 @@ const quickActions: {
 
         <BaseCard as="section" padded>
           <div class="card-head">
-            <h2><BookOpen :size="18" aria-hidden="true" /> Recently shared study materials</h2>
+            <h2>
+              <BookOpen :size="18" aria-hidden="true" /> Recently shared study
+              materials
+            </h2>
           </div>
           <BaseEmptyState
             title="No live data available"
@@ -156,14 +158,21 @@ const quickActions: {
 
         <BaseCard as="section" padded>
           <div class="card-head">
-            <h2><Building2 :size="18" aria-hidden="true" /> Approved campus exchange locations</h2>
+            <h2>
+              <Building2 :size="18" aria-hidden="true" /> Approved campus
+              exchange locations
+            </h2>
           </div>
           <p class="muted">
-            Marketplace pickups and in-person mentoring use approved locations only.
+            Marketplace pickups and in-person mentoring use approved locations
+            only.
           </p>
           <div class="location-empty">
             <MapPin :size="18" aria-hidden="true" />
-            <span>Approved locations will appear here when live data is available.</span>
+            <span
+              >Approved locations will appear here when live data is
+              available.</span
+            >
           </div>
         </BaseCard>
       </div>
@@ -323,5 +332,4 @@ const quickActions: {
     grid-template-columns: 1fr;
   }
 }
-
 </style>

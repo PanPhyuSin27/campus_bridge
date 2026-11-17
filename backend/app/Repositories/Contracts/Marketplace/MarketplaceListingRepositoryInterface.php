@@ -11,7 +11,7 @@ interface MarketplaceListingRepositoryInterface
 
     public function findById(int $id): ?MarketplaceListing;
 
-    public function create(array $data): MarketplaceListing;
+
 
     public function update(
         MarketplaceListing $listing,

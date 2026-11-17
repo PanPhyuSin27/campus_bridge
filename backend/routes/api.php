@@ -55,7 +55,7 @@ Route::prefix('v1/auth')->group(function () {
         '/forgot-password',
         [PasswordResetController::class, 'forgotPassword']
     )->middleware('throttle:3,1');
-
+    Route::post('/verify-otp', [PasswordResetController::class, 'verifyOtp']);
     Route::post(
         '/reset-password',
         [PasswordResetController::class, 'resetPassword']

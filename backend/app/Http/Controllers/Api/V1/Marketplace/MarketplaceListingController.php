@@ -41,7 +41,7 @@ class MarketplaceListingController extends RoutingController
         // Students must not access other users' pending listings
         // by requesting status=pending.
         if ($request->user()->role !== 'admin') {
-            $filters['status'] = 'active';
+            $filters['status'] = 'pending';
         }
 
         $listings = $this->listingService->getAll($filters);
