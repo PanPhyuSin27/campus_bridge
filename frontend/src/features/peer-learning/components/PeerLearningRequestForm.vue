@@ -40,6 +40,7 @@ const title = ref(initialRequest?.title ?? '')
 const description = ref(initialRequest?.description ?? '')
 const learningGoal = ref(initialRequest?.learning_goal ?? null)
 const preferredMode = ref<PeerLearningMode>(initialRequest?.preferred_mode ?? 'either')
+const onlineLink = ref(initialRequest?.online_link ?? '')
 const includeSchedule = ref(Boolean(
   initialRequest?.preferred_start_date
   || initialRequest?.preferred_end_date
@@ -174,6 +175,10 @@ function toggleSchedule(): void {
   preferredEndTime.value = ''
 }
 
+watch(preferredMode, (mode) => {
+  if (mode === 'in_person') onlineLink.value = ''
+})
+
 function submitForm(): void {
   if (!title.value.trim() || !description.value.trim()) return
   if (topicSource.value === 'subject_offering' && !subjectOfferingId.value) return
@@ -186,6 +191,7 @@ function submitForm(): void {
       || !preferredEndTime.value
     )
   ) return
+  if (preferredMode.value === 'online' && !onlineLink.value.trim()) return
 
   emit('submit', {
     subject_offering_id: topicSource.value === 'subject_offering'
@@ -198,6 +204,9 @@ function submitForm(): void {
     description: description.value.trim(),
     learning_goal: learningGoal.value,
     preferred_mode: preferredMode.value,
+    online_link: preferredMode.value === 'in_person'
+      ? null
+      : onlineLink.value.trim() || null,
     preferred_availability: additionalNotes.value.trim() || null,
     preferred_start_date: includeSchedule.value ? preferredStartDate.value : null,
     preferred_end_date: includeSchedule.value ? preferredEndDate.value : null,
@@ -395,6 +404,7 @@ function submitForm(): void {
           <option value="in_person">In person</option>
         </select>
       </div>
+
     </section>
 
     <section class="form-section availability-section" aria-labelledby="availability-section-title">
@@ -508,7 +518,8 @@ function submitForm(): void {
           || !title.trim()
           || !description.trim()
           || (topicSource === 'subject_offering' && !subjectOfferingId)
-          || (topicSource === 'custom_topic' && !customTopicId)"
+          || (topicSource === 'custom_topic' && !customTopicId)
+          || (preferredMode === 'online' && !onlineLink.trim())"
       >
         {{ props.submitting
           ? initialRequest ? 'Updating...' : 'Posting...'

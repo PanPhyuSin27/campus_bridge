@@ -63,11 +63,11 @@ class StorePeerLearningRequest extends FormRequest
                 'after:preferred_start_time',
             ],
 
-            'campus_location_id' => [
+            'online_link' => [
                 'nullable',
-                'integer',
-                Rule::exists('campus_locations', 'id')
-                    ->where('is_active', true),
+                'url',
+                'max:2048',
+                'required_if:preferred_mode,online',
             ],
         ];
     }

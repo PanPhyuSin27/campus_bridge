@@ -13,6 +13,7 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
 import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearningRequest'
@@ -65,6 +66,9 @@ const requestFilters = computed(() => ({
   topic_type: topicType.value || undefined,
   per_page: 10,
 }))
+const hasActiveFilters = computed(() =>
+  Boolean(topicType.value || academicYearId.value || yearLevelId.value),
+)
 const {
   data: requestPage,
   isPending: isRequestsPending,
@@ -184,6 +188,12 @@ function openEdit(request: PeerLearningRequest): void {
   showDialog('edit', request)
 }
 
+function clearFilters(): void {
+  topicType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
+}
+
 function closeCreateDialog(): void {
   createDialog.value?.close()
 }
@@ -248,12 +258,12 @@ function formatDate(value: string | null): string {
             <FileText :size="20" />
           </span>
           <div>
-            <h2 id="requests-heading">My learning requests</h2>
+            <h2 id="requests-heading">
+              My learning requests
+              <span v-if="requestPage" class="heading-count">{{ requestPage.meta.total }}</span>
+            </h2>
             <p>Requests you have shared with the campus community.</p>
           </div>
-          <span v-if="requestPage" class="total-count">
-            {{ requestPage.meta.total }} total
-          </span>
         </div>
         <div class="request-filters" aria-label="Filter my learning needs">
           <div class="filter-field">
@@ -290,6 +300,10 @@ function formatDate(value: string | null): string {
               </option>
             </select>
           </div>
+          <ClearFiltersButton
+            :disabled="!hasActiveFilters"
+            @clear="clearFilters"
+          />
         </div>
         <BaseButton class="create-button" @click="openCreateDialog">
           <Plus :size="17" aria-hidden="true" />
@@ -481,6 +495,14 @@ function formatDate(value: string | null): string {
                 <dt>Preferred learning mode</dt>
                 <dd>{{ activeRequest.preferred_mode.replace('_', ' ') }}</dd>
               </div>
+              <div v-if="activeRequest.online_link">
+                <dt>Online meeting link</dt>
+                <dd>
+                  <a :href="activeRequest.online_link" target="_blank" rel="noopener noreferrer">
+                    {{ activeRequest.online_link }}
+                  </a>
+                </dd>
+              </div>
               <div>
                 <dt>Preferred dates</dt>
                 <dd>
@@ -573,6 +595,21 @@ function formatDate(value: string | null): string {
   font-size: 18px;
 }
 
+.heading-count {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f3edff;
+  color: #6541bb;
+  font-size: 12px;
+  vertical-align: 2px;
+}
+
 .panel-heading p,
 .dialog-heading p {
   margin: 3px 0 0;
@@ -589,17 +626,6 @@ function formatDate(value: string | null): string {
   border-radius: 12px;
   background: #f3edff;
   color: var(--purple);
-}
-
-.total-count {
-  margin-left: auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #f6f3ff;
-  color: #6541bb;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .request-filters {
@@ -947,10 +973,6 @@ function formatDate(value: string | null): string {
 
   .create-button {
     align-self: flex-start;
-  }
-
-  .total-count {
-    margin-left: auto;
   }
 
   .dialog-content {
