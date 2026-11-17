@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookmarkCheck, Eye, FileText } from '@lucide/vue'
+import { BookmarkCheck, Download, Eye, FileText } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
 
@@ -10,6 +10,7 @@ defineProps<{
 const emit = defineEmits<{
   view: [material: BookmarkedStudyMaterial]
   removeBookmark: [material: BookmarkedStudyMaterial]
+  download: [material: BookmarkedStudyMaterial]
 }>()
 
 function formatFileSize(size: number): string {
@@ -55,6 +56,15 @@ function formatFileSize(size: number): string {
       >
         <BookmarkCheck :size="16" aria-hidden="true" />
         Saved
+      </BaseButton>
+      <BaseButton
+        size="sm"
+        variant="ghost"
+        :aria-label="`Download ${material.title}`"
+        @click="emit('download', material)"
+      >
+        <Download :size="15" aria-hidden="true" />
+        Download
       </BaseButton>
     </div>
   </article>

@@ -1,25 +1,29 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { Bookmark, BookOpen, Inbox, Search, X } from '@lucide/vue'
+import { Bookmark, BookOpen, Download, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BookmarkedMaterialCard from '../components/BookmarkedMaterialCard.vue'
-import { bookmarkedMaterialsPreview } from '../data/bookmarkedMaterialsPreview.data'
 import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
+import { useBookmarkedStudyMaterials } from '../queries/useBookmarkedStudyMaterials'
+import { useRemoveStudyMaterialBookmark } from '../mutations/useRemoveStudyMaterialBookmark'
+import { downloadStudyMaterial } from '../api/studyMaterial.api'
 
 const search = ref('')
 const notice = ref('')
 const selectedMaterial = ref<BookmarkedStudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
-const bookmarks = ref<BookmarkedStudyMaterial[]>([...bookmarkedMaterialsPreview])
+const { data: bookmarkPage, isPending: isBookmarksPending } = useBookmarkedStudyMaterials()
+const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
 
 const filteredBookmarks = computed(() => {
+  const bookmarks = bookmarkPage.value?.data ?? []
   const term = search.value.trim().toLocaleLowerCase()
-  if (!term) return bookmarks.value
+  if (!term) return bookmarks
 
-  return bookmarks.value.filter((material) =>
+  return bookmarks.filter((material) =>
     [
       material.title,
       material.description ?? '',
@@ -41,8 +45,25 @@ function closeDetails(): void {
 }
 
 function removeBookmark(material: BookmarkedStudyMaterial): void {
-  bookmarks.value = bookmarks.value.filter(({ id }) => id !== material.id)
-  notice.value = 'Removed from this preview. Bookmark changes will persist when the backend endpoint is connected.'
+  removeBookmarkMutation(material.id, {
+    onSuccess: () => {
+      notice.value = 'Material removed from bookmarks.'
+    },
+  })
+}
+
+async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void> {
+  try {
+    const blob = await downloadStudyMaterial(material.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = material.original_filename
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    notice.value = 'Material could not be downloaded. Please try again.'
+  }
 }
 
 function formatDate(value: string | null): string {
@@ -67,7 +88,7 @@ function formatFileSize(size: number): string {
     />
 
     <p class="preview-notice" role="status">
-      These cards use preview data. Your saved materials will appear here when bookmarks are connected to the backend.
+      Your saved study materials appear here.
     </p>
 
     <BaseCard as="section" padded class="bookmarks-panel" aria-labelledby="bookmarks-list-title">
@@ -75,7 +96,7 @@ function formatFileSize(size: number): string {
         <div class="heading-icon" aria-hidden="true"><BookOpen :size="20" /></div>
         <div class="heading-copy">
           <h2 id="bookmarks-list-title">Saved resources</h2>
-          <p>{{ bookmarks.length }} sample bookmarks</p>
+          <p>{{ bookmarkPage?.meta.total ?? 0 }} bookmarks</p>
         </div>
         <RouterLink class="browse-link" :to="{ name: 'study-materials' }">
           Browse Materials
@@ -94,8 +115,8 @@ function formatFileSize(size: number): string {
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="filteredBookmarks.length === 0"
-        :title="search.trim() ? 'No matching bookmarks' : 'No bookmarked materials yet'"
+        v-if="isBookmarksPending || filteredBookmarks.length === 0"
+        :title="isBookmarksPending ? 'Loading bookmarks...' : search.trim() ? 'No matching bookmarks' : 'No bookmarked materials yet'"
         :description="search.trim()
           ? 'Try a different title, filename, learner, or offering ID.'
           : 'Bookmark an active resource from Browse Materials to save it here.'"
@@ -115,6 +136,7 @@ function formatFileSize(size: number): string {
           :material="material"
           @view="showDetails"
           @remove-bookmark="removeBookmark"
+          @download="downloadMaterial"
         />
       </div>
     </BaseCard>
@@ -145,7 +167,7 @@ function formatFileSize(size: number): string {
             <div><dt>Filename</dt><dd>{{ selectedMaterial.original_filename }}</dd></div>
             <div><dt>File type</dt><dd>{{ selectedMaterial.file_type.toUpperCase() }}</dd></div>
             <div><dt>File size</dt><dd>{{ formatFileSize(selectedMaterial.file_size) }}</dd></div>
-            <div><dt>Bookmarked</dt><dd>{{ formatDate(selectedMaterial.bookmarked_at) }}</dd></div>
+            <div><dt>Bookmarked</dt><dd>{{ formatDate(selectedMaterial.bookmarked_at ?? null) }}</dd></div>
           </dl>
         </div>
       </section>

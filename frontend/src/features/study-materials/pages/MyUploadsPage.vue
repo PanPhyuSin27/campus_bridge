@@ -1,35 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { Inbox, Search, Upload, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import MyUploadCard from '../components/MyUploadCard.vue'
-import { myUploadsPreview } from '../data/myUploadsPreview.data'
+import StudyMaterialEditForm from '../components/StudyMaterialEditForm.vue'
 import type { StudyMaterial } from '../interfaces/studyMaterial.interface'
+import { useMyStudyMaterials } from '../queries/useMyStudyMaterials'
+import { useDeleteStudyMaterial } from '../mutations/useDeleteStudyMaterial'
+import { useUpdateStudyMaterial } from '../mutations/useUpdateStudyMaterial'
 
 const search = ref('')
 const notice = ref('')
 const selectedMaterial = ref<StudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
+const editDialog = ref<HTMLDialogElement | null>(null)
 
-// Preview-only until a My Uploads listing endpoint is available.
-const uploads = ref<StudyMaterial[]>([...myUploadsPreview])
-
-const filteredUploads = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase()
-  if (!term) return uploads.value
-
-  return uploads.value.filter((material) =>
-    [
-      material.title,
-      material.description ?? '',
-      material.original_filename,
-      String(material.subject_offering_id),
-    ].some((value) => value.toLocaleLowerCase().includes(term)),
-  )
-})
+const { data: uploadPage, isPending: isUploadsPending } = useMyStudyMaterials(search)
+const { mutate: updateMaterial, isPending: isUpdating } = useUpdateStudyMaterial()
+const { mutate: deleteMaterial } = useDeleteStudyMaterial()
 
 async function showDetails(material: StudyMaterial): Promise<void> {
   selectedMaterial.value = material
@@ -41,10 +32,39 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
-function explainBackendPending(action: 'edit' | 'delete'): void {
-  notice.value = action === 'edit'
-    ? 'Editing and file replacement will be connected when the backend endpoints are ready.'
-    : 'Delete will be connected when the backend endpoint is ready.'
+async function openEdit(material: StudyMaterial): Promise<void> {
+  selectedMaterial.value = material
+  await nextTick()
+  editDialog.value?.showModal()
+}
+
+function closeEdit(): void {
+  editDialog.value?.close()
+}
+
+function submitEdit(payload: Parameters<typeof updateMaterial>[0]): void {
+  updateMaterial(payload, {
+    onSuccess: () => {
+      closeEdit()
+      notice.value = 'Study material updated successfully.'
+    },
+    onError: () => {
+      notice.value = 'Study material could not be updated. Please try again.'
+    },
+  })
+}
+
+function deleteUpload(material: StudyMaterial): void {
+  if (!window.confirm(`Delete "${material.title}"? This cannot be undone.`)) return
+
+  deleteMaterial(material.id, {
+    onSuccess: () => {
+      notice.value = 'Study material deleted successfully.'
+    },
+    onError: () => {
+      notice.value = 'Study material could not be deleted. Please try again.'
+    },
+  })
 }
 
 function formatDate(value: string | null): string {
@@ -69,7 +89,7 @@ function formatFileSize(size: number): string {
     />
 
     <p class="preview-notice" role="status">
-      These cards use preview data. Your real uploads will appear here when the backend listing is connected.
+      Your uploaded study materials appear here.
     </p>
 
     <BaseCard as="section" padded class="uploads-panel" aria-labelledby="uploads-list-title">
@@ -77,7 +97,7 @@ function formatFileSize(size: number): string {
         <div class="heading-icon" aria-hidden="true"><Upload :size="20" /></div>
         <div class="heading-copy">
           <h2 id="uploads-list-title">My uploads</h2>
-          <p>{{ uploads.length }} sample resources</p>
+          <p>{{ uploadPage?.meta.total ?? 0 }} resources</p>
         </div>
         <RouterLink
           class="upload-link"
@@ -94,14 +114,14 @@ function formatFileSize(size: number): string {
           <span class="sr-only">Search your uploads</span>
           <input v-model="search" type="search" placeholder="Search titles or filenames..." />
         </label>
-        <span class="result-count">{{ filteredUploads.length }} shown</span>
+        <span class="result-count">{{ uploadPage?.data.length ?? 0 }} shown</span>
       </div>
 
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="filteredUploads.length === 0"
-        :title="search.trim() ? 'No matching uploads' : 'No uploads yet'"
+        v-if="isUploadsPending || !uploadPage?.data.length"
+        :title="isUploadsPending ? 'Loading uploads...' : search.trim() ? 'No matching uploads' : 'No uploads yet'"
         :description="search.trim()
           ? 'Try another title, filename, or offering ID.'
           : 'Upload a study resource and it will appear here.'"
@@ -111,12 +131,12 @@ function formatFileSize(size: number): string {
 
       <div v-else class="uploads-grid">
         <MyUploadCard
-          v-for="material in filteredUploads"
+          v-for="material in uploadPage.data"
           :key="material.id"
           :material="material"
           @view="showDetails"
-          @edit="explainBackendPending('edit')"
-          @delete="explainBackendPending('delete')"
+          @edit="openEdit"
+          @delete="deleteUpload"
         />
       </div>
     </BaseCard>
@@ -150,6 +170,22 @@ function formatFileSize(size: number): string {
             <div><dt>Uploaded</dt><dd>{{ formatDate(selectedMaterial.created_at) }}</dd></div>
           </dl>
         </div>
+      </section>
+    </dialog>
+
+    <dialog
+      ref="editDialog"
+      class="details-dialog"
+      aria-labelledby="edit-upload-title"
+      @cancel.prevent
+    >
+      <section v-if="selectedMaterial" class="details-shell">
+        <StudyMaterialEditForm
+          :material="selectedMaterial"
+          :submitting="isUpdating"
+          @submit="submitEdit"
+          @cancel="closeEdit"
+        />
       </section>
     </dialog>
   </section>

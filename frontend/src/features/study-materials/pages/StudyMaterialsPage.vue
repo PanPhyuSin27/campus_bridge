@@ -1,19 +1,32 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, Inbox, Search, Upload, X } from '@lucide/vue'
+import { BookOpen, Bookmark, Download, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import StudyMaterialUploadForm from '../components/StudyMaterialUploadForm.vue'
 import type { CreateStudyMaterialPayload } from '../interfaces/studyMaterial.interface'
+import { useStudyMaterials } from '../queries/useStudyMaterials'
+import { useUploadStudyMaterial } from '../mutations/useUploadStudyMaterial'
+import { useBookmarkStudyMaterial } from '../mutations/useBookmarkStudyMaterial'
+import { downloadStudyMaterial } from '../api/studyMaterial.api'
 
 const uploadDialog = ref<HTMLDialogElement | null>(null)
 const search = ref('')
 const uploadNotice = ref('')
+const materialNotice = ref('')
 const route = useRoute()
 const router = useRouter()
+const { data: materialPage, isPending: isMaterialsPending, isError: isMaterialsError } =
+  useStudyMaterials(search)
+const {
+  mutate: uploadMaterial,
+  isPending: isUploading,
+  error: uploadError,
+} = useUploadStudyMaterial()
+const { mutate: bookmarkMaterial } = useBookmarkStudyMaterial()
 
 onMounted(() => {
   if (route.query.upload === '1') openUploadDialog()
@@ -32,8 +45,40 @@ function closeUploadDialog(): void {
   }
 }
 
-function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
-  closeUploadDialog()
+function handleUploadSubmit(payload: CreateStudyMaterialPayload): void {
+  uploadMaterial(payload, {
+    onSuccess: () => {
+      uploadNotice.value = 'Study material uploaded successfully.'
+      closeUploadDialog()
+    },
+  })
+}
+
+function formatFileSize(size: number): string {
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function saveBookmark(id: number): void {
+  bookmarkMaterial(id, {
+    onSuccess: () => {
+      materialNotice.value = 'Material saved to bookmarks.'
+    },
+  })
+}
+
+async function downloadMaterial(id: number, filename: string): Promise<void> {
+  try {
+    const blob = await downloadStudyMaterial(id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    materialNotice.value = 'Material could not be downloaded. Please try again.'
+  }
 }
 </script>
 
@@ -46,6 +91,9 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
       description="Browse course resources shared by your campus community."
       :icon="BookOpen"
     />
+    <p v-if="uploadError" class="upload-error" role="alert">
+      The study material could not be uploaded. Please check the form and try again.
+    </p>
 
     <BaseCard as="section" padded class="materials-panel" aria-labelledby="browse-heading">
       <div class="panel-heading">
@@ -75,17 +123,55 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
       </div>
 
       <BaseEmptyState
-        title="No study materials to show yet"
-        description="Course resources shared by learners will appear here. You can be the first to upload one."
+        v-if="isMaterialsPending || isMaterialsError || !materialPage?.data.length"
+        :title="isMaterialsPending
+          ? 'Loading study materials...'
+          : isMaterialsError
+            ? 'Study materials could not be loaded'
+            : 'No study materials to show yet'"
+        :description="isMaterialsError
+          ? 'Please try again later.'
+          : 'Course resources shared by learners will appear here. You can be the first to upload one.'"
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
-          <BaseButton size="sm" @click="openUploadDialog">
+          <BaseButton v-if="!isMaterialsPending" size="sm" @click="openUploadDialog">
             <Upload :size="15" aria-hidden="true" />
             Upload Material
           </BaseButton>
         </template>
       </BaseEmptyState>
+
+      <div v-else class="materials-grid">
+        <article v-for="material in materialPage.data" :key="material.id" class="material-card">
+          <div class="material-card-icon" aria-hidden="true"><BookOpen :size="20" /></div>
+          <div class="material-card-copy">
+            <h3>{{ material.title }}</h3>
+            <p>
+              {{ material.subject_offering?.subject.subject_name
+                || `Subject offering #${material.subject_offering_id}` }}
+            </p>
+            <span>{{ material.original_filename }} · {{ formatFileSize(material.file_size) }}</span>
+          </div>
+          <BaseButton
+            variant="outline"
+            size="sm"
+            @click="saveBookmark(material.id)"
+          >
+            <Bookmark :size="14" aria-hidden="true" />
+            Save
+          </BaseButton>
+          <BaseButton
+            variant="ghost"
+            size="sm"
+            @click="downloadMaterial(material.id, material.original_filename)"
+          >
+            <Download :size="14" aria-hidden="true" />
+            Download
+          </BaseButton>
+        </article>
+      </div>
+      <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
     </BaseCard>
 
     <dialog
@@ -109,7 +195,11 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
           <p v-if="uploadNotice" class="upload-notice" role="status">
             {{ uploadNotice }}
           </p>
-          <StudyMaterialUploadForm @submit="handleUploadSubmit" @cancel="closeUploadDialog" />
+          <StudyMaterialUploadForm
+            :submitting="isUploading"
+            @submit="handleUploadSubmit"
+            @cancel="closeUploadDialog"
+          />
         </div>
       </section>
     </dialog>
@@ -134,6 +224,13 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
 .materials-panel {
   display: grid;
   gap: 20px;
+}
+
+.upload-error {
+  margin: 0;
+  color: #b4233a;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .panel-heading {
@@ -177,6 +274,63 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
 
 .materials-toolbar {
   display: flex;
+}
+
+.materials-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.material-card {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+  border: 1px solid #e6e1f2;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.material-card-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  background: #f2ebff;
+  color: #7138df;
+}
+
+.material-card-copy {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.material-card-copy h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-card-copy p,
+.material-card-copy span {
+  display: block;
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-card-copy span {
+  color: #77718b;
 }
 
 .search-field {
@@ -289,6 +443,10 @@ function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
 }
 
 @media (max-width: 560px) {
+  .materials-grid {
+    grid-template-columns: 1fr;
+  }
+
   .panel-heading {
     flex-wrap: wrap;
   }

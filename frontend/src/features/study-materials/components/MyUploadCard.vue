@@ -51,7 +51,7 @@ function formatFileSize(size: number): string {
           size="sm"
           variant="ghost"
           :aria-label="`Edit or replace ${material.title}`"
-          title="Editing will be enabled when the backend endpoint is ready."
+          title="Edit or replace material"
           @click="emit('edit', material)"
         >
           <Pencil :size="15" aria-hidden="true" />
@@ -60,7 +60,7 @@ function formatFileSize(size: number): string {
           size="sm"
           variant="danger"
           :aria-label="`Delete ${material.title}`"
-          title="Deletion will be enabled when the backend endpoint is ready."
+          title="Delete material"
           @click="emit('delete', material)"
         >
           <Trash2 :size="15" aria-hidden="true" />

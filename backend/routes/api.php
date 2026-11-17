@@ -1,10 +1,5 @@
 <?php
 
-
-
-use App\Http\Controllers\Api\V1\Auth\RegisterController;
-
-
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
@@ -18,13 +13,11 @@ use App\Http\Controllers\Api\V1\Auth\ForgotPasswordController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
-
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
-use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
-
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 use Illuminate\Support\Facades\Route;
@@ -90,16 +83,12 @@ Route::prefix('v1/admin')
         Route::get('/me', MeController::class);
     });
 
-
-
 Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'role:admin'])
 
     ->group(function () {
         Route::get('/students', [UserController::class, 'index']);
         Route::patch('/users/{user}', [UserController::class, 'update']);
-
-
 
         Route::delete('/users/{user}', [UserController::class, 'destroy']);
     });
@@ -157,6 +146,22 @@ Route::prefix('v1/study-materials')
     ->group(function () {
         Route::post('/', [StudyMaterialController::class, 'store'])
             ->name('api.v1.study-materials.store');
+        Route::patch('/{studyMaterial}', [StudyMaterialController::class, 'update'])
+            ->name('api.v1.study-materials.update');
+        Route::delete('/{studyMaterial}', [StudyMaterialController::class, 'destroy'])
+            ->name('api.v1.study-materials.destroy');
+        Route::get('/', [StudyMaterialController::class, 'index'])
+            ->name('api.v1.study-materials.index');
+        Route::get('/mine', [StudyMaterialController::class, 'mine'])
+            ->name('api.v1.study-materials.mine');
+        Route::get('/bookmarks', [StudyMaterialController::class, 'bookmarks'])
+            ->name('api.v1.study-materials.bookmarks');
+        Route::get('/{studyMaterial}/download', [StudyMaterialController::class, 'download'])
+            ->name('api.v1.study-materials.download');
+        Route::post('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'bookmark'])
+            ->name('api.v1.study-materials.bookmark');
+        Route::delete('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'removeBookmark'])
+            ->name('api.v1.study-materials.bookmark.remove');
     });
 
 Route::prefix('v1/academic')
@@ -195,7 +200,6 @@ Route::prefix('v1/academic')
         );
     });
 
-
 Route::prefix('v1/academic')
     ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
@@ -213,8 +217,6 @@ Route::prefix('v1/academic')
             StudentEnrollmentController::class
         );
     });
-
-
 
 Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
 

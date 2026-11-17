@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { FileText, Trash2 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { CreateStudyMaterialPayload } from '../interfaces/studyMaterial.interface'
+import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
 
 const props = withDefaults(
   defineProps<{
@@ -21,6 +22,8 @@ const description = ref('')
 const selectedFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileError = ref('')
+const subjectOfferingId = ref<number | null>(null)
+const { data: subjectOfferingPage, isPending: isSubjectOfferingsPending } = useSubjectOfferings()
 
 const MAX_FILE_SIZE = 15 * 1024 * 1024
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'ppt', 'pptx', 'doc', 'docx'])
@@ -76,9 +79,11 @@ function submitForm(): void {
   if (props.submitting) return
 
   const cleanTitle = title.value.trim()
-  if (!cleanTitle || !selectedFile.value) return
+  const selectedSubjectOfferingId = subjectOfferingId.value
+  if (!cleanTitle || !selectedFile.value || !selectedSubjectOfferingId) return
 
   emit('submit', {
+    subject_offering_id: selectedSubjectOfferingId,
     title: cleanTitle,
     description: description.value.trim() || null,
     file: selectedFile.value,
@@ -97,6 +102,28 @@ function submitForm(): void {
           <h3 id="material-information-title">Material information</h3>
           <p>Add a title and description for the resource.</p>
         </div>
+      </div>
+
+      <div class="form-field">
+        <label class="field-label" for="material-subject">
+          Subject <span class="required-mark">*</span>
+        </label>
+        <select
+          id="material-subject"
+          v-model="subjectOfferingId"
+          class="field-control"
+          required
+          :disabled="props.submitting || isSubjectOfferingsPending"
+        >
+          <option :value="null">Select subject</option>
+          <option
+            v-for="offering in subjectOfferingPage?.data ?? []"
+            :key="offering.id"
+            :value="offering.id"
+          >
+            {{ offering.subject.subject_code }} — {{ offering.subject.subject_name }}
+          </option>
+        </select>
       </div>
 
       <div class="form-field">
@@ -195,7 +222,10 @@ function submitForm(): void {
       </BaseButton>
       <BaseButton
         type="submit"
-        :disabled="props.submitting || !title.trim() || !selectedFile"
+        :disabled="props.submitting
+          || !subjectOfferingId
+          || !title.trim()
+          || !selectedFile"
       >
         {{ props.submitting ? 'Uploading...' : 'Upload Material' }}
       </BaseButton>
