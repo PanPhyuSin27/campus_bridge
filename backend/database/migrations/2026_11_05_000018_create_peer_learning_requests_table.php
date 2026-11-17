@@ -33,7 +33,6 @@ return new class extends Migration
             $table->foreign('learner_id', 'fk_peer_learning_requests_learner')->references('id')->on('users')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign('subject_offering_id', 'fk_peer_learning_requests_offering')->references('id')->on('subject_offerings')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreignId('availability_id')->nullable()->constrained('availability')->nullOnDelete();
-            $table->foreignId('campus_location_id')->nullable()->constrained('campus_locations')->nullOnDelete();
             $table->foreignId('custom_topic_id')->nullable()->constrained('custom_topics')->restrictOnDelete();
         });
     }

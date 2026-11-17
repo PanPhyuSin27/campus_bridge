@@ -24,7 +24,7 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         return $this->model
             ->newQuery()
             ->where('learner_id', $learnerId)
-            ->with(['subjectOffering.subject', 'customTopic', 'campusLocation'])
+            ->with(['subjectOffering.subject', 'customTopic'])
             ->withCount('peerLearningMatches')
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $query->where(function ($query) use ($search) {
@@ -112,7 +112,7 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         return $this->model
             ->newQuery()
             ->where('learner_id', $learnerId)
-            ->with(['subjectOffering.subject', 'customTopic', 'campusLocation'])
+            ->with(['subjectOffering.subject', 'customTopic'])
             ->withCount('peerLearningMatches')
             ->findOrFail($requestId);
     }

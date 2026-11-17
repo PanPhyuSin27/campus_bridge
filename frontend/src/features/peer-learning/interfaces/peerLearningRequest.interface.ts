@@ -21,7 +21,7 @@ export interface PeerLearningRequest {
   custom_topic_id: number | null
   custom_topic: { id: number; title: string } | null
   topic_title?: string | null
-  campus_location_id: number | null
+  online_link: string | null
   status: PeerLearningRequestStatus
   matches_count?: number
   created_at: string
@@ -63,6 +63,7 @@ export interface CreatePeerLearningRequestPayload {
   preferred_end_date: string | null
   preferred_start_time: string | null
   preferred_end_time: string | null
+  online_link: string | null
 }
 
 export type UpdatePeerLearningRequestPayload = CreatePeerLearningRequestPayload
