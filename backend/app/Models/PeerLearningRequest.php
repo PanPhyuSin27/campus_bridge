@@ -51,6 +51,6 @@ class PeerLearningRequest extends Model
 
     public function customTopic(): BelongsTo
     {
-        return $this->belongsTo(CustomTopic::class, 'custom_topic_id');
+        return $this->belongsTo(CustomTopic::class, 'custom_topic_id')->withTrashed();
     }
 }
