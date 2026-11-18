@@ -7,9 +7,11 @@ use App\Models\User;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class StudyMaterialService
@@ -23,12 +25,16 @@ class StudyMaterialService
     {
         /** @var UploadedFile $file */
         $file = $data['file'];
+        $fileHash = (string) hash_file('sha256', $file->getRealPath());
+
+        $this->ensureFileHashIsUnique($fileHash);
+
         $asset = $this->cloudinary->uploadRawFile($file);
 
         try {
             return DB::transaction(fn () => $this->repository->create([
                 'user_id' => $uploader->getAuthIdentifier(),
-                'subject_offering_id' => $data['subject_offering_id'],
+                'subject_offering_id' => $data['subject_offering_id'] ?? null,
                 'title' => $data['title'],
                 'description' => $data['description'] ?? null,
                 'original_filename' => $this->safeOriginalFilename($file),
@@ -39,10 +45,14 @@ class StudyMaterialService
                 'file_type' => strtolower($file->getClientOriginalExtension()),
                 'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
                 'file_size' => $file->getSize(),
-                'file_hash' => hash_file('sha256', $file->getRealPath()),
+                'file_hash' => $fileHash,
                 'status' => 'active',
             ]));
         } catch (Throwable $exception) {
+            if ($this->isDuplicateEntry($exception)) {
+                throw $this->duplicateFileException();
+            }
+
             try {
                 $this->cloudinary->deleteRawFile($asset['public_id']);
             } catch (Throwable $cleanupException) {
@@ -64,6 +74,17 @@ class StudyMaterialService
         unset($data['file']);
 
         $newAsset = null;
+        $fileHash = null;
+        if ($file !== null) {
+            $fileHash = (string) hash_file('sha256', $file->getRealPath());
+
+            if ($fileHash === $material->file_hash) {
+                $file = null;
+            } elseif ($this->repository->existsByFileHash($fileHash)) {
+                throw $this->duplicateFileException();
+            }
+        }
+
         if ($file !== null) {
             $newAsset = $this->cloudinary->uploadRawFile($file);
             $data = array_merge($data, [
@@ -75,7 +96,7 @@ class StudyMaterialService
                 'file_type' => strtolower($file->getClientOriginalExtension()),
                 'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
                 'file_size' => $file->getSize(),
-                'file_hash' => hash_file('sha256', $file->getRealPath()),
+                'file_hash' => $fileHash,
             ]);
         }
 
@@ -84,6 +105,10 @@ class StudyMaterialService
                 fn () => $this->repository->update($material, $data)
             );
         } catch (Throwable $exception) {
+            if ($this->isDuplicateEntry($exception)) {
+                throw $this->duplicateFileException();
+            }
+
             if ($newAsset !== null) {
                 $this->deleteUploadedAssetAfterFailure($newAsset['public_id']);
             }
@@ -129,11 +154,20 @@ class StudyMaterialService
         );
     }
 
+    public function previewUrl(StudyMaterial $material): string
+    {
+        return $this->cloudinary->privatePreviewUrl(
+            $material->cloudinary_public_id,
+            $material->file_type
+        );
+    }
+
     public function browse(
         array $filters = [],
-        ?int $perPage = null
+        ?int $perPage = null,
+        ?int $viewerId = null
     ): LengthAwarePaginator {
-        return $this->repository->paginateActive($filters, $perPage);
+        return $this->repository->paginateActive($filters, $perPage, $viewerId);
     }
 
     public function getUploads(
@@ -146,9 +180,34 @@ class StudyMaterialService
 
     public function getBookmarkedMaterials(
         int $userId,
+        array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
-        return $this->repository->paginateBookmarkedByUser($userId, $perPage);
+        return $this->repository->paginateBookmarkedByUser(
+            $userId,
+            $filters,
+            $perPage
+        );
+    }
+
+    private function ensureFileHashIsUnique(string $fileHash): void
+    {
+        if ($this->repository->existsByFileHash($fileHash)) {
+            throw $this->duplicateFileException();
+        }
+    }
+
+    private function duplicateFileException(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'file' => 'This study material has already been uploaded.',
+        ]);
+    }
+
+    private function isDuplicateEntry(Throwable $exception): bool
+    {
+        return $exception instanceof QueryException
+            && (int) ($exception->errorInfo[1] ?? 0) === 1062;
     }
 
     private function safeOriginalFilename(UploadedFile $file): string

@@ -2,9 +2,9 @@
 
 namespace App\Services\Storage;
 
+use Cloudinary\Asset\File;
 use Cloudinary\Cloudinary;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Str;
 
 class CloudinaryService
 {
@@ -49,8 +49,6 @@ class CloudinaryService
     public function uploadRawFile(UploadedFile $file): array
     {
         $originalName = basename(str_replace('\\', '/', $file->getClientOriginalName()));
-        $baseName = pathinfo($originalName, PATHINFO_FILENAME);
-        $safeBaseName = Str::slug($baseName) ?: 'study-material';
 
         $result = $this->cloudinary
             ->uploadApi()
@@ -58,9 +56,11 @@ class CloudinaryService
                 $file->getRealPath(),
                 [
                     'folder' => 'campus_bridge/study_materials',
-                    'public_id' => Str::uuid().'_'.$safeBaseName,
                     'resource_type' => 'raw',
                     'type' => 'authenticated',
+                    'use_filename' => true,
+                    'unique_filename' => false,
+                    'overwrite' => false,
                     'filename_override' => $originalName,
                 ]
             );
@@ -108,5 +108,21 @@ class CloudinaryService
                 'type' => 'authenticated',
                 'attachment' => true,
             ]);
+    }
+
+    public function privatePreviewUrl(
+        string $publicId,
+        string $format
+    ): string {
+        if (pathinfo($publicId, PATHINFO_EXTENSION) === '') {
+            $publicId .= '.'.$format;
+        }
+
+        return (string) File::authenticated(
+            $publicId,
+            $this->cloudinary->configuration
+        )
+            ->signUrl()
+            ->toUrl();
     }
 }

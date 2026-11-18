@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\StudyMaterial;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StudyMaterial\IndexBookmarkedStudyMaterialRequest;
 use App\Http\Requests\StudyMaterial\IndexMyStudyMaterialRequest;
 use App\Http\Requests\StudyMaterial\IndexStudyMaterialRequest;
 use App\Http\Requests\StudyMaterial\StoreStudyMaterialRequest;
@@ -64,7 +65,11 @@ class StudyMaterialController extends Controller
         unset($filters['per_page']);
 
         return StudyMaterialResource::collection(
-            $this->service->browse($filters, $perPage)
+            $this->service->browse(
+                $filters,
+                $perPage,
+                (int) $request->user()->getAuthIdentifier()
+            )
         );
     }
 
@@ -84,11 +89,18 @@ class StudyMaterialController extends Controller
         );
     }
 
-    public function bookmarks(Request $request): AnonymousResourceCollection
+    public function bookmarks(IndexBookmarkedStudyMaterialRequest $request): AnonymousResourceCollection
     {
+        $filters = $request->validated();
+        $perPage = $filters['per_page'] ?? null;
+
+        unset($filters['per_page']);
+
         return StudyMaterialResource::collection(
             $this->service->getBookmarkedMaterials(
-                (int) $request->user()->getAuthIdentifier()
+                (int) $request->user()->getAuthIdentifier(),
+                $filters,
+                $perPage
             )
         );
     }
@@ -100,6 +112,15 @@ class StudyMaterialController extends Controller
         $this->authorize('view', $studyMaterial);
 
         return redirect()->away($this->service->downloadUrl($studyMaterial));
+    }
+
+    public function previewUrl(Request $request, StudyMaterial $studyMaterial): JsonResponse
+    {
+        $this->authorize('view', $studyMaterial);
+
+        return response()->json([
+            'url' => $this->service->previewUrl($studyMaterial),
+        ]);
     }
 
     public function bookmark(Request $request, StudyMaterial $studyMaterial): JsonResponse

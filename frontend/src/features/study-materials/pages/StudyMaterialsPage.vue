@@ -1,39 +1,118 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, Bookmark, Download, Inbox, Search, Upload, X } from '@lucide/vue'
+import { BookOpen, Download, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import StudyMaterialCard from '../components/StudyMaterialCard.vue'
+import StudyMaterialBookmarkButton from '../components/StudyMaterialBookmarkButton.vue'
 import StudyMaterialUploadForm from '../components/StudyMaterialUploadForm.vue'
-import type { CreateStudyMaterialPayload } from '../interfaces/studyMaterial.interface'
+import StudyMaterialPreviewDialog from '../components/StudyMaterialPreviewDialog.vue'
+import type {
+  CreateStudyMaterialPayload,
+  StudyMaterial,
+} from '../interfaces/studyMaterial.interface'
 import { useStudyMaterials } from '../queries/useStudyMaterials'
 import { useUploadStudyMaterial } from '../mutations/useUploadStudyMaterial'
 import { useBookmarkStudyMaterial } from '../mutations/useBookmarkStudyMaterial'
+import { useRemoveStudyMaterialBookmark } from '../mutations/useRemoveStudyMaterialBookmark'
 import { downloadStudyMaterial } from '../api/studyMaterial.api'
+import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
+import { getStudyMaterialApiErrorMessage } from '../utils/apiErrorMessage'
+import { useDebouncedSearch } from '../utils/useDebouncedSearch'
 
 const uploadDialog = ref<HTMLDialogElement | null>(null)
-const search = ref('')
-const uploadNotice = ref('')
+const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
+const materialType = ref<'official' | 'custom' | ''>('')
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
 const materialNotice = ref('')
+const uploadFormKey = ref(0)
+const bookmarkPendingId = ref<number | null>(null)
 const route = useRoute()
 const router = useRouter()
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const filters = computed(() => ({
+  search: searchTerm.value || undefined,
+  material_type: materialType.value || undefined,
+  academic_year_id: academicYearId.value ?? undefined,
+  year_level_id: yearLevelId.value ?? undefined,
+  per_page: 20,
+}))
+const hasActiveFilters = computed(() =>
+  Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
+)
 const { data: materialPage, isPending: isMaterialsPending, isError: isMaterialsError } =
-  useStudyMaterials(search)
+  useStudyMaterials(filters)
 const {
   mutate: uploadMaterial,
   isPending: isUploading,
   error: uploadError,
+  reset: resetUpload,
 } = useUploadStudyMaterial()
 const { mutate: bookmarkMaterial } = useBookmarkStudyMaterial()
+const { mutate: removeBookmark } = useRemoveStudyMaterialBookmark()
+const uploadErrorMessage = computed(() =>
+  uploadError.value
+    ? getStudyMaterialApiErrorMessage(uploadError.value, 'upload the study material')
+    : '',
+)
+
+watch(materialType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+})
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
+
+function clearFilters(): void {
+  clearSearch()
+  materialType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
+}
 
 onMounted(() => {
   if (route.query.upload === '1') openUploadDialog()
 })
 
 function openUploadDialog(): void {
-  uploadNotice.value = ''
+  resetUpload()
+  materialNotice.value = ''
+  uploadFormKey.value += 1
   uploadDialog.value?.showModal()
 }
 
@@ -46,25 +125,42 @@ function closeUploadDialog(): void {
 }
 
 function handleUploadSubmit(payload: CreateStudyMaterialPayload): void {
+  resetUpload()
+  materialNotice.value = ''
   uploadMaterial(payload, {
     onSuccess: () => {
-      uploadNotice.value = 'Study material uploaded successfully.'
+      materialNotice.value = 'Study material uploaded successfully.'
+      uploadFormKey.value += 1
       closeUploadDialog()
     },
   })
 }
 
-function formatFileSize(size: number): string {
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
+function toggleBookmark(material: StudyMaterial): void {
+  const wasBookmarked = material.is_bookmarked === true
 
-function saveBookmark(id: number): void {
-  bookmarkMaterial(id, {
+  bookmarkPendingId.value = material.id
+  const options = {
     onSuccess: () => {
-      materialNotice.value = 'Material saved to bookmarks.'
+      material.is_bookmarked = !wasBookmarked
+      materialNotice.value = wasBookmarked
+        ? 'Material removed from bookmarks.'
+        : 'Material saved to bookmarks.'
     },
-  })
+    onError: () => {
+      materialNotice.value = 'Bookmark could not be updated. Please try again.'
+    },
+    onSettled: () => {
+      bookmarkPendingId.value = null
+    },
+  }
+
+  if (wasBookmarked) {
+    removeBookmark(material.id, options)
+    return
+  }
+
+  bookmarkMaterial(material.id, options)
 }
 
 async function downloadMaterial(id: number, filename: string): Promise<void> {
@@ -80,6 +176,10 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
     materialNotice.value = 'Material could not be downloaded. Please try again.'
   }
 }
+
+function openPreview(material: StudyMaterial): void {
+  void previewDialog.value?.open(material)
+}
 </script>
 
 <template>
@@ -91,9 +191,6 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
       description="Browse course resources shared by your campus community."
       :icon="BookOpen"
     />
-    <p v-if="uploadError" class="upload-error" role="alert">
-      The study material could not be uploaded. Please check the form and try again.
-    </p>
 
     <BaseCard as="section" padded class="materials-panel" aria-labelledby="browse-heading">
       <div class="panel-heading">
@@ -115,12 +212,49 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search materials</span>
           <input
-            v-model="search"
+            v-model="searchInput"
             type="search"
             placeholder="Search titles and filenames..."
           />
         </label>
+        <div class="material-filters">
+          <label class="filter-field">
+            <span class="sr-only">Material type</span>
+            <select v-model="materialType">
+              <option value="">All materials</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom materials</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span class="sr-only">Academic year</span>
+            <select
+              v-model="academicYearId"
+              :disabled="materialType === 'custom' || !academicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span class="sr-only">Year level</span>
+            <select
+              v-model="yearLevelId"
+              :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+        </div>
       </div>
+
+      <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
 
       <BaseEmptyState
         v-if="isMaterialsPending || isMaterialsError || !materialPage?.data.length"
@@ -143,36 +277,44 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
       </BaseEmptyState>
 
       <div v-else class="materials-grid">
-        <article v-for="material in materialPage.data" :key="material.id" class="material-card">
-          <div class="material-card-icon" aria-hidden="true"><BookOpen :size="20" /></div>
-          <div class="material-card-copy">
-            <h3>{{ material.title }}</h3>
-            <p>
-              {{ material.subject_offering?.subject.subject_name
-                || `Subject offering #${material.subject_offering_id}` }}
-            </p>
-            <span>{{ material.original_filename }} · {{ formatFileSize(material.file_size) }}</span>
-          </div>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            @click="saveBookmark(material.id)"
-          >
-            <Bookmark :size="14" aria-hidden="true" />
-            Save
-          </BaseButton>
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            @click="downloadMaterial(material.id, material.original_filename)"
-          >
-            <Download :size="14" aria-hidden="true" />
-            Download
-          </BaseButton>
-        </article>
+        <StudyMaterialCard
+          v-for="material in materialPage.data"
+          :key="material.id"
+          :material="material"
+        >
+          <template #primary-action>
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              title="Preview material"
+              :aria-label="`Preview ${material.title}`"
+              @click="openPreview(material)"
+            >
+              <Eye :size="15" aria-hidden="true" />
+            </BaseButton>
+          </template>
+          <template #actions>
+            <StudyMaterialBookmarkButton
+              :saved="material.is_bookmarked === true"
+              :material-title="material.title"
+              :disabled="bookmarkPendingId === material.id"
+              @toggle="toggleBookmark(material)"
+            />
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              title="Download material"
+              :aria-label="`Download ${material.title}`"
+              @click="downloadMaterial(material.id, material.original_filename)"
+            >
+              <Download :size="15" aria-hidden="true" />
+            </BaseButton>
+          </template>
+        </StudyMaterialCard>
       </div>
-      <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
     </BaseCard>
+
+    <StudyMaterialPreviewDialog ref="previewDialog" />
 
     <dialog
       ref="uploadDialog"
@@ -192,10 +334,11 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
         </header>
 
         <div class="dialog-content">
-          <p v-if="uploadNotice" class="upload-notice" role="status">
-            {{ uploadNotice }}
+          <p v-if="uploadErrorMessage" class="upload-error" role="alert">
+            {{ uploadErrorMessage }}
           </p>
           <StudyMaterialUploadForm
+            :key="uploadFormKey"
             :submitting="isUploading"
             @submit="handleUploadSubmit"
             @cancel="closeUploadDialog"
@@ -274,75 +417,65 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
 
 .materials-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.material-filters {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.filter-field {
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
+}
+
+.filter-field select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.filter-field select:focus-visible {
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
+}
+
+.filter-field select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .materials-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.material-card {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 12px;
-  padding: 15px;
-  border: 1px solid #e6e1f2;
-  border-radius: 14px;
-  background: #fff;
-}
-
-.material-card-icon {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  place-items: center;
-  border-radius: 11px;
-  background: #f2ebff;
-  color: #7138df;
-}
-
-.material-card-copy {
-  min-width: 0;
-  margin-right: auto;
-}
-
-.material-card-copy h3 {
-  margin: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.material-card-copy p,
-.material-card-copy span {
-  display: block;
-  margin: 4px 0 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.material-card-copy span {
-  color: #77718b;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  align-items: stretch;
+  gap: 15px;
 }
 
 .search-field {
   display: flex;
-  width: min(460px, 100%);
+  width: min(320px, 100%);
   min-width: 0;
-  min-height: 44px;
+  min-height: 36px;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
   border: 1px solid #ded7f2;
-  border-radius: 11px;
+  border-radius: 8px;
   background: #fff;
   color: #817998;
 }
@@ -443,10 +576,6 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
 }
 
 @media (max-width: 560px) {
-  .materials-grid {
-    grid-template-columns: 1fr;
-  }
-
   .panel-heading {
     flex-wrap: wrap;
   }
@@ -458,6 +587,14 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
   .upload-button {
     width: 100%;
     margin: 4px 0 0;
+  }
+
+  .search-field {
+    width: 100%;
+  }
+
+  .material-filters {
+    justify-content: flex-start;
   }
 
   .dialog-heading {

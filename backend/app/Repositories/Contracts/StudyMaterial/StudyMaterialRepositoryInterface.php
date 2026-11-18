@@ -17,6 +17,8 @@ interface StudyMaterialRepositoryInterface
 
     public function delete(StudyMaterial $material): bool;
 
+    public function existsByFileHash(string $fileHash): bool;
+
     public function bookmark(
         int $userId,
         int $materialId
@@ -29,7 +31,8 @@ interface StudyMaterialRepositoryInterface
 
     public function paginateActive(
         array $filters = [],
-        ?int $perPage = null
+        ?int $perPage = null,
+        ?int $viewerId = null
     ): LengthAwarePaginator;
 
     public function paginateForUser(
@@ -40,6 +43,7 @@ interface StudyMaterialRepositoryInterface
 
     public function paginateBookmarkedByUser(
         int $userId,
+        array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator;
 }

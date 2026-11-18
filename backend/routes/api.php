@@ -158,6 +158,8 @@ Route::prefix('v1/study-materials')
             ->name('api.v1.study-materials.bookmarks');
         Route::get('/{studyMaterial}/download', [StudyMaterialController::class, 'download'])
             ->name('api.v1.study-materials.download');
+        Route::get('/{studyMaterial}/preview-url', [StudyMaterialController::class, 'previewUrl'])
+            ->name('api.v1.study-materials.preview-url');
         Route::post('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'bookmark'])
             ->name('api.v1.study-materials.bookmark');
         Route::delete('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'removeBookmark'])

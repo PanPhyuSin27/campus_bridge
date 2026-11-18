@@ -6,26 +6,27 @@ import type {
 import type {
   CreateStudyMaterialPayload,
   StudyMaterial,
+  StudyMaterialFilters,
   UpdateStudyMaterialPayload,
 } from '../interfaces/studyMaterial.interface'
 
 export async function fetchStudyMaterials(
-  params: { search?: string; per_page?: number } = {},
+  filters: StudyMaterialFilters = {},
 ): Promise<LaravelPaginatedResponse<StudyMaterial>> {
   const response = await http.get<LaravelPaginatedResponse<StudyMaterial>>(
     '/study-materials',
-    { params },
+    { params: filters },
   )
 
   return response.data
 }
 
 export async function fetchMyStudyMaterials(
-  params: { search?: string; per_page?: number } = {},
+  filters: StudyMaterialFilters = {},
 ): Promise<LaravelPaginatedResponse<StudyMaterial>> {
   const response = await http.get<LaravelPaginatedResponse<StudyMaterial>>(
     '/study-materials/mine',
-    { params },
+    { params: filters },
   )
 
   return response.data
@@ -35,7 +36,9 @@ export async function uploadStudyMaterial(
   payload: CreateStudyMaterialPayload,
 ): Promise<StudyMaterial> {
   const formData = new FormData()
-  formData.append('subject_offering_id', String(payload.subject_offering_id))
+  if (payload.subject_offering_id !== null) {
+    formData.append('subject_offering_id', String(payload.subject_offering_id))
+  }
   formData.append('title', payload.title)
   if (payload.description) formData.append('description', payload.description)
   formData.append('file', payload.file)
@@ -54,7 +57,12 @@ export async function updateStudyMaterial(
   const formData = new FormData()
   formData.append('_method', 'PATCH')
   if (payload.subject_offering_id !== undefined) {
-    formData.append('subject_offering_id', String(payload.subject_offering_id))
+    formData.append(
+      'subject_offering_id',
+      payload.subject_offering_id === null
+        ? ''
+        : String(payload.subject_offering_id),
+    )
   }
   if (payload.title !== undefined) formData.append('title', payload.title)
   if (payload.description !== undefined) {
@@ -82,11 +90,20 @@ export async function downloadStudyMaterial(id: number): Promise<Blob> {
   return response.data
 }
 
-export async function fetchBookmarkedStudyMaterials(): Promise<
-  LaravelPaginatedResponse<StudyMaterial>
-> {
+export async function fetchStudyMaterialPreviewUrl(id: number): Promise<string> {
+  const response = await http.get<{ url: string }>(
+    `/study-materials/${id}/preview-url`,
+  )
+
+  return response.data.url
+}
+
+export async function fetchBookmarkedStudyMaterials(
+  filters: StudyMaterialFilters = {},
+): Promise<LaravelPaginatedResponse<StudyMaterial>> {
   const response = await http.get<LaravelPaginatedResponse<StudyMaterial>>(
     '/study-materials/bookmarks',
+    { params: filters },
   )
 
   return response.data

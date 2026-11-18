@@ -1,13 +1,18 @@
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { fetchStudyMaterials } from '../api/studyMaterial.api'
+import type { StudyMaterialFilters } from '../interfaces/studyMaterial.interface'
 import { studyMaterialQueryKeys } from './studyMaterialQueryKeys'
 
-export function useStudyMaterials(search: Readonly<{ value: string }>) {
+export function useStudyMaterials(
+  filters: MaybeRefOrGetter<StudyMaterialFilters> = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: () => studyMaterialQueryKeys.browse(search.value),
-    queryFn: () => fetchStudyMaterials({
-      search: search.value || undefined,
-      per_page: 20,
-    }),
+    queryKey: computed(() =>
+      studyMaterialQueryKeys.browse(currentFilters.value),
+    ),
+    queryFn: () => fetchStudyMaterials(currentFilters.value),
   })
 }

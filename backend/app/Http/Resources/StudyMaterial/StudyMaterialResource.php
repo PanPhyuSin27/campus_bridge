@@ -35,6 +35,10 @@ class StudyMaterialResource extends JsonResource
             'mime_type' => $this->mime_type,
             'file_size' => $this->file_size,
             'status' => $this->status,
+            'is_bookmarked' => $this->when(
+                isset($this->is_bookmarked),
+                fn () => (bool) $this->is_bookmarked
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'bookmarked_at' => $this->when(

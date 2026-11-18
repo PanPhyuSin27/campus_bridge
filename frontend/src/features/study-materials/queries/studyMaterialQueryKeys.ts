@@ -1,6 +1,11 @@
+import type { StudyMaterialFilters } from '../interfaces/studyMaterial.interface'
+
 export const studyMaterialQueryKeys = {
   all: ['study-materials'] as const,
-  browse: (search: string) => ['study-materials', 'browse', search] as const,
-  mine: (search: string) => ['study-materials', 'mine', search] as const,
-  bookmarks: () => ['study-materials', 'bookmarks'] as const,
+  browse: (filters: StudyMaterialFilters = {}) =>
+    ['study-materials', 'browse', filters] as const,
+  mine: (filters: StudyMaterialFilters = {}) =>
+    ['study-materials', 'mine', filters] as const,
+  bookmarks: (filters: StudyMaterialFilters = {}) =>
+    ['study-materials', 'bookmarks', filters] as const,
 }

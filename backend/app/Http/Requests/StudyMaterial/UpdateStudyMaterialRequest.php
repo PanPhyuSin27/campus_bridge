@@ -20,6 +20,7 @@ class UpdateStudyMaterialRequest extends FormRequest
         return [
             'subject_offering_id' => [
                 'sometimes',
+                'nullable',
                 'integer',
                 Rule::exists('subject_offerings', 'id'),
             ],

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { FileText, Trash2 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { CreateStudyMaterialPayload } from '../interfaces/studyMaterial.interface'
 import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
+import type { SubjectOffering } from '../../peer-learning/interfaces/subjectOffering.interface'
 
 const props = withDefaults(
   defineProps<{
@@ -22,8 +23,92 @@ const description = ref('')
 const selectedFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const fileError = ref('')
+const materialSource = ref<'official' | 'custom'>('official')
 const subjectOfferingId = ref<number | null>(null)
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const majorId = ref<number | null>(null)
+const semesterId = ref<number | null>(null)
 const { data: subjectOfferingPage, isPending: isSubjectOfferingsPending } = useSubjectOfferings()
+
+const subjectOfferings = computed(() => subjectOfferingPage.value?.data ?? [])
+const filteredSubjectOfferings = computed(() =>
+  subjectOfferings.value.filter((offering) =>
+    (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    && (!yearLevelId.value || offering.year_level.id === yearLevelId.value)
+    && (!majorId.value || offering.major.id === majorId.value)
+    && (!semesterId.value || offering.semester.id === semesterId.value),
+  ),
+)
+
+function uniqueOptions(
+  offerings: SubjectOffering[],
+  field: 'academic_year' | 'year_level' | 'major' | 'semester',
+): Array<{ id: number; name: string }> {
+  const seen = new Set<number>()
+
+  return offerings.reduce<Array<{ id: number; name: string }>>((result, offering) => {
+    const option = offering[field]
+    if (option.id !== null && !seen.has(option.id)) {
+      seen.add(option.id)
+      result.push({ id: option.id, name: option.name ?? 'Unnamed' })
+    }
+    return result
+  }, [])
+}
+
+const academicYearOptions = computed(() => uniqueOptions(subjectOfferings.value, 'academic_year'))
+const yearLevelOptions = computed(() => uniqueOptions(
+  subjectOfferings.value.filter((offering) =>
+    !academicYearId.value || offering.academic_year.id === academicYearId.value,
+  ),
+  'year_level',
+))
+const majorOptions = computed(() => uniqueOptions(
+  subjectOfferings.value.filter((offering) =>
+    (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    && (!yearLevelId.value || offering.year_level.id === yearLevelId.value),
+  ),
+  'major',
+))
+const semesterOptions = computed(() => uniqueOptions(
+  subjectOfferings.value.filter((offering) =>
+    (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    && (!yearLevelId.value || offering.year_level.id === yearLevelId.value)
+    && (!majorId.value || offering.major.id === majorId.value),
+  ),
+  'semester',
+))
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+  majorId.value = null
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+watch(yearLevelId, () => {
+  majorId.value = null
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+watch(majorId, () => {
+  semesterId.value = null
+  subjectOfferingId.value = null
+})
+watch(semesterId, () => {
+  subjectOfferingId.value = null
+})
+
+function selectMaterialSource(source: 'official' | 'custom'): void {
+  materialSource.value = source
+  subjectOfferingId.value = null
+  if (source === 'custom') {
+    academicYearId.value = null
+    yearLevelId.value = null
+    majorId.value = null
+    semesterId.value = null
+  }
+}
 
 const MAX_FILE_SIZE = 15 * 1024 * 1024
 const ALLOWED_EXTENSIONS = new Set(['pdf', 'ppt', 'pptx', 'doc', 'docx'])
@@ -80,7 +165,8 @@ function submitForm(): void {
 
   const cleanTitle = title.value.trim()
   const selectedSubjectOfferingId = subjectOfferingId.value
-  if (!cleanTitle || !selectedFile.value || !selectedSubjectOfferingId) return
+  if (!cleanTitle || !selectedFile.value) return
+  if (materialSource.value === 'official' && !selectedSubjectOfferingId) return
 
   emit('submit', {
     subject_offering_id: selectedSubjectOfferingId,
@@ -105,25 +191,105 @@ function submitForm(): void {
       </div>
 
       <div class="form-field">
-        <label class="field-label" for="material-subject">
-          Subject <span class="required-mark">*</span>
-        </label>
-        <select
-          id="material-subject"
-          v-model="subjectOfferingId"
-          class="field-control"
-          required
-          :disabled="props.submitting || isSubjectOfferingsPending"
-        >
-          <option :value="null">Select subject</option>
-          <option
-            v-for="offering in subjectOfferingPage?.data ?? []"
-            :key="offering.id"
-            :value="offering.id"
+        <span class="field-label">Material type</span>
+        <div class="source-toggle" role="group" aria-label="Material type">
+          <button
+            type="button"
+            :class="{ active: materialSource === 'official' }"
+            :disabled="props.submitting"
+            @click="selectMaterialSource('official')"
           >
-            {{ offering.subject.subject_code }} — {{ offering.subject.subject_name }}
-          </option>
-        </select>
+            Official Subject
+          </button>
+          <button
+            type="button"
+            :class="{ active: materialSource === 'custom' }"
+            :disabled="props.submitting"
+            @click="selectMaterialSource('custom')"
+          >
+            Custom Material
+          </button>
+        </div>
+      </div>
+
+      <div v-if="materialSource === 'official'" class="official-selection">
+        <div class="academic-filter-grid">
+          <div class="form-field">
+            <label class="field-label" for="material-academic-year">Academic Year *</label>
+            <select
+              id="material-academic-year"
+              v-model="academicYearId"
+              class="field-control"
+              :disabled="props.submitting || isSubjectOfferingsPending"
+            >
+              <option :value="null">Select academic year</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="material-year-level">Year Level *</label>
+            <select
+              id="material-year-level"
+              v-model="yearLevelId"
+              class="field-control"
+              :disabled="props.submitting || !academicYearId"
+            >
+              <option :value="null">Select year level</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="material-major">Major *</label>
+            <select
+              id="material-major"
+              v-model="majorId"
+              class="field-control"
+              :disabled="props.submitting || !yearLevelId"
+            >
+              <option :value="null">Select major</option>
+              <option v-for="option in majorOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="material-semester">Semester *</label>
+            <select
+              id="material-semester"
+              v-model="semesterId"
+              class="field-control"
+              :disabled="props.submitting || !majorId"
+            >
+              <option :value="null">Select semester</option>
+              <option v-for="option in semesterOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="material-subject">Subject *</label>
+          <select
+            id="material-subject"
+            v-model="subjectOfferingId"
+            class="field-control"
+            :disabled="props.submitting || !semesterId"
+          >
+            <option :value="null">Select subject</option>
+            <option
+              v-for="offering in filteredSubjectOfferings"
+              :key="offering.id"
+              :value="offering.id"
+            >
+              {{ offering.subject.subject_code }} — {{ offering.subject.subject_name }}
+            </option>
+          </select>
+        </div>
       </div>
 
       <div class="form-field">
@@ -223,7 +389,7 @@ function submitForm(): void {
       <BaseButton
         type="submit"
         :disabled="props.submitting
-          || !subjectOfferingId
+          || (materialSource === 'official' && !subjectOfferingId)
           || !title.trim()
           || !selectedFile"
       >
@@ -243,6 +409,45 @@ function submitForm(): void {
 .upload-section {
   display: grid;
   gap: 17px;
+}
+
+.source-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid #e1daf3;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+
+.source-toggle button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #716987;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.source-toggle button.active {
+  background: #fff;
+  box-shadow: 0 4px 14px #3d1b7412;
+  color: #6335c5;
+}
+
+.official-selection {
+  display: grid;
+  gap: 16px;
+}
+
+.academic-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .section-heading {

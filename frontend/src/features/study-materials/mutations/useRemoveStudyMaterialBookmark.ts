@@ -8,7 +8,7 @@ export function useRemoveStudyMaterialBookmark() {
   return useMutation({
     mutationFn: removeStudyMaterialBookmark,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: studyMaterialQueryKeys.bookmarks() })
+      await queryClient.invalidateQueries({ queryKey: studyMaterialQueryKeys.all })
     },
   })
 }

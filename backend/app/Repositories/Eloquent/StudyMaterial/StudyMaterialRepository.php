@@ -6,6 +6,7 @@ use App\Models\MaterialBookmark;
 use App\Models\StudyMaterial;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class StudyMaterialRepository implements StudyMaterialRepositoryInterface
 {
@@ -32,6 +33,13 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
         return (bool) $material->delete();
     }
 
+    public function existsByFileHash(string $fileHash): bool
+    {
+        return StudyMaterial::query()
+            ->where('file_hash', $fileHash)
+            ->exists();
+    }
+
     public function bookmark(
         int $userId,
         int $materialId
@@ -54,16 +62,15 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
 
     public function paginateActive(
         array $filters = [],
-        ?int $perPage = null
+        ?int $perPage = null,
+        ?int $viewerId = null
     ): LengthAwarePaginator {
-        return $this->baseQuery()
-            ->where('status', 'active')
-            ->when($filters['search'] ?? null, function ($query, string $search): void {
-                $query->where(function ($query) use ($search): void {
-                    $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('original_filename', 'like', "%{$search}%");
-                });
-            })
+        $query = $this->baseQuery()->where('status', 'active');
+
+        $this->applyFilters($query, $filters);
+        $this->withBookmarkState($query, $viewerId);
+
+        return $query
             ->latest('id')
             ->paginate($perPage ?? self::DEFAULT_PER_PAGE);
     }
@@ -73,23 +80,22 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
-        return $this->baseQuery()
-            ->where('user_id', $userId)
-            ->when($filters['search'] ?? null, function ($query, string $search): void {
-                $query->where(function ($query) use ($search): void {
-                    $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('original_filename', 'like', "%{$search}%");
-                });
-            })
+        $query = $this->baseQuery()->where('user_id', $userId);
+
+        $this->applyFilters($query, $filters);
+        $this->withBookmarkState($query, $userId);
+
+        return $query
             ->latest('id')
             ->paginate($perPage ?? self::DEFAULT_PER_PAGE);
     }
 
     public function paginateBookmarkedByUser(
         int $userId,
+        array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
-        return $this->baseQuery()
+        $query = $this->baseQuery()
             ->select(
                 'study_materials.*',
                 'material_bookmarks.created_at as bookmarked_at'
@@ -104,16 +110,62 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
                     )->where('material_bookmarks.user_id', $userId);
                 }
             )
-            ->where('study_materials.status', 'active')
+            ->where('study_materials.status', 'active');
+
+        $this->applyFilters($query, $filters);
+        $this->withBookmarkState($query, $userId);
+
+        return $query
             ->latest('material_bookmarks.created_at')
             ->paginate($perPage ?? self::DEFAULT_BOOKMARKS_PER_PAGE);
     }
 
-    private function baseQuery()
+    private function applyFilters(Builder $query, array $filters): void
+    {
+        $query
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $query->where(function (Builder $query) use ($search): void {
+                    $query->where('title', 'like', "%{$search}%")
+                        ->orWhere('original_filename', 'like', "%{$search}%")
+                        ->orWhereHas('subjectOffering.subject', function (Builder $subjectQuery) use ($search): void {
+                            $subjectQuery->where('subject_name', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($filters['material_type'] ?? null, function (Builder $query, string $materialType): void {
+                $query->{$materialType === 'official' ? 'whereNotNull' : 'whereNull'}(
+                    'subject_offering_id'
+                );
+            })
+            ->when($filters['academic_year_id'] ?? null, function (Builder $query, int|string $academicYearId): void {
+                $query->whereHas('subjectOffering', function (Builder $offeringQuery) use ($academicYearId): void {
+                    $offeringQuery->where('academic_year_id', $academicYearId);
+                });
+            })
+            ->when($filters['year_level_id'] ?? null, function (Builder $query, int|string $yearLevelId): void {
+                $query->whereHas('subjectOffering', function (Builder $offeringQuery) use ($yearLevelId): void {
+                    $offeringQuery->where('year_level_id', $yearLevelId);
+                });
+            });
+    }
+
+    private function baseQuery(): Builder
     {
         return StudyMaterial::query()->with([
             'uploader:id,name',
             'subjectOffering.subject',
+        ]);
+    }
+
+    private function withBookmarkState(Builder $query, ?int $viewerId): void
+    {
+        if ($viewerId === null) {
+            return;
+        }
+
+        $query->withExists([
+            'bookmarks as is_bookmarked' => fn (Builder $bookmarkQuery) => $bookmarkQuery
+                ->where('user_id', $viewerId),
         ]);
     }
 }
