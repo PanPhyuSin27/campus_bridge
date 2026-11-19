@@ -62,13 +62,6 @@ class StorePeerLearningRequest extends FormRequest
                 'date_format:H:i',
                 'after:preferred_start_time',
             ],
-
-            'online_link' => [
-                'nullable',
-                'url',
-                'max:2048',
-                'required_if:preferred_mode,online',
-            ],
         ];
     }
 }

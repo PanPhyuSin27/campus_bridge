@@ -495,14 +495,6 @@ function formatDate(value: string | null): string {
                 <dt>Preferred learning mode</dt>
                 <dd>{{ activeRequest.preferred_mode.replace('_', ' ') }}</dd>
               </div>
-              <div v-if="activeRequest.online_link">
-                <dt>Online meeting link</dt>
-                <dd>
-                  <a :href="activeRequest.online_link" target="_blank" rel="noopener noreferrer">
-                    {{ activeRequest.online_link }}
-                  </a>
-                </dd>
-              </div>
               <div>
                 <dt>Preferred dates</dt>
                 <dd>

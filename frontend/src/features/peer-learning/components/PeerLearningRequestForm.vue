@@ -40,18 +40,21 @@ const title = ref(initialRequest?.title ?? '')
 const description = ref(initialRequest?.description ?? '')
 const learningGoal = ref(initialRequest?.learning_goal ?? null)
 const preferredMode = ref<PeerLearningMode>(initialRequest?.preferred_mode ?? 'either')
-const onlineLink = ref(initialRequest?.online_link ?? '')
 const includeSchedule = ref(Boolean(
   initialRequest?.preferred_start_date
   || initialRequest?.preferred_end_date
   || initialRequest?.preferred_start_time
   || initialRequest?.preferred_end_time,
 ))
-const preferredStartDate = ref(initialRequest?.preferred_start_date ?? '')
+const preferredStartDate = ref(initialRequest?.preferred_start_date ?? getTodayDateString())
 const preferredEndDate = ref(initialRequest?.preferred_end_date ?? '')
-const preferredStartTime = ref(initialRequest?.preferred_start_time ?? '')
-const preferredEndTime = ref(initialRequest?.preferred_end_time ?? '')
+const startDefault = initialRequest?.preferred_start_time ?? getCurrentTimeString()
+const preferredStartTime = ref(startDefault)
+const preferredEndTime = ref(
+  initialRequest?.preferred_end_time ?? addOneHourToTimeString(startDefault),
+)
 const additionalNotes = ref(initialRequest?.preferred_availability ?? '')
+
 
 const {
   data: subjectOfferingPage,
@@ -141,6 +144,11 @@ watch(subjectOfferingPage, (page) => {
     (offering) => offering.id === initialRequest?.subject_offering_id,
   )
 
+  watch(preferredStartTime, (newStartTime) => {
+  if (!newStartTime) return
+  preferredEndTime.value = addOneHourToTimeString(newStartTime)
+  })
+
   if (!selectedOffering) return
 
   syncingAcademicFilters = true
@@ -167,17 +175,52 @@ function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
 }
 
 function toggleSchedule(): void {
-  if (includeSchedule.value) return
+  if (includeSchedule.value) {
+    if (!preferredStartDate.value) preferredStartDate.value = getTodayDateString()
+    if (!preferredEndDate.value) preferredEndDate.value = getTodayDateString()
+    if (!preferredStartTime.value) preferredStartTime.value = getCurrentTimeString()
+    if (!preferredEndTime.value) preferredEndTime.value = getCurrentTimeString()
+    return
+  }
 
-  preferredStartDate.value = ''
+  preferredStartDate.value = getTodayDateString()
   preferredEndDate.value = ''
-  preferredStartTime.value = ''
-  preferredEndTime.value = ''
+  preferredStartTime.value = getCurrentTimeString()
+  preferredEndTime.value = getCurrentTimeString()
 }
 
-watch(preferredMode, (mode) => {
-  if (mode === 'in_person') onlineLink.value = ''
-})
+function getTodayDateString(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getCurrentTimeString(): string {
+  const now = new Date()
+  const hours = String(now.getHours()).padStart(2, '0')
+  const minutes = String(now.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+function addOneHourToTimeString(timeStr: string): string {
+  const [hoursStr, minutesStr] = timeStr.split(':')
+  const hours = Number(hoursStr)
+  const minutes = Number(minutesStr)
+
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    return timeStr
+  }
+
+  if (hours >= 23) {
+    return '23:59'
+  }
+
+  const nextHours = String(hours + 1).padStart(2, '0')
+  const nextMinutes = String(minutes).padStart(2, '0')
+  return `${nextHours}:${nextMinutes}`
+}
 
 function submitForm(): void {
   if (!title.value.trim() || !description.value.trim()) return
@@ -191,7 +234,6 @@ function submitForm(): void {
       || !preferredEndTime.value
     )
   ) return
-  if (preferredMode.value === 'online' && !onlineLink.value.trim()) return
 
   emit('submit', {
     subject_offering_id: topicSource.value === 'subject_offering'
@@ -204,9 +246,6 @@ function submitForm(): void {
     description: description.value.trim(),
     learning_goal: learningGoal.value,
     preferred_mode: preferredMode.value,
-    online_link: preferredMode.value === 'in_person'
-      ? null
-      : onlineLink.value.trim() || null,
     preferred_availability: additionalNotes.value.trim() || null,
     preferred_start_date: includeSchedule.value ? preferredStartDate.value : null,
     preferred_end_date: includeSchedule.value ? preferredEndDate.value : null,
@@ -470,6 +509,7 @@ function submitForm(): void {
             type="time"
             required
             :disabled="props.submitting"
+            @change="preferredEndTime = addOneHourToTimeString(preferredStartTime)"
           />
         </div>
         <div class="form-field">
@@ -518,8 +558,7 @@ function submitForm(): void {
           || !title.trim()
           || !description.trim()
           || (topicSource === 'subject_offering' && !subjectOfferingId)
-          || (topicSource === 'custom_topic' && !customTopicId)
-          || (preferredMode === 'online' && !onlineLink.trim())"
+          || (topicSource === 'custom_topic' && !customTopicId)"
       >
         {{ props.submitting
           ? initialRequest ? 'Updating...' : 'Posting...'

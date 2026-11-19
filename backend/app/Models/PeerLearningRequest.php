@@ -21,7 +21,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'preferred_end_time',
     'status',
     'availability_id',
-    'online_link',
     'custom_topic_id',
 ])]
 class PeerLearningRequest extends Model
