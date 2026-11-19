@@ -85,7 +85,7 @@ const deleteTopicErrorMessage = computed(() =>
 
 function selectTopic(topic: CustomTopic): void {
   selectedTitle.value = topic.title
-  searchText.value = topic.title
+  // searchText.value = topic.title
   emit('update:modelValue', topic.id)
 }
 
@@ -96,7 +96,7 @@ function clearSelection(): void {
 }
 
 function removeTopic(topic: CustomTopic, event: Event): void {
-  event.stopPropagation() // Chip ကို ကလစ်မိတာနဲ့ select ဖြစ်သွားတာကို တားဆီးရန်
+  event.stopPropagation() 
   if (!topic.is_mine || props.disabled || isDeletingTopic.value) return
 
   const shouldDelete = window.confirm(
