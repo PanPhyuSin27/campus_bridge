@@ -3,6 +3,7 @@
 namespace App\Http\Requests\PeerLearning;
 
 use App\Models\PeerLearningRequest as PeerLearningRequestModel;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -48,10 +49,12 @@ class UpdatePeerLearningRequest extends FormRequest
                 'nullable',
                 'required_with:preferred_end_date,preferred_start_time,preferred_end_time',
                 'date_format:Y-m-d',
+                'after_or_equal:today',
             ],
             'preferred_end_date' => [
                 'nullable',
                 'date_format:Y-m-d',
+                'after_or_equal:today',
                 'after_or_equal:preferred_start_date',
             ],
             'preferred_start_time' => [
@@ -65,20 +68,75 @@ class UpdatePeerLearningRequest extends FormRequest
                 'date_format:H:i',
                 'after:preferred_start_time',
             ],
-
-            'campus_location_id' => [
-                'sometimes',
-                'nullable',
-                'integer',
-                Rule::exists('campus_locations', 'id')
-                    ->where('is_active', true),
-            ],
         ];
+    }
+
+    /**
+     * Dates are covered by 'after_or_equal:today', but a date of today paired
+     * with a time earlier than right now must also be blocked, and the end
+     * time must come after the start time.
+     */
+    private function validateScheduleNotInThePast(Validator $validator): void
+    {
+        if (
+            $validator->errors()->has('preferred_start_date')
+            || $validator->errors()->has('preferred_start_time')
+            || $validator->errors()->has('preferred_end_time')
+        ) {
+            return;
+        }
+
+        $startDate = $this->input('preferred_start_date',
+            $this->currentRequest()?->preferred_start_date
+        );
+        $startTime = $this->input('preferred_start_time',
+            $this->currentRequest()?->preferred_start_time
+        );
+        $endTime = $this->input('preferred_end_time',
+            $this->currentRequest()?->preferred_end_time
+        );
+
+        if (! $startDate || ! $startTime) {
+            return;
+        }
+
+        $startDateTime = Carbon::createFromFormat(
+            'Y-m-d H:i',
+            "{$startDate} {$startTime}"
+        );
+
+        if ($startDateTime !== false && $startDateTime->lt(Carbon::now())) {
+            $validator->errors()->add(
+                'preferred_start_time',
+                'The selected start date and time has already passed. Choose current or future time.'
+            );
+        }
+
+        if ($startTime && $endTime && $endTime <= $startTime) {
+            $validator->errors()->add(
+                'preferred_end_time',
+                'The end time must be later than the start time.'
+            );
+        }
+
+        if ($startTime && $endTime && $endTime > $startTime) {
+            $durationMinutes = Carbon::parse($startTime)
+                ->diffInMinutes(Carbon::parse($endTime));
+
+            if ($durationMinutes < 30) {
+                $validator->errors()->add(
+                    'preferred_end_time',
+                    'The time range must be at least 30 minutes.'
+                );
+            }
+        }
     }
 
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $this->validateScheduleNotInThePast($validator);
+
             if (
                 $validator->errors()->has('subject_offering_id')
                 || $validator->errors()->has('custom_topic_id')
@@ -110,6 +168,8 @@ class UpdatePeerLearningRequest extends FormRequest
                 );
             }
         });
+
+        
     }
 
     private function currentRequest(): ?PeerLearningRequestModel
@@ -126,4 +186,6 @@ class UpdatePeerLearningRequest extends FormRequest
 
         return null;
     }
+
+    
 }

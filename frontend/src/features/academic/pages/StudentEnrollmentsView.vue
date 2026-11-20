@@ -1,17 +1,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
 
 import {
-  Plus,
   Search,
   ClipboardList,
-  CheckCircle,
-  Users,
-  BookOpen,
+  RotateCcw,
 } from '@lucide/vue'
 
-import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BasePageMessage from '@/components/ui/BasePageMessage.vue'
@@ -42,12 +39,31 @@ import type {
   EnrollmentStatus,
 } from '../interfaces/studentEnrollment.interface'
 
+import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
+
+// ==========================================
+// PROPS
+// ==========================================
+
+const props = defineProps<{
+  student: Pick<AdminStudent, 'id' | 'name' | 'email'> | null
+}>()
+
+const emit = defineEmits<{
+  cancel: []
+  completed: []
+}>()
+
 // ==========================================
 // STATE
 // ==========================================
 
 const search = ref('')
 const statusFilter = ref<EnrollmentStatus | ''>('')
+const yearLevelFilter = ref<number | ''>('')
+const majorFilter = ref<number | ''>('')
+const semesterFilter = ref<number | ''>('')
+
 const currentPage = ref(1)
 
 const showModal = ref(false)
@@ -65,12 +81,64 @@ const formData = ref<StudentEnrollmentFormData>(
 )
 
 // ==========================================
+// FILTER OPTIONS
+// ==========================================
+
+const { data: yearLevelsData } = useQuery({
+  queryKey: ['year-levels', 'enrollment-filter'],
+  queryFn: async () => {
+    const { yearLevelsApi } = await import('../api/yearLevels.api')
+    return yearLevelsApi.getAll({ per_page: 100 })
+  },
+})
+
+const { data: majorsData } = useQuery({
+  queryKey: ['majors', 'enrollment-filter'],
+  queryFn: async () => {
+    const { majorsApi } = await import('../api/majors.api')
+    return majorsApi.getAll({ per_page: 100 })
+  },
+})
+
+const { data: semestersData } = useQuery({
+  queryKey: ['semesters', 'enrollment-filter'],
+  queryFn: async () => {
+    const { semestersApi } = await import('../api/semesters.api')
+    return semestersApi.getAll({ per_page: 100 })
+  },
+})
+
+const yearLevels = computed(
+  () => yearLevelsData.value?.data ?? [],
+)
+
+const majors = computed(
+  () => majorsData.value?.data ?? [],
+)
+
+const semesters = computed(
+  () => semestersData.value?.data ?? [],
+)
+
+// ==========================================
 // QUERY
 // ==========================================
 
 const filters = computed<StudentEnrollmentFilters>(() => ({
   search: search.value.trim() || undefined,
   status: statusFilter.value || undefined,
+  year_level_id:
+    yearLevelFilter.value !== ''
+      ? Number(yearLevelFilter.value)
+      : undefined,
+  major_id:
+    majorFilter.value !== ''
+      ? Number(majorFilter.value)
+      : undefined,
+  semester_id:
+    semesterFilter.value !== ''
+      ? Number(semesterFilter.value)
+      : undefined,
   page: currentPage.value,
   per_page: 10,
 }))
@@ -97,6 +165,17 @@ const pagination = computed<PaginationMeta>(
 
 const loading = computed(
   () => isPending.value || isFetching.value,
+)
+
+// ==========================================
+// TOTAL ENROLLMENTS
+// ==========================================
+
+// Total matching enrollments from API pagination metadata.
+// This is not limited to the current page.
+
+const totalEnrollments = computed(
+  () => pagination.value.total,
 )
 
 // ==========================================
@@ -128,60 +207,16 @@ const saving = computed(
 )
 
 // ==========================================
-// STATISTICS
-// These are current-page counts.
+// EDIT MODAL
 // ==========================================
 
-const activeCount = computed(
-  () => enrollments.value.filter(
-    (item) => item.status === 'active',
-  ).length,
+const modalTitle = computed(
+  () => 'Edit Student Enrollment',
 )
 
-const completedCount = computed(
-  () => enrollments.value.filter(
-    (item) => item.status === 'completed',
-  ).length,
+const submitLabel = computed(
+  () => 'Update Enrollment',
 )
-
-const uniqueStudents = computed(
-  () => new Set(
-    enrollments.value.map((item) => item.user?.id),
-  ).size,
-)
-
-// ==========================================
-// MODAL TITLE
-// ==========================================
-
-const modalTitle = computed(() =>
-  editingId.value === null
-    ? 'Create Student Enrollment'
-    : 'Edit Student Enrollment',
-)
-
-const submitLabel = computed(() =>
-  editingId.value === null
-    ? 'Create Enrollment'
-    : 'Update Enrollment',
-)
-
-// ==========================================
-// CREATE
-// ==========================================
-
-function openCreateModal() {
-  editingId.value = null
-  formData.value = getEmptyStudentEnrollmentForm()
-
-  clearMessages()
-
-  showModal.value = true
-}
-
-// ==========================================
-// EDIT
-// ==========================================
 
 function openEditModal(enrollment: StudentEnrollment) {
   editingId.value = enrollment.id
@@ -196,7 +231,6 @@ function openEditModal(enrollment: StudentEnrollment) {
   }
 
   clearMessages()
-
   showModal.value = true
 }
 
@@ -235,7 +269,9 @@ function getApiErrorMessage(error: unknown): string {
   }
 
   return response?.message
-    ?? (error instanceof Error ? error.message : 'Something went wrong.')
+    ?? (error instanceof Error
+      ? error.message
+      : 'Something went wrong.')
 }
 
 // ==========================================
@@ -253,13 +289,29 @@ async function submitForm() {
     return
   }
 
+  // CREATE requires a student from Student Management.
+  if (editingId.value === null && !props.student) {
+    showError('Please create a student before creating an enrollment.')
+    return
+  }
+
   const payload: StudentEnrollmentFormData = {
-    user_id: Number(formData.value.user_id),
+    user_id:
+      editingId.value !== null
+        ? formData.value.user_id
+        : props.student!.id,
+
     academic_year_id: Number(formData.value.academic_year_id),
     year_level_id: Number(formData.value.year_level_id),
     major_id: Number(formData.value.major_id),
     semester_id: Number(formData.value.semester_id),
-    status: formData.value.status,
+
+    // Keep the existing status when editing.
+    // New enrollments always start as active.
+    status:
+      editingId.value !== null
+        ? formData.value.status
+        : 'active',
   }
 
   try {
@@ -269,21 +321,22 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess(
-        'Student enrollment updated successfully.',
-      )
+      showSuccess('Student enrollment updated successfully.')
     } else {
       await createEnrollment.mutateAsync(payload)
 
-      showSuccess(
-        'Student enrollment created successfully.',
-      )
+      showSuccess('Student enrollment created successfully.')
     }
 
     showModal.value = false
     editingId.value = null
     formData.value = getEmptyStudentEnrollmentForm()
+
     currentPage.value = 1
+
+    if (props.student) {
+      emit('completed')
+    }
   } catch (error: unknown) {
     console.error('Failed to save student enrollment:', error)
     showError(getApiErrorMessage(error))
@@ -315,9 +368,7 @@ async function handleDelete(enrollment: StudentEnrollment) {
       enrollment.id,
     )
 
-    showSuccess(
-      'Student enrollment deleted successfully.',
-    )
+    showSuccess('Student enrollment deleted successfully.')
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -329,7 +380,7 @@ async function handleDelete(enrollment: StudentEnrollment) {
 }
 
 // ==========================================
-// SEARCH
+// SEARCH AND FILTERS
 // ==========================================
 
 function handleSearch() {
@@ -337,13 +388,20 @@ function handleSearch() {
   currentPage.value = 1
 }
 
-// ==========================================
-// STATUS FILTER
-// ==========================================
-
-function handleStatusFilter() {
+function handleFilterChange() {
   clearError()
   currentPage.value = 1
+}
+
+function clearFilters() {
+  search.value = ''
+  statusFilter.value = ''
+  yearLevelFilter.value = ''
+  majorFilter.value = ''
+  semesterFilter.value = ''
+
+  currentPage.value = 1
+  clearError()
 }
 
 // ==========================================
@@ -378,50 +436,6 @@ function handlePageChange(page: number) {
     <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
     <BasePageMessage />
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Enrollments</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <ClipboardList :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Active (Current Page)</p>
-            <h2>{{ activeCount }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Completed (Current Page)</p>
-            <h2>{{ completedCount }}</h2>
-          </div>
-
-          <div class="stat-icon completed-icon">
-            <BookOpen :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
 
@@ -434,21 +448,22 @@ function handlePageChange(page: number) {
           </p>
         </div>
 
-        <BaseButton
-          type="button"
-          class="add-academic-button"
-          @click="openCreateModal"
-        >
-          <Plus :size="18" />
-          Add Enrollment
-        </BaseButton>
+        <!-- TOTAL ENROLLMENTS -->
+        <div class="list-header-actions">
+          <div class="total-count">
+            <span>Total Enrollments</span>
+            <strong>{{ totalEnrollments }}</strong>
+          </div>
+        </div>
       </div>
 
-      <!-- SEARCH AND FILTER -->
+      <!-- SEARCH + FILTERS -->
       <form
-        class="search-form"
+        class="filters-toolbar"
         @submit.prevent="handleSearch"
       >
+
+        <!-- SEARCH INPUT -->
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -459,26 +474,101 @@ function handlePageChange(page: number) {
           />
         </div>
 
-        <select
-          v-model="statusFilter"
-          class="status-filter"
-          aria-label="Filter by status"
-          @change="handleStatusFilter"
-        >
-          <option value="">All Status</option>
-          <option value="active">Active</option>
-          <option value="completed">Completed</option>
-          <option value="withdrawn">Withdrawn</option>
-          <option value="suspended">Suspended</option>
-        </select>
+        <!-- STATUS FILTER -->
+        <div class="filter-group">
+          <select
+            v-model="statusFilter"
+            class="filter-input"
+            aria-label="Filter by status"
+            @change="handleFilterChange"
+          >
+            <option value="">All Status</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="withdrawn">Withdrawn</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
 
-        <BaseButton
+        <!-- YEAR LEVEL FILTER -->
+        <div class="filter-group">
+          <select
+            v-model="yearLevelFilter"
+            class="filter-input"
+            aria-label="Filter by year level"
+            @change="handleFilterChange"
+          >
+            <option value="">All Year Levels</option>
+
+            <option
+              v-for="yearLevel in yearLevels"
+              :key="yearLevel.id"
+              :value="yearLevel.id"
+            >
+              {{ yearLevel.name }}
+            </option>
+          </select>
+        </div>
+
+        <!-- MAJOR FILTER -->
+        <div class="filter-group">
+          <select
+            v-model="majorFilter"
+            class="filter-input"
+            aria-label="Filter by major"
+            @change="handleFilterChange"
+          >
+            <option value="">All Majors</option>
+
+            <option
+              v-for="major in majors"
+              :key="major.id"
+              :value="major.id"
+            >
+              {{ major.code }} - {{ major.name }}
+            </option>
+          </select>
+        </div>
+
+        <!-- SEMESTER FILTER -->
+        <div class="filter-group">
+          <select
+            v-model="semesterFilter"
+            class="filter-input"
+            aria-label="Filter by semester"
+            @change="handleFilterChange"
+          >
+            <option value="">All Semesters</option>
+
+            <option
+              v-for="semester in semesters"
+              :key="semester.id"
+              :value="semester.id"
+            >
+              {{ semester.name }}
+            </option>
+          </select>
+        </div>
+
+        <!-- SEARCH BUTTON -->
+        <button
           type="submit"
-          variant="outline"
           class="search-button"
         >
+          <Search :size="16" />
           Search
-        </BaseButton>
+        </button>
+
+        <!-- CLEAR BUTTON -->
+        <button
+          type="button"
+          class="clear-filter-button"
+          @click="clearFilters"
+        >
+          <RotateCcw :size="15" />
+          Clear
+        </button>
+
       </form>
 
       <!-- TABLE -->
@@ -493,7 +583,7 @@ function handlePageChange(page: number) {
 
     </BaseCard>
 
-    <!-- CREATE / EDIT MODAL -->
+    <!-- EDIT MODAL ONLY -->
     <BaseModal
       v-model="showModal"
       :title="modalTitle"
@@ -501,8 +591,14 @@ function handlePageChange(page: number) {
     >
       <StudentEnrollmentForm
         v-model="formData"
+        :student="{
+          id: enrollments.find(item => item.id === editingId)?.user.id ?? 0,
+          name: enrollments.find(item => item.id === editingId)?.user.name ?? '',
+          email: enrollments.find(item => item.id === editingId)?.user.email ?? '',
+        }"
         :loading="saving"
         :submit-label="submitLabel"
+        :is-editing="true"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -512,6 +608,8 @@ function handlePageChange(page: number) {
 </template>
 
 <style scoped>
+/* PAGE */
+
 .student-enrollments-page {
   width: 100%;
   min-width: 0;
@@ -556,67 +654,6 @@ function handlePageChange(page: number) {
   line-height: 1.5;
 }
 
-/* STATISTICS */
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.stat-card {
-  min-width: 0;
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.stat-content p {
-  margin: 0;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.stat-content h2 {
-  margin: 9px 0 0;
-  color: #302744;
-  font-size: 26px;
-  font-weight: 750;
-}
-
-.stat-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 12px;
-}
-
-.total-icon {
-  background: #f2ecff;
-  color: #8233f4;
-}
-
-.active-icon {
-  background: #e5f8ef;
-  color: #16845b;
-}
-
-.completed-icon {
-  background: #eaf2ff;
-  color: #3972c6;
-}
-
-.students-icon {
-  background: #fff3e5;
-  color: #c17a26;
-}
-
 /* LIST CARD */
 
 .academic-list-card {
@@ -652,25 +689,67 @@ function handlePageChange(page: number) {
   font-size: 12px;
 }
 
-.add-academic-button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+/* TOTAL ENROLLMENTS */
 
-/* SEARCH */
-
-.search-form {
+.list-header-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 9px;
-  margin-bottom: 19px;
+  gap: 16px;
 }
+
+.total-count {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+
+.total-count span {
+  color: #8a849b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.total-count strong {
+  display: grid;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  place-items: center;
+  border: 1px solid #e8ddff;
+  border-radius: 9px;
+  background: #f5efff;
+  color: #7138e5;
+  font-size: 15px;
+  font-weight: 750;
+}
+
+/* FILTER TOOLBAR */
+
+.filters-toolbar {
+  display: grid;
+  grid-template-columns:
+    minmax(180px, 1.5fr)
+    minmax(120px, 1fr)
+    minmax(120px, 1fr)
+    minmax(120px, 1fr)
+    minmax(120px, 1fr)
+    auto
+    auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+/* SEARCH INPUT */
 
 .search-input-wrapper {
   display: flex;
-  width: 280px;
+  width: 100%;
   height: 39px;
+  min-width: 0;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
@@ -700,32 +779,97 @@ function handlePageChange(page: number) {
   color: #aaa3b8;
 }
 
-.status-filter {
-  min-width: 140px;
+/* FILTER DROPDOWNS */
+
+.filter-group {
+  width: 100%;
+  min-width: 0;
+}
+
+.filter-input {
+  width: 100%;
   height: 39px;
-  padding: 0 30px 0 11px;
+  padding: 0 10px;
   border: 1px solid #e2ddef;
   border-radius: 9px;
   outline: none;
   background: #fff;
-  color: #5e566f;
+  color: #49415d;
+  font-family: inherit;
   font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.status-filter:focus {
+.filter-input:hover {
+  border-color: #c8b2f2;
+}
+
+.filter-input:focus {
   border-color: #8233f4;
   box-shadow: 0 0 0 3px #8233f41a;
 }
 
-.search-button {
+/* SEARCH AND CLEAR BUTTONS */
+
+.search-button,
+.clear-filter-button {
+  display: inline-flex;
+  height: 39px;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fff;
+  color: #5e566f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.search-button:hover,
+.clear-filter-button:hover {
+  border-color: #8233f4;
+  background: #f7f2ff;
+  color: #8233f4;
 }
 
 /* RESPONSIVE */
 
-@media (max-width: 1100px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 1200px) {
+  .filters-toolbar {
+    grid-template-columns:
+      minmax(180px, 1.5fr)
+      repeat(4, minmax(100px, 1fr))
+      auto
+      auto;
+    gap: 8px;
+  }
+
+  .filter-input {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  .search-button,
+  .clear-filter-button {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 1050px) {
+  .filters-toolbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .search-input-wrapper {
+    grid-column: span 2;
   }
 }
 
@@ -734,34 +878,30 @@ function handlePageChange(page: number) {
     font-size: 22px;
   }
 
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
   .list-header {
     align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .add-academic-button {
-    width: 100%;
-  }
-
-  .search-form {
-    align-items: stretch;
     flex-direction: column;
   }
 
-  .search-input-wrapper {
-    width: auto;
-  }
-
-  .status-filter {
+  .list-header-actions {
     width: 100%;
-    height: 40px;
+    justify-content: flex-end;
   }
 
-  .search-button {
+  .filters-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-input-wrapper {
+    grid-column: span 2;
+  }
+
+  .filter-group {
+    grid-column: span 1;
+  }
+
+  .search-button,
+  .clear-filter-button {
     width: 100%;
   }
 }

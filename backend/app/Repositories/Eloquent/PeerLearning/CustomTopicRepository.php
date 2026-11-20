@@ -14,13 +14,27 @@ class CustomTopicRepository implements CustomTopicRepositoryInterface
         protected CustomTopic $model
     ) {}
 
-    public function getRecentShared(): Collection
+    public function getRecentShared(?int $viewerId = null): Collection
     {
-        return $this->model
+        $recentIds = $this->model
             ->newQuery()
             ->latest('created_at')
             ->latest('id')
             ->limit(self::RECENT_TOPICS_LIMIT)
+            ->pluck('id');
+
+        return $this->model
+            ->newQuery()
+            ->when(
+                $viewerId !== null,
+                fn ($query) => $query->where(function ($query) use ($recentIds, $viewerId) {
+                    $query->whereIn('id', $recentIds)
+                        ->orWhere('user_id', $viewerId);
+                }),
+                fn ($query) => $query->whereIn('id', $recentIds),
+            )
+            ->latest('created_at')
+            ->latest('id')
             ->get();
     }
 
@@ -31,5 +45,10 @@ class CustomTopicRepository implements CustomTopicRepositoryInterface
         return $this->model
             ->newQuery()
             ->create($data);
+    }
+
+    public function delete(CustomTopic $customTopic): bool
+    {
+        return (bool) $customTopic->delete();
     }
 }

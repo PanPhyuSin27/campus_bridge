@@ -2,14 +2,18 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Gate;
-
 // Models
 use App\Models\AcademicYear;
 use App\Models\YearLevel;
+
+use App\Models\CampusLocation;
+use App\Models\CustomTopic;
+
 use App\Models\Major;
+use App\Models\MarketplaceCategory;
+use App\Models\MarketplaceListing;
 use App\Models\Semester;
+
 use App\Models\Subject;
 use App\Models\SubjectOffering;
 use App\Models\StudentAcademicEnrollment;
@@ -24,32 +28,43 @@ use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
 use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
+
+// Models
+
+use App\Policies\CampusLocationPolicy;
+use App\Policies\MarketplaceCategoryPolicy;
+use App\Policies\MarketplaceListingPolicy;
+// Policies
+use App\Policies\PeerLearning\CustomTopicPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
-
-// Repository Interfaces
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
-use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
-use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+// Repository Interfaces
+use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
+use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
+use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
-
-// Repositories
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
-use App\Repositories\Eloquent\Academic\YearLevelRepository;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
-use App\Repositories\Eloquent\Academic\SubjectRepository;
-use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
-use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
+use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
+// Repositories
+use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\Academic\YearLevelRepository;
+use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
+
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -94,7 +109,9 @@ class AppServiceProvider extends ServiceProvider
             StudentAcademicEnrollmentRepository::class
         );
 
+
         // Peer Learning Repositories
+
         $this->app->bind(
             PeerLearningRequestRepositoryInterface::class,
             PeerLearningRequestRepository::class
@@ -109,6 +126,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
+        );
+
+        // Campus Location Repository
+        $this->app->bind(
+            CampusLocationRepositoryInterface::class,
+            EloquentCampusLocationRepository::class
         );
     }
 
@@ -144,6 +167,7 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
+
             SubjectOffering::class,
             SubjectOfferingPolicy::class
         );
@@ -151,9 +175,33 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
+
         );
 
         // Peer Learning Policy
+
+
+        Gate::policy(
+
+            CampusLocation::class,
+            CampusLocationPolicy::class
+        );
+        Gate::policy(
+            MarketplaceCategory::class,
+            MarketplaceCategoryPolicy::class
+        );
+        Gate::policy(
+            MarketplaceListing::class,
+            MarketplaceListingPolicy::class
+
+        );
+
+        Gate::policy(
+            CustomTopic::class,
+            CustomTopicPolicy::class
+        );
+
+
         Gate::policy(
             PeerLearningRequest::class,
             PeerLearningRequestPolicy::class
@@ -163,6 +211,13 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
+
+        );
+
+        // Campus Location Policy
+        Gate::policy(
+            CampusLocation::class,
+            CampusLocationPolicy::class
         );
     }
 }

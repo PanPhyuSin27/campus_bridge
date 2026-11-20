@@ -1,55 +1,63 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
-import BaseButton from '../../../../components/ui/BaseButton.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 
-import { fetchAllStudents } from '@/features/admin/api/adminStudents.api.ts'
+import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
 
 import { useAcademicYears } from '../../queries/academicYear.queries'
 import { useYearLevels } from '../../queries/yearLevel.queries'
 import { useMajors } from '../../queries/major.queries'
 import { useSemesters } from '../../queries/semester.queries'
 
+import { subjectOfferingsApi } from '../../api/subjectOfferings.api'
+
 import type {
   StudentEnrollmentFormData,
 } from '../../interfaces/studentEnrollment.interface'
+
+import type {
+  SubjectOffering,
+  SubjectOfferingFilters,
+} from '../../interfaces/subjectOffering.interface'
+
+// ==========================================
+// FORM MODEL
+
+// ==========================================
 
 const formData = defineModel<StudentEnrollmentFormData>({
   required: true,
 })
 
+// ==========================================
+// PROPS
+// ==========================================
+
 const props = withDefaults(
   defineProps<{
     loading?: boolean
     submitLabel?: string
+    isEditing?: boolean
+    student?: Pick<AdminStudent, 'id' | 'name' | 'email'> | null
   }>(),
   {
     loading: false,
     submitLabel: 'Save Enrollment',
+    isEditing: false,
+    student: null,
   },
 )
+
+// ==========================================
+// EMITS
+// ==========================================
 
 const emit = defineEmits<{
   submit: []
   cancel: []
 }>()
-
-// ==========================================
-// STUDENT QUERY
-// ==========================================
-
-const {
-  data: studentsData,
-  isPending: studentsLoading,
-} = useQuery({
-  queryKey: ['admin-students', 'all'],
-  queryFn: fetchAllStudents,
-})
-
-const students = computed(
-  () => studentsData.value ?? [],
-)
 
 // ==========================================
 // ACADEMIC YEAR QUERY
@@ -59,8 +67,50 @@ const {
   data: academicYearsData,
   isPending: academicYearsLoading,
 } = useAcademicYears({
-  is_active: true,
   per_page: 100,
+})
+
+const academicYears = computed(
+  () => academicYearsData.value?.data ?? [],
+)
+
+// Get current active academic year
+
+const activeAcademicYear = computed(
+  () => academicYears.value.find((year) => year.is_active) ?? null,
+)
+
+// Automatically assign active academic year for new enrollment
+
+watch(
+  activeAcademicYear,
+  (year) => {
+    if (year && !formData.value.academic_year_id) {
+      formData.value.academic_year_id = year.id
+    }
+  },
+  { immediate: true },
+)
+
+// Get selected academic year
+
+const selectedAcademicYear = computed(
+  () =>
+    academicYears.value.find(
+      (year) => year.id === formData.value.academic_year_id,
+    ) ?? null,
+)
+
+const academicYearName = computed(() => {
+  if (academicYearsLoading.value) {
+    return 'Loading academic year...'
+  }
+
+  if (selectedAcademicYear.value) {
+    return selectedAcademicYear.value.name
+  }
+
+  return 'No academic year found'
 })
 
 // ==========================================
@@ -74,6 +124,10 @@ const {
   per_page: 100,
 })
 
+const yearLevels = computed(
+  () => yearLevelsData.value?.data ?? [],
+)
+
 // ==========================================
 // MAJOR QUERY
 // ==========================================
@@ -84,6 +138,10 @@ const {
 } = useMajors({
   per_page: 100,
 })
+
+const majors = computed(
+  () => majorsData.value?.data ?? [],
+)
 
 // ==========================================
 // SEMESTER QUERY
@@ -96,25 +154,71 @@ const {
   per_page: 100,
 })
 
-// ==========================================
-// DROPDOWN OPTIONS
-// ==========================================
-
-const academicYears = computed(
-  () => academicYearsData.value?.data ?? [],
-)
-
-const yearLevels = computed(
-  () => yearLevelsData.value?.data ?? [],
-)
-
-const majors = computed(
-  () => majorsData.value?.data ?? [],
-)
-
 const semesters = computed(
   () => semestersData.value?.data ?? [],
 )
+
+// ==========================================
+// SUBJECT OFFERING QUERY
+// ==========================================
+
+// Build filters from selected enrollment information
+
+const subjectOfferingFilters = computed<SubjectOfferingFilters>(() => ({
+  academic_year_id: formData.value.academic_year_id || undefined,
+  year_level_id: formData.value.year_level_id || undefined,
+  major_id: formData.value.major_id || undefined,
+  semester_id: formData.value.semester_id || undefined,
+  per_page: 100,
+}))
+
+// Only load subjects when all required information is selected
+
+const canLoadSubjects = computed(
+  () =>
+    !!formData.value.academic_year_id &&
+    !!formData.value.year_level_id &&
+    !!formData.value.major_id &&
+    !!formData.value.semester_id,
+)
+
+// Fetch matching subject offerings
+
+const {
+  data: subjectOfferingsData,
+  isPending: subjectsLoading,
+  isFetching: subjectsFetching,
+} = useQuery({
+  queryKey: computed(() => [
+    'subject-offerings',
+    subjectOfferingFilters.value,
+  ]),
+  queryFn: () =>
+    subjectOfferingsApi.getAll(subjectOfferingFilters.value),
+  enabled: canLoadSubjects,
+})
+
+// Extract unique subjects from subject offerings
+
+const subjects = computed(() => {
+  const offerings = subjectOfferingsData.value?.data ?? []
+
+  const uniqueSubjects = new Map<
+    number,
+    SubjectOffering['subject']
+  >()
+
+  offerings.forEach((offering) => {
+    if (offering.subject) {
+      uniqueSubjects.set(
+        offering.subject.id,
+        offering.subject,
+      )
+    }
+  })
+
+  return Array.from(uniqueSubjects.values())
+})
 
 // ==========================================
 // LOADING
@@ -122,11 +226,14 @@ const semesters = computed(
 
 const optionsLoading = computed(
   () =>
-    studentsLoading.value ||
     academicYearsLoading.value ||
     yearLevelsLoading.value ||
     majorsLoading.value ||
     semestersLoading.value,
+)
+
+const subjectLoading = computed(
+  () => subjectsLoading.value || subjectsFetching.value,
 )
 
 // ==========================================
@@ -134,6 +241,10 @@ const optionsLoading = computed(
 // ==========================================
 
 function handleSubmit() {
+  if (!props.isEditing) {
+    formData.value.status = 'active'
+  }
+
   emit('submit')
 }
 </script>
@@ -143,38 +254,34 @@ function handleSubmit() {
     class="student-enrollment-form"
     @submit.prevent="handleSubmit"
   >
-    <!-- STUDENT -->
+    <!-- STUDENT NAME -->
     <div class="form-group">
-      <label for="enrollment-student">
-        Student <span class="required">*</span>
+      <label for="enrollment-student-name">
+        Student Name
       </label>
 
-      <select
-        id="enrollment-student"
-        v-model.number="formData.user_id"
-        class="form-input"
-        required
-        :disabled="optionsLoading || props.loading"
-      >
-        <option :value="0" disabled>
-          Select Student
-        </option>
+      <input
+        id="enrollment-student-name"
+        :value="props.student?.name ?? ''"
+        class="form-input readonly-input"
+        type="text"
+        readonly
+      />
+    </div>
 
-        <option
-          v-for="student in students"
-          :key="student.id"
-          :value="student.id"
-        >
-          {{ student.name }} - {{ student.email }}
-        </option>
-      </select>
+    <!-- STUDENT EMAIL -->
+    <div class="form-group">
+      <label for="enrollment-student-email">
+        Student Email
+      </label>
 
-      <p
-        v-if="!studentsLoading && students.length === 0"
-        class="field-hint"
-      >
-        No students found. Please add students first.
-      </p>
+      <input
+        id="enrollment-student-email"
+        :value="props.student?.email ?? ''"
+        class="form-input readonly-input"
+        type="email"
+        readonly
+      />
     </div>
 
     <!-- ACADEMIC YEAR -->
@@ -183,25 +290,21 @@ function handleSubmit() {
         Academic Year <span class="required">*</span>
       </label>
 
-      <select
+      <input
         id="enrollment-academic-year"
-        v-model.number="formData.academic_year_id"
-        class="form-input"
+        :value="academicYearName"
+        class="form-input readonly-input"
+        type="text"
+        readonly
         required
-        :disabled="optionsLoading || props.loading"
-      >
-        <option :value="0" disabled>
-          Select Academic Year
-        </option>
+      />
 
-        <option
-          v-for="year in academicYears"
-          :key="year.id"
-          :value="year.id"
-        >
-          {{ year.name }}
-        </option>
-      </select>
+      <p
+        v-if="!academicYearsLoading && !selectedAcademicYear"
+        class="field-hint"
+      >
+        No academic year found. Please check the academic year settings.
+      </p>
     </div>
 
     <!-- YEAR LEVEL -->
@@ -285,8 +388,72 @@ function handleSubmit() {
       </select>
     </div>
 
-    <!-- STATUS -->
-    <div class="form-group">
+    <!-- SUBJECTS -->
+    <div class="form-group subject-section">
+      <label>
+        Available Subjects
+      </label>
+
+      <!-- Waiting for required selections -->
+      <div
+        v-if="!canLoadSubjects"
+        class="subject-message"
+      >
+        <span>
+          Please select Year Level, Major and Semester
+          to view available subjects.
+        </span>
+      </div>
+
+      <!-- Loading -->
+      <div
+        v-else-if="subjectLoading"
+        class="subject-message"
+      >
+        <span class="loading-spinner"></span>
+        <span>Loading available subjects...</span>
+      </div>
+
+      <!-- Subjects -->
+      <div
+        v-else-if="subjects.length > 0"
+        class="subject-list"
+      >
+        <div
+          v-for="subject in subjects"
+          :key="subject.id"
+          class="subject-item"
+        >
+          <div class="subject-info">
+            <span class="subject-code">
+              {{ subject.subject_code }}
+            </span>
+
+            <span class="subject-name">
+              {{ subject.subject_name }}
+            </span>
+          </div>
+
+          <span class="subject-indicator">
+            Available
+          </span>
+        </div>
+      </div>
+
+      <!-- No subjects -->
+      <div
+        v-else
+        class="subject-message empty-subjects"
+      >
+        No subjects available for the selected academic information.
+      </div>
+    </div>
+
+    <!-- STATUS: EDIT ONLY -->
+    <div
+      v-if="props.isEditing"
+      class="form-group"
+    >
       <label for="enrollment-status">
         Status <span class="required">*</span>
       </label>
@@ -328,7 +495,13 @@ function handleSubmit() {
       <BaseButton
         variant="primary"
         type="submit"
-        :disabled="props.loading || optionsLoading"
+        :disabled="
+          props.loading ||
+          optionsLoading ||
+          subjectLoading ||
+          !selectedAcademicYear ||
+          !props.student?.id
+        "
       >
         {{ props.loading ? 'Saving...' : props.submitLabel }}
       </BaseButton>
@@ -398,11 +571,108 @@ function handleSubmit() {
   opacity: 0.7;
 }
 
+.readonly-input {
+  cursor: not-allowed;
+  background-color: #f8f7fa;
+  color: #7138e5;
+  font-weight: 650;
+  background-image: none;
+}
+
 .field-hint {
   margin: 0;
   color: #c17a26;
   font-size: 11px;
 }
+
+/* SUBJECT SECTION */
+
+.subject-section {
+  margin-top: 2px;
+}
+
+.subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fcfbff;
+
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.subject-list::-webkit-scrollbar {
+  display: none;
+}
+
+.subject-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+
+  border: 1px solid #eee9f8;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.subject-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.subject-code {
+  color: #7138e5;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.subject-name {
+  color: #49415d;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.subject-indicator {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 20px;
+  background: #f0eaff;
+  color: #7138e5;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.subject-message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 45px;
+  padding: 10px 12px;
+
+  border: 1px dashed #dcd2ef;
+  border-radius: 9px;
+  background: #faf8ff;
+  color: #8a849b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.empty-subjects {
+  color: #c17a26;
+}
+
+/* LOADING */
 
 .loading-message {
   display: flex;
@@ -425,6 +695,8 @@ function handleSubmit() {
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
+
+/* ACTIONS */
 
 .form-actions {
   display: flex;

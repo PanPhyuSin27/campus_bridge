@@ -40,3 +40,7 @@ export async function createCustomTopic(
 
   return response.data.data
 }
+
+export async function deleteCustomTopic(id: number): Promise<void> {
+  await http.delete(`/peer-learning/custom-topics/${id}`)
+}

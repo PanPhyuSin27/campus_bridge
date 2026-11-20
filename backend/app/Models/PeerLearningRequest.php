@@ -21,7 +21,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'preferred_end_time',
     'status',
     'availability_id',
-    'campus_location_id',
     'custom_topic_id',
 ])]
 class PeerLearningRequest extends Model
@@ -49,13 +48,8 @@ class PeerLearningRequest extends Model
         return $this->belongsTo(Availability::class, 'availability_id');
     }
 
-    public function campusLocation(): BelongsTo
-    {
-        return $this->belongsTo(CampusLocation::class, 'campus_location_id');
-    }
-
     public function customTopic(): BelongsTo
     {
-        return $this->belongsTo(CustomTopic::class, 'custom_topic_id');
+        return $this->belongsTo(CustomTopic::class, 'custom_topic_id')->withTrashed();
     }
 }

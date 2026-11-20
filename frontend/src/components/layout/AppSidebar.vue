@@ -241,6 +241,7 @@ const adminGroup: NavigationGroup = {
     {
       icon: MapPin,
       label: 'Approved Locations',
+      routeName: 'admin-campus-locations',
     },
     {
       icon: ShieldAlert,

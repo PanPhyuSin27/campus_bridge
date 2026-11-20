@@ -17,7 +17,6 @@ const emit = defineEmits<{
   close: []
 }>()
 
-
 function closeModal() {
   emit('update:modelValue', false)
   emit('close')
@@ -38,7 +37,6 @@ function closeModal() {
           aria-modal="true"
           aria-labelledby="base-modal-title"
         >
-          <!-- HEADER -->
           <header class="modal-header">
             <div class="modal-heading">
               <h2 id="base-modal-title">
@@ -60,7 +58,6 @@ function closeModal() {
             </button>
           </header>
 
-          <!-- BODY -->
           <div class="modal-body">
             <slot />
           </div>
@@ -86,6 +83,13 @@ function closeModal() {
   background: rgb(30 20 50 / 50%);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
+
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.modal-overlay::-webkit-scrollbar {
+  display: none;
 }
 
 .modal-container {
@@ -99,6 +103,13 @@ function closeModal() {
 
   background: #ffffff;
   box-shadow: 0 20px 60px rgb(30 20 50 / 20%);
+
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.modal-container::-webkit-scrollbar {
+  display: none;
 }
 
 .modal-header {

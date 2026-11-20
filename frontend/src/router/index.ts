@@ -229,6 +229,16 @@ const router = createRouter({
                 title: 'Student Enrollments',
               },
             },
+
+            {
+              path: 'campus-locations',
+              name: 'admin-campus-locations',
+              component: () =>
+                import('@/features/admin/campus-location/pages/CampusLocationView.vue'),
+              meta: {
+                title: 'Approved Locations',
+              },
+            },
           ],
         },
       ],

@@ -63,27 +63,24 @@ const onSubmit = handleSubmit(async (values) => {
     await router.replace(targetRoute)
 
   } catch (error) {
-    if (axios.isAxiosError(error)) {
-      const status = error.response?.status
+  console.error('Login Error:', error)
 
-      if (status === 401 || status === 403) {
-        authStatus.value =
-          'Unable to sign in. Check your credentials or account status.'
-      } else if (status === 422) {
-        authStatus.value =
-          'Please check your email and password.'
-      } else {
-        authStatus.value =
-          'Unable to connect to the server. Please try again.'
-      }
-    } else {
-      authStatus.value = 'An unexpected error occurred.'
-    }
+  if (axios.isAxiosError(error)) {
+    console.error('Status:', error.response?.status)
+    console.error('Response:', error.response?.data)
+
+    authStatus.value =
+      error.response?.data?.message ??
+      error.message ??
+      'Unable to connect to the server.'
+  } else {
+    authStatus.value = 'An unexpected error occurred.'
   }
+}
 })
 </script>
 <template>
-  <form class="login-form" novalidate @submit="onSubmit">
+ <form class="login-form" novalidate @submit.prevent="onSubmit">
     <div class="form-field">
       <label for="login-email">University email</label>
       <div class="input-wrap" :class="{ 'input-wrap--invalid': errors.email }">

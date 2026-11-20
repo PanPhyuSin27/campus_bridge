@@ -194,7 +194,16 @@ function getStatusClass(status: string) {
 .table-wrapper {
   width: 100%;
   overflow-x: auto;
+
+  /* Hide scrollbar */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+
+.table-wrapper::-webkit-scrollbar {
+  display: none;
+}
+
 
 table {
   width: 100%;
