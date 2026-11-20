@@ -4,14 +4,9 @@ import {
   Bell,
   BookOpen,
   Building2,
-  GraduationCap,
-<<<<<<< HEAD
-  
+  GraduationCap,  
   Handshake,
-  
-=======
-  Handshake,
->>>>>>> develop
+
   Inbox,
   MapPin,
   PackagePlus,

@@ -1,4 +1,3 @@
-
 import { createRouter, createWebHistory } from 'vue-router'
 import axios from 'axios'
 
@@ -48,7 +47,6 @@ const router = createRouter({
         },
 
         // ACADEMIC ROUTES
-        
 
         // PEER LEARNING ROUTES
         {
@@ -147,16 +145,91 @@ const router = createRouter({
             title: 'Student Management',
           },
         },
+
         {
           path: 'academics',
           name: 'admin-academics',
           component: () =>
-            import(
-              '../features/admin/pages/AdminAcademicManagementView.vue'
-            ),
+            import('../features/admin/pages/AdminAcademicManagementView.vue'),
           meta: {
             title: 'Academic Management',
           },
+        },
+
+        // ADMIN ACADEMIC MODULE ROUTES
+        {
+          path: 'academic',
+          children: [
+            {
+              path: 'academic-years',
+              name: 'admin-academic-years',
+              component: () =>
+                import('../features/academic/pages/AcademicYearsView.vue'),
+              meta: {
+                title: 'Academic Years',
+              },
+            },
+
+            {
+              path: 'year-levels',
+              name: 'admin-year-levels',
+              component: () =>
+                import('../features/academic/pages/YearLevelsView.vue'),
+              meta: {
+                title: 'Year Levels',
+              },
+            },
+
+            {
+              path: 'semesters',
+              name: 'admin-semesters',
+              component: () =>
+                import('../features/academic/pages/SemestersView.vue'),
+              meta: {
+                title: 'Semesters',
+              },
+            },
+
+            {
+              path: 'majors',
+              name: 'admin-majors',
+              component: () =>
+                import('@/features/academic/pages/MajorsView.vue'),
+              meta: {
+                title: 'Majors',
+              },
+            },
+
+            {
+              path: 'subjects',
+              name: 'admin-subjects',
+              component: () =>
+                import('@/features/academic/pages/SubjectsView.vue'),
+              meta: {
+                title: 'Subjects',
+              },
+            },
+
+            {
+              path: 'subject-offerings',
+              name: 'admin-subject-offerings',
+              component: () =>
+                import('../features/academic/pages/SubjectOfferingsView.vue'),
+              meta: {
+                title: 'Subject Offerings',
+              },
+            },
+
+            {
+              path: 'student-enrollments',
+              name: 'admin-student-enrollments',
+              component: () =>
+                import('@/features/academic/pages/StudentEnrollmentsView.vue'),
+              meta: {
+                title: 'Student Enrollments',
+              },
+            },
+          ],
         },
       ],
     },

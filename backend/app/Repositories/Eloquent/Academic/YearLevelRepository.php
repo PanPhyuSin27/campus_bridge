@@ -12,9 +12,6 @@ class YearLevelRepository implements YearLevelRepositoryInterface
         protected YearLevel $model
     ) {}
 
-    /**
-     * Get all year levels with pagination and filters.
-     */
     public function getAll(array $filters = []): LengthAwarePaginator
     {
         return $this->model
@@ -34,39 +31,57 @@ class YearLevelRepository implements YearLevelRepositoryInterface
             ->withQueryString();
     }
 
-    /**
-     * Find year level by ID.
-     */
     public function findById(int $id): ?YearLevel
     {
-        return $this->model
-            ->newQuery()
-            ->find($id);
+        return $this->model->newQuery()->find($id);
     }
 
-    /**
-     * Create a new year level.
-     */
     public function create(array $data): YearLevel
     {
         return $this->model->create($data);
     }
 
-    /**
-     * Update an existing year level.
-     */
-    public function update(YearLevel $yearLevel, array $data): YearLevel
-    {
+    public function update(
+        YearLevel $yearLevel,
+        array $data
+    ): YearLevel {
         $yearLevel->update($data);
 
         return $yearLevel->refresh();
     }
 
-    /**
-     * Delete a year level.
-     */
     public function delete(YearLevel $yearLevel): bool
     {
         return (bool) $yearLevel->delete();
+    }
+
+    /**
+     * Get the next available sort order.
+     */
+    public function getNextSortOrder(): int
+    {
+        $maximumSortOrder = $this->model
+            ->newQuery()
+            ->max('sort_order');
+
+        return ($maximumSortOrder ?? 0) + 1;
+    }
+
+    /**
+     * Check whether a Final Year already exists.
+     */
+    public function finalYearExists(?int $ignoreId = null): bool
+    {
+        return $this->model
+            ->newQuery()
+            ->whereRaw(
+                "LOWER(name) REGEXP ?",
+                ['(^|[^a-z])final([^a-z]|$)']
+            )
+            ->when(
+                $ignoreId !== null,
+                fn ($query) => $query->where('id', '!=', $ignoreId)
+            )
+            ->exists();
     }
 }

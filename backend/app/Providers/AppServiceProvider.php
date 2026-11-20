@@ -1,34 +1,20 @@
 <?php
 
 namespace App\Providers;
-<<<<<<< HEAD
-=======
 
-use App\Models\AcademicYear;
-use App\Models\PeerLearningRequest;
-use App\Policies\Academic\AcademicYearPolicy;
-use App\Policies\PeerLearning\PeerLearningRequestPolicy;
-use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
-use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
-use App\Repositories\Eloquent\Academic\AcademicYearRepository;
-use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
-use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
-use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
-use Illuminate\Support\Facades\Gate;
->>>>>>> develop
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Facades\Gate;
 
 // Models
 use App\Models\AcademicYear;
-
 use App\Models\YearLevel;
 use App\Models\Major;
 use App\Models\Semester;
 use App\Models\Subject;
-<<<<<<< HEAD
 use App\Models\SubjectOffering;
 use App\Models\StudentAcademicEnrollment;
+use App\Models\PeerLearningRequest;
+use App\Models\StudyMaterial;
 
 // Policies
 use App\Policies\Academic\AcademicYearPolicy;
@@ -38,6 +24,8 @@ use App\Policies\Academic\SemesterPolicy;
 use App\Policies\Academic\SubjectPolicy;
 use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
+use App\Policies\PeerLearning\PeerLearningRequestPolicy;
+use App\Policies\StudyMaterial\StudyMaterialPolicy;
 
 // Repository Interfaces
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
@@ -47,6 +35,9 @@ use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 
 // Repositories
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
@@ -56,26 +47,18 @@ use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
-=======
-use App\Models\StudyMaterial;
-use App\Policies\Academic\MajorPolicy;
-use App\Policies\Academic\SemesterPolicy;
-use App\Policies\Academic\SubjectPolicy;
-use App\Policies\StudyMaterial\StudyMaterialPolicy;
-use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
-use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
-use App\Repositories\Eloquent\Academic\MajorRepository;
-use App\Repositories\Eloquent\Academic\SemesterRepository;
-use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
+use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
->>>>>>> develop
 
 class AppServiceProvider extends ServiceProvider
 {
+    /**
+     * Register application services.
+     */
     public function register(): void
     {
+        // Academic Repositories
         $this->app->bind(
             AcademicYearRepositoryInterface::class,
             AcademicYearRepository::class
@@ -102,7 +85,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
-<<<<<<< HEAD
             SubjectOfferingRepositoryInterface::class,
             SubjectOfferingRepository::class
         );
@@ -110,7 +92,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudentAcademicEnrollmentRepositoryInterface::class,
             StudentAcademicEnrollmentRepository::class
-=======
+        );
+
+        // Peer Learning Repositories
+        $this->app->bind(
             PeerLearningRequestRepositoryInterface::class,
             PeerLearningRequestRepository::class
         );
@@ -120,15 +105,19 @@ class AppServiceProvider extends ServiceProvider
             CustomTopicRepository::class
         );
 
+        // Study Material Repository
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
->>>>>>> develop
         );
     }
 
+    /**
+     * Register application policies.
+     */
     public function boot(): void
     {
+        // Academic Policies
         Gate::policy(
             AcademicYear::class,
             AcademicYearPolicy::class
@@ -155,7 +144,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
-<<<<<<< HEAD
             SubjectOffering::class,
             SubjectOfferingPolicy::class
         );
@@ -163,15 +151,18 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
-=======
+        );
+
+        // Peer Learning Policy
+        Gate::policy(
             PeerLearningRequest::class,
             PeerLearningRequestPolicy::class
         );
 
+        // Study Material Policy
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
->>>>>>> develop
         );
     }
 }

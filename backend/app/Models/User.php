@@ -27,11 +27,9 @@ class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
 
-<<<<<<< HEAD
      use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
-=======
->>>>>>> develop
+
     /**
      * Get the attributes that should be cast.
      *

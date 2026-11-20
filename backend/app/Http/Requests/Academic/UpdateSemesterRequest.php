@@ -2,25 +2,42 @@
 
 namespace App\Http\Requests\Academic;
 
+use App\Models\Semester;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateSemesterRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('name')) {
+            $name = strtolower(trim((string) $this->input('name')));
+
+            $names = [
+                'first' => 'First',
+                'first semester' => 'First Semester',
+                'second' => 'Second',
+                'second semester' => 'Second Semester',
+            ];
+
+            $this->merge([
+                'name' => $names[$name] ?? $this->input('name'),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
-        $semesterId = $this->route('semester');
+        $routeSemester = $this->route('semester');
+
+        $semesterId = $routeSemester instanceof Semester
+            ? $routeSemester->id
+            : $routeSemester;
 
         return [
             'name' => [
@@ -28,16 +45,13 @@ class UpdateSemesterRequest extends FormRequest
                 'required',
                 'string',
                 'max:30',
+                Rule::in([
+                    'First',
+                    'First Semester',
+                    'Second',
+                    'Second Semester',
+                ]),
                 Rule::unique('semesters', 'name')->ignore($semesterId),
-            ],
-
-            'sort_order' => [
-                'sometimes',
-                'required',
-                'integer',
-                'min:1',
-                'max:255',
-                Rule::unique('semesters', 'sort_order')->ignore($semesterId),
             ],
         ];
     }

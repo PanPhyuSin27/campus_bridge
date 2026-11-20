@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Component } from 'vue'
@@ -27,6 +28,7 @@ import {
   Upload,
   UserRound,
   Users,
+  UserRoundPlus,
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
@@ -227,6 +229,11 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-students',
     },
     {
+      icon: UserRoundPlus,
+      label: 'Student Enrollment',
+      routeName: 'admin-student-enrollments',
+    },
+    {
       icon: Building2,
       label: 'Academic Management',
       routeName: 'admin-academics',
@@ -273,104 +280,111 @@ const navigationGroups = computed(() =>
     </div>
 
     <!-- NAVIGATION -->
-    <nav>
-      <section
-        v-for="group in navigationGroups"
-        :key="group.label"
-      >
-        <div class="side-label">
-          {{ group.label }}
-        </div>
+    <nav class="sidebar-nav">
 
-        <template
-          v-for="item in group.items"
-          :key="item.label"
+      <div class="navigation-content">
+        <section
+          v-for="group in navigationGroups"
+          :key="group.label"
         >
-          <!-- ACTIVE NAVIGATION LINK -->
-          <RouterLink
-            v-if="item.routeName"
-            class="side-nav"
-            :class="{
-              active: route.name === item.routeName,
-            }"
-            :to="{ name: item.routeName }"
-            :aria-current="
-              route.name === item.routeName
-                ? 'page'
-                : undefined
-            "
-            @click="handleNavigation"
+          <div class="side-label">
+            {{ group.label }}
+          </div>
+
+          <template
+            v-for="item in group.items"
+            :key="item.label"
           >
-            <span class="icon">
-              <component
-                :is="item.icon"
-                :size="18"
-                aria-hidden="true"
-              />
-            </span>
-
-            {{ item.label }}
-
-            <span
-              v-if="item.badge"
-              class="sidenum"
+            <!-- ACTIVE NAVIGATION LINK -->
+            <RouterLink
+              v-if="item.routeName"
+              class="side-nav"
+              :class="{
+                active: route.name === item.routeName,
+              }"
+              :to="{ name: item.routeName }"
+              :aria-current="
+                route.name === item.routeName
+                  ? 'page'
+                  : undefined
+              "
+              @click="handleNavigation"
             >
-              {{ item.badge }}
-            </span>
-          </RouterLink>
+              <span class="icon">
+                <component
+                  :is="item.icon"
+                  :size="18"
+                  aria-hidden="true"
+                />
+              </span>
 
-          <!-- STATIC NAVIGATION ITEM -->
-          <span
-            v-else
-            class="side-nav side-nav--static"
-            aria-disabled="true"
-          >
-            <span class="icon">
-              <component
-                :is="item.icon"
-                :size="18"
-                aria-hidden="true"
-              />
-            </span>
+              {{ item.label }}
 
-            {{ item.label }}
+              <span
+                v-if="item.badge"
+                class="sidenum"
+              >
+                {{ item.badge }}
+              </span>
+            </RouterLink>
 
+            <!-- STATIC NAVIGATION ITEM -->
             <span
-              v-if="item.badge"
-              class="sidenum"
+              v-else
+              class="side-nav side-nav--static"
+              aria-disabled="true"
             >
-              {{ item.badge }}
+              <span class="icon">
+                <component
+                  :is="item.icon"
+                  :size="18"
+                  aria-hidden="true"
+                />
+              </span>
+
+              {{ item.label }}
+
+              <span
+                v-if="item.badge"
+                class="sidenum"
+              >
+                {{ item.badge }}
+              </span>
             </span>
+          </template>
+        </section>
+      </div>
+
+      <!-- LOGOUT SECTION -->
+      <div class="sidebar-footer">
+
+        <button
+          type="button"
+          class="side-nav logout-button"
+          :disabled="isLoggingOut"
+          :aria-busy="isLoggingOut"
+          @click="handleLogout"
+        >
+          <span class="icon">
+            <LogOut
+              :size="18"
+              aria-hidden="true"
+            />
           </span>
-        </template>
-      </section>
 
-      <!-- LOGOUT BUTTON -->
-      <button
-        type="button"
-        class="side-nav logout-button"
-        :disabled="isLoggingOut"
-        :aria-busy="isLoggingOut"
-        @click="handleLogout"
-      >
-        <span class="icon">
-          <LogOut
-            :size="18"
-            aria-hidden="true"
-          />
-        </span>
+          {{ isLoggingOut ? 'Signing out...' : 'Sign out' }}
+        </button>
 
-        {{ isLoggingOut ? 'Signing out...' : 'Sign out' }}
-      </button>
+        <!-- LOGOUT ERROR -->
+        <p
+          v-if="logoutFailed"
+          class="logout-error"
+          role="alert"
+        >
+          Could not sign out. Please try again.
+        </p>
 
-      <!-- LOGOUT ERROR -->
-      <p
-        v-if="logoutFailed"
-        class="logout-error"
-        role="alert"
-      >
-        Could not sign out. Please try again.
-      </p>
+      </div>
     </nav>
   </aside>
 </template>
@@ -386,9 +400,15 @@ const navigationGroups = computed(() =>
   top: 0;
   bottom: 0;
   left: 0;
+
+  display: flex;
+  flex-direction: column;
+
   width: var(--sidebar-width);
-  overflow: auto;
+  overflow: hidden;
+
   padding: var(--sidebar-padding);
+
   background: var(--sidebar-gradient);
   color: #fff;
 }
@@ -401,7 +421,11 @@ const navigationGroups = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--brand-gap);
+
+  flex-shrink: 0;
+
   padding: var(--brand-padding);
+
   font-size: 22px;
   font-weight: 850;
   letter-spacing: -0.7px;
@@ -413,12 +437,38 @@ const navigationGroups = computed(() =>
 }
 
 /* ==========================================
+   NAVIGATION CONTAINER
+========================================== */
+
+.sidebar-nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ==========================================
+   SCROLLABLE NAVIGATION CONTENT
+========================================== */
+
+.navigation-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ==========================================
    NAVIGATION LABELS
 ========================================== */
 
 .side-label {
   padding: var(--sidebar-label-padding);
+
   color: #a99ccc;
+
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -432,15 +482,21 @@ const navigationGroups = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--sidebar-nav-gap);
+
   width: 100%;
   margin: 2px 0;
+
   padding: var(--sidebar-nav-padding);
+
   border: 0;
   border-radius: var(--sidebar-nav-radius);
+
   background: transparent;
   color: #e3dff2;
+
   text-align: left;
   text-decoration: none;
+
   transition: 0.15s;
 }
 
@@ -449,6 +505,7 @@ const navigationGroups = computed(() =>
   flex: 0 0 24px;
   align-items: center;
   justify-content: center;
+
   width: 24px;
 }
 
@@ -465,9 +522,24 @@ const navigationGroups = computed(() =>
 .sidenum {
   margin-left: auto;
   padding: 1px 8px;
+
   border-radius: 40px;
   background: #a85aff;
+
   font-size: 11px;
+}
+
+/* ==========================================
+   SIDEBAR FOOTER
+========================================== */
+
+.sidebar-footer {
+  flex-shrink: 0;
+
+  margin-top: auto;
+  padding-top: 12px;
+
+  border-top: 1px solid rgb(255 255 255 / 12%);
 }
 
 /* ==========================================
@@ -477,6 +549,11 @@ const navigationGroups = computed(() =>
 .logout-button {
   font: inherit;
   cursor: pointer;
+}
+
+.logout-button:hover {
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
 }
 
 .logout-button:disabled {
@@ -490,8 +567,26 @@ const navigationGroups = computed(() =>
 
 .logout-error {
   margin: 8px 12px;
+
   color: #ffd8de;
   font-size: 12px;
+}
+
+/* ==========================================
+   SCROLLBAR
+========================================== */
+
+.navigation-content::-webkit-scrollbar {
+  width: 4px;
+}
+
+.navigation-content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.navigation-content::-webkit-scrollbar-thumb {
+  border-radius: 10px;
+  background: rgb(255 255 255 / 25%);
 }
 
 /* ==========================================
@@ -501,7 +596,7 @@ const navigationGroups = computed(() =>
 @media (max-width: 760px) {
   .sidebar {
     transform: translateX(-100%);
-    transition: 0.2s;
+    transition: transform 0.2s;
   }
 
   .sidebar.open {
