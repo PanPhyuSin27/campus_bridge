@@ -12,12 +12,18 @@ class MarketplaceListingPolicy
         return true;
     }
 
+
     public function view(User $user, MarketplaceListing $listing): bool
     {
-        return $listing->status === 'active'
-            || $user->role === 'admin'
-            || $listing->user_id === $user->id;
+        // Only active users can view listings.
+        if ($user->status !== 'active') {
+            return false;
+        }
+
+        // Admin and all active students can view listings.
+        return in_array($user->role, ['admin', 'student'], true);
     }
+
 
     public function create(User $user): bool
     {

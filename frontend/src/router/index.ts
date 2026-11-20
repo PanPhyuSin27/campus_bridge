@@ -102,6 +102,64 @@ const router = createRouter({
             title: "Bookmarked Materials",
           },
         },
+        {
+          path: "marketplace",
+          name: "marketplace",
+          component: () =>
+            import("../features/marketplace/pages/MarketplacePage.vue"),
+          meta: {
+            title: "Campus Marketplace",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "marketplace/:id",
+          name: "marketplace-detail",
+          component: () =>
+            import("../features/marketplace/pages/MarketplaceDetailPage.vue"),
+          meta: {
+            title: "Listing Details",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "seller/requests",
+          name: "seller-requests",
+          component: () =>
+            import("../features/marketplace/pages/SellerRequestsPage.vue"),
+          meta: {
+            title: "Seller Requests",
+          },
+        },
+        {
+          path: "my-requests",
+          name: "my-requests",
+          component: () =>
+            import("../features/marketplace/pages/MyRequestsPage.vue"),
+          meta: {
+            title: "My Requests",
+          },
+        },
+        {
+          path: "marketplace/create",
+          name: "marketplace-create",
+          component: () =>
+            import("../features/marketplace/pages/CreateListingView.vue"),
+          meta: {
+            title: "Create Listing",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "marketplace/saved",
+          name: "saved-listings",
+          component: () =>
+            import("../features/marketplace/pages/SavedListingsPage.vue"),
+          meta: {
+            title: "Saved Listings",
+            requiresAuth: true,
+          },
+        },
       ],
     },
 
@@ -146,6 +204,7 @@ const router = createRouter({
             title: "Academic Management",
           },
         },
+        // MARKETPLACE ROUTES
       ],
     },
 

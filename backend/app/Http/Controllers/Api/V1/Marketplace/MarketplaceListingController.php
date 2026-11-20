@@ -79,11 +79,22 @@ class MarketplaceListingController extends RoutingController
 
         abort_if(! $listing, 404, 'Listing not found.');
 
+
+
         Gate::authorize('view', $listing);
 
         return new MarketplaceListingResource($listing);
     }
+    public function myListings(Request $request)
+    {
+        $filters = [
+            'user_id' => $request->user()->id,
+        ];
 
+        $listings = $this->listingService->getAll($filters);
+
+        return MarketplaceListingResource::collection($listings);
+    }
     /**
      * Update listing and optionally add more images.
      */

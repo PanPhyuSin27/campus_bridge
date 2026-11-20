@@ -20,8 +20,10 @@ use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
+use App\Http\Controllers\Api\V1\Marketplace\ListingRequestController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
+use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
 
@@ -242,6 +244,12 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
 Route::prefix('v1/marketplace')
     ->middleware('auth:sanctum')
     ->group(function () {
+        // Seller's own listings
+        Route::get(
+            '/my-listings',
+            [MarketplaceListingController::class, 'myListings']
+        );
+
         Route::apiResource(
             'categories',
             MarketplaceCategoryController::class
@@ -251,6 +259,10 @@ Route::prefix('v1/marketplace')
             'listings',
             MarketplaceListingController::class
         );
+        Route::post(
+            '/requests/{listingRequest}/accept',
+            [ListingRequestController::class, 'accept']
+        );
     });
 Route::prefix('v1/auth')->group(function () {
 
@@ -259,3 +271,65 @@ Route::prefix('v1/auth')->group(function () {
         [ForgotPasswordController::class, 'sendOtp']
     )->name('api.v1.auth.forgot-password');
 });
+
+
+
+Route::middleware('auth:sanctum')
+    ->prefix('v1/marketplace')
+    ->group(function () {
+
+        Route::post(
+            '/listings/{listing}/requests',
+            [ListingRequestController::class, 'store']
+        );
+
+        Route::get(
+            '/my-requests',
+            [ListingRequestController::class, 'myRequests']
+        );
+
+        Route::get(
+            '/listings/{listing}/requests',
+            [ListingRequestController::class, 'index']
+        );
+
+        Route::patch(
+            '/requests/{listingRequest}/status',
+            [ListingRequestController::class, 'updateStatus']
+        );
+
+        Route::patch(
+            '/requests/{listingRequest}/cancel',
+            [ListingRequestController::class, 'cancel']
+        );
+        Route::patch(
+            '/listings/{listing}/release-schedule',
+            [ListingRequestController::class, 'releaseSchedule']
+        );
+
+        Route::patch(
+            '/listings/{listing}/complete',
+            [ListingRequestController::class, 'complete']
+        );
+    });
+Route::prefix('v1/marketplace')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        // Saved listings
+        Route::get(
+            '/saved-listings',
+            [SavedListingController::class, 'index']
+        )->name('api.v1.marketplace.saved-listings.index');
+
+        // Save / Unsave listing
+        Route::post(
+            '/listings/{listing}/save',
+            [SavedListingController::class, 'store']
+        )->name('api.v1.marketplace.listings.save');
+
+        Route::delete(
+            '/listings/{listing}/save',
+            [SavedListingController::class, 'destroy']
+        )->name('api.v1.marketplace.listings.unsave');
+    });

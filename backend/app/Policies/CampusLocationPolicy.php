@@ -9,7 +9,7 @@ class CampusLocationPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === 'admin';
+        return $user->role === 'admin' || $user->role === 'student';
     }
 
     public function view(User $user, CampusLocation $location): bool

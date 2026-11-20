@@ -52,10 +52,12 @@ use App\Policies\StudyMaterial\StudyMaterialPolicy;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 
 
@@ -63,6 +65,15 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(
+            MarketplaceListingRepositoryInterface::class,
+            EloquentMarketplaceListingRepository::class
+        );
+
+        $this->app->bind(
+            ListingRequestRepositoryInterface::class,
+            ListingRequestRepository::class
+        );
         $this->app->bind(
             AcademicYearRepositoryInterface::class,
             AcademicYearRepository::class
@@ -102,6 +113,14 @@ class AppServiceProvider extends ServiceProvider
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
         );
+        $this->app->bind(
+            CampusLocationRepositoryInterface::class,
+            CampusEloquentCampusLocationRepository::class
+        );
+        $this->app->bind(
+            MarketplaceCategoryRepositoryInterface::class,
+            MarketplaceEloquentMarketplaceCategoryRepository::class
+        );
     }
 
     public function boot(): void
@@ -109,6 +128,15 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             AcademicYear::class,
             AcademicYearPolicy::class
+        );
+        Gate::policy(
+            MarketplaceListing::class,
+            MarketplaceListingPolicy::class
+        );
+        Gate::policy(
+
+            CampusLocation::class,
+            CampusLocationPolicy::class
         );
 
         Gate::policy(
@@ -143,10 +171,7 @@ class AppServiceProvider extends ServiceProvider
             MarketplaceListing::class,
             MarketplaceListingPolicy::class
         );
-        $this->app->bind(
-            MarketplaceListingRepositoryInterface::class,
-            EloquentMarketplaceListingRepository::class
-        );
+
         Gate::policy(
             PeerLearningRequest::class,
             PeerLearningRequestPolicy::class
