@@ -35,4 +35,13 @@ interface PeerLearningRequestRepositoryInterface
     ): PeerLearningRequest;
 
     public function delete(PeerLearningRequest $request): bool;
+
+    public function hasConflictingScheduleForLearner(
+        int $learnerId,
+        string $startDate,
+        ?string $endDate,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreRequestId = null
+    ): bool;
 }

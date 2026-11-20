@@ -159,7 +159,6 @@ function suggestTopic(): void {
       :disabled="props.disabled"
       placeholder="Search Laravel, MySQL, Flutter..."
       autocomplete="off"
-      @input="emit('update:modelValue', null); selectedTitle = ''"
     />
 
     <div
@@ -301,6 +300,10 @@ function suggestTopic(): void {
 
 .field-message--success {
   color: var(--success);
+}
+
+.field-message--warning {
+  color: var(--amber);
 }
 
 .field-control {

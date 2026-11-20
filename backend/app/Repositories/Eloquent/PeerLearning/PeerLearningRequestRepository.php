@@ -141,4 +141,34 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
     {
         return (bool) $request->delete();
     }
+
+    public function hasConflictingScheduleForLearner(
+        int $learnerId,
+        string $startDate,
+        ?string $endDate,
+        string $startTime,
+        string $endTime,
+        ?int $ignoreRequestId = null
+    ): bool {
+        $effectiveEndDate = $endDate ?: $startDate;
+
+        return $this->model
+            ->newQuery()
+            ->where('learner_id', $learnerId)
+            ->whereNotIn('status', ['closed', 'cancelled'])
+            ->whereNotNull('preferred_start_date')
+            ->whereNotNull('preferred_start_time')
+            ->whereNotNull('preferred_end_time')
+            ->when(
+                $ignoreRequestId !== null,
+                fn ($query) => $query->where('id', '!=', $ignoreRequestId)
+            )
+            ->where(function ($query) use ($startDate, $effectiveEndDate) {
+                $query->where('preferred_start_date', '<=', $effectiveEndDate)
+                    ->whereRaw('COALESCE(preferred_end_date, preferred_start_date) >= ?', [$startDate]);
+            })
+            ->where('preferred_start_time', '<', $endTime)
+            ->where('preferred_end_time', '>', $startTime)
+            ->exists();
+    }
 }
