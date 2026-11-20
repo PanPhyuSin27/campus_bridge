@@ -13,7 +13,6 @@ class PeerLearningRequestResource extends JsonResource
             'id' => $this->id,
             'subject_offering_id' => $this->subject_offering_id,
             'custom_topic_id' => $this->custom_topic_id,
-            'campus_location_id' => $this->campus_location_id,
             'title' => $this->title,
             'description' => $this->description,
             'learning_goal' => $this->learning_goal,

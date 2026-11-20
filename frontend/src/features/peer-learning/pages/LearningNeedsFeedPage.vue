@@ -5,6 +5,7 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
@@ -68,6 +69,9 @@ const filters = computed(() => ({
   per_page: 10,
   page: currentPage.value,
 }))
+const hasActiveFilters = computed(() =>
+  Boolean(search.value.trim() || topicType.value || academicYearId.value || yearLevelId.value),
+)
 
 const {
   data: feedPage,
@@ -120,6 +124,16 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
+function clearFilters(): void {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  search.value = ''
+  searchTerm.value = ''
+  topicType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
+  currentPage.value = 1
+}
+
 function formatDate(value: string | null): string {
   if (!value) return 'Not specified'
   const [year, month, day] = value.slice(0, 10).split('-')
@@ -140,7 +154,10 @@ function formatDate(value: string | null): string {
     <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
       <div class="feed-toolbar">
         <div>
-          <h2 id="feed-list-title">Open learning requests</h2>
+          <h2 id="feed-list-title">
+            Open learning requests
+            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }}</span>
+          </h2>
           <p>Browse requests shared by other active learners.</p>
         </div>
         <label class="search-field">
@@ -155,7 +172,6 @@ function formatDate(value: string | null): string {
         </label>
         <div class="feed-filters" aria-label="Filter learning requests">
           <div class="filter-field">
-            <label for="feed-topic-type">Topic</label>
             <select id="feed-topic-type" v-model="topicType">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
@@ -163,7 +179,6 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <div class="filter-field">
-            <label for="feed-academic-year">Year</label>
             <select
               id="feed-academic-year"
               v-model="academicYearId"
@@ -176,7 +191,6 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <div class="filter-field">
-            <label for="feed-year-level">Level</label>
             <select
               id="feed-year-level"
               v-model="yearLevelId"
@@ -188,6 +202,10 @@ function formatDate(value: string | null): string {
               </option>
             </select>
           </div>
+          <ClearFiltersButton
+            :disabled="!hasActiveFilters"
+            @clear="clearFilters"
+          />
         </div>
       </div>
 
@@ -375,6 +393,21 @@ function formatDate(value: string | null): string {
 .feed-toolbar h2 {
   margin: 0;
   font-size: 19px;
+}
+
+.heading-count {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f3edff;
+  color: #6541bb;
+  font-size: 12px;
+  vertical-align: 2px;
 }
 
 .feed-toolbar p {

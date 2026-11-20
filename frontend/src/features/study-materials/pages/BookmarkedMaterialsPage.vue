@@ -45,7 +45,7 @@ function removeBookmark(material: BookmarkedStudyMaterial): void {
   notice.value = 'Removed from this preview. Bookmark changes will persist when the backend endpoint is connected.'
 }
 
-function formatDate(value: string | null): string {
+function formatDate(value: string | null | undefined): string {
   if (!value) return 'Date unavailable'
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value))
 }

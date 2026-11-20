@@ -21,7 +21,6 @@ export interface PeerLearningRequest {
   custom_topic_id: number | null
   custom_topic: { id: number; title: string } | null
   topic_title?: string | null
-  campus_location_id: number | null
   status: PeerLearningRequestStatus
   matches_count?: number
   created_at: string

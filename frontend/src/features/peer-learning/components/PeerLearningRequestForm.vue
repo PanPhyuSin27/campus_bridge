@@ -46,11 +46,15 @@ const includeSchedule = ref(Boolean(
   || initialRequest?.preferred_start_time
   || initialRequest?.preferred_end_time,
 ))
-const preferredStartDate = ref(initialRequest?.preferred_start_date ?? '')
+const preferredStartDate = ref(initialRequest?.preferred_start_date ?? getTodayDateString())
 const preferredEndDate = ref(initialRequest?.preferred_end_date ?? '')
-const preferredStartTime = ref(initialRequest?.preferred_start_time ?? '')
-const preferredEndTime = ref(initialRequest?.preferred_end_time ?? '')
+const startDefault = initialRequest?.preferred_start_time ?? getCurrentTimeString()
+const preferredStartTime = ref(startDefault)
+const preferredEndTime = ref(
+  initialRequest?.preferred_end_time ?? addOneHourToTimeString(startDefault),
+)
 const additionalNotes = ref(initialRequest?.preferred_availability ?? '')
+
 
 const {
   data: subjectOfferingPage,
@@ -140,6 +144,11 @@ watch(subjectOfferingPage, (page) => {
     (offering) => offering.id === initialRequest?.subject_offering_id,
   )
 
+  watch(preferredStartTime, (newStartTime) => {
+  if (!newStartTime) return
+  preferredEndTime.value = addOneHourToTimeString(newStartTime)
+  })
+
   if (!selectedOffering) return
 
   syncingAcademicFilters = true
@@ -165,13 +174,142 @@ function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
   semesterId.value = null
 }
 
-function toggleSchedule(): void {
-  if (includeSchedule.value) return
+function setDefaultTimes(): void {
+  if (preferredStartDate.value !== todayStr.value) return
+  if (preferredStartTime.value && preferredStartTime.value >= getCurrentTimeString()) return
 
-  preferredStartDate.value = ''
+  preferredStartTime.value = getCurrentTimeString()
+  preferredEndTime.value = addOneHourToTimeString(preferredStartTime.value)
+}
+
+watch(preferredStartDate, () => setDefaultTimes())
+
+function toggleSchedule(): void {
+  if (includeSchedule.value) {
+    if (!preferredStartDate.value) preferredStartDate.value = getTodayDateString()
+    if (!preferredEndDate.value) preferredEndDate.value = getTodayDateString()
+    if (!preferredStartTime.value) preferredStartTime.value = getCurrentTimeString()
+    if (!preferredEndTime.value) preferredEndTime.value = getCurrentTimeString()
+    return
+  }
+
+  preferredStartDate.value = getTodayDateString()
   preferredEndDate.value = ''
-  preferredStartTime.value = ''
-  preferredEndTime.value = ''
+  preferredStartTime.value = getCurrentTimeString()
+  preferredEndTime.value = getCurrentTimeString()
+}
+
+const todayStr = computed(() => getTodayDateString())
+const nowTimeStr = computed(() => getCurrentTimeString())
+
+const startDateWarning = computed(() => {
+  if (!includeSchedule.value || !preferredStartDate.value) return ''
+  if (preferredStartDate.value < todayStr.value) {
+    return 'This date has already passed. Choose today or a future date.'
+  }
+  return ''
+})
+
+const endDateWarning = computed(() => {
+  if (!includeSchedule.value || !preferredEndDate.value) return ''
+  if (preferredEndDate.value < todayStr.value) {
+    return 'This date has already passed. Choose today or a future date.'
+  }
+  if (preferredStartDate.value && preferredEndDate.value < preferredStartDate.value) {
+    return 'End date cannot be earlier than the start date.'
+  }
+  return ''
+})
+
+const startTimeWarning = computed(() => {
+  if (!includeSchedule.value) return ''
+
+  if (
+    preferredStartDate.value === todayStr.value
+    && preferredStartTime.value
+    && preferredStartTime.value < nowTimeStr.value
+  ) {
+    return 'This time has already passed. Choose the current or a future time.'
+  }
+
+  return ''
+})
+
+const endTimeWarning = computed(() => {
+  if (!includeSchedule.value) return ''
+
+  if (
+    preferredStartTime.value
+    && preferredEndTime.value
+    && preferredEndTime.value <= preferredStartTime.value
+  ) {
+    return 'End time must be later than the start time.'
+  }
+
+  if (
+    preferredStartTime.value
+    && preferredEndTime.value
+    && durationInMinutes(preferredStartTime.value, preferredEndTime.value) < MIN_SESSION_MINUTES
+  ) {
+    return `The time range must be at least ${MIN_SESSION_MINUTES} minutes.`
+  }
+
+  return ''
+})
+
+const timeRangeWarning = computed(() => startTimeWarning.value || endTimeWarning.value)
+
+const hasScheduleWarning = computed(() =>
+  Boolean(startDateWarning.value || endDateWarning.value || timeRangeWarning.value),
+)
+
+const MIN_SESSION_MINUTES = 30
+
+function durationInMinutes(startTime: string, endTime: string): number {
+  const [startHours, startMinutes] = startTime.split(':').map(Number)
+  const [endHours, endMinutes] = endTime.split(':').map(Number)
+
+  if (
+    Number.isNaN(startHours) || Number.isNaN(startMinutes)
+    || Number.isNaN(endHours) || Number.isNaN(endMinutes)
+  ) {
+    return 0
+  }
+
+  return (endHours * 60 + endMinutes) - (startHours * 60 + startMinutes)
+}
+
+function getTodayDateString(): string {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function getCurrentTimeString(): string {
+  const now = new Date()
+  const hours = String(now.getHours()).padStart(2, '0')
+  const minutes = String(now.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+function addOneHourToTimeString(timeStr: string): string {
+  const [hoursStr, minutesStr] = timeStr.split(':')
+  const hours = Number(hoursStr)
+  const minutes = Number(minutesStr)
+
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
+    return timeStr
+  }
+
+  if (hours >= 23) {
+    return '23:59'
+  }
+
+  const nextHours = String(hours + 1).padStart(2, '0')
+  const nextMinutes = String(minutes).padStart(2, '0')
+  return `${nextHours}:${nextMinutes}`
 }
 
 function submitForm(): void {
@@ -186,6 +324,7 @@ function submitForm(): void {
       || !preferredEndTime.value
     )
   ) return
+  if (includeSchedule.value && hasScheduleWarning.value) return
 
   emit('submit', {
     subject_offering_id: topicSource.value === 'subject_offering'
@@ -395,6 +534,7 @@ function submitForm(): void {
           <option value="in_person">In person</option>
         </select>
       </div>
+
     </section>
 
     <section class="form-section availability-section" aria-labelledby="availability-section-title">
@@ -429,10 +569,14 @@ function submitForm(): void {
                 id="preferred-start-date"
                 v-model="preferredStartDate"
                 class="field-control"
-                type="date"
+                type="date" 
+                :min="todayStr"
                 required
                 :disabled="props.submitting"
               />
+              <small v-if="startDateWarning" class="field-message field-message--warning" role="alert">
+                {{ startDateWarning }}
+              </small>
             </div>
             <span class="date-range-connector" aria-hidden="true">to</span>
             <div class="form-field">
@@ -444,9 +588,12 @@ function submitForm(): void {
                 v-model="preferredEndDate"
                 class="field-control"
                 type="date"
-                :min="preferredStartDate || undefined"
+                :min="preferredStartDate || todayStr"
                 :disabled="props.submitting"
               />
+              <small v-if="endDateWarning" class="field-message field-message--warning" role="alert">
+                {{ endDateWarning }}
+              </small>
             </div>
           </div>
           <small class="field-hint">Leave the end date blank if you only want to choose one day.</small>
@@ -458,9 +605,14 @@ function submitForm(): void {
             v-model="preferredStartTime"
             class="field-control"
             type="time"
+            :min="preferredStartDate === todayStr ? nowTimeStr : undefined"
             required
             :disabled="props.submitting"
+            @change="preferredEndTime = addOneHourToTimeString(preferredStartTime)"
           />
+          <small v-if="startTimeWarning" class="field-message field-message--warning" role="alert">
+            {{ startTimeWarning }}
+          </small>
         </div>
         <div class="form-field">
           <label class="field-label" for="preferred-end-time">To *</label>
@@ -469,10 +621,13 @@ function submitForm(): void {
             v-model="preferredEndTime"
             class="field-control"
             type="time"
-            required
             :min="preferredStartTime || undefined"
+            required
             :disabled="props.submitting"
           />
+          <small v-if="endTimeWarning" class="field-message field-message--warning" role="alert">
+            {{ endTimeWarning }}
+          </small>
         </div>
       </div>
 
@@ -508,7 +663,8 @@ function submitForm(): void {
           || !title.trim()
           || !description.trim()
           || (topicSource === 'subject_offering' && !subjectOfferingId)
-          || (topicSource === 'custom_topic' && !customTopicId)"
+          || (topicSource === 'custom_topic' && !customTopicId)
+          || (includeSchedule && hasScheduleWarning)"
       >
         {{ props.submitting
           ? initialRequest ? 'Updating...' : 'Posting...'
@@ -778,6 +934,10 @@ textarea.field-control {
   color: #7043c4;
   font-size: 10px;
   font-weight: 700;
+}
+
+.field-message--warning {
+  color: var(--amber);
 }
 
 .availability-note {
