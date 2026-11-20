@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
 import { useForm } from 'vee-validate'
@@ -19,9 +20,29 @@ import {
 
 const queryClient = useQueryClient()
 const toast = useToast()
+const route = useRoute()
 
 const searchQuery = ref('')
 const statusFilter = ref('all')
+
+const ALLOWED_STATUS_FILTERS = ['all', 'active', 'suspended', 'inactive']
+
+// When navigated here from the dashboard stat cards (?status=active etc.),
+// apply the requested filter once on mount.
+const initialStatus = typeof route.query.status === 'string' ? route.query.status : 'all'
+if ((ALLOWED_STATUS_FILTERS as readonly string[]).includes(initialStatus)) {
+  statusFilter.value = initialStatus
+}
+
+// Also react to in-app navigations back to this same page with a new query.
+watch(
+  () => route.query.status,
+  (newStatus) => {
+    if (typeof newStatus === 'string' && (ALLOWED_STATUS_FILTERS as readonly string[]).includes(newStatus)) {
+      statusFilter.value = newStatus
+    }
+  },
+)
 const selectedStudentId = ref<number | null>(null)
 const editDialog = ref<HTMLDialogElement | null>(null)
 const deleteConfirmOpen = ref(false)
