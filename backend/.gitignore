@@ -6,6 +6,8 @@
 .phpactor.json
 .phpunit.result.cache
 /.codex
+/AGENTS.md
+/CLAUDE.md
 /.cursor/
 /.idea
 /.nova
