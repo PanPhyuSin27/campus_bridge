@@ -89,7 +89,7 @@ watch(search, () => {
   searchDebounce = setTimeout(() => {
     searchTerm.value = search.value.trim()
     currentPage.value = 1
-  }, 250)
+  }, 1000)
 })
 
 watch([topicType, academicYearId], () => {

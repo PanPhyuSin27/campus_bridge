@@ -19,7 +19,7 @@ class StoreStudyMaterialRequest extends FormRequest
 
         return [
             'subject_offering_id' => [
-                'required',
+                'nullable',
                 'integer',
                 Rule::exists('subject_offerings', 'id'),
             ],

@@ -266,15 +266,21 @@ const hasScheduleWarning = computed(() =>
 const MIN_SESSION_MINUTES = 30
 
 function durationInMinutes(startTime: string, endTime: string): number {
-  const [startHours, startMinutes] = startTime.split(':').map(Number)
-  const [endHours, endMinutes] = endTime.split(':').map(Number)
+const [startHoursText = '', startMinutesText = ''] = startTime.split(':')
+const [endHoursText = '', endMinutesText = ''] = endTime.split(':')
 
-  if (
-    Number.isNaN(startHours) || Number.isNaN(startMinutes)
-    || Number.isNaN(endHours) || Number.isNaN(endMinutes)
-  ) {
-    return 0
-  }
+const startHours = Number(startHoursText)
+const startMinutes = Number(startMinutesText)
+const endHours = Number(endHoursText)
+const endMinutes = Number(endMinutesText)
+
+if (
+  !startHoursText || !startMinutesText || !endHoursText || !endMinutesText
+  || Number.isNaN(startHours) || Number.isNaN(startMinutes)
+  || Number.isNaN(endHours) || Number.isNaN(endMinutes)
+) {
+  return 0
+}
 
   return (endHours * 60 + endMinutes) - (startHours * 60 + startMinutes)
 }
@@ -311,6 +317,7 @@ function addOneHourToTimeString(timeStr: string): string {
   const nextMinutes = String(minutes).padStart(2, '0')
   return `${nextHours}:${nextMinutes}`
 }
+
 
 function submitForm(): void {
   if (!title.value.trim() || !description.value.trim()) return
@@ -663,8 +670,7 @@ function submitForm(): void {
           || !title.trim()
           || !description.trim()
           || (topicSource === 'subject_offering' && !subjectOfferingId)
-          || (topicSource === 'custom_topic' && !customTopicId)
-          || (includeSchedule && hasScheduleWarning)"
+          || (topicSource === 'custom_topic' && !customTopicId)"
       >
         {{ props.submitting
           ? initialRequest ? 'Updating...' : 'Posting...'

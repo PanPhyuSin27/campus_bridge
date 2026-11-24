@@ -1,34 +1,85 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Bookmark, BookOpen, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import BookmarkedMaterialCard from '../components/BookmarkedMaterialCard.vue'
-import { bookmarkedMaterialsPreview } from '../data/bookmarkedMaterialsPreview.data'
+import StudyMaterialPreviewDialog from '../components/StudyMaterialPreviewDialog.vue'
 import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
+import { useBookmarkedStudyMaterials } from '../queries/useBookmarkedStudyMaterials'
+import { useRemoveStudyMaterialBookmark } from '../mutations/useRemoveStudyMaterialBookmark'
+import { downloadStudyMaterial } from '../api/studyMaterial.api'
+import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
+import { useDebouncedSearch } from '../utils/useDebouncedSearch'
 
-const search = ref('')
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
+const materialType = ref<'official' | 'custom' | ''>('')
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
 const notice = ref('')
 const selectedMaterial = ref<BookmarkedStudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
-const bookmarks = ref<BookmarkedStudyMaterial[]>([...bookmarkedMaterialsPreview])
+const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
 
-const filteredBookmarks = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase()
-  if (!term) return bookmarks.value
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
 
-  return bookmarks.value.filter((material) =>
-    [
-      material.title,
-      material.description ?? '',
-      material.original_filename,
-      material.uploader?.name ?? '',
-      String(material.subject_offering_id),
-    ].some((value) => value.toLocaleLowerCase().includes(term)),
-  )
+  return [...options].map(([id, name]) => ({ id, name }))
 })
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const filters = computed(() => ({
+  search: searchTerm.value || undefined,
+  material_type: materialType.value || undefined,
+  academic_year_id: academicYearId.value ?? undefined,
+  year_level_id: yearLevelId.value ?? undefined,
+  per_page: 20,
+}))
+const hasActiveFilters = computed(() =>
+  Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
+)
+const { data: bookmarkPage, isPending: isBookmarksPending } =
+  useBookmarkedStudyMaterials(filters)
+const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
+
+watch(materialType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+})
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
+
+function clearFilters(): void {
+  clearSearch()
+  materialType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
+}
 
 async function showDetails(material: BookmarkedStudyMaterial): Promise<void> {
   selectedMaterial.value = material
@@ -40,9 +91,30 @@ function closeDetails(): void {
   detailsDialog.value?.close()
 }
 
+function openPreview(material: BookmarkedStudyMaterial): void {
+  void previewDialog.value?.open(material)
+}
+
 function removeBookmark(material: BookmarkedStudyMaterial): void {
-  bookmarks.value = bookmarks.value.filter(({ id }) => id !== material.id)
-  notice.value = 'Removed from this preview. Bookmark changes will persist when the backend endpoint is connected.'
+  removeBookmarkMutation(material.id, {
+    onSuccess: () => {
+      notice.value = 'Material removed from bookmarks.'
+    },
+  })
+}
+
+async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void> {
+  try {
+    const blob = await downloadStudyMaterial(material.id)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = material.original_filename
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch {
+    notice.value = 'Material could not be downloaded. Please try again.'
+  }
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -67,7 +139,7 @@ function formatFileSize(size: number): string {
     />
 
     <p class="preview-notice" role="status">
-      These cards use preview data. Your saved materials will appear here when bookmarks are connected to the backend.
+      Your saved study materials appear here.
     </p>
 
     <BaseCard as="section" padded class="bookmarks-panel" aria-labelledby="bookmarks-list-title">
@@ -75,7 +147,7 @@ function formatFileSize(size: number): string {
         <div class="heading-icon" aria-hidden="true"><BookOpen :size="20" /></div>
         <div class="heading-copy">
           <h2 id="bookmarks-list-title">Saved resources</h2>
-          <p>{{ bookmarks.length }} sample bookmarks</p>
+          <p>{{ bookmarkPage?.meta.total ?? 0 }} bookmarks</p>
         </div>
         <RouterLink class="browse-link" :to="{ name: 'study-materials' }">
           Browse Materials
@@ -86,18 +158,53 @@ function formatFileSize(size: number): string {
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search bookmarked materials</span>
-          <input v-model="search" type="search" placeholder="Search titles, files, or learners..." />
+          <input v-model="searchInput" type="search" placeholder="Search titles or filenames..." />
         </label>
-        <span class="result-count">{{ filteredBookmarks.length }} shown</span>
+        <div class="material-filters">
+          <label class="filter-field">
+            <span class="sr-only">Material type</span>
+            <select v-model="materialType">
+              <option value="">All materials</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom materials</option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span class="sr-only">Academic year</span>
+            <select
+              v-model="academicYearId"
+              :disabled="materialType === 'custom' || !academicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <label class="filter-field">
+            <span class="sr-only">Year level</span>
+            <select
+              v-model="yearLevelId"
+              :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+        </div>
+        <span class="result-count">{{ bookmarkPage?.data.length ?? 0 }} shown</span>
       </div>
 
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="filteredBookmarks.length === 0"
-        :title="search.trim() ? 'No matching bookmarks' : 'No bookmarked materials yet'"
-        :description="search.trim()
-          ? 'Try a different title, filename, learner, or offering ID.'
+        v-if="isBookmarksPending || !bookmarkPage?.data.length"
+        :title="isBookmarksPending ? 'Loading bookmarks...' : hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
+        :description="hasActiveFilters
+          ? 'Try different filters or clear them to see all your bookmarks.'
           : 'Bookmark an active resource from Browse Materials to save it here.'"
       >
         <template #icon><Inbox :size="38" /></template>
@@ -110,11 +217,13 @@ function formatFileSize(size: number): string {
 
       <div v-else class="bookmarks-grid">
         <BookmarkedMaterialCard
-          v-for="material in filteredBookmarks"
+          v-for="material in bookmarkPage?.data ?? []"
           :key="material.id"
           :material="material"
           @view="showDetails"
+          @preview="openPreview"
           @remove-bookmark="removeBookmark"
+          @download="downloadMaterial"
         />
       </div>
     </BaseCard>
@@ -140,16 +249,23 @@ function formatFileSize(size: number): string {
             {{ selectedMaterial.description || 'No description provided.' }}
           </p>
           <dl class="details-list">
-            <div><dt>Subject offering</dt><dd>#{{ selectedMaterial.subject_offering_id }}</dd></div>
+            <div>
+              <dt>Subject</dt>
+              <dd>
+                {{ selectedMaterial.subject_offering?.subject.subject_name
+                  || (selectedMaterial.subject_offering_id ? `Offering #${selectedMaterial.subject_offering_id}` : 'Custom Material') }}
+              </dd>
+            </div>
             <div><dt>Shared by</dt><dd>{{ selectedMaterial.uploader?.name || 'Campus learner' }}</dd></div>
             <div><dt>Filename</dt><dd>{{ selectedMaterial.original_filename }}</dd></div>
             <div><dt>File type</dt><dd>{{ selectedMaterial.file_type.toUpperCase() }}</dd></div>
             <div><dt>File size</dt><dd>{{ formatFileSize(selectedMaterial.file_size) }}</dd></div>
-            <div><dt>Bookmarked</dt><dd>{{ formatDate(selectedMaterial.bookmarked_at) }}</dd></div>
+            <div><dt>Bookmarked</dt><dd>{{ formatDate(selectedMaterial.bookmarked_at ?? null) }}</dd></div>
           </dl>
         </div>
       </section>
     </dialog>
+    <StudyMaterialPreviewDialog ref="previewDialog" />
   </section>
 </template>
 
@@ -250,21 +366,57 @@ function formatFileSize(size: number): string {
 
 .bookmarks-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.material-filters {
+  display: flex;
+  flex-wrap: wrap;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-field {
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
+}
+
+.filter-field select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.filter-field select:focus-visible {
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
+}
+
+.filter-field select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .search-field {
   display: flex;
-  width: min(440px, 100%);
+  width: min(280px, 100%);
   min-width: 0;
-  min-height: 43px;
+  min-height: 36px;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
   border: 1px solid #ded7f2;
-  border-radius: 11px;
+  border-radius: 8px;
   background: #fff;
   color: #817998;
 }
@@ -287,6 +439,7 @@ function formatFileSize(size: number): string {
 
 .result-count {
   flex: none;
+  margin-left: auto;
   color: var(--muted);
   font-size: 12px;
 }
@@ -422,6 +575,14 @@ function formatFileSize(size: number): string {
 
   .search-field {
     width: 100%;
+  }
+
+  .material-filters {
+    width: 100%;
+  }
+
+  .result-count {
+    margin-left: 0;
   }
 }
 </style>
