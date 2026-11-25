@@ -139,4 +139,19 @@ class ListingRequestController extends Controller
             'data' => new ListingRequestResource($cancelledRequest),
         ]);
     }
+
+
+    /**
+     * Buyer confirms an updated listing.
+     */
+    public function confirm(
+        ListingRequest $listingRequest
+    ): ListingRequestResource {
+        $confirmedRequest = $this->listingRequestService->confirmRequest(
+            request()->user(),
+            $listingRequest
+        );
+
+        return new ListingRequestResource($confirmedRequest);
+    }
 }

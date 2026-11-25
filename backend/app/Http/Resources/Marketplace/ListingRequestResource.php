@@ -13,20 +13,13 @@ class ListingRequestResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'listing' => [
-                'id' => $this->listing?->id,
-                'title' => $this->listing?->title,
-                'price' => $this->listing?->price,
-                'listing_type' => $this->listing?->listing_type,
-            ],
-
             'requester' => [
                 'id' => $this->requester?->id,
                 'name' => $this->requester?->name,
             ],
-
             'message' => $this->message,
             'status' => $this->status,
+            'confirmation' => $this->confirmation,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'listing' => [

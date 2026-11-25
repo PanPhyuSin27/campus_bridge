@@ -223,4 +223,11 @@ export const marketplaceApi = {
 
     return response.data;
   },
+  async confirmListingRequest(requestId: number): Promise<ListingRequest> {
+    const response = await http.patch(
+      `/marketplace/requests/${requestId}/confirm`,
+    );
+
+    return response.data.data;
+  },
 };

@@ -106,6 +106,7 @@ export interface ListingRequest {
   seller_message?: string | null;
   meeting_at?: string | null;
   campus_location?: CampusLocation | null;
+  confirmation: boolean;
 }
 
 export interface ListingRequestResponse {

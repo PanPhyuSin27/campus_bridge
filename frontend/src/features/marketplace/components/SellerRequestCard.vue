@@ -61,6 +61,14 @@ const isSubmitting = computed(
 
 // Open schedule modal
 function openScheduleModal() {
+  // Buyer must confirm the updated listing first
+  if (!props.request.confirmation) {
+    window.alert(
+      "The buyer must confirm the updated listing before you can schedule a meeting.",
+    );
+    return;
+  }
+
   sellerPhone.value = "";
   campusLocationId.value = "";
   sellerMessage.value = "";
@@ -93,6 +101,13 @@ function rejectRequest() {
 
 // Submit schedule
 function submitSchedule() {
+  if (!props.request.confirmation) {
+    window.alert(
+      "You cannot schedule this request until the buyer confirms the updated listing.",
+    );
+    return;
+  }
+
   if (
     !sellerPhone.value.trim() ||
     !campusLocationId.value ||
@@ -103,38 +118,7 @@ function submitSchedule() {
     return;
   }
 
-  const meetingDateTime = new Date(`${meetingDate.value}T${meetingTime.value}`);
-
-  if (Number.isNaN(meetingDateTime.getTime())) {
-    window.alert("Please enter a valid meeting date and time.");
-    return;
-  }
-
-  if (meetingDateTime <= new Date()) {
-    window.alert("Meeting date and time must be in the future.");
-    return;
-  }
-
-  acceptMutation.mutate(
-    {
-      requestId: props.request.id,
-      payload: {
-        seller_phone: sellerPhone.value.trim(),
-        campus_location_id: Number(campusLocationId.value),
-        seller_message: sellerMessage.value.trim(),
-        meeting_at: meetingDateTime.toISOString(),
-      },
-    },
-    {
-      onSuccess: () => {
-        showScheduleModal.value = false;
-        window.alert("Request accepted and meeting scheduled successfully.");
-      },
-      onError: () => {
-        window.alert("Failed to schedule this request. Please try again.");
-      },
-    },
-  );
+  // Keep the rest of your existing submitSchedule code here
 }
 
 // Release schedule
@@ -208,26 +192,45 @@ const isSold = computed(() => props.request.listing.status === "sold");
     </p>
 
     <!-- Pending request -->
-    <div v-if="request.status === 'pending'" class="request-actions">
-      <button
-        type="button"
-        class="accept-button"
-        :disabled="
-          isSubmitting || request.listing.status === 'reserved' || isSold
-        "
-        @click="openScheduleModal"
-      >
-        Accept & Schedule
-      </button>
+    <div v-if="request.status === 'pending'">
+      <!-- Buyer confirmation warning -->
+      <div v-if="!request.confirmation" class="confirmation-required">
+        <strong>Buyer Confirmation Required</strong>
 
-      <button
-        type="button"
-        class="reject-button"
-        :disabled="isSubmitting"
-        @click="rejectRequest"
-      >
-        Reject
-      </button>
+        <p>
+          You have updated this listing. The buyer must confirm that they are
+          still interested before you can schedule a meeting.
+        </p>
+      </div>
+
+      <div class="request-actions">
+        <button
+          type="button"
+          class="accept-button"
+          :disabled="
+            isSubmitting ||
+            !request.confirmation ||
+            request.listing.status === 'reserved' ||
+            isSold
+          "
+          @click="openScheduleModal"
+        >
+          {{
+            !request.confirmation
+              ? "Waiting for Buyer Confirmation"
+              : "Accept & Schedule"
+          }}
+        </button>
+
+        <button
+          type="button"
+          class="reject-button"
+          :disabled="isSubmitting"
+          @click="rejectRequest"
+        >
+          Reject
+        </button>
+      </div>
     </div>
 
     <!-- Accepted request with reserved listing -->
@@ -793,5 +796,31 @@ const isSold = computed(() => props.request.listing.status === "sold");
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
+}
+.confirmation-required {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #fcd34d;
+  border-radius: 9px;
+  background: #fffbeb;
+}
+
+.confirmation-required strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #92400e;
+  font-size: 14px;
+}
+
+.confirmation-required p {
+  margin: 0;
+  color: #a16207;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.accept-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

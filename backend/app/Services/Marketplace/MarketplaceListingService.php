@@ -7,7 +7,7 @@ use App\Models\MarketplaceListingImage;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Http\UploadedFile;
+use App\Models\ListingRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -87,24 +87,81 @@ class MarketplaceListingService
         }
     }
 
+
+
     public function update(
         MarketplaceListing $listing,
         array $data
     ): MarketplaceListing {
         return DB::transaction(function () use ($listing, $data) {
 
-            $images = $data['images'] ?? null;
+            // 1. Lock the listing to prevent concurrent updates.
+            $lockedListing = MarketplaceListing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
+            // 2. Separate images from listing data.
+            $images = $data['images'] ?? null;
             unset($data['images']);
 
-            // Update listing details
-            $listing->update($data);
+            // 3. Validate the effective listing type and price.
+            // This also handles partial updates.
+            $listingType = $data['listing_type']
+                ?? $lockedListing->listing_type;
 
-            // Replace images only when new images are provided
+            $price = array_key_exists('price', $data)
+                ? $data['price']
+                : $lockedListing->price;
+
+            $this->validatePrice($listingType, $price);
+
+            // 4. Check whether this listing has pending or accepted requests.
+            $hasRequests = ListingRequest::query()
+                ->where('listing_id', $lockedListing->id)
+                ->whereIn('status', ['pending', 'accepted'])
+                ->exists();
+
+            // 5. If requests exist, require buyer confirmation.
+            if ($hasRequests) {
+
+                // Reset previously accepted requests.
+                ListingRequest::query()
+                    ->where('listing_id', $lockedListing->id)
+                    ->where('status', 'accepted')
+                    ->update([
+                        'status' => 'pending',
+                        'confirmation' => false,
+                        'seller_phone' => null,
+                        'campus_location_id' => null,
+                        'seller_message' => null,
+                        'meeting_at' => null,
+                    ]);
+
+                // All pending requests must confirm the updated listing.
+                ListingRequest::query()
+                    ->where('listing_id', $lockedListing->id)
+                    ->where('status', 'pending')
+                    ->update([
+                        'confirmation' => false,
+                    ]);
+
+                // Make the listing available again if it was reserved.
+                if ($lockedListing->status === 'reserved') {
+                    $lockedListing->update([
+                        'status' => 'pending',
+                    ]);
+                }
+            }
+
+            // 6. Update listing details.
+            $lockedListing->update($data);
+
+            // 7. Replace images only when new images are provided.
             if ($images !== null) {
 
-                // Delete old images from Cloudinary
-                foreach ($listing->images as $oldImage) {
+                // Delete old images.
+                foreach ($lockedListing->images as $oldImage) {
                     $this->cloudinaryService->deleteImage(
                         $oldImage->cloudinary_public_id
                     );
@@ -112,33 +169,34 @@ class MarketplaceListingService
                     $oldImage->delete();
                 }
 
-                // Upload new images
+                // Upload new images.
                 foreach ($images as $index => $file) {
-
                     $uploaded = $this->cloudinaryService->uploadImage(
                         $file,
                         'campus_bridge/marketplace'
                     );
 
                     MarketplaceListingImage::create([
-                        'listing_id' => $listing->id,
+                        'listing_id' => $lockedListing->id,
                         'cloudinary_public_id' => $uploaded['public_id'],
                         'cloudinary_asset_id' => $uploaded['asset_id'],
                         'url' => $uploaded['secure_url'],
-                        'cloudinary_resource_type' => 'image',
-                        'cloudinary_delivery_type' => 'upload',
+                        'cloudinary_resource_type' => $uploaded['resource_type'],
+                        'cloudinary_delivery_type' => $uploaded['delivery_type'],
                         'sort_order' => $index + 1,
                     ]);
                 }
             }
 
-            return $listing->fresh([
+            // 8. Return updated listing.
+            return $lockedListing->fresh([
                 'user',
                 'category',
                 'images',
             ]);
         });
     }
+
 
     public function delete(MarketplaceListing $listing): bool
     {

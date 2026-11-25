@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'campus_location_id',
     'seller_message',
     'meeting_at',
+    'confirmation',
 ])]
 class ListingRequest extends Model
 {
@@ -24,6 +25,7 @@ class ListingRequest extends Model
     {
         return [
             'meeting_at' => 'datetime',
+            'confirmation' => 'boolean',
         ];
     }
 

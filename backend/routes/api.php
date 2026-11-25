@@ -287,6 +287,10 @@ Route::middleware('auth:sanctum')
             '/my-requests',
             [ListingRequestController::class, 'myRequests']
         );
+        Route::patch(
+            '/requests/{listingRequest}/confirm',
+            [ListingRequestController::class, 'confirm']
+        );
 
         Route::get(
             '/listings/{listing}/requests',

@@ -309,3 +309,17 @@ export function useUnsaveListing() {
     },
   });
 }
+export function useConfirmListingRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (requestId: number) =>
+      marketplaceApi.confirmListingRequest(requestId),
+
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: marketplaceKeys.all,
+      });
+    },
+  });
+}

@@ -205,6 +205,56 @@ class ListingRequestService
         });
     }
 
+
+
+    /**
+     * Buyer confirms that they accept the updated listing.
+     */
+    public function confirmRequest(
+        User $buyer,
+        ListingRequest $listingRequest
+    ): ListingRequest {
+        return DB::transaction(function () use ($buyer, $listingRequest) {
+
+            // 1. Lock the listing first to avoid conflicts with seller edits.
+            $listing = MarketplaceListing::query()
+                ->whereKey($listingRequest->listing_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // 2. Lock and get the latest request.
+            $request = ListingRequest::query()
+                ->whereKey($listingRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // 3. Only the buyer who created this request can confirm it.
+            if ($request->requester_id !== $buyer->id) {
+                throw ValidationException::withMessages([
+                    'request' => 'You are not allowed to confirm this request.',
+                ]);
+            }
+
+            // 4. Only pending requests can be confirmed.
+            if ($request->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => 'Only pending requests can be confirmed.',
+                ]);
+            }
+
+            // 5. Confirm the updated listing.
+            $request->update([
+                'confirmation' => true,
+            ]);
+
+            return $request->fresh([
+                'listing',
+                'requester',
+                'campusLocation',
+            ]);
+        });
+    }
+
     /**
      * Get requests received for a listing.
      * Only the listing owner can view these requests.
@@ -281,6 +331,7 @@ class ListingRequestService
             ['status' => 'cancelled']
         );
     }
+
     public function acceptRequest(
         User $seller,
         ListingRequest $listingRequest,
@@ -321,7 +372,16 @@ class ListingRequestService
                 ]);
             }
 
-            // 6. Save schedule details and accept the request.
+            // 6. Buyer must confirm the updated listing.
+            if (! $request->confirmation) {
+                throw ValidationException::withMessages([
+                    'confirmation' => [
+                        'Buyer must confirm the updated listing before scheduling.',
+                    ],
+                ]);
+            }
+
+            // 7. Save schedule details and accept the request.
             $request->update([
                 'seller_phone' => $data['seller_phone'],
                 'campus_location_id' => $data['campus_location_id'],
@@ -330,12 +390,12 @@ class ListingRequestService
                 'status' => 'accepted',
             ]);
 
-            // 7. Mark the listing as reserved.
+            // 8. Mark the listing as reserved.
             $listing->update([
                 'status' => 'reserved',
             ]);
 
-            // 8. Return the request with required relationships.
+            // 9. Return the request with required relationships.
             return $request->fresh([
                 'listing',
                 'requester',
