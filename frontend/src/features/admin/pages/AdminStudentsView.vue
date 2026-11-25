@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
 import { useForm } from 'vee-validate'
@@ -7,6 +8,7 @@ import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useToast } from '@/composables/useToast'
 import {
   deleteStudent,
@@ -18,9 +20,29 @@ import {
 
 const queryClient = useQueryClient()
 const toast = useToast()
+const route = useRoute()
 
 const searchQuery = ref('')
 const statusFilter = ref('all')
+
+const ALLOWED_STATUS_FILTERS = ['all', 'active', 'suspended', 'inactive']
+
+// When navigated here from the dashboard stat cards (?status=active etc.),
+// apply the requested filter once on mount.
+const initialStatus = typeof route.query.status === 'string' ? route.query.status : 'all'
+if ((ALLOWED_STATUS_FILTERS as readonly string[]).includes(initialStatus)) {
+  statusFilter.value = initialStatus
+}
+
+// Also react to in-app navigations back to this same page with a new query.
+watch(
+  () => route.query.status,
+  (newStatus) => {
+    if (typeof newStatus === 'string' && (ALLOWED_STATUS_FILTERS as readonly string[]).includes(newStatus)) {
+      statusFilter.value = newStatus
+    }
+  },
+)
 const selectedStudentId = ref<number | null>(null)
 const editDialog = ref<HTMLDialogElement | null>(null)
 const deleteConfirmOpen = ref(false)
@@ -286,6 +308,7 @@ async function confirmStatusAction() {
 }
 
 async function handleDelete(student: AdminStudent) {
+  // Called directly from the Delete button → open the confirm dialog first.
   if (!deleteConfirmOpen.value) {
     deleteConfirmOpen.value = true
     return
@@ -425,6 +448,12 @@ const statusOptions = [
           </BaseButton>
         </header>
 
+        <div class="detail-meta">
+          <p><strong>ID:</strong> {{ selectedStudent.id }}</p>
+          <p><strong>Role:</strong> {{ selectedStudent.role }}</p>
+          <p><strong>Member since:</strong> {{ new Date(selectedStudent.created_at).toLocaleDateString() }}</p>
+        </div>
+
         <div class="detail-fields">
           <label>
             <span>Name</span>
@@ -449,11 +478,7 @@ const statusOptions = [
           </label>
         </div>
 
-        <div class="detail-meta">
-          <p><strong>ID:</strong> {{ selectedStudent.id }}</p>
-          <p><strong>Role:</strong> {{ selectedStudent.role }}</p>
-          <p><strong>Member since:</strong> {{ new Date(selectedStudent.created_at).toLocaleDateString() }}</p>
-        </div>
+
 
         <div class="actions">
           <BaseButton
@@ -506,44 +531,27 @@ const statusOptions = [
           </BaseButton>
         </div>
 
-        <div v-if="deleteConfirmOpen" class="delete-confirmation" role="alertdialog" aria-live="assertive">
-          <p>Are you sure you want to delete {{ selectedStudent.email }}?</p>
-          <div class="delete-confirmation__actions">
-            <BaseButton type="button" variant="ghost" @click="deleteConfirmOpen = false">
-              Cancel
-            </BaseButton>
-            <BaseButton
-              type="button"
-              variant="danger"
-              :disabled="deleteMutation.isPending.value"
-              @click="handleDelete(selectedStudent)"
-            >
-              Confirm Delete
-            </BaseButton>
-          </div>
-        </div>
+        <ConfirmDialog
+          :open="deleteConfirmOpen"
+          title="Delete student"
+          :message="`Are you sure you want to delete ${selectedStudent.email}? This action cannot be undone.`"
+          confirm-label="Delete"
+          confirm-variant="danger"
+          :busy="deleteMutation.isPending.value"
+          @confirm="handleDelete(selectedStudent)"
+          @cancel="deleteConfirmOpen = false"
+        />
 
-        <div v-else-if="statusConfirmOpen" class="delete-confirmation" role="alertdialog" aria-live="assertive">
-          <p>{{ getStatusConfirmationMessage(selectedStudent) }}</p>
-          <div class="delete-confirmation__actions">
-            <BaseButton
-              type="button"
-              variant="ghost"
-              :disabled="updateMutation.isPending.value"
-              @click="statusConfirmOpen = false; statusAction = null"
-            >
-              Cancel
-            </BaseButton>
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="updateMutation.isPending.value"
-              @click="confirmStatusAction"
-            >
-              Confirm
-            </BaseButton>
-          </div>
-        </div>
+        <ConfirmDialog
+          :open="statusConfirmOpen"
+          title="Confirm status change"
+          :message="getStatusConfirmationMessage(selectedStudent)"
+          confirm-label="Confirm"
+          confirm-variant="outline"
+          :busy="updateMutation.isPending.value"
+          @confirm="confirmStatusAction"
+          @cancel="statusConfirmOpen = false; statusAction = null"
+        />
       </div>
     </dialog>
   </section>
@@ -794,27 +802,6 @@ h1 {
   gap: 10px;
 }
 
-.delete-confirmation {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid #ffd7d7;
-  border-radius: 10px;
-  background: #fff7f7;
-}
-
-.delete-confirmation p {
-  margin: 0;
-  color: var(--text);
-  font-weight: 700;
-}
-
-.delete-confirmation__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
 .field-error {
   color: var(--danger);
   font-size: 11px;
@@ -831,8 +818,7 @@ h1 {
     align-items: stretch;
   }
 
-  .actions,
-  .delete-confirmation__actions {
+  .actions {
     flex-direction: column;
   }
 

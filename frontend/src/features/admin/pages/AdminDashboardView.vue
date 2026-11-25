@@ -136,45 +136,69 @@ const createErrorMessage = computed(() => {
       </BaseCard>
 
       <template v-else>
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--purple">
-            <GraduationCap :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ totalStudents }}</strong>
-            <span class="small">Total students</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          as="article"
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'all' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--purple">
+              <GraduationCap :size="22" aria-hidden="true" />
+            </span>
+            <div>
+              <strong>{{ totalStudents }}</strong>
+              <span class="small">Total students</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--green">
-            <UserRoundCheck :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ activeStudents }}</strong>
-            <span class="small">Active accounts</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          as="article"
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'active' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--green">
+              <UserRoundCheck :size="22" aria-hidden="true" />
+            </span>
+            <div>
+              <strong>{{ activeStudents }}</strong>
+              <span class="small">Active accounts</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--amber">
-            <UserRoundX :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ suspendedStudents }}</strong>
-            <span class="small">Suspended students</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          as="article"
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'suspended' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--amber">
+              <UserRoundX :size="22" aria-hidden="true" />
+            </span>
+            <div>
+              <strong>{{ suspendedStudents }}</strong>
+              <span class="small">Suspended students</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--lavender">
-            <BookOpen :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ Math.max(totalStudents - activeStudents - suspendedStudents, 0) }}</strong>
-            <span class="small">Inactive / pending</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          as="article"
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'inactive' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--lavender">
+              <BookOpen :size="22" aria-hidden="true" />
+            </span>
+            <div>
+              <strong>{{ Math.max(totalStudents - activeStudents - suspendedStudents, 0) }}</strong>
+              <span class="small">Inactive / pending</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
       </template>
     </section>
 
@@ -318,6 +342,34 @@ const createErrorMessage = computed(() => {
   gap: 13px;
   min-height: 118px;
   padding: 19px;
+}
+
+.stat-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 16px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-link:hover .stat,
+.stat-link:focus-visible .stat {
+  box-shadow: 0 12px 24px #e7ddff;
+}
+
+.stat-link:hover .stat {
+  transform: translateY(-2px);
+}
+
+.stat-link:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.stat-link:hover,
+.stat-link:focus-visible {
+  text-decoration: none;
 }
 
 .stat-icon {
