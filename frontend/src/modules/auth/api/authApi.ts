@@ -12,6 +12,9 @@ export interface AuthUser {
   role: string;
   status: string;
   created_at: string;
+
+  avatar_url?: string | null;
+  bio?: string | null;
 }
 
 export interface LoginResponse {

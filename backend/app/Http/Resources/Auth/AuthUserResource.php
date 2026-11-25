@@ -16,6 +16,14 @@ class AuthUserResource extends JsonResource
             'role' => $this->role,
             'status' => $this->status,
             'created_at' => $this->created_at,
+            'avatar_url' => $this->whenLoaded(
+                'studentProfile',
+                fn () => $this->studentProfile?->avatar_url,
+            ),
+            'bio' => $this->whenLoaded(
+                'studentProfile',
+                fn () => $this->studentProfile?->bio,
+            ),
         ];
     }
 }

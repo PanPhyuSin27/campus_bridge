@@ -89,7 +89,7 @@ watch(search, () => {
   searchDebounce = setTimeout(() => {
     searchTerm.value = search.value.trim()
     currentPage.value = 1
-  }, 250)
+  }, 1000)
 })
 
 watch([topicType, academicYearId], () => {
@@ -476,7 +476,7 @@ function formatDate(value: string | null): string {
 
 .feed-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -671,12 +671,6 @@ function formatDate(value: string | null): string {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-@media (max-width: 760px) {
-  .feed-list {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 600px) {

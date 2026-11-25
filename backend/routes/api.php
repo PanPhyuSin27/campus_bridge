@@ -363,4 +363,144 @@ Route::prefix('v1')->group(function () {
                 'destroy',
             ]);
         });
+    Route::delete('custom-topics/{customTopic}', [
+        CustomTopicController::class,
+        'destroy',
+    ]);
+});
+
+Route::prefix('v1/profile')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+
+        Route::put('/', [
+            ProfileController::class,
+            'updateBio',
+        ])->name('api.v1.profile.bio.update');
+
+        Route::post('/avatar', [
+            ProfileController::class,
+            'uploadAvatar',
+        ])->name('api.v1.profile.avatar.upload');
+    });
+
+Route::prefix('v1/study-materials')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::post('/', [StudyMaterialController::class, 'store'])
+            ->name('api.v1.study-materials.store');
+        Route::patch('/{studyMaterial}', [StudyMaterialController::class, 'update'])
+            ->name('api.v1.study-materials.update');
+        Route::delete('/{studyMaterial}', [StudyMaterialController::class, 'destroy'])
+            ->name('api.v1.study-materials.destroy');
+        Route::get('/', [StudyMaterialController::class, 'index'])
+            ->name('api.v1.study-materials.index');
+        Route::get('/mine', [StudyMaterialController::class, 'mine'])
+            ->name('api.v1.study-materials.mine');
+        Route::get('/bookmarks', [StudyMaterialController::class, 'bookmarks'])
+            ->name('api.v1.study-materials.bookmarks');
+        Route::get('/{studyMaterial}/download', [StudyMaterialController::class, 'download'])
+            ->name('api.v1.study-materials.download');
+        Route::get('/{studyMaterial}/preview-url', [StudyMaterialController::class, 'previewUrl'])
+            ->name('api.v1.study-materials.preview-url');
+        Route::post('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'bookmark'])
+            ->name('api.v1.study-materials.bookmark');
+        Route::delete('/{studyMaterial}/bookmark', [StudyMaterialController::class, 'removeBookmark'])
+            ->name('api.v1.study-materials.bookmark.remove');
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::apiResource(
+            'year-levels',
+            YearLevelController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::apiResource(
+            'majors',
+            MajorController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::apiResource(
+            'semesters',
+            SemesterController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::apiResource(
+            'subjects',
+            SubjectController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::apiResource(
+            'subject-offerings',
+            SubjectOfferingController::class
+        );
+    });
+
+Route::prefix('v1/academic')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'studentacademicenrollments',
+            StudentEnrollmentController::class
+        );
+    });
+
+Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
+
+    // Student and Admin: Active location dropdown
+    Route::get(
+        '/campus/locations/active',
+        [CampusLocationController::class, 'activeLocations']
+    );
+
+    // Admin: Campus location CRUD
+    Route::prefix('admin')->group(function () {
+
+        Route::apiResource(
+            'campus/locations',
+            CampusLocationController::class
+        );
+        Route::patch(
+            '/campus/locations/{id}/deactivate',
+            [CampusLocationController::class, 'deactivate']
+        );
+    });
+});
+Route::prefix('v1/marketplace')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+        Route::apiResource(
+            'categories',
+            MarketplaceCategoryController::class
+        );
+
+        Route::apiResource(
+            'listings',
+            MarketplaceListingController::class
+        );
+    });
+Route::prefix('v1/auth')->group(function () {
+
+    Route::post(
+        '/forgot-password',
+        [ForgotPasswordController::class, 'sendOtp']
+    )->name('api.v1.auth.forgot-password');
 });

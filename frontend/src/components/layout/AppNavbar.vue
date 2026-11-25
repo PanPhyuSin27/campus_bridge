@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { Bell, Menu, Search } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
+import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 
 withDefaults(
   defineProps<{
@@ -15,6 +17,16 @@ withDefaults(
 defineEmits<{
   'toggle-sidebar': []
 }>()
+
+const currentUser = ref<AuthUser | null>(null)
+
+onMounted(async () => {
+  try {
+    currentUser.value = await authApi.me()
+  } catch {
+    currentUser.value = null
+  }
+})
 </script>
 
 <template>
@@ -47,7 +59,10 @@ defineEmits<{
         <Bell :size="21" aria-hidden="true" />
         <span>3</span>
       </button>
-      <ProfileDropdown />
+      <ProfileDropdown
+        :display-name="currentUser?.name"
+        :avatar-url="currentUser?.avatar_url ?? ''"
+      />
     </div>
   </header>
 </template>
