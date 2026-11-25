@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { Bookmark } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import ListingCard from "../components/ListingCard.vue";
 import { useSavedListings } from "../composables/useMarketplace";
 
@@ -8,144 +13,53 @@ const { data, isLoading, isError, refetch } = useSavedListings();
 </script>
 
 <template>
-  <section class="saved-listings-page">
-    <div class="page-header">
-      <div>
-        <h1>Saved Listings</h1>
-        <p>Your bookmarked marketplace listings.</p>
-      </div>
+  <main class="saved-listings-page">
+    <PageHero
+      eyebrow="CAMPUS MARKETPLACE"
+      title="Saved listings"
+      title-id="saved-listings-title"
+      description="Your bookmarked marketplace listings, ready when you need them."
+      :icon="Bookmark"
+    />
 
-      <RouterLink :to="{ name: 'marketplace' }" class="back-link">
-        Browse Marketplace
+    <div class="page-actions">
+      <span v-if="data?.meta">{{ data.meta.total }} saved listing(s)</span>
+      <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+        <BaseButton variant="outline" @click="navigate">Browse Marketplace</BaseButton>
       </RouterLink>
     </div>
 
-    <div v-if="isLoading" class="state-message">Loading saved listings...</div>
+    <BaseCard v-if="isLoading" as="section" padded class="state-message" role="status">
+      Loading saved listings...
+    </BaseCard>
 
-    <div v-else-if="isError" class="state-message error">
-      Failed to load saved listings.
+    <BaseCard v-else-if="isError" as="section" padded>
+      <BaseEmptyState title="Saved listings could not be loaded" description="Please try again in a moment.">
+        <template #icon><Bookmark :size="30" /></template>
+        <template #action><BaseButton size="sm" @click="refetch()">Try Again</BaseButton></template>
+      </BaseEmptyState>
+    </BaseCard>
 
-      <button @click="refetch()">Try Again</button>
+    <BaseEmptyState v-else-if="!data?.data.length" title="No saved listings yet" description="Save listings that interest you and find them here later.">
+      <template #icon><Bookmark :size="30" /></template>
+      <template #action>
+        <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+          <BaseButton @click="navigate">Explore Marketplace</BaseButton>
+        </RouterLink>
+      </template>
+    </BaseEmptyState>
+
+    <div v-else class="listings-grid">
+      <ListingCard v-for="listing in data.data" :key="listing.id" :listing="listing" />
     </div>
-
-    <div v-else-if="!data?.data.length" class="empty-state">
-      <div class="empty-icon">☆</div>
-      <h2>No Saved Listings Yet</h2>
-      <p>Save listings that interest you and find them here later.</p>
-
-      <RouterLink :to="{ name: 'marketplace' }" class="browse-button">
-        Explore Marketplace
-      </RouterLink>
-    </div>
-
-    <div v-else>
-      <p class="result-count">{{ data.meta.total }} saved listing(s)</p>
-
-      <div class="listings-grid">
-        <ListingCard
-          v-for="listing in data.data"
-          :key="listing.id"
-          :listing="listing"
-        />
-      </div>
-    </div>
-  </section>
+  </main>
 </template>
 
 <style scoped>
-.saved-listings-page {
-  padding: 28px;
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 28px;
-}
-
-.page-header h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 26px;
-}
-
-.page-header p {
-  margin: 0;
-  color: #64748b;
-  font-size: 14px;
-}
-
-.back-link,
-.browse-button {
-  display: inline-block;
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: #4f46e5;
-  color: white;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.result-count {
-  margin-bottom: 18px;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.listings-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 22px;
-}
-
-.state-message {
-  padding: 40px 20px;
-  color: #64748b;
-  text-align: center;
-}
-
-.error {
-  color: #dc2626;
-}
-
-.error button {
-  display: block;
-  margin: 12px auto;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.empty-state {
-  padding: 70px 20px;
-  text-align: center;
-}
-
-.empty-icon {
-  color: #6366f1;
-  font-size: 54px;
-}
-
-.empty-state h2 {
-  color: #1e293b;
-}
-
-.empty-state p {
-  margin-bottom: 22px;
-  color: #64748b;
-  font-size: 14px;
-}
-
-@media (max-width: 600px) {
-  .saved-listings-page {
-    padding: 18px;
-  }
-
-  .page-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
+.saved-listings-page { display: grid; gap: 18px; width: 100%; max-width: 1400px; margin: 0 auto; }
+.page-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: var(--muted); font-size: 13px; }
+.listings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.state-message { color: var(--muted); text-align: center; }
+@media (max-width: 1050px) { .listings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 650px) { .listings-grid { grid-template-columns: 1fr; } .page-actions { align-items: flex-start; flex-direction: column; } }
 </style>

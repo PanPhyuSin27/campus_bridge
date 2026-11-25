@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
+import { PackagePlus } from "@lucide/vue";
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 import {
   useMarketplaceCategories,
   useCreateListing,
 } from "../composables/useMarketplace";
 
 const router = useRouter();
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), {
+  embedded: false,
+});
+const emit = defineEmits<{
+  close: [];
+  created: [];
+}>();
 
 // Fetch categories
 const {
@@ -93,6 +103,15 @@ function handleListingTypeChange() {
   }
 }
 
+function cancelForm() {
+  if (props.embedded) {
+    emit("close");
+    return;
+  }
+
+  router.back();
+}
+
 // Submit form
 function submitListing() {
   errorMessage.value = "";
@@ -148,8 +167,11 @@ function submitListing() {
 
       imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
-      // Return to Marketplace after successful creation.
-      router.push("/marketplace");
+      if (props.embedded) {
+        emit("created");
+      } else {
+        router.push("/marketplace");
+      }
     },
 
     onError: (error: any) => {
@@ -172,14 +194,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="create-listing-page">
-    <header class="page-header">
-      <div>
-        <span class="eyebrow">CAMPUS BRIDGE</span>
-        <h1>Create New Listing</h1>
-        <p>Share your items with other students on campus.</p>
-      </div>
-    </header>
+  <main class="create-listing-page" :class="{ 'create-listing-page--modal': embedded }">
+    <PageHero
+      v-if="!embedded"
+      eyebrow="CAMPUS MARKETPLACE"
+      title="Create a listing"
+      title-id="create-listing-title"
+      description="Share your items with other students on campus."
+      :icon="PackagePlus"
+    />
 
     <form class="listing-form" @submit.prevent="submitListing">
       <!-- Error Message -->
@@ -335,17 +358,14 @@ onBeforeUnmount(() => {
 
       <!-- Submit -->
       <div class="form-actions">
-        <button type="button" class="cancel-button" @click="router.back()">
-          Cancel
-        </button>
+        <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
 
-        <button
+        <BaseButton
           type="submit"
-          class="submit-button"
           :disabled="isSubmitting || categoriesLoading"
         >
           {{ isSubmitting ? "Creating..." : "Create Listing" }}
-        </button>
+        </BaseButton>
       </div>
     </form>
   </main>
@@ -353,9 +373,22 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .create-listing-page {
+  display: grid;
+  gap: 18px;
   max-width: 850px;
   margin: 0 auto;
-  padding: 30px;
+}
+
+.create-listing-page--modal {
+  max-width: none;
+  margin: 0;
+}
+
+.create-listing-page--modal .listing-form {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .page-header {
@@ -363,7 +396,7 @@ onBeforeUnmount(() => {
 }
 
 .eyebrow {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
@@ -371,13 +404,13 @@ onBeforeUnmount(() => {
 
 .page-header h1 {
   margin: 9px 0;
-  color: #1e293b;
+  color: var(--text);
   font-size: 28px;
   font-weight: 800;
 }
 
 .page-header p {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -386,7 +419,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 20px;
   padding: 28px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
 }
@@ -398,7 +431,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group > label:not(.upload-area) {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -409,18 +442,20 @@ onBeforeUnmount(() => {
   width: 100%;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 9px;
   outline: none;
-  background: #f8fafc;
-  color: #1e293b;
-  font-size: 13px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
 }
 
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
-  border-color: #818cf8;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #7246db1c;
+  outline: none;
   background: #fff;
 }
 
@@ -434,30 +469,30 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 28px;
-  border: 2px dashed #cbd5e1;
+  border: 2px dashed var(--line);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--page-background);
   cursor: pointer;
   text-align: center;
 }
 
 .upload-area:hover {
-  border-color: #818cf8;
-  background: #eef2ff;
+  border-color: var(--purple);
+  background: #f2eeff;
 }
 
 .upload-icon {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 30px;
 }
 
 .upload-area strong {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
 }
 
 .upload-area span:last-child {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -498,7 +533,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group small {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -527,7 +562,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--line);
 }
 
 .cancel-button,
@@ -540,14 +575,14 @@ onBeforeUnmount(() => {
 }
 
 .cancel-button {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   background: #fff;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .submit-button {
   border: none;
-  background: #4f46e5;
+  background: var(--purple);
   color: #fff;
 }
 
@@ -557,10 +592,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
-  .create-listing-page {
-    padding: 18px;
-  }
-
   .listing-form {
     padding: 18px;
   }
