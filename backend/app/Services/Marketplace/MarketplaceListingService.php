@@ -88,113 +88,188 @@ class MarketplaceListingService
     }
 
 
-
     public function update(
         MarketplaceListing $listing,
         array $data
     ): MarketplaceListing {
-        return DB::transaction(function () use ($listing, $data) {
 
-            // 1. Lock the listing to prevent concurrent updates.
-            $lockedListing = MarketplaceListing::query()
-                ->whereKey($listing->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        $uploadedPublicIds = [];
+        $removedPublicIds = [];
 
-            // 2. Separate images from listing data.
-            $images = $data['images'] ?? null;
-            unset($data['images']);
+        try {
+            $updatedListing = DB::transaction(function () use (
+                $listing,
+                $data,
+                &$uploadedPublicIds,
+                &$removedPublicIds
+            ) {
 
-            // 3. Validate the effective listing type and price.
-            // This also handles partial updates.
-            $listingType = $data['listing_type']
-                ?? $lockedListing->listing_type;
+                // 1. Lock listing.
+                $lockedListing = MarketplaceListing::query()
+                    ->whereKey($listing->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $price = array_key_exists('price', $data)
-                ? $data['price']
-                : $lockedListing->price;
+                // 2. Separate image data.
+                $newImages = $data['images'] ?? [];
+                $removedImageIds = $data['removed_image_ids'] ?? [];
 
-            $this->validatePrice($listingType, $price);
+                unset(
+                    $data['images'],
+                    $data['removed_image_ids']
+                );
 
-            // 4. Check whether this listing has pending or accepted requests.
-            $hasRequests = ListingRequest::query()
-                ->where('listing_id', $lockedListing->id)
-                ->whereIn('status', ['pending', 'accepted'])
-                ->exists();
+                // 3. Validate effective listing type and price.
+                $listingType = $data['listing_type']
+                    ?? $lockedListing->listing_type;
 
-            // 5. If requests exist, require buyer confirmation.
-            if ($hasRequests) {
+                $price = array_key_exists('price', $data)
+                    ? $data['price']
+                    : $lockedListing->price;
 
-                // Reset previously accepted requests.
-                ListingRequest::query()
-                    ->where('listing_id', $lockedListing->id)
-                    ->where('status', 'accepted')
-                    ->update([
-                        'status' => 'pending',
-                        'confirmation' => false,
-                        'seller_phone' => null,
-                        'campus_location_id' => null,
-                        'seller_message' => null,
-                        'meeting_at' => null,
-                    ]);
+                $this->validatePrice($listingType, $price);
 
-                // All pending requests must confirm the updated listing.
-                ListingRequest::query()
-                    ->where('listing_id', $lockedListing->id)
-                    ->where('status', 'pending')
-                    ->update([
-                        'confirmation' => false,
-                    ]);
+                // 4. Get current images.
+                $currentImages = $lockedListing->images()->get();
 
-                // Make the listing available again if it was reserved.
-                if ($lockedListing->status === 'reserved') {
-                    $lockedListing->update([
-                        'status' => 'pending',
+                // 5. Verify removed images belong to this listing.
+                $imagesToRemove = $lockedListing->images()
+                    ->whereIn('id', $removedImageIds)
+                    ->get();
+
+                if ($imagesToRemove->count() !== count($removedImageIds)) {
+                    throw ValidationException::withMessages([
+                        'removed_image_ids' => [
+                            'One or more selected images do not belong to this listing.',
+                        ],
                     ]);
                 }
-            }
 
-            // 6. Update listing details.
-            $lockedListing->update($data);
+                // 6. Check total image limit.
+                $remainingImageCount = $currentImages->count()
+                    - $imagesToRemove->count();
 
-            // 7. Replace images only when new images are provided.
-            if ($images !== null) {
+                $totalImageCount = $remainingImageCount
+                    + count($newImages);
 
-                // Delete old images.
-                foreach ($lockedListing->images as $oldImage) {
-                    $this->cloudinaryService->deleteImage(
-                        $oldImage->cloudinary_public_id
-                    );
-
-                    $oldImage->delete();
+                if ($totalImageCount > 5) {
+                    throw ValidationException::withMessages([
+                        'images' => [
+                            'A listing can have a maximum of 5 images.',
+                        ],
+                    ]);
                 }
 
-                // Upload new images.
-                foreach ($images as $index => $file) {
+                // 7. Reset listing requests when listing is updated.
+                $hasRequests = ListingRequest::query()
+                    ->where('listing_id', $lockedListing->id)
+                    ->whereIn('status', ['pending', 'accepted'])
+                    ->exists();
+
+                if ($hasRequests) {
+
+                    ListingRequest::query()
+                        ->where('listing_id', $lockedListing->id)
+                        ->where('status', 'accepted')
+                        ->update([
+                            'status' => 'pending',
+                            'confirmation' => false,
+                            'seller_phone' => null,
+                            'campus_location_id' => null,
+                            'seller_message' => null,
+                            'meeting_at' => null,
+                        ]);
+
+                    ListingRequest::query()
+                        ->where('listing_id', $lockedListing->id)
+                        ->where('status', 'pending')
+                        ->update([
+                            'confirmation' => false,
+                        ]);
+
+                    if ($lockedListing->status === 'reserved') {
+                        $lockedListing->update([
+                            'status' => 'pending',
+                        ]);
+                    }
+                }
+
+                // 8. Update listing details.
+                $lockedListing->update($data);
+
+                // 9. Delete only selected image records.
+                foreach ($imagesToRemove as $image) {
+
+                    $removedPublicIds[] = $image->cloudinary_public_id;
+
+                    $image->delete();
+                }
+
+                // 10. Upload new images without deleting existing images.
+                foreach ($newImages as $file) {
+
                     $uploaded = $this->cloudinaryService->uploadImage(
                         $file,
                         'campus_bridge/marketplace'
                     );
 
-                    MarketplaceListingImage::create([
-                        'listing_id' => $lockedListing->id,
+                    $uploadedPublicIds[] = $uploaded['public_id'];
+
+                    $lockedListing->images()->create([
                         'cloudinary_public_id' => $uploaded['public_id'],
                         'cloudinary_asset_id' => $uploaded['asset_id'],
                         'url' => $uploaded['secure_url'],
                         'cloudinary_resource_type' => $uploaded['resource_type'],
                         'cloudinary_delivery_type' => $uploaded['delivery_type'],
+                        'sort_order' => 1,
+                    ]);
+                }
+
+                // 11. Reorder remaining images.
+                $remainingImages = $lockedListing->images()
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get();
+
+                foreach ($remainingImages as $index => $image) {
+                    $image->update([
                         'sort_order' => $index + 1,
                     ]);
                 }
+
+                // 12. Return updated listing.
+                return $lockedListing->fresh([
+                    'user',
+                    'category',
+                    'images',
+                ]);
+            });
+
+            // 13. Delete removed images from Cloudinary
+            // only after the database transaction succeeds.
+            foreach ($removedPublicIds as $publicId) {
+                try {
+                    $this->cloudinaryService->deleteImage($publicId);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
             }
 
-            // 8. Return updated listing.
-            return $lockedListing->fresh([
-                'user',
-                'category',
-                'images',
-            ]);
-        });
+            return $updatedListing;
+        } catch (Throwable $exception) {
+
+            // If database transaction fails,
+            // clean up newly uploaded Cloudinary images.
+            foreach ($uploadedPublicIds as $publicId) {
+                try {
+                    $this->cloudinaryService->deleteImage($publicId);
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
+
+            throw $exception;
+        }
     }
 
 

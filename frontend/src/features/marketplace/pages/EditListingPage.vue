@@ -42,6 +42,7 @@ const price = ref<number | null>(null);
 const condition = ref("");
 
 const existingImages = ref<MarketplaceImage[]>([]);
+const removedImageIds = ref<number[]>([]);
 const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
@@ -74,9 +75,10 @@ function handleImageChange(event: Event) {
   const files = Array.from(target.files ?? []);
 
   errorMessage.value = "";
+  const totalImages = existingImages.value.length + files.length;
 
-  if (files.length > 5) {
-    errorMessage.value = "You can upload a maximum of 5 images.";
+  if (totalImages > 5) {
+    errorMessage.value = "You can have a maximum of 5 images.";
     target.value = "";
     return;
   }
@@ -104,6 +106,18 @@ function handleImageChange(event: Event) {
   imagePreviews.value = files.map((file) => URL.createObjectURL(file));
 
   target.value = "";
+}
+
+function removeExistingImage(imageId: number) {
+  // Mark this image ID for deletion.
+  if (!removedImageIds.value.includes(imageId)) {
+    removedImageIds.value.push(imageId);
+  }
+
+  // Remove from the UI immediately.
+  existingImages.value = existingImages.value.filter(
+    (image) => image.id !== imageId,
+  );
 }
 
 function removeNewImage(index: number) {
@@ -160,8 +174,12 @@ function submitListing() {
 
   formData.append("condition", condition.value);
 
-  // Only send images when user selects new images.
-  // Backend will replace the existing images.
+  // Send IDs of existing images that should be deleted.
+  removedImageIds.value.forEach((id) => {
+    formData.append("removed_image_ids[]", String(id));
+  });
+
+  // Send newly selected images.
   selectedImages.value.forEach((image) => {
     formData.append("images[]", image);
   });
@@ -334,6 +352,15 @@ onBeforeUnmount(() => {
             class="image-preview"
           >
             <img :src="image.url" alt="Current listing image" />
+
+            <button
+              type="button"
+              class="remove-image"
+              aria-label="Remove current image"
+              @click="removeExistingImage(image.id)"
+            >
+              ×
+            </button>
           </div>
         </div>
 

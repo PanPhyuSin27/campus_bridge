@@ -1,20 +1,30 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from "vue-router";
-
-import { useMarketplaceListing } from "../composables/useMarketplace";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 
-import { authApi } from "../../../modules/auth/api/authApi.ts";
-import { getToken } from "../../../modules/auth/authToken.ts";
-import { ref } from "vue";
+import {
+  useMarketplaceListing,
+  useMyRequests,
+} from "../composables/useMarketplace";
+
+import { authApi } from "../../../modules/auth/api/authApi";
+import { getToken } from "../../../modules/auth/authToken";
 
 import ListingRequestForm from "../components/ListingRequestForm.vue";
+
+// ============================================
+// Router
+// ============================================
 
 const route = useRoute();
 const router = useRouter();
 
 const listingId = computed(() => Number(route.params.id));
+
+// ============================================
+// Marketplace Listing
+// ============================================
 
 const {
   data: listing,
@@ -23,22 +33,75 @@ const {
   error,
   refetch,
 } = useMarketplaceListing(listingId);
+
+// ============================================
+// Current User
+// ============================================
+
 const { data: currentUser, isLoading: isUserLoading } = useQuery({
   queryKey: ["auth", "me"],
   queryFn: authApi.me,
   enabled: !!getToken(),
   retry: false,
 });
+
+// ============================================
+// My Requests
+// ============================================
+
+const {
+  data: myRequests,
+  isLoading: isRequestsLoading,
+  isError: isRequestsError,
+} = useMyRequests();
+
+// ============================================
+// Computed Properties
+// ============================================
+
+// Check listing owner
 const isOwner = computed(() => {
   return listing.value?.user?.id === currentUser.value?.id;
 });
+
+// Check wanted listing
+const isWantedListing = computed(() => {
+  return listing.value?.listing_type === "wanted";
+});
+
+// Check whether current user already requested this listing
+const isAlreadyRequested = computed(() => {
+  if (!listing.value || !myRequests.value?.data) {
+    return false;
+  }
+
+  const currentListingId = listing.value.id;
+
+  return myRequests.value.data.some((request) => {
+    return (
+      request.listing?.id === currentListingId &&
+      ["pending", "accepted"].includes(request.status)
+    );
+  });
+});
+
+// ============================================
+// Image Gallery
+// ============================================
+
 const selectedImage = ref(0);
 
-const images = computed(() => listing.value?.images ?? []);
+const images = computed(() => {
+  return listing.value?.images ?? [];
+});
 
 const currentImage = computed(() => {
   return images.value[selectedImage.value]?.url ?? "";
 });
+
+// ============================================
+// Price
+// ============================================
 
 const formattedPrice = computed(() => {
   if (listing.value?.listing_type === "wanted") {
@@ -58,6 +121,10 @@ const formattedPrice = computed(() => {
   return `${new Intl.NumberFormat("en-US").format(price)} MMK`;
 });
 
+// ============================================
+// Error Message
+// ============================================
+
 const errorMessage = computed(() => {
   if (error.value instanceof Error) {
     return error.value.message;
@@ -65,6 +132,10 @@ const errorMessage = computed(() => {
 
   return "Unable to load listing details.";
 });
+
+// ============================================
+// Actions
+// ============================================
 
 function goBack() {
   router.push({ name: "marketplace" });
@@ -84,14 +155,14 @@ async function deleteListing() {
 
   if (!confirmed) return;
 
-  // Delete API will be connected in the next step.
-  // Do not show success until the backend confirms deletion.
+  // Connect Delete API in the next step.
   alert("Delete API has not been connected yet.");
 }
 </script>
 
 <template>
   <main class="detail-page">
+    <!-- Back Button -->
     <button class="back-button" type="button" @click="goBack">
       ← Back to Marketplace
     </button>
@@ -121,6 +192,7 @@ async function deleteListing() {
             <div v-else class="image-placeholder">No Image Available</div>
           </div>
 
+          <!-- Thumbnails -->
           <div v-if="images.length > 1" class="thumbnail-list">
             <button
               v-for="(image, index) in images"
@@ -146,9 +218,14 @@ async function deleteListing() {
             {{ formattedPrice }}
           </div>
 
+          <!-- Listing Meta -->
           <div class="listing-meta">
             <span>{{ listing.listing_type }}</span>
-            <span>{{ listing.condition || "Condition not specified" }}</span>
+
+            <span>
+              {{ listing.condition || "Condition not specified" }}
+            </span>
+
             <span>{{ listing.status }}</span>
           </div>
 
@@ -160,6 +237,7 @@ async function deleteListing() {
             {{ listing.description || "No description available." }}
           </p>
 
+          <!-- Seller Information -->
           <div class="seller-information">
             <div class="seller-avatar">
               {{ (listing.user?.name || "S").charAt(0).toUpperCase() }}
@@ -167,22 +245,21 @@ async function deleteListing() {
 
             <div>
               <span class="seller-label">Seller</span>
+
               <strong>
                 {{ listing.user?.name || "Unknown Seller" }}
               </strong>
             </div>
           </div>
 
+          <!-- ================================= -->
+          <!-- OWNER ACTIONS -->
+          <!-- ================================= -->
+
           <div v-if="isOwner" class="owner-actions">
-            <RouterLink
-              :to="{
-                name: 'marketplace-edit',
-                params: { id: listing.id },
-              }"
-              class="edit-button"
-            >
+            <button type="button" class="edit-button" @click="goToEdit">
               Edit Listing
-            </RouterLink>
+            </button>
 
             <button
               type="button"
@@ -194,17 +271,70 @@ async function deleteListing() {
             </button>
           </div>
 
-          <!-- Student Request Form -->
-          <div v-else-if="listing.status === 'pending'" class="request-section">
-            <h2>Interested in this item?</h2>
-            <p>Send a request to contact the seller.</p>
+          <!-- ================================= -->
+          <!-- STUDENT REQUEST SECTION -->
+          <!-- ================================= -->
 
-            <ListingRequestForm :listing-id="listing.id" />
-          </div>
+          <template v-else>
+            <!-- Checking current user -->
+            <div v-if="isUserLoading" class="unavailable-message">
+              Checking user information...
+            </div>
 
-          <div v-else class="unavailable-message">
-            This listing is not currently accepting requests.
-          </div>
+            <!-- Wanted Listing -->
+            <div
+              v-else-if="isWantedListing"
+              class="unavailable-message wanted-message"
+            >
+              <strong>Wanted Post</strong>
+
+              <p>
+                This is a wanted post. Students cannot send requests to wanted
+                listings.
+              </p>
+            </div>
+
+            <!-- Already Requested -->
+            <div
+              v-else-if="isAlreadyRequested"
+              class="already-requested-message"
+            >
+              <strong> You have already requested this post. </strong>
+
+              <span> Your request has been sent successfully. </span>
+            </div>
+
+            <!-- Checking Request -->
+            <div v-else-if="isRequestsLoading" class="unavailable-message">
+              Checking your request...
+            </div>
+
+            <!-- Failed to Load Requests -->
+            <div
+              v-else-if="isRequestsError"
+              class="unavailable-message error-message"
+            >
+              Unable to check your previous requests. Please refresh the page
+              and try again.
+            </div>
+
+            <!-- Listing Accepting Requests -->
+            <div
+              v-else-if="listing.status === 'pending'"
+              class="request-section"
+            >
+              <h2>Interested in this item?</h2>
+
+              <p>Send a request to contact the seller.</p>
+
+              <ListingRequestForm :listing-id="listing.id" />
+            </div>
+
+            <!-- Listing Unavailable -->
+            <div v-else class="unavailable-message">
+              This listing is not currently accepting requests.
+            </div>
+          </template>
         </section>
       </div>
     </template>
@@ -217,6 +347,8 @@ async function deleteListing() {
   margin: 0 auto;
   padding: 30px;
 }
+
+/* Back Button */
 
 .back-button {
   margin-bottom: 25px;
@@ -234,6 +366,8 @@ async function deleteListing() {
   color: #4f46e5;
 }
 
+/* Layout */
+
 .detail-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
@@ -243,6 +377,12 @@ async function deleteListing() {
 .gallery-section {
   min-width: 0;
 }
+
+.information-section {
+  min-width: 0;
+}
+
+/* Main Image */
 
 .main-image {
   display: flex;
@@ -264,6 +404,8 @@ async function deleteListing() {
   color: #94a3b8;
   font-size: 14px;
 }
+
+/* Thumbnails */
 
 .thumbnail-list {
   display: flex;
@@ -294,9 +436,7 @@ async function deleteListing() {
   object-fit: cover;
 }
 
-.information-section {
-  min-width: 0;
-}
+/* Listing Information */
 
 .category-label {
   margin-bottom: 12px;
@@ -319,6 +459,8 @@ async function deleteListing() {
   font-size: 25px;
   font-weight: 800;
 }
+
+/* Meta */
 
 .listing-meta {
   display: flex;
@@ -347,6 +489,8 @@ async function deleteListing() {
   font-size: 17px;
 }
 
+/* Description */
+
 .description {
   color: #64748b;
   font-size: 14px;
@@ -354,6 +498,8 @@ async function deleteListing() {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Seller */
 
 .seller-information {
   display: flex;
@@ -393,6 +539,8 @@ async function deleteListing() {
   font-size: 13px;
 }
 
+/* Owner Actions */
+
 .owner-actions {
   display: flex;
   gap: 10px;
@@ -423,6 +571,8 @@ async function deleteListing() {
   cursor: not-allowed;
 }
 
+/* Request Section */
+
 .request-section {
   margin-top: 25px;
 }
@@ -433,6 +583,27 @@ async function deleteListing() {
   font-size: 13px;
 }
 
+/* Already Requested */
+
+.already-requested-message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 13px;
+}
+
+.already-requested-message span {
+  color: #64748b;
+}
+
+/* Unavailable */
+
 .unavailable-message {
   margin-top: 20px;
   padding: 15px;
@@ -440,7 +611,26 @@ async function deleteListing() {
   background: #f8fafc;
   color: #64748b;
   font-size: 13px;
+  line-height: 1.7;
 }
+
+.wanted-message {
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.wanted-message p {
+  margin: 6px 0 0;
+}
+
+.error-message {
+  border: 1px solid #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* Loading / Error */
 
 .state-container {
   display: flex;
@@ -479,6 +669,8 @@ async function deleteListing() {
     transform: rotate(360deg);
   }
 }
+
+/* Responsive */
 
 @media (max-width: 800px) {
   .detail-page {
