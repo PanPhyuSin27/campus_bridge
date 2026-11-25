@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1\Profile;
 
 use App\Http\Controllers\Controller;
 
+use App\Http\Requests\Profile\ChangePasswordRequest;
 use App\Http\Requests\Profile\UploadAvatarRequest;
 use App\Http\Requests\Profile\UpdateBioRequest;
+use App\Http\Requests\Profile\VerifyCurrentPasswordRequest;
 use App\Services\Profile\ProfileService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller as RoutingController;
@@ -52,6 +54,30 @@ class ProfileController extends RoutingController
             'data' => [
                 'bio' => $profile->bio,
             ],
+        ]);
+    }
+
+    public function changePassword(ChangePasswordRequest $request): JsonResponse
+    {
+        $this->profileService->changePassword(
+            $request->user(),
+            $request->validated(),
+        );
+
+        return response()->json([
+            'message' => 'Password changed successfully.',
+        ]);
+    }
+
+    public function verifyCurrentPassword(VerifyCurrentPasswordRequest $request): JsonResponse
+    {
+        $this->profileService->verifyCurrentPassword(
+            $request->user(),
+            $request->validated('current_password'),
+        );
+
+        return response()->json([
+            'message' => 'Current password verified.',
         ]);
     }
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
-import { Camera, CircleUserRound, Mail, ShieldCheck, UserRound, X } from '@lucide/vue'
+import axios from 'axios'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { Camera, CircleUserRound, UserRound, X } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import PageHero from '@/components/layout/PageHero.vue'
@@ -19,6 +21,18 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const avatarInput = ref<HTMLInputElement | null>(null)
 const profileDialog = ref<HTMLDialogElement | null>(null)
+const passwordDialog = ref<HTMLDialogElement | null>(null)
+const route = useRoute()
+const router = useRouter()
+const currentPasswordInput = ref<HTMLInputElement | null>(null)
+const newPasswordInput = ref<HTMLInputElement | null>(null)
+const currentPassword = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+const passwordStep = ref<'current' | 'new'>('current')
+const isVerifyingPassword = ref(false)
+const isChangingPassword = ref(false)
+const passwordError = ref('')
 
 const initials = computed(() => {
   const words = user.value?.name.trim().split(/\s+/).filter(Boolean) ?? []
@@ -45,6 +59,120 @@ async function loadProfile(): Promise<void> {
     errorMessage.value = 'Your profile could not be loaded. Please try again.'
   } finally {
     isLoading.value = false
+  }
+}
+
+async function openChangePasswordDialog(): Promise<void> {
+  passwordError.value = ''
+  successMessage.value = ''
+  passwordStep.value = 'current'
+  currentPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  profileDialog.value?.close()
+  await nextTick()
+  if (!passwordDialog.value?.open) {
+    passwordDialog.value?.showModal()
+  }
+  await nextTick()
+  currentPasswordInput.value?.focus({ preventScroll: true })
+}
+
+watch(() => route.query.section, (section) => {
+  if (section === 'password') {
+    void openChangePasswordDialog()
+  }
+})
+
+function resetPasswordDialog(): void {
+  currentPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  passwordStep.value = 'current'
+  passwordError.value = ''
+
+  if (route.query.section === 'password') {
+    const query = { ...route.query }
+    delete query.section
+    void router.replace({ path: route.path, query, hash: route.hash })
+  }
+}
+
+function closeChangePasswordDialog(): void {
+  passwordDialog.value?.close()
+}
+
+function closePasswordDialogOnBackdrop(event: MouseEvent): void {
+  if (event.target === passwordDialog.value) {
+    closeChangePasswordDialog()
+  }
+}
+
+function getPasswordError(error: unknown): string {
+  if (axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(error)) {
+    const validationMessage = Object.values(error.response?.data?.errors ?? {})
+      .flat()
+      .find((message) => typeof message === 'string' && message.length > 0)
+
+    return validationMessage
+      ?? error.response?.data?.message
+      ?? 'Your password could not be changed. Please try again.'
+  }
+
+  return 'Your password could not be changed. Please try again.'
+}
+
+async function verifyCurrentPassword(): Promise<void> {
+  passwordError.value = ''
+
+  isVerifyingPassword.value = true
+  try {
+    await profileApi.verifyCurrentPassword(currentPassword.value)
+    passwordStep.value = 'new'
+    await nextTick()
+    newPasswordInput.value?.focus()
+  } catch (error: unknown) {
+    passwordError.value = getPasswordError(error)
+  } finally {
+    isVerifyingPassword.value = false
+  }
+}
+
+async function changePassword(): Promise<void> {
+  passwordError.value = ''
+
+  if (newPassword.value.length < 8) {
+    passwordError.value = 'Your new password must be at least 8 characters.'
+    return
+  }
+
+  if (newPassword.value !== confirmPassword.value) {
+    passwordError.value = 'The new password and confirmation do not match.'
+    return
+  }
+
+  if (currentPassword.value === newPassword.value) {
+    passwordError.value = 'Choose a new password that differs from your current one.'
+    return
+  }
+
+  isChangingPassword.value = true
+
+  try {
+    await profileApi.changePassword({
+      current_password: currentPassword.value,
+      password: newPassword.value,
+      password_confirmation: confirmPassword.value,
+    })
+    currentPassword.value = ''
+    newPassword.value = ''
+    confirmPassword.value = ''
+    successMessage.value = 'Your password was changed successfully.'
+    closeChangePasswordDialog()
+  } catch (error: unknown) {
+    passwordError.value = getPasswordError(error)
+  } finally {
+    isChangingPassword.value = false
   }
 }
 
@@ -123,6 +251,9 @@ async function uploadAvatar(event: Event): Promise<void> {
 
 onMounted(() => {
   void loadProfile()
+  if (route.query.section === 'password') {
+    void openChangePasswordDialog()
+  }
 })
 </script>
 
@@ -145,7 +276,8 @@ onMounted(() => {
 
     <div v-if="isLoading" class="loading-state" role="status">Loading your profile…</div>
 
-    <div v-else-if="user" class="profile-grid">
+    <template v-else-if="user">
+    <div class="profile-grid">
       <BaseCard as="section" padded class="profile-card profile-actions-card" aria-label="Profile photo and actions">
         <div class="profile-identity">
           <div class="avatar-wrap">
@@ -163,6 +295,7 @@ onMounted(() => {
               @change="uploadAvatar"
             />
             <button
+              v-if="user.role === 'student'"
               class="avatar-camera"
               type="button"
               aria-label="Update profile photo"
@@ -181,18 +314,20 @@ onMounted(() => {
         </div>
 
         <div class="profile-actions">
-          <BaseButton type="button" variant="outline" @click="openProfileEditor">
-            Edit Profile
-          </BaseButton>
-          <BaseButton
-            type="button"
-            variant="ghost"
-          >
-            Manage Mentor Profile
+          <template v-if="user.role === 'student'">
+            <BaseButton type="button" variant="outline" @click="openProfileEditor">
+              Edit Profile
+            </BaseButton>
+            <BaseButton type="button" variant="ghost">
+              Manage Mentor Profile
+            </BaseButton>
+          </template>
+          <BaseButton type="button" @click="openChangePasswordDialog">
+            Change Password
           </BaseButton>
         </div>
 
-        <p class="profile-note">
+        <p v-if="user.role === 'student'" class="profile-note">
           Year 1 can only choose CST. Years 2–4 choose CS or CT. Enrollment is normally managed through the academic module.
         </p>
       </BaseCard>
@@ -201,7 +336,7 @@ onMounted(() => {
         <div class="section-heading">
           <span class="section-icon" aria-hidden="true"><UserRound :size="19" /></span>
           <div>
-            <h2 id="student-info-title">Student Information</h2>
+            <h2 id="student-info-title">Account Information</h2>
             <p>Your CampusBridge account details.</p>
           </div>
         </div>
@@ -236,6 +371,114 @@ onMounted(() => {
         </dl>
       </BaseCard>
     </div>
+
+    </template>
+
+    <dialog
+      ref="passwordDialog"
+      class="profile-dialog password-dialog"
+      aria-labelledby="password-dialog-title"
+      @click="closePasswordDialogOnBackdrop"
+      @cancel.prevent="closeChangePasswordDialog"
+      @close="resetPasswordDialog"
+    >
+      <section class="profile-editor">
+        <header class="editor-heading">
+          <div>
+            <p class="editor-eyebrow">ACCOUNT SECURITY</p>
+            <h2 id="password-dialog-title">Change Password</h2>
+          </div>
+          <button
+            class="editor-close"
+            type="button"
+            aria-label="Close change password dialog"
+            @click="closeChangePasswordDialog"
+          >
+            <X :size="19" aria-hidden="true" />
+          </button>
+        </header>
+
+        <form v-if="passwordStep === 'current'" class="editor-form" @submit.prevent="verifyCurrentPassword">
+          <p class="read-only-note">
+            Enter your current password to continue. Your new password fields will appear after it is verified.
+          </p>
+          <div class="password-field">
+            <label for="current-password">Current password</label>
+            <input
+              id="current-password"
+              ref="currentPasswordInput"
+              v-model="currentPassword"
+              type="password"
+              name="current_password"
+              autocomplete="current-password"
+              required
+              :disabled="isVerifyingPassword"
+            />
+          </div>
+          <p v-if="passwordError" class="password-feedback password-feedback--error" role="alert">
+            {{ passwordError }}
+          </p>
+          <footer class="editor-actions">
+            <BaseButton type="button" variant="outline" @click="closeChangePasswordDialog">
+              Cancel
+            </BaseButton>
+            <BaseButton type="submit" :disabled="isVerifyingPassword">
+              {{ isVerifyingPassword ? 'Verifying…' : 'Continue' }}
+            </BaseButton>
+          </footer>
+        </form>
+
+        <form v-else class="editor-form" @submit.prevent="changePassword">
+          <p class="read-only-note">
+            Current password verified. Enter and confirm your new password.
+          </p>
+          <div class="password-field">
+            <label for="new-password">New password</label>
+            <input
+              id="new-password"
+              ref="newPasswordInput"
+              v-model="newPassword"
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              minlength="8"
+              required
+              :disabled="isChangingPassword"
+            />
+            <small>Use at least 8 characters.</small>
+          </div>
+          <div class="password-field">
+            <label for="confirm-password">Confirm new password</label>
+            <input
+              id="confirm-password"
+              v-model="confirmPassword"
+              type="password"
+              name="password_confirmation"
+              autocomplete="new-password"
+              minlength="8"
+              required
+              :disabled="isChangingPassword"
+            />
+          </div>
+          <p v-if="passwordError" class="password-feedback password-feedback--error" role="alert">
+            {{ passwordError }}
+          </p>
+          <footer class="editor-actions">
+            <BaseButton
+              type="button"
+              variant="outline"
+              :disabled="isChangingPassword"
+              @click="passwordStep = 'current'"
+            >
+              Back
+            </BaseButton>
+            <BaseButton type="submit" :disabled="isChangingPassword">
+              {{ isChangingPassword ? 'Updating password…' : 'Update Password' }}
+            </BaseButton>
+          </footer>
+        </form>
+      </section>
+    </dialog>
 
     <dialog
       ref="profileDialog"
@@ -288,6 +531,9 @@ onMounted(() => {
           <footer class="editor-actions">
             <BaseButton type="button" variant="outline" :disabled="isSavingBio" @click="closeProfileEditor">
               Cancel
+            </BaseButton>
+            <BaseButton type="button" variant="ghost" :disabled="isSavingBio" @click="openChangePasswordDialog">
+              Change Password
             </BaseButton>
             <BaseButton type="submit" :disabled="isSavingBio">
               {{ isSavingBio ? 'Saving…' : 'Save changes' }}
@@ -539,6 +785,58 @@ onMounted(() => {
   white-space: pre-wrap;
 }
 
+.password-field {
+  display: grid;
+  gap: 7px;
+}
+
+.password-field label {
+  color: #292345;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.password-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 13px;
+  border: 1px solid #ded7f2;
+  border-radius: 11px;
+  outline: none;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.password-field input:focus {
+  border-color: #966cf0;
+  box-shadow: 0 0 0 3px #966cf01a;
+}
+
+.password-field input:disabled {
+  background: #f8f7fb;
+}
+
+.password-field small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.password-feedback {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.password-feedback--error {
+  color: #ae2b40;
+}
+
+.password-feedback--success {
+  color: #16734f;
+}
+
 .profile-dialog {
   position: fixed;
   inset: 0;
@@ -702,6 +1000,7 @@ onMounted(() => {
 
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding-top: 3px;
