@@ -11,35 +11,97 @@ import {
   UserRoundX,
 } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import { useToast } from '@/composables/useToast'
+
 import {
-  createStudent,
   fetchAllStudents,
-  type CreateStudentPayload,
+  createStudentWithEnrollment,
 } from '@/features/admin/api/adminStudents.api'
+
+import type {
+  CreateStudentPayload,
+  CreateStudentWithEnrollmentPayload,
+} from '@/features/admin/api/adminStudents.api'
+
 import CreateStudentForm from '@/features/admin/components/CreateStudentForm.vue'
+import StudentEnrollmentForm from '@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue'
+
+import type { StudentEnrollmentFormData } from '@/features/academic/interfaces/studentEnrollment.interface'
+
+// ==========================================
+// STATE
+// ==========================================
 
 const queryClient = useQueryClient()
 const toast = useToast()
+
 const createDialog = ref<HTMLDialogElement | null>(null)
-const createStudentFormRef = ref<{ resetForm: () => void } | null>(null)
+
+// Form visibility
+const showCreateStudentForm = ref(false)
+const showEnrollmentForm = ref(false)
+
+// Used to reset CreateStudentForm when starting a new workflow
 const formKey = ref(0)
 
-const createMutation = useMutation({
-  mutationFn: createStudent,
-  onSuccess: async () => {
+// Temporary student data
+const pendingStudentPayload = ref<CreateStudentPayload | null>(null)
+
+const enrollmentStudent = ref<{
+  name: string
+  email: string
+} | null>(null)
+
+// Enrollment form data
+const emptyEnrollmentForm = (): StudentEnrollmentFormData => ({
+  user_id: 0,
+  academic_year_id: 0,
+  year_level_id: 0,
+  major_id: 0,
+  semester_id: 0,
+  status: 'active',
+})
+
+const enrollmentFormData = ref<StudentEnrollmentFormData>(
+  emptyEnrollmentForm(),
+)
+
+// ==========================================
+// STUDENT + ENROLLMENT MUTATION
+// ==========================================
+
+const createStudentWithEnrollmentMutation = useMutation({
+  mutationFn: (payload: CreateStudentWithEnrollmentPayload) =>
+    createStudentWithEnrollment(payload),
+
+  onSuccess: async (response) => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['admin-students'] }),
-      queryClient.invalidateQueries({ queryKey: ['admin-dashboard-students'] }),
+      queryClient.invalidateQueries({
+        queryKey: ['admin-students'],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['admin-dashboard-students'],
+      }),
     ])
-    createStudentFormRef.value?.resetForm()
-    toast.success('Student account created successfully.')
+
+    toast.success(response.message)
+
+    closeEnrollmentDialog()
   },
 })
 
-const { data, isLoading, isError } = useQuery({
+// ==========================================
+// STUDENT QUERY
+// ==========================================
+
+const {
+  data,
+  isLoading,
+  isError,
+} = useQuery({
   queryKey: ['admin-dashboard-students'],
   queryFn: fetchAllStudents,
 })
@@ -69,9 +131,16 @@ const quickActions = [
   },
 ]
 
+// ==========================================
+// DIALOG
+// ==========================================
+
 function openCreateDialog(): void {
-  createStudentFormRef.value?.resetForm()
-  createMutation.reset()
+  resetWorkflow()
+
+  // Show Create Student Form first
+  showCreateStudentForm.value = true
+
   createDialog.value?.showModal()
 }
 
@@ -80,17 +149,129 @@ function closeCreateDialog(): void {
 }
 
 function handleDialogClose(): void {
-  formKey.value += 1
-  createMutation.reset()
-  createStudentFormRef.value?.resetForm()
+  resetWorkflow()
 }
+
+// ==========================================
+// RESET WORKFLOW
+// ==========================================
+
+function resetWorkflow(): void {
+  // Reset Create Student Form
+  formKey.value += 1
+
+  // Clear temporary student information
+  pendingStudentPayload.value = null
+
+  enrollmentStudent.value = null
+
+  // Hide both forms
+  showCreateStudentForm.value = false
+  showEnrollmentForm.value = false
+
+  // Reset enrollment form
+  enrollmentFormData.value = emptyEnrollmentForm()
+
+  // Reset mutation state
+  createStudentWithEnrollmentMutation.reset()
+}
+
+// ==========================================
+// STEP 1: CREATE STUDENT FORM SUBMIT
+// ==========================================
 
 function handleCreateStudent(payload: CreateStudentPayload): void {
-  createMutation.mutate(payload)
+  // Keep student information temporarily.
+  // Do not save to database at this step.
+
+  pendingStudentPayload.value = payload
+
+  enrollmentStudent.value = {
+    name: payload.name,
+    email: payload.email,
+  }
+
+  // Reset enrollment fields
+  enrollmentFormData.value = emptyEnrollmentForm()
+
+  // Hide Create Student Form
+  showCreateStudentForm.value = false
+
+  // Show Enrollment Form
+  showEnrollmentForm.value = true
 }
 
+// ==========================================
+// STEP 2: ADD ENROLLMENT
+// ==========================================
+
+async function handleCreateEnrollment(): Promise<void> {
+  const student = pendingStudentPayload.value
+
+  if (!student) {
+    toast.error('Student information is missing.')
+    return
+  }
+
+  if (
+    !enrollmentFormData.value.academic_year_id ||
+    !enrollmentFormData.value.year_level_id ||
+    !enrollmentFormData.value.major_id ||
+    !enrollmentFormData.value.semester_id
+  ) {
+    toast.error('Please complete all enrollment fields.')
+    return
+  }
+
+  const payload: CreateStudentWithEnrollmentPayload = {
+    ...student,
+    academic_year_id: enrollmentFormData.value.academic_year_id,
+    year_level_id: enrollmentFormData.value.year_level_id,
+    major_id: enrollmentFormData.value.major_id,
+    semester_id: enrollmentFormData.value.semester_id,
+    status: enrollmentFormData.value.status,
+  }
+
+  try {
+    await createStudentWithEnrollmentMutation.mutateAsync(payload)
+  } catch (error) {
+    console.error('Student enrollment creation failed:', error)
+  }
+}
+
+// ==========================================
+// CANCEL ENROLLMENT
+// ==========================================
+
+function cancelEnrollment(): void {
+  // Hide Enrollment Form
+  showEnrollmentForm.value = false
+
+  // Show Create Student Form again
+  showCreateStudentForm.value = true
+
+  // IMPORTANT:
+  // Do not clear pendingStudentPayload.
+  // Do not reset CreateStudentForm.
+  // The previous student information must remain.
+}
+
+// ==========================================
+// CLOSE AFTER SUCCESS
+// ==========================================
+
+function closeEnrollmentDialog(): void {
+  resetWorkflow()
+  closeCreateDialog()
+}
+
+// ==========================================
+// ERROR MESSAGE
+// ==========================================
+
 const createErrorMessage = computed(() => {
-  const error = createMutation.error.value
+  const error = createStudentWithEnrollmentMutation.error.value
+
   if (!error) return ''
 
   if (
@@ -107,7 +288,7 @@ const createErrorMessage = computed(() => {
     return error.response.data.message
   }
 
-  return 'The student could not be created. Please try again.'
+  return 'The student and enrollment could not be created. Please try again.'
 })
 </script>
 
@@ -116,15 +297,26 @@ const createErrorMessage = computed(() => {
     <header class="hero">
       <div class="hero-copy">
         <div class="eyebrow">UCS PYAY · ADMIN PORTAL</div>
-        <h1 id="admin-dashboard-title">Welcome back, Admin.</h1>
+
+        <h1 id="admin-dashboard-title">
+          Welcome back, Admin.
+        </h1>
+
         <p>
           Monitor student activity, maintain account health, and manage academic
           operations from one place.
         </p>
       </div>
-      <ShieldCheck class="hero-art" :size="72" stroke-width="1.7" aria-hidden="true" />
+
+      <ShieldCheck
+        class="hero-art"
+        :size="72"
+        stroke-width="1.7"
+        aria-hidden="true"
+      />
     </header>
 
+    <!-- STUDENT STATISTICS -->
     <section class="stats" aria-label="Student statistics">
       <BaseCard v-if="isLoading" as="article" class="stat stat--loading">
         <div class="placeholder-line short" />
@@ -136,53 +328,81 @@ const createErrorMessage = computed(() => {
       </BaseCard>
 
       <template v-else>
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--purple">
-            <GraduationCap :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ totalStudents }}</strong>
-            <span class="small">Total students</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'all' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--purple">
+              <GraduationCap :size="22" aria-hidden="true" />
+            </span>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--green">
-            <UserRoundCheck :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ activeStudents }}</strong>
-            <span class="small">Active accounts</span>
-          </div>
-        </BaseCard>
+            <div>
+              <strong>{{ totalStudents }}</strong>
+              <span class="small">Total students</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--amber">
-            <UserRoundX :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ suspendedStudents }}</strong>
-            <span class="small">Suspended students</span>
-          </div>
-        </BaseCard>
+        <RouterLink
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'active' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--green">
+              <UserRoundCheck :size="22" aria-hidden="true" />
+            </span>
 
-        <BaseCard as="article" class="stat">
-          <span class="stat-icon stat-icon--lavender">
-            <BookOpen :size="22" aria-hidden="true" />
-          </span>
-          <div>
-            <strong>{{ Math.max(totalStudents - activeStudents - suspendedStudents, 0) }}</strong>
-            <span class="small">Inactive / pending</span>
-          </div>
-        </BaseCard>
+            <div>
+              <strong>{{ activeStudents }}</strong>
+              <span class="small">Active accounts</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
+
+        <RouterLink
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'suspended' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--amber">
+              <UserRoundX :size="22" aria-hidden="true" />
+            </span>
+
+            <div>
+              <strong>{{ suspendedStudents }}</strong>
+              <span class="small">Suspended students</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
+
+        <RouterLink
+          class="stat-link"
+          :to="{ name: 'admin-students', query: { status: 'inactive' } }"
+        >
+          <BaseCard as="article" class="stat">
+            <span class="stat-icon stat-icon--lavender">
+              <BookOpen :size="22" aria-hidden="true" />
+            </span>
+
+            <div>
+              <strong>
+                {{ Math.max(totalStudents - activeStudents - suspendedStudents, 0) }}
+              </strong>
+              <span class="small">Inactive / pending</span>
+            </div>
+          </BaseCard>
+        </RouterLink>
       </template>
     </section>
 
+    <!-- QUICK ACTIONS -->
     <div class="bar">
       <div>
         <h2>Quick actions</h2>
         <span class="fine">Student and academic management</span>
       </div>
+
       <BaseButton type="button" @click="openCreateDialog">
         <Plus :size="17" aria-hidden="true" />
         Create Student
@@ -199,6 +419,7 @@ const createErrorMessage = computed(() => {
         <div class="quick-action__icon" aria-hidden="true">
           <ArrowRight :size="20" />
         </div>
+
         <div>
           <strong>{{ action.title }}</strong>
           <small>{{ action.description }}</small>
@@ -206,6 +427,7 @@ const createErrorMessage = computed(() => {
       </RouterLink>
     </section>
 
+    <!-- CREATE STUDENT / ENROLLMENT DIALOG -->
     <dialog
       ref="createDialog"
       class="create-dialog"
@@ -214,31 +436,59 @@ const createErrorMessage = computed(() => {
       @close="handleDialogClose"
     >
       <BaseCard as="section" padded class="dialog-card">
-        <header class="dialog-heading">
-          <div>
-            <h2 id="create-student-title">Create Student</h2>
-            <p>Provision an active student account for UCS PYAY.</p>
-          </div>
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            aria-label="Close form"
-            @click="closeCreateDialog"
+
+        <!-- STEP 1: CREATE STUDENT FORM -->
+        <div v-show="showCreateStudentForm">
+          <header class="dialog-heading">
+            <div>
+              <h2 id="create-student-title">Create Student</h2>
+              <p>Enter student account information.</p>
+            </div>
+
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              aria-label="Close form"
+              @click="closeCreateDialog"
+            >
+              Close
+            </BaseButton>
+          </header>
+
+          <CreateStudentForm
+            :key="formKey"
+            :submitting="false"
+            @submit="handleCreateStudent"
+          />
+        </div>
+
+        <!-- STEP 2: STUDENT ENROLLMENT FORM -->
+        <div v-show="showEnrollmentForm">
+          <header class="dialog-heading">
+            <div>
+              <h2 id="enrollment-title">Student Enrollment</h2>
+              <p>Complete academic information to create the student account.</p>
+            </div>
+          </header>
+
+          <p
+            v-if="createStudentWithEnrollmentMutation.isError.value"
+            class="error-message"
+            role="alert"
           >
-            Close
-          </BaseButton>
-        </header>
+            {{ createErrorMessage }}
+          </p>
 
-        <p v-if="createMutation.isError.value" class="error-message" role="alert">
-          {{ createErrorMessage }}
-        </p>
+          <StudentEnrollmentForm
+            v-model="enrollmentFormData"
+            :student="enrollmentStudent"
+            :defer-student-creation="true"
+            :loading="createStudentWithEnrollmentMutation.isPending.value"
+            @submit="handleCreateEnrollment"
+            @cancel="cancelEnrollment"
+          />
+        </div>
 
-        <CreateStudentForm
-          ref="createStudentFormRef"
-          :key="formKey"
-          :submitting="createMutation.isPending.value"
-          @submit="handleCreateStudent"
-        />
       </BaseCard>
     </dialog>
   </section>
@@ -318,6 +568,34 @@ const createErrorMessage = computed(() => {
   gap: 13px;
   min-height: 118px;
   padding: 19px;
+}
+
+.stat-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 16px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-link:hover .stat,
+.stat-link:focus-visible .stat {
+  box-shadow: 0 12px 24px #e7ddff;
+}
+
+.stat-link:hover .stat {
+  transform: translateY(-2px);
+}
+
+.stat-link:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.stat-link:hover,
+.stat-link:focus-visible {
+  text-decoration: none;
 }
 
 .stat-icon {
@@ -431,25 +709,14 @@ const createErrorMessage = computed(() => {
   min-height: 118px;
 }
 
-.success-message,
-.error-message {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-}
-
-.success-message {
-  border: 1px solid #b9ead4;
-  background: #effbf5;
-  color: #0b7b58;
-}
-
 .error-message {
   margin-bottom: 14px;
+  padding: 12px 14px;
   border: 1px solid #ffc0c9;
+  border-radius: 10px;
   background: #fff6f6;
   color: #b4233b;
+  font-size: 13px;
 }
 
 .create-dialog {
@@ -460,12 +727,10 @@ const createErrorMessage = computed(() => {
   bottom: auto;
   transform: translate(-50%, -50%);
   margin: 0;
-
   width: min(560px, calc(100vw - 32px));
   max-height: 90dvh;
   padding: 0;
   overflow-y: auto;
-
   border: none;
   border-radius: 18px;
   background: transparent;

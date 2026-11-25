@@ -1,6 +1,6 @@
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from '@lucide/vue'
 
+import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -39,7 +40,6 @@ import type {
   SubjectOfferingFormData,
   SubjectOfferingFilters,
   PaginationMeta,
-  CreateSubjectWithOfferingPayload,
 } from '../interfaces/subjectOffering.interface'
 
 import {
@@ -81,7 +81,6 @@ const loadingSubject = ref(false)
 const search = ref('')
 const currentPage = ref(1)
 
-// Filter values
 const selectedYearLevel = ref<number | ''>('')
 const selectedSemester = ref<number | ''>('')
 const selectedMajor = ref<number | ''>('')
@@ -123,8 +122,6 @@ const {
   isLoading: majorsLoading,
 } = useMajors({ per_page: 100 })
 
-
-
 const yearLevels = computed(
   () => yearLevelsData.value?.data ?? [],
 )
@@ -133,7 +130,9 @@ const semesters = computed(
   () => semestersData.value?.data ?? [],
 )
 
-const majors = computed(() => majorsData.value?.data ?? [])
+const majors = computed(
+  () => majorsData.value?.data ?? [],
+)
 
 const filterOptionsLoading = computed(
   () =>
@@ -218,7 +217,6 @@ const filters = computed<SubjectOfferingFilters>(() => ({
   per_page: 10,
 }))
 
-// Reset pagination when a filter changes.
 watch(
   [
     search,
@@ -259,9 +257,6 @@ const loading = computed(
   () => isPending.value || isFetching.value,
 )
 
-// Total from API pagination metadata.
-// This is the total matching the current filters,
-// not just the number of rows on the current page.
 const totalSubjectOfferings = computed(
   () => pagination.value.total,
 )
@@ -298,7 +293,13 @@ watch(
     route.query.subject_id,
   ],
   async ([open, draft, subjectId]) => {
-    if (open !== 'create') return
+    const openValue = Array.isArray(open) ? open[0] : open
+    const draftValue = Array.isArray(draft) ? draft[0] : draft
+    const subjectIdValue = Array.isArray(subjectId)
+      ? subjectId[0]
+      : subjectId
+
+    if (openValue !== 'create') return
 
     clearMessages()
 
@@ -313,7 +314,7 @@ watch(
     }
 
     // NEW SUBJECT DRAFT
-    if (draft === '1') {
+    if (draftValue === '1') {
       const savedDraft = sessionStorage.getItem(
         SUBJECT_DRAFT_KEY,
       )
@@ -338,7 +339,10 @@ watch(
         }
 
         isSubjectDraft.value = true
+
         showModal.value = true
+        await nextTick()
+
       } catch (error) {
         console.error('Invalid subject draft:', error)
         showError('Unable to read subject draft.')
@@ -348,10 +352,7 @@ watch(
     }
 
     // EXISTING SUBJECT ID FLOW
-    const id =
-      typeof subjectId === 'string'
-        ? Number(subjectId)
-        : NaN
+    const id = Number(subjectIdValue)
 
     if (!Number.isInteger(id) || id <= 0) {
       showError('Invalid subject ID.')
@@ -360,6 +361,9 @@ watch(
 
     try {
       loadingSubject.value = true
+
+      showModal.value = true
+      await nextTick()
 
       const subject = await subjectsApi.getById(id)
 
@@ -380,8 +384,13 @@ watch(
       }
 
       showModal.value = true
+
+      await nextTick()
+
     } catch (error: unknown) {
       console.error('Failed to load subject:', error)
+
+      showModal.value = false
 
       showError(
         error instanceof Error
@@ -550,11 +559,7 @@ async function submitForm() {
     editingId.value === null &&
     !formData.value.academic_year_id
   ) {
-    showError(
-      academicYearsLoading.value
-        ? 'Please wait. Loading Academic Year...'
-        : 'No Active Academic Year found. Please activate an Academic Year first.',
-    )
+    showError('Please select an academic year.')
     return
   }
 
@@ -563,9 +568,7 @@ async function submitForm() {
   if (isSubjectDraft.value) {
     validationError = validateDraftOffering()
   } else {
-    validationError = validateSubjectOfferingForm(
-      formData.value,
-    )
+    validationError = validateSubjectOfferingForm(formData.value)
   }
 
   if (validationError) {
@@ -586,7 +589,7 @@ async function submitForm() {
   }
 
   try {
-    // UPDATE
+    // UPDATE EXISTING OFFERING
     if (editingId.value !== null) {
       await updateSubjectOffering.mutateAsync({
         id: editingId.value,
@@ -594,53 +597,85 @@ async function submitForm() {
       })
 
       showSuccess('Subject offering updated successfully.')
+
+      showModal.value = false
+      editingId.value = null
+      lockedSubject.value = null
+      subjectDraft.value = null
+      isSubjectDraft.value = false
+      formData.value = getEmptySubjectOfferingForm()
+      currentPage.value = 1
+
+      return
     }
 
-    // CREATE NEW SUBJECT + OFFERING
-    else if (isSubjectDraft.value && subjectDraft.value) {
-      const newPayload: CreateSubjectWithOfferingPayload = {
+    // CREATE NEW SUBJECT + FIRST OFFERING
+    if (isSubjectDraft.value && subjectDraft.value) {
+      await createSubjectWithOffering.mutateAsync({
         subject: {
           subject_code: subjectDraft.value.subject_code,
           subject_name: subjectDraft.value.subject_name,
-          description: subjectDraft.value.description ?? '',
+          description: subjectDraft.value.description,
         },
         offering: offeringData,
-      }
-
-      await createSubjectWithOffering.mutateAsync(
-        newPayload,
-      )
+      })
 
       sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
 
-      showSuccess(
-        'Subject and Subject Offering created successfully.',
-      )
+      showSuccess('Subject and offering created successfully.')
+
+      showModal.value = false
+      editingId.value = null
+      lockedSubject.value = null
+      subjectDraft.value = null
+      isSubjectDraft.value = false
+      formData.value = getEmptySubjectOfferingForm()
+      currentPage.value = 1
+
+      return
     }
 
-    // CREATE OFFERING FOR EXISTING SUBJECT
-    else {
-      await createSubjectOffering.mutateAsync(payload)
+    // ==========================================
+    // CREATE ANOTHER OFFERING FOR EXISTING SUBJECT
+    // ==========================================
 
-      showSuccess('Subject offering created successfully.')
+    const currentSubjectId = Number(
+      formData.value.subject_id,
+    )
+
+    const currentAcademicYearId = Number(
+      formData.value.academic_year_id,
+    )
+
+    await createSubjectOffering.mutateAsync(payload)
+
+    showSuccess('Subject offering created successfully.')
+
+    // Reset only Year Level, Major and Semester.
+    // Preserve selected Subject and Academic Year.
+    formData.value = {
+      ...getEmptySubjectOfferingForm(),
+      academic_year_id: currentAcademicYearId,
+      subject_id: currentSubjectId,
     }
 
-    showModal.value = false
-    editingId.value = null
+    // Keep lockedSubject unchanged.
+    // This keeps the selected subject visible in the form.
 
-    lockedSubject.value = null
-    subjectDraft.value = null
-    isSubjectDraft.value = false
-
-    formData.value = getEmptySubjectOfferingForm()
     currentPage.value = 1
+
+    // Keep the modal open for the next offering.
+    showModal.value = true
+
+    return
+
   } catch (error: unknown) {
-    console.error('Failed to save subject offering:', error)
+    console.error('Subject offering save error:', error)
 
     showError(
       error instanceof Error
         ? error.message
-        : 'Unable to save subject offering. Please try again.',
+        : 'Failed to save subject offering.',
     )
   }
 }
@@ -704,24 +739,17 @@ function handlePageChange(page: number) {
 }
 </script>
 
-
 <template>
   <section class="subject-offerings-page space-y-6">
 
     <!-- PAGE HEADING -->
-    <header class="page-heading">
-      <div class="heading-content">
-        <div class="heading-icon">
-          <Sparkles :size="22" />
-        </div>
-
-        <div>
-          <h1>Subject Offerings</h1>
-          <p>
-            Manage subjects assigned to academic years, year levels, majors and semesters.
-          </p>
-        </div>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <h1>Subject Offerings</h1>
       </div>
+
+      <BaseBackButton to="/admin/academics" />
     </header>
 
     <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
@@ -738,8 +766,6 @@ function handlePageChange(page: number) {
         </div>
 
         <div class="list-header-actions">
-
-          <!-- TOTAL COUNT: TOP RIGHT -->
           <div class="total-count">
             <span>Total Offerings</span>
             <strong>{{ totalSubjectOfferings }}</strong>
@@ -747,7 +773,7 @@ function handlePageChange(page: number) {
         </div>
       </div>
 
-      <!-- SEARCH + FILTERS: ONE LINE -->
+      <!-- SEARCH + FILTERS -->
       <form
         class="filters-toolbar"
         @submit.prevent="handleSearch"
@@ -889,42 +915,28 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADING */
+/* PAGE HEADER */
 
-.page-heading {
-  margin-bottom: 16px;
-}
-
-.heading-content {
+.page-header {
   display: flex;
   align-items: center;
-  gap: 13px;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
-.heading-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid #e8ddff;
-  border-radius: 13px;
-  background: #f2ecff;
-  color: #8233f4;
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 
-.heading-content h1 {
+.page-header h1 {
   margin: 0;
-  color: #302744;
-  font-size: 25px;
-  font-weight: 750;
-}
-
-.heading-content p {
-  margin: 5px 0 0;
-  color: #8a849b;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: clamp(28px, 2.7vw, 36px);
 }
 
 /* LIST CARD */
@@ -1143,8 +1155,8 @@ function handlePageChange(page: number) {
 }
 
 @media (max-width: 640px) {
-  .heading-content h1 {
-    font-size: 22px;
+  .page-header {
+    flex-wrap: wrap;
   }
 
   .list-header {

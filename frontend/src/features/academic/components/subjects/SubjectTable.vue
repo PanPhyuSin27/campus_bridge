@@ -1,8 +1,10 @@
+
 <script setup lang="ts">
 import {
   Pencil,
   Trash2,
   BookOpen,
+  Plus,
 } from '@lucide/vue'
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
@@ -25,21 +27,18 @@ const emit = defineEmits<{
   edit: [subject: Subject]
   delete: [subject: Subject]
   page: [page: number]
+  addOffering: [subject: Subject]
 }>()
 </script>
 
 <template>
   <div class="subject-table">
-
-    <!-- LOADING -->
     <div v-if="loading" class="loading-state">
       <div class="loading-spinner"></div>
       <p>Loading subjects...</p>
     </div>
 
     <template v-else>
-
-      <!-- EMPTY STATE -->
       <div v-if="subjects.length === 0" class="empty-wrapper">
         <BaseEmptyState
           title="No Subjects Found"
@@ -51,16 +50,15 @@ const emit = defineEmits<{
         </BaseEmptyState>
       </div>
 
-      <!-- SUBJECT TABLE -->
       <template v-else>
         <div class="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Subject</th>
-                <th>Subject Code</th>
-                <th>Description</th>
-                <th>Created Date</th>
+                <th class="subject-column">Subject</th>
+                <th class="code-column">Subject Code</th>
+                <th class="description-column">Description</th>
+                <th class="date-column">Created Date</th>
                 <th class="actions-heading">Actions</th>
               </tr>
             </thead>
@@ -70,39 +68,42 @@ const emit = defineEmits<{
                 v-for="subject in subjects"
                 :key="subject.id"
               >
-                <!-- SUBJECT NAME -->
                 <td>
                   <div class="subject-name">
                     <span class="subject-icon">
                       <BookOpen :size="17" />
                     </span>
-
                     <span>{{ subject.subject_name }}</span>
                   </div>
                 </td>
 
-                <!-- SUBJECT CODE -->
                 <td>
                   <span class="subject-code">
                     {{ subject.subject_code }}
                   </span>
                 </td>
 
-                <!-- DESCRIPTION -->
                 <td>
                   <span class="description-text">
                     {{ subject.description || '—' }}
                   </span>
                 </td>
 
-                <!-- CREATED DATE -->
                 <td>
                   {{ formatSubjectDate(subject.created_at) }}
                 </td>
 
-                <!-- ACTIONS -->
-                <td>
+                <td class="actions-cell">
                   <div class="action-buttons">
+                    <BaseButton
+                      variant="outline"
+                      size="sm"
+                      @click="emit('addOffering', subject)"
+                    >
+                      <Plus :size="15" />
+                      Add Offering
+                    </BaseButton>
+
                     <BaseButton
                       variant="ghost"
                       size="sm"
@@ -127,7 +128,6 @@ const emit = defineEmits<{
           </table>
         </div>
 
-        <!-- PAGINATION -->
         <div class="pagination">
           <p>
             Showing page {{ pagination.current_page }}
@@ -163,6 +163,7 @@ const emit = defineEmits<{
 <style scoped>
 .subject-table {
   width: 100%;
+  min-width: 0;
 }
 
 .table-wrapper {
@@ -172,24 +173,53 @@ const emit = defineEmits<{
 
 table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
+
+/* COLUMN WIDTHS */
+
+.subject-column {
+  width: 22%;
+}
+
+.code-column {
+  width: 15%;
+}
+
+.description-column {
+  width: 22%;
+}
+
+.date-column {
+  width: 15%;
+}
+
+.actions-heading {
+  width: 26%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* TABLE HEADER */
 
 thead {
   background: #faf8ff;
 }
 
 th {
-  padding: 14px 16px;
+  padding: 14px 12px;
   color: #817993;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 
+/* TABLE BODY */
+
 td {
-  padding: 15px 16px;
+  padding: 15px 12px;
   border-top: 1px solid #f0edf6;
   color: #5e566f;
   font-size: 13px;
@@ -208,6 +238,12 @@ tbody tr:hover {
   gap: 10px;
   color: #302744;
   font-weight: 700;
+  min-width: 0;
+}
+
+.subject-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .subject-icon {
@@ -237,7 +273,7 @@ tbody tr:hover {
 
 .description-text {
   display: inline-block;
-  max-width: 240px;
+  max-width: 100%;
   overflow: hidden;
   color: #817993;
   text-overflow: ellipsis;
@@ -246,14 +282,17 @@ tbody tr:hover {
 
 /* ACTIONS */
 
-.actions-heading {
-  text-align: center;
+.actions-cell {
+  width: 26%;
+  padding: 10px 6px;
+  white-space: nowrap;
 }
 
 .action-buttons {
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 4px;
 }
 
 /* PAGINATION */
@@ -305,9 +344,13 @@ tbody tr:hover {
   animation: spin 0.8s linear infinite;
 }
 
+/* EMPTY STATE */
+
 .empty-wrapper {
   padding: 15px 0;
 }
+
+/* ANIMATION */
 
 @keyframes spin {
   to {
@@ -315,7 +358,17 @@ tbody tr:hover {
   }
 }
 
+/* RESPONSIVE */
+
 @media (max-width: 640px) {
+  .table-wrapper {
+    overflow-x: auto;
+  }
+
+  table {
+    min-width: 1000px;
+  }
+
   .pagination {
     align-items: flex-start;
     flex-direction: column;

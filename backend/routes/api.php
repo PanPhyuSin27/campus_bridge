@@ -99,6 +99,12 @@ Route::prefix('v1/admin')
         // Create Student
         Route::post('/students', [UserController::class, 'store']);
 
+        // Create Student with Academic Enrollment
+        Route::post(
+            '/students/with-enrollment',
+            [UserController::class, 'storeWithEnrollment']
+        );
+
         // Get Students
         Route::get('/students', [UserController::class, 'index']);
 

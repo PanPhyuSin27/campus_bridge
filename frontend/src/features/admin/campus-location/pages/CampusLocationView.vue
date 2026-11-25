@@ -353,19 +353,14 @@ async function handleDeactivate(location: CampusLocation) {
 
 <template>
   <section class="campus-locations-page space-y-6">
+    
     <!-- Page Heading -->
-    <header class="page-heading">
-      <div class="heading-content">
-        <div class="heading-icon">
-          <MapPin :size="22" />
-        </div>
-
-        <div>
-          <h1>Campus Locations</h1>
-          <p>
-            Manage and organize your institution's campus locations.
-          </p>
-        </div>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ADMINISTRATION</p>
+        <h1 id="campus-locations-title">
+          Campus Locations
+        </h1>
       </div>
     </header>
 
@@ -498,39 +493,32 @@ async function handleDeactivate(location: CampusLocation) {
   color: #302744;
 }
 
-.page-heading {
-  margin-bottom: 16px;
-}
-
-.heading-content {
+.page-header {
   display: flex;
   align-items: center;
-  gap: 13px;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
-.heading-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid #e8ddff;
-  border-radius: 13px;
-  background: #f2ecff;
-  color: #8233f4;
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 
-.heading-content h1 {
+.page-header h1 {
   margin: 0;
-  color: #302744;
-  font-size: 25px;
-  font-weight: 750;
+  font-size: clamp(28px, 2.7vw, 36px);
 }
 
-.heading-content p {
-  margin: 5px 0 0;
-  color: #8a849b;
-  font-size: 13px;
+@media (max-width: 760px) {
+  .page-header {
+    align-items: flex-start;
+  }
 }
 
 .stats-grid {

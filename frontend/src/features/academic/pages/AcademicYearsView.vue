@@ -9,6 +9,7 @@ import {
   Layers,
 } from '@lucide/vue'
 
+import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -281,22 +282,15 @@ function handlePageChange(page: number) {
 
 <template>
   <section class="academic-years-page space-y-6">
-
+  
     <!-- PAGE HEADING -->
-    <header class="page-heading">
-
-      <div class="heading-content">
-        <div class="heading-icon">
-          <CalendarRange :size="22" />
-        </div>
-
-        <div>
-          <h1>Academic Years</h1>
-          <p>
-            Manage and organize your institution's academic years.
-          </p>
-        </div>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <h1>Academic Years</h1>
       </div>
+
+      <BaseBackButton to="/admin/academics" />
     </header>
 
     <!-- PAGE MESSAGE -->
@@ -435,70 +429,28 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADING */
+/* PAGE HEADER - SAME AS ADMIN STUDENT VIEW */
 
-.page-heading {
-  margin-bottom: 16px;
-}
-
-.breadcrumb-text {
+.page-header {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 0 0 17px;
-  color: #8a849b;
-  font-size: 13px;
-  font-weight: 500;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
-.breadcrumb-text span {
-  color: #c2bbd0;
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 
-.breadcrumb-text a {
-  color: #8a849b;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.breadcrumb-text a:hover {
-  color: #7138e5;
-}
-
-.breadcrumb-text .breadcrumb-current {
-  color: #7138e5;
-  font-weight: 700;
-}
-
-.heading-content {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.heading-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid #e8ddff;
-  border-radius: 13px;
-  background: #f2ecff;
-  color: #8233f4;
-}
-
-.heading-content h1 {
+.page-header h1 {
   margin: 0;
-  color: #302744;
-  font-size: 25px;
-  font-weight: 750;
-}
-
-.heading-content p {
-  margin: 5px 0 0;
-  color: #8a849b;
-  font-size: 13px;
+  font-size: clamp(28px, 2.7vw, 36px);
 }
 
 /* MESSAGES */
@@ -685,9 +637,9 @@ function handlePageChange(page: number) {
 }
 
 @media (max-width: 640px) {
-  .heading-content h1 {
-    font-size: 22px;
-  }
+  .page-header {
+  flex-wrap: wrap;
+}
 
   .stats-grid {
     grid-template-columns: 1fr;

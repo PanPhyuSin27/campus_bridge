@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   Plus,
@@ -9,6 +9,7 @@ import {
   Layers,
 } from '@lucide/vue'
 
+import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -18,16 +19,23 @@ import { usePageMessage } from '@/composables/usePageMessage'
 
 import SubjectForm from '../components/subjects/SubjectForm.vue'
 import SubjectTable from '../components/subjects/SubjectTable.vue'
+import SubjectOfferingForm from '../components/subject-offerings/SubjectOfferingForm.vue'
 
 import { useSubjects } from '../queries/subject.queries'
+import { useAcademicYears } from '../queries/academicYear.queries'
 
 import {
   useUpdateSubject,
   useDeleteSubject,
 } from '../mutations/subject.mutations'
 
+import {
+  useCreateSubjectOffering,
+  useCreateSubjectWithOffering,
+} from '../mutations/subjectOffering.mutations'
+
 import { getEmptySubjectForm } from '../utils/subject.utils'
-import { useRouter } from 'vue-router'
+import { getEmptySubjectOfferingForm } from '../utils/subjectOffering.utils'
 
 import type {
   Subject,
@@ -36,13 +44,13 @@ import type {
   PaginationMeta,
 } from '../interfaces/subject.interface'
 
+import type {
+  SubjectOfferingFormData,
+} from '../interfaces/subjectOffering.interface'
+
 // ==========================================
 // GLOBAL PAGE MESSAGE
 // ==========================================
-
-const router = useRouter()
-
-const SUBJECT_DRAFT_KEY = 'campus-bridge-subject-draft'
 
 const {
   showSuccess,
@@ -58,11 +66,24 @@ const {
 const search = ref('')
 const currentPage = ref(1)
 
+// Subject Modal
 const showModal = ref(false)
 const editingId = ref<number | null>(null)
 
 const formData = ref<SubjectFormData>(
   getEmptySubjectForm(),
+)
+
+// Subject Offering Modal
+const showOfferingModal = ref(false)
+
+const subjectDraft = ref<SubjectFormData | null>(null)
+
+// null means the Subject has not been created yet.
+const existingSubjectId = ref<number | null>(null)
+
+const offeringFormData = ref<SubjectOfferingFormData>(
+  getEmptySubjectOfferingForm(),
 )
 
 // ==========================================
@@ -100,6 +121,50 @@ const loading = computed(
 )
 
 // ==========================================
+// ACADEMIC YEARS
+// ==========================================
+
+const {
+  data: academicYearsData,
+  isPending: academicYearsLoading,
+} = useAcademicYears({ per_page: 100 })
+
+const academicYears = computed(
+  () => academicYearsData.value?.data ?? [],
+)
+
+function isActiveYear(value: unknown): boolean {
+  return (
+    value === true ||
+    value === 1 ||
+    value === '1' ||
+    value === 'true'
+  )
+}
+
+const activeAcademicYear = computed(
+  () =>
+    academicYears.value.find(
+      (year) => isActiveYear(year.is_active),
+    ) ?? null,
+)
+
+// Automatically select active academic year.
+watch(
+  activeAcademicYear,
+  (year) => {
+    if (
+      year &&
+      showOfferingModal.value &&
+      !offeringFormData.value.academic_year_id
+    ) {
+      offeringFormData.value.academic_year_id = year.id
+    }
+  },
+  { immediate: true },
+)
+
+// ==========================================
 // QUERY ERROR
 // ==========================================
 
@@ -120,9 +185,14 @@ watch(error, (queryError) => {
 const updateSubject = useUpdateSubject()
 const deleteSubject = useDeleteSubject()
 
+const createSubjectOffering = useCreateSubjectOffering()
+const createSubjectWithOffering = useCreateSubjectWithOffering()
+
 const saving = computed(
   () =>
-    updateSubject.isPending.value,
+    updateSubject.isPending.value ||
+    createSubjectOffering.isPending.value ||
+    createSubjectWithOffering.isPending.value,
 )
 
 // ==========================================
@@ -137,26 +207,38 @@ const modalTitle = computed(() =>
 
 const submitLabel = computed(() =>
   editingId.value === null
-    ? 'Create Subject'
+    ? 'Continue to Offering'
     : 'Update Subject',
 )
 
+const lockedSubject = computed(() => {
+  if (!subjectDraft.value) return null
+
+  return {
+    subject_code: subjectDraft.value.subject_code,
+    subject_name: subjectDraft.value.subject_name,
+  }
+})
+
 // ==========================================
-// CREATE MODAL
+// CREATE SUBJECT MODAL
 // ==========================================
 
 function openCreateModal() {
-  sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
-
   editingId.value = null
+
   formData.value = getEmptySubjectForm()
 
+  subjectDraft.value = null
+  existingSubjectId.value = null
+
   clearMessages()
+
   showModal.value = true
 }
 
 // ==========================================
-// EDIT MODAL
+// EDIT SUBJECT MODAL
 // ==========================================
 
 function openEditModal(subject: Subject) {
@@ -174,7 +256,7 @@ function openEditModal(subject: Subject) {
 }
 
 // ==========================================
-// CLOSE MODAL
+// CLOSE SUBJECT MODAL
 // ==========================================
 
 function closeModal() {
@@ -182,16 +264,36 @@ function closeModal() {
 
   showModal.value = false
 
-  if (editingId.value === null) {
-    sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
-  }
-
   editingId.value = null
   formData.value = getEmptySubjectForm()
 }
 
 // ==========================================
-// CREATE / UPDATE
+// OPEN OFFERING MODAL FOR NEW SUBJECT
+// ==========================================
+
+function openOfferingForNewSubject(
+  subject: SubjectFormData,
+) {
+  subjectDraft.value = {
+    subject_code: subject.subject_code,
+    subject_name: subject.subject_name,
+    description: subject.description,
+  }
+
+  existingSubjectId.value = null
+
+  offeringFormData.value = {
+    ...getEmptySubjectOfferingForm(),
+    academic_year_id: activeAcademicYear.value?.id ?? 0,
+  }
+
+  showModal.value = false
+  showOfferingModal.value = true
+}
+
+// ==========================================
+// CREATE / UPDATE SUBJECT
 // ==========================================
 
 async function submitForm() {
@@ -212,7 +314,6 @@ async function submitForm() {
   }
 
   try {
-    // UPDATE EXISTING SUBJECT
     if (editingId.value !== null) {
       await updateSubject.mutateAsync({
         id: editingId.value,
@@ -224,42 +325,229 @@ async function submitForm() {
       showModal.value = false
       editingId.value = null
       formData.value = getEmptySubjectForm()
+
       currentPage.value = 1
 
       return
     }
 
-    // CREATE MODE: SAVE ONLY AS TEMPORARY DRAFT
-    sessionStorage.setItem(
-      SUBJECT_DRAFT_KEY,
-      JSON.stringify(payload),
-    )
-
-    // Close Subject Modal
-    showModal.value = false
-
-    // Go to Subject Offerings Page
-    await router.push({
-      name: 'admin-subject-offerings',
-      query: {
-        open: 'create',
-        draft: '1',
-      },
-    })
+    // Keep the new Subject temporarily.
+    // The backend creates it together with the first offering.
+    openOfferingForNewSubject(payload)
 
   } catch (error: unknown) {
-    console.error('Failed to continue:', error)
+    console.error('Failed to submit subject:', error)
 
     showError(
       error instanceof Error
         ? error.message
-        : 'Unable to continue. Please try again.',
+        : 'Unable to save subject. Please try again.',
     )
   }
 }
 
 // ==========================================
-// DELETE
+// OPEN OFFERING FOR EXISTING SUBJECT
+// ==========================================
+
+function handleAddOffering(subject: Subject) {
+  clearMessages()
+
+  subjectDraft.value = {
+    subject_code: subject.subject_code,
+    subject_name: subject.subject_name,
+    description: subject.description ?? '',
+  }
+
+  existingSubjectId.value = subject.id
+
+  offeringFormData.value = {
+    ...getEmptySubjectOfferingForm(),
+    academic_year_id: activeAcademicYear.value?.id ?? 0,
+    subject_id: subject.id,
+  }
+
+  showOfferingModal.value = true
+}
+
+// ==========================================
+// RESET OFFERING FIELDS FOR ANOTHER OFFERING
+// ==========================================
+
+function prepareAnotherOffering() {
+  offeringFormData.value = {
+    ...getEmptySubjectOfferingForm(),
+
+    // Preserve the selected Academic Year.
+    academic_year_id:
+      offeringFormData.value.academic_year_id,
+
+    // Reuse the same Subject.
+    subject_id: existingSubjectId.value ?? 0,
+  }
+
+  clearError()
+}
+
+// ==========================================
+// FINISH OFFERING WORKFLOW
+// ==========================================
+
+function finishOfferingWorkflow() {
+  showOfferingModal.value = false
+  showModal.value = false
+
+  subjectDraft.value = null
+  existingSubjectId.value = null
+
+  formData.value = getEmptySubjectForm()
+  offeringFormData.value = getEmptySubjectOfferingForm()
+
+  editingId.value = null
+  currentPage.value = 1
+}
+
+// ==========================================
+// SUBMIT SUBJECT + OFFERING
+// ==========================================
+
+async function submitOfferingForm() {
+  clearError()
+
+  if (
+    existingSubjectId.value === null &&
+    !subjectDraft.value
+  ) {
+    showError('Subject information is missing.')
+    return
+  }
+
+  const {
+    academic_year_id,
+    year_level_id,
+    major_id,
+    semester_id,
+  } = offeringFormData.value
+
+  if (
+    !academic_year_id ||
+    !year_level_id ||
+    !major_id ||
+    !semester_id
+  ) {
+    showError('Please complete all required offering fields.')
+    return
+  }
+
+  const offeringData = {
+    academic_year_id,
+    year_level_id,
+    major_id,
+    semester_id,
+  }
+
+  try {
+    // CASE 1: CREATE NEW SUBJECT + FIRST OFFERING
+    if (existingSubjectId.value === null) {
+      if (!subjectDraft.value) return
+
+      const createdOffering =
+        await createSubjectWithOffering.mutateAsync({
+          subject: {
+            subject_code: subjectDraft.value.subject_code,
+            subject_name: subjectDraft.value.subject_name,
+            description: subjectDraft.value.description,
+          },
+          offering: offeringData,
+        })
+
+      // IMPORTANT:
+      // Save the created Subject ID.
+      // All additional offerings will reuse this ID.
+      existingSubjectId.value = createdOffering.subject.id
+
+      showSuccess(
+        'Subject and first offering created successfully.',
+      )
+    }
+
+    // CASE 2: CREATE ANOTHER OFFERING FOR THE SAME SUBJECT
+    else {
+      await createSubjectOffering.mutateAsync({
+        ...offeringData,
+        subject_id: existingSubjectId.value,
+      })
+
+      showSuccess('Subject offering created successfully.')
+    }
+
+    // Ask after every successful offering.
+    const createAnother = window.confirm(
+      'Subject Offering Created Successfully!\n\n' +
+      'The subject has been successfully added. ' +
+      'Would you like to offer this subject to another major?',
+    )
+
+    if (createAnother) {
+      // Keep Subject ID and Subject details.
+      // Reset Year Level, Major and Semester.
+      prepareAnotherOffering()
+
+      // Keep the Offering Modal open.
+      showOfferingModal.value = true
+
+      return
+    }
+
+    // User selected No.
+    finishOfferingWorkflow()
+
+  } catch (error: unknown) {
+    console.error('Failed to create subject offering:', error)
+
+    showError(
+      error instanceof Error
+        ? error.message
+        : 'Unable to create subject and offering. Please try again.',
+    )
+  }
+}
+
+// ==========================================
+// CANCEL OFFERING MODAL
+// ==========================================
+
+function cancelOffering() {
+  if (saving.value) return
+
+  showOfferingModal.value = false
+
+  // If this is a new Subject that has not been saved,
+  // return to Subject Form with previous data.
+  if (
+    existingSubjectId.value === null &&
+    subjectDraft.value
+  ) {
+    formData.value = {
+      subject_code: subjectDraft.value.subject_code,
+      subject_name: subjectDraft.value.subject_name,
+      description: subjectDraft.value.description,
+    }
+
+    showModal.value = true
+
+    return
+  }
+
+  // Existing Subject or already-created Subject.
+  subjectDraft.value = null
+  existingSubjectId.value = null
+
+  offeringFormData.value = getEmptySubjectOfferingForm()
+}
+
+// ==========================================
+// DELETE SUBJECT
 // ==========================================
 
 async function handleDelete(subject: Subject) {
@@ -303,31 +591,6 @@ function handleSearch() {
   currentPage.value = 1
 }
 
-// to open the subject Draft
-onMounted(() => {
-  const savedDraft = sessionStorage.getItem(SUBJECT_DRAFT_KEY)
-
-  if (!savedDraft) return
-
-  try {
-    const draft = JSON.parse(savedDraft) as SubjectFormData
-
-    editingId.value = null
-
-    formData.value = {
-      subject_code: draft.subject_code ?? '',
-      subject_name: draft.subject_name ?? '',
-      description: draft.description ?? '',
-    }
-
-    clearMessages()
-    showModal.value = true
-  } catch (error) {
-    console.error('Unable to restore subject draft:', error)
-    sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
-  }
-})
-
 // ==========================================
 // PAGINATION
 // ==========================================
@@ -341,19 +604,13 @@ function handlePageChange(page: number) {
   <section class="academic-years-page space-y-6">
 
     <!-- PAGE HEADING -->
-    <header class="page-heading">
-      <div class="heading-content">
-        <div class="heading-icon">
-          <BookOpen :size="22" />
-        </div>
-
-        <div>
-          <h1>Subjects</h1>
-          <p>
-            Manage and organize your institution's subjects.
-          </p>
-        </div>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <h1>Subjects</h1>
       </div>
+
+      <BaseBackButton to="/admin/academics" />
     </header>
 
     <!-- GLOBAL PAGE MESSAGE -->
@@ -451,7 +708,6 @@ function handlePageChange(page: number) {
         </BaseButton>
       </form>
 
-      <!-- TABLE -->
       <SubjectTable
         :subjects="subjects"
         :loading="loading"
@@ -459,11 +715,12 @@ function handlePageChange(page: number) {
         @edit="openEditModal"
         @delete="handleDelete"
         @page="handlePageChange"
+        @add-offering="handleAddOffering"
       />
 
     </BaseCard>
 
-    <!-- CREATE / EDIT MODAL -->
+    <!-- CREATE / EDIT SUBJECT MODAL -->
     <BaseModal
       v-model="showModal"
       :title="modalTitle"
@@ -478,6 +735,26 @@ function handlePageChange(page: number) {
       />
     </BaseModal>
 
+    <!-- SUBJECT OFFERING MODAL -->
+    <BaseModal
+      v-model="showOfferingModal"
+      title="Create Subject Offering"
+      @close="cancelOffering"
+    >
+      <SubjectOfferingForm
+        v-model="offeringFormData"
+        :loading="saving || academicYearsLoading"
+        :locked-subject="lockedSubject"
+        :submit-label="
+          existingSubjectId === null
+            ? 'Create Subject and Offering'
+            : 'Create Subject Offering'
+        "
+        @submit="submitOfferingForm"
+        @cancel="cancelOffering"
+      />
+    </BaseModal>
+
   </section>
 </template>
 
@@ -488,70 +765,28 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADING */
+/* PAGE HEADER */
 
-.page-heading {
-  margin-bottom: 16px;
-}
-
-.breadcrumb-text {
+.page-header {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 0 0 17px;
-  color: #8a849b;
-  font-size: 13px;
-  font-weight: 500;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
-.breadcrumb-text span {
-  color: #c2bbd0;
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
 }
 
-.breadcrumb-text a {
-  color: #8a849b;
-  text-decoration: none;
-  transition: color 0.2s ease;
-}
-
-.breadcrumb-text a:hover {
-  color: #7138e5;
-}
-
-.breadcrumb-text .breadcrumb-current {
-  color: #7138e5;
-  font-weight: 700;
-}
-
-.heading-content {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.heading-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid #e8ddff;
-  border-radius: 13px;
-  background: #f2ecff;
-  color: #8233f4;
-}
-
-.heading-content h1 {
+.page-header h1 {
   margin: 0;
-  color: #302744;
-  font-size: 25px;
-  font-weight: 750;
-}
-
-.heading-content p {
-  margin: 5px 0 0;
-  color: #8a849b;
-  font-size: 13px;
+  font-size: clamp(28px, 2.7vw, 36px);
 }
 
 /* STATISTICS */
@@ -714,8 +949,8 @@ function handlePageChange(page: number) {
 }
 
 @media (max-width: 640px) {
-  .heading-content h1 {
-    font-size: 22px;
+  .page-header {
+    flex-wrap: wrap;
   }
 
   .stats-grid {

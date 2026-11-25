@@ -1,11 +1,9 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
 import {
   Search,
-  ClipboardList,
   RotateCcw,
 } from '@lucide/vue'
 
@@ -45,9 +43,14 @@ import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
 // PROPS
 // ==========================================
 
-const props = defineProps<{
-  student: Pick<AdminStudent, 'id' | 'name' | 'email'> | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    student?: Pick<AdminStudent, 'id' | 'name' | 'email'> | null
+  }>(),
+  {
+    student: null,
+  },
+)
 
 const emit = defineEmits<{
   cancel: []
@@ -127,18 +130,22 @@ const semesters = computed(
 const filters = computed<StudentEnrollmentFilters>(() => ({
   search: search.value.trim() || undefined,
   status: statusFilter.value || undefined,
+
   year_level_id:
     yearLevelFilter.value !== ''
       ? Number(yearLevelFilter.value)
       : undefined,
+
   major_id:
     majorFilter.value !== ''
       ? Number(majorFilter.value)
       : undefined,
+
   semester_id:
     semesterFilter.value !== ''
       ? Number(semesterFilter.value)
       : undefined,
+
   page: currentPage.value,
   per_page: 10,
 }))
@@ -170,9 +177,6 @@ const loading = computed(
 // ==========================================
 // TOTAL ENROLLMENTS
 // ==========================================
-
-// Total matching enrollments from API pagination metadata.
-// This is not limited to the current page.
 
 const totalEnrollments = computed(
   () => pagination.value.total,
@@ -210,23 +214,61 @@ const saving = computed(
 // EDIT MODAL
 // ==========================================
 
-const modalTitle = computed(
-  () => 'Edit Student Enrollment',
+const modalTitle = computed(() =>
+  editingId.value !== null
+    ? 'Edit Student Enrollment'
+    : 'Add Student Enrollment',
 )
 
-const submitLabel = computed(
-  () => 'Update Enrollment',
+const submitLabel = computed(() =>
+  editingId.value !== null
+    ? 'Update Enrollment'
+    : 'Add Enroll',
 )
+
+const modalStudent = computed(() => {
+  if (editingId.value !== null) {
+    const enrollment = enrollments.value.find(
+      item => item.id === editingId.value,
+    )
+
+    return {
+      id: enrollment?.user?.id ?? 0,
+      name: enrollment?.user?.name ?? '',
+      email: enrollment?.user?.email ?? '',
+    }
+  }
+
+  return props.student
+})
+
+function openCreateModal() {
+  if (!props.student?.id) {
+    showError('Please create a student before creating an enrollment.')
+    return
+  }
+
+  editingId.value = null
+
+  formData.value = {
+    ...getEmptyStudentEnrollmentForm(),
+    user_id: Number(props.student.id),
+    status: 'active',
+  }
+
+  clearMessages()
+  showModal.value = true
+}
 
 function openEditModal(enrollment: StudentEnrollment) {
   editingId.value = enrollment.id
 
   formData.value = {
-    user_id: enrollment.user?.id ?? 0,
-    academic_year_id: enrollment.academic_year?.id ?? 0,
-    year_level_id: enrollment.year_level?.id ?? 0,
-    major_id: enrollment.major?.id ?? 0,
-    semester_id: enrollment.semester?.id ?? 0,
+    user_id: Number(enrollment.user?.id ?? 0),
+    academic_year_id: Number(enrollment.academic_year?.id ?? 0),
+    year_level_id: Number(enrollment.year_level?.id ?? 0),
+    major_id: Number(enrollment.major?.id ?? 0),
+    semester_id: Number(enrollment.semester?.id ?? 0),
     status: enrollment.status,
   }
 
@@ -281,16 +323,7 @@ function getApiErrorMessage(error: unknown): string {
 async function submitForm() {
   clearError()
 
-  const validationError =
-    validateStudentEnrollmentForm(formData.value)
-
-  if (validationError) {
-    showError(validationError)
-    return
-  }
-
-  // CREATE requires a student from Student Management.
-  if (editingId.value === null && !props.student) {
+  if (editingId.value === null && !props.student?.id) {
     showError('Please create a student before creating an enrollment.')
     return
   }
@@ -298,21 +331,30 @@ async function submitForm() {
   const payload: StudentEnrollmentFormData = {
     user_id:
       editingId.value !== null
-        ? formData.value.user_id
-        : props.student!.id,
+        ? Number(formData.value.user_id)
+        : Number(props.student!.id),
 
     academic_year_id: Number(formData.value.academic_year_id),
     year_level_id: Number(formData.value.year_level_id),
     major_id: Number(formData.value.major_id),
     semester_id: Number(formData.value.semester_id),
 
-    // Keep the existing status when editing.
-    // New enrollments always start as active.
     status:
       editingId.value !== null
         ? formData.value.status
         : 'active',
   }
+
+  const validationError =
+    validateStudentEnrollmentForm(payload)
+
+  if (validationError) {
+    console.error('Enrollment validation failed:', payload)
+    showError(validationError)
+    return
+  }
+
+  console.log('Enrollment payload:', payload)
 
   try {
     if (editingId.value !== null) {
@@ -338,7 +380,7 @@ async function submitForm() {
       emit('completed')
     }
   } catch (error: unknown) {
-    console.error('Failed to save student enrollment:', error)
+    console.error('Failed to save enrollment:', error)
     showError(getApiErrorMessage(error))
   }
 }
@@ -416,30 +458,22 @@ function handlePageChange(page: number) {
 <template>
   <section class="student-enrollments-page space-y-6">
 
-    <!-- PAGE HEADING -->
-    <header class="page-heading">
-      <div class="heading-content">
-        <div class="heading-icon">
-          <ClipboardList :size="22" />
-        </div>
+    
+<!-- Page Heading -->
 
-        <div>
-          <h1>Student Enrollments</h1>
-          <p>
-            Manage student academic enrollment records, academic years,
-            year levels, majors and semesters.
-          </p>
-        </div>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ADMINISTRATION</p>
+        <h1 id="campus-locations-title">
+          Student Enrollments
+        </h1>
       </div>
     </header>
 
-    <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
     <BasePageMessage />
 
-    <!-- ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
 
-      <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
           <h2>Student Enrollment List</h2>
@@ -448,22 +482,28 @@ function handlePageChange(page: number) {
           </p>
         </div>
 
-        <!-- TOTAL ENROLLMENTS -->
         <div class="list-header-actions">
           <div class="total-count">
             <span>Total Enrollments</span>
             <strong>{{ totalEnrollments }}</strong>
           </div>
+
+          <button
+            v-if="student"
+            type="button"
+            class="add-enroll-button"
+            @click="openCreateModal"
+          >
+            + Add Enroll
+          </button>
         </div>
       </div>
 
-      <!-- SEARCH + FILTERS -->
       <form
         class="filters-toolbar"
         @submit.prevent="handleSearch"
       >
 
-        <!-- SEARCH INPUT -->
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -474,7 +514,6 @@ function handlePageChange(page: number) {
           />
         </div>
 
-        <!-- STATUS FILTER -->
         <div class="filter-group">
           <select
             v-model="statusFilter"
@@ -490,7 +529,6 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
-        <!-- YEAR LEVEL FILTER -->
         <div class="filter-group">
           <select
             v-model="yearLevelFilter"
@@ -510,7 +548,6 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
-        <!-- MAJOR FILTER -->
         <div class="filter-group">
           <select
             v-model="majorFilter"
@@ -530,7 +567,6 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
-        <!-- SEMESTER FILTER -->
         <div class="filter-group">
           <select
             v-model="semesterFilter"
@@ -550,7 +586,6 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
-        <!-- SEARCH BUTTON -->
         <button
           type="submit"
           class="search-button"
@@ -559,7 +594,6 @@ function handlePageChange(page: number) {
           Search
         </button>
 
-        <!-- CLEAR BUTTON -->
         <button
           type="button"
           class="clear-filter-button"
@@ -571,7 +605,6 @@ function handlePageChange(page: number) {
 
       </form>
 
-      <!-- TABLE -->
       <StudentEnrollmentTable
         :enrollments="enrollments"
         :loading="loading"
@@ -583,7 +616,6 @@ function handlePageChange(page: number) {
 
     </BaseCard>
 
-    <!-- EDIT MODAL ONLY -->
     <BaseModal
       v-model="showModal"
       :title="modalTitle"
@@ -591,14 +623,10 @@ function handlePageChange(page: number) {
     >
       <StudentEnrollmentForm
         v-model="formData"
-        :student="{
-          id: enrollments.find(item => item.id === editingId)?.user.id ?? 0,
-          name: enrollments.find(item => item.id === editingId)?.user.name ?? '',
-          email: enrollments.find(item => item.id === editingId)?.user.email ?? '',
-        }"
+        :student="modalStudent"
         :loading="saving"
         :submit-label="submitLabel"
-        :is-editing="true"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -608,7 +636,34 @@ function handlePageChange(page: number) {
 </template>
 
 <style scoped>
-/* PAGE */
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: clamp(28px, 2.7vw, 36px);
+}
+
+@media (max-width: 760px) {
+  .page-header {
+    align-items: flex-start;
+  }
+}
 
 .student-enrollments-page {
   width: 100%;
@@ -616,53 +671,11 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADING */
-
-.page-heading {
-  margin-bottom: 16px;
-}
-
-.heading-content {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.heading-icon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-  place-items: center;
-  border: 1px solid #e8ddff;
-  border-radius: 13px;
-  background: #f2ecff;
-  color: #8233f4;
-}
-
-.heading-content h1 {
-  margin: 0;
-  color: #302744;
-  font-size: 25px;
-  font-weight: 750;
-}
-
-.heading-content p {
-  margin: 5px 0 0;
-  color: #8a849b;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-/* LIST CARD */
-
 .academic-list-card {
   width: 100%;
   min-width: 0;
   margin-top: 12px;
 }
-
-/* LIST HEADER */
 
 .list-header {
   display: flex;
@@ -688,8 +701,6 @@ function handlePageChange(page: number) {
   color: #8a849b;
   font-size: 12px;
 }
-
-/* TOTAL ENROLLMENTS */
 
 .list-header-actions {
   display: flex;
@@ -725,7 +736,29 @@ function handlePageChange(page: number) {
   font-weight: 750;
 }
 
-/* FILTER TOOLBAR */
+.add-enroll-button {
+  display: inline-flex;
+  height: 39px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 15px;
+  border: 1px solid #7138e5;
+  border-radius: 9px;
+  background: #7138e5;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.add-enroll-button:hover {
+  background: #5e2bc5;
+  border-color: #5e2bc5;
+}
 
 .filters-toolbar {
   display: grid;
@@ -742,8 +775,6 @@ function handlePageChange(page: number) {
   width: 100%;
   margin-bottom: 20px;
 }
-
-/* SEARCH INPUT */
 
 .search-input-wrapper {
   display: flex;
@@ -779,8 +810,6 @@ function handlePageChange(page: number) {
   color: #aaa3b8;
 }
 
-/* FILTER DROPDOWNS */
-
 .filter-group {
   width: 100%;
   min-width: 0;
@@ -810,8 +839,6 @@ function handlePageChange(page: number) {
   box-shadow: 0 0 0 3px #8233f41a;
 }
 
-/* SEARCH AND CLEAR BUTTONS */
-
 .search-button,
 .clear-filter-button {
   display: inline-flex;
@@ -839,8 +866,6 @@ function handlePageChange(page: number) {
   background: #f7f2ff;
   color: #8233f4;
 }
-
-/* RESPONSIVE */
 
 @media (max-width: 1200px) {
   .filters-toolbar {
@@ -874,10 +899,6 @@ function handlePageChange(page: number) {
 }
 
 @media (max-width: 640px) {
-  .heading-content h1 {
-    font-size: 22px;
-  }
-
   .list-header {
     align-items: flex-start;
     flex-direction: column;
