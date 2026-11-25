@@ -204,6 +204,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: UserRound,
         label: 'My Profile',
+        routeName: 'profile',
       },
     ],
   },

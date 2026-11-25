@@ -17,6 +17,9 @@ class MeController extends Controller
      */
     public function __invoke(Request $request) : AuthUserResource
     {
-         return new AuthUserResource($request->user());
+        $user = $request->user();
+        $user->loadMissing('studentProfile');
+
+        return new AuthUserResource($user);
     }
 }

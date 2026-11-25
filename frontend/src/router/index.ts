@@ -46,6 +46,15 @@ const router = createRouter({
             title: 'Dashboard',
           },
         },
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () =>
+            import('../features/profile/pages/MyProfilePage.vue'),
+          meta: {
+            title: 'My Profile',
+          },
+        },
 
         // ACADEMIC ROUTES
         

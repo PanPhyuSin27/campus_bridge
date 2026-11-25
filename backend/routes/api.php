@@ -140,6 +140,11 @@ Route::prefix('v1/profile')
     ->middleware(['auth:sanctum', 'active'])
     ->group(function () {
 
+        Route::put('/', [
+            ProfileController::class,
+            'updateBio',
+        ])->name('api.v1.profile.bio.update');
+
         Route::post('/avatar', [
             ProfileController::class,
             'uploadAvatar',

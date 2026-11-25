@@ -2,6 +2,7 @@
 
 namespace App\Services\Profile;
 
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Http\UploadedFile;
@@ -77,5 +78,14 @@ class ProfileService
             'student_profile' => $profile->refresh(),
             'avatar_url' => $uploadedImage['secure_url'],
         ];
+    }
+
+    public function updateBio(User $user, ?string $bio): StudentProfile
+    {
+        $profile = $user->studentProfile()->firstOrFail();
+        $profile->bio = $bio;
+        $profile->saveOrFail();
+
+        return $profile->refresh();
     }
 }

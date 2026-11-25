@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ChevronDown, CircleUserRound, LogOut, UserRound } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
+import { useLogout } from '@/modules/auth/composables/useLogout'
 
 withDefaults(
   defineProps<{
@@ -17,9 +19,14 @@ const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const menu = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
+const {
+  mutate: logout,
+  isPending: isLoggingOut,
+  isError: logoutFailed,
+} = useLogout()
 
 function getMenuItems() {
-  return menu.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []
+  return menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? []
 }
 
 async function setOpen(open: boolean, focusFirstItem = false) {
@@ -35,6 +42,12 @@ function toggleMenu() {
   void setOpen(!isOpen.value, !isOpen.value)
 }
 
+function handleSignOut(): void {
+  if (!isLoggingOut.value) {
+    logout()
+  }
+}
+
 function focusMenuItem(index: number) {
   const items = getMenuItems()
   if (items.length === 0) return
@@ -45,7 +58,7 @@ function focusMenuItem(index: number) {
 
 function onMenuKeydown(event: KeyboardEvent) {
   const items = Array.from(getMenuItems())
-  const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement)
+  const currentIndex = items.indexOf(document.activeElement as HTMLElement)
 
   switch (event.key) {
     case 'ArrowDown':
@@ -120,14 +133,30 @@ onBeforeUnmount(() => {
       aria-label="Account options"
       @keydown="onMenuKeydown"
     >
-      <button class="menu-item" type="button" role="menuitem" aria-disabled="true" tabindex="-1">
+      <RouterLink
+        class="menu-item"
+        role="menuitem"
+        :to="{ name: 'profile' }"
+        @click="setOpen(false)"
+      >
         <UserRound :size="16" aria-hidden="true" />
         <span>My Profile</span>
-      </button>
-      <button class="menu-item" type="button" role="menuitem" aria-disabled="true" tabindex="-1">
+      </RouterLink>
+      <button
+        class="menu-item"
+        :class="{ 'menu-item--disabled': isLoggingOut }"
+        type="button"
+        role="menuitem"
+        :aria-disabled="isLoggingOut ? 'true' : undefined"
+        :disabled="isLoggingOut"
+        @click="handleSignOut"
+      >
         <LogOut :size="16" aria-hidden="true" />
-        <span>Sign Out</span>
+        <span>{{ isLoggingOut ? 'Signing out…' : 'Sign Out' }}</span>
       </button>
+      <p v-if="logoutFailed" class="menu-error" role="alert">
+        Could not sign out. Please try again.
+      </p>
     </div>
   </div>
 </template>
@@ -220,10 +249,28 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   text-align: left;
-  cursor: not-allowed;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: #f5f1ff;
+}
+
+.menu-item--disabled {
+  color: var(--muted);
+  cursor: wait;
   opacity: 0.55;
+}
+
+.menu-error {
+  margin: 5px 9px 7px;
+  color: #ae2b40;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .menu-item svg {
