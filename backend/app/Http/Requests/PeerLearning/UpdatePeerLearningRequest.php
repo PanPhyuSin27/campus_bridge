@@ -68,17 +68,6 @@ class UpdatePeerLearningRequest extends FormRequest
                 'date_format:H:i',
                 'after:preferred_start_time',
             ],
-<<<<<<< HEAD
-=======
-
-            'online_link' => [
-                'sometimes',
-                'nullable',
-                'url',
-                'max:2048',
-                'required_if:preferred_mode,online',
-            ],
->>>>>>> c6389ac693544cf6c13045c6ad7fca8769033fcb
         ];
     }
 

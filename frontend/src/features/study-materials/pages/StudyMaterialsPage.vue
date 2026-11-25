@@ -286,11 +286,10 @@ function openPreview(material: StudyMaterial): void {
             <BaseButton
               variant="ghost"
               size="sm"
-              title="Preview material"
               :aria-label="`Preview ${material.title}`"
               @click="openPreview(material)"
             >
-              <Eye :size="15" aria-hidden="true" />
+              <Eye :size="15" aria-hidden="true" /> Preview
             </BaseButton>
           </template>
           <template #actions>

@@ -22,11 +22,10 @@ const emit = defineEmits<{
       <BaseButton
         size="sm"
         variant="ghost"
-        title="Preview material"
         :aria-label="`Preview ${material.title}`"
         @click="emit('preview', material)"
       >
-        <Eye :size="15" aria-hidden="true" />
+        <Eye :size="15" aria-hidden="true" />Preview
       </BaseButton>
     </template>
     <template #actions>

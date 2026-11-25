@@ -37,8 +37,10 @@ function formatDate(value: string): string {
       <p v-if="request.description">{{ request.description }}</p>
     </div>
 
-    <div class="feed-card-meta">
-      <span class="request-mode">{{ request.preferred_mode.replace('_', ' ') }}</span>
+    <div
+      v-if="request.preferred_start_date || (request.preferred_start_time && request.preferred_end_time)"
+      class="feed-card-schedule"
+    >
       <span v-if="request.preferred_start_date" class="schedule-item">
         <CalendarDays :size="14" aria-hidden="true" />
         {{ formatDate(request.preferred_start_date) }}
@@ -55,10 +57,14 @@ function formatDate(value: string): string {
       </span>
     </div>
 
+    <div class="feed-card-meta">
+      <span class="request-mode">{{ request.preferred_mode.replace('_', ' ') }}</span>
+    </div>
+
     <footer class="feed-card-actions">
       <BaseButton variant="ghost" size="sm" @click="emit('view', request)">
         <Eye :size="15" aria-hidden="true" />
-        View Details
+        Details
       </BaseButton>
     </footer>
   </article>
@@ -69,13 +75,14 @@ function formatDate(value: string): string {
   display: flex;
   min-width: 0;
   height: 100%;
+  min-height: 300px;
   flex-direction: column;
   gap: 14px;
   padding: 18px;
-  border: 1px solid #e9e3f7;
-  border-radius: 15px;
-  background: linear-gradient(160deg, #fff, #fcfaff);
-  box-shadow: 0 7px 20px #2617480a;
+  border: 1px solid #e6e1f2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 22px #2413440a;
 }
 
 .feed-card-top,
@@ -137,19 +144,27 @@ function formatDate(value: string): string {
 }
 
 .feed-card-copy h2 {
+  display: -webkit-box;
+  overflow: hidden;
   margin: 0;
   color: var(--text);
   font-size: 16px;
   line-height: 1.4;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .feed-card-copy p {
+  display: -webkit-box;
+  overflow: hidden;
   margin: 7px 0 0;
   color: var(--muted);
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .feed-card-meta {
@@ -162,12 +177,29 @@ function formatDate(value: string): string {
   font-size: 11px;
 }
 
+.feed-card-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid #eee9f8;
+  border-radius: 11px;
+  background: #faf8ff;
+  color: #716b88;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .request-mode {
   text-transform: capitalize;
 }
 
 .schedule-item {
-  display: inline-flex;
+  display: flex;
+  min-height: 20px;
   align-items: center;
   gap: 5px;
   overflow-wrap: anywhere;

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
+  CalendarDays,
+  Clock3,
   Eye,
   FileText,
   Handshake,
@@ -360,20 +362,30 @@ function formatDate(value: string | null): string {
             <h3>{{ request.title }}</h3>
             <p v-if="request.description">{{ request.description }}</p>
           </div>
+          <div
+            v-if="request.preferred_start_date || (request.preferred_start_time && request.preferred_end_time)"
+            class="request-card-schedule"
+          >
+            <span v-if="request.preferred_start_date" class="request-schedule-item">
+              <CalendarDays :size="14" aria-hidden="true" />
+              {{ request.preferred_start_date }}
+              <template v-if="request.preferred_end_date">
+                to {{ request.preferred_end_date }}
+              </template>
+            </span>
+            <span
+              v-if="request.preferred_start_time && request.preferred_end_time"
+              class="request-schedule-item"
+            >
+              <Clock3 :size="14" aria-hidden="true" />
+              {{ request.preferred_start_time }} to {{ request.preferred_end_time }}
+            </span>
+          </div>
           <div class="request-details">
             <div class="request-meta">
               <span class="request-mode">
                 {{ request.preferred_mode.replace('_', ' ') }}
               </span>
-              <span v-if="request.preferred_start_date" class="request-schedule">
-                {{ request.preferred_start_date }}
-                <template v-if="request.preferred_end_date">
-                  to {{ request.preferred_end_date }}
-              </template>
-              <template v-if="request.preferred_start_time && request.preferred_end_time">
-                · {{ request.preferred_start_time }}–{{ request.preferred_end_time }}
-              </template>
-            </span>
               <span v-if="request.preferred_availability" class="request-schedule">
                 {{ request.preferred_availability }}
               </span>
@@ -653,7 +665,7 @@ function formatDate(value: string | null): string {
 
 .request-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -663,18 +675,18 @@ function formatDate(value: string | null): string {
 .request-list li {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 14px;
   min-width: 0;
   height: 100%;
+  min-height: 300px;
   padding: 18px;
-  border: 1px solid #e9e3f7;
-  border-radius: 15px;
-  background: linear-gradient(160deg, #fff, #fcfaff);
-  box-shadow: 0 7px 20px #2617480a;
+  border: 1px solid #e6e1f2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 22px #2413440a;
 }
 
-.request-card-top,
-.request-details {
+.request-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -715,22 +727,32 @@ function formatDate(value: string | null): string {
 }
 
 .request-copy h3 {
+  display: -webkit-box;
+  overflow: hidden;
   margin: 0;
   color: var(--text);
   font-size: 14px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .request-copy p {
+  display: -webkit-box;
+  overflow: hidden;
   margin: 6px 0 0;
   color: var(--muted);
   overflow-wrap: anywhere;
   line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .request-details {
-  justify-content: space-between;
+  display: flex;
   align-items: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 12px;
   min-width: 0;
@@ -746,6 +768,36 @@ function formatDate(value: string | null): string {
   align-items: center;
   gap: 6px 12px;
   min-width: 0;
+}
+
+.request-card-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid #eee9f8;
+  border-radius: 11px;
+  background: #faf8ff;
+  color: #716b88;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.request-schedule-item {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.request-schedule-item svg {
+  flex: none;
+  color: #8a5be0;
 }
 
 .request-mode {
@@ -940,12 +992,6 @@ function formatDate(value: string | null): string {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-}
-
-@media (max-width: 760px) {
-  .request-list {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 760px) {
