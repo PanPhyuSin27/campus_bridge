@@ -29,6 +29,7 @@ import {
   UserRound,
   Users,
   UserRoundPlus,
+  Store,
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
@@ -127,18 +128,22 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: ShoppingCart,
         label: 'Browse Marketplace',
+        routeName: 'marketplace',
       },
       {
         icon: Package,
         label: 'My Listings',
+        routeName: 'seller-requests',
       },
       {
         icon: Inbox,
         label: 'Item Requests',
+        routeName: 'my-requests',
       },
       {
         icon: Heart,
         label: 'Wishlist (Demo)',
+        routeName: 'saved-listings',
       },
     ],
   },
@@ -234,6 +239,11 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-student-enrollments',
     },
     {
+      icon: Store,
+      label: 'Marketplace Categories',
+      routeName: 'admin-marketplace-categories',
+    },
+    {
       icon: Building2,
       label: 'Academic Management',
       routeName: 'admin-academics',
@@ -255,9 +265,7 @@ const adminGroup: NavigationGroup = {
 // ==========================================
 
 const navigationGroups = computed(() =>
-  props.variant === 'admin'
-    ? [adminGroup]
-    : studentGroups,
+  props.variant === 'admin' ? [adminGroup] : studentGroups,
 )
 </script>
 
@@ -270,12 +278,7 @@ const navigationGroups = computed(() =>
   >
     <!-- BRAND -->
     <div class="brand">
-      <span
-        class="brand-icon"
-        aria-hidden="true"
-      >
-        ◆
-      </span>
+      <span class="brand-icon" aria-hidden="true">◆</span>
 
       CampusBridge
     </div>
@@ -283,6 +286,7 @@ const navigationGroups = computed(() =>
     <!-- NAVIGATION -->
     <nav class="sidebar-nav">
 
+      <!-- SCROLLABLE NAVIGATION CONTENT -->
       <div class="navigation-content">
         <section
           v-for="group in navigationGroups"

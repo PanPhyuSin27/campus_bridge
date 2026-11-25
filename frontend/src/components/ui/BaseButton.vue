@@ -1,22 +1,22 @@
 <script setup lang="ts">
-type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'green'
-type ButtonSize = 'default' | 'sm'
-type ButtonType = 'button' | 'submit' | 'reset'
+type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "green";
+type ButtonSize = "default" | "sm";
+type ButtonType = "button" | "submit" | "reset";
 
 withDefaults(
   defineProps<{
-    variant?: ButtonVariant
-    size?: ButtonSize
-    type?: ButtonType
-    disabled?: boolean
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    type?: ButtonType;
+    disabled?: boolean;
   }>(),
   {
-    variant: 'primary',
-    size: 'default',
-    type: 'button',
+    variant: "primary",
+    size: "default",
+    type: "button",
     disabled: false,
   },
-)
+);
 </script>
 
 <template>
@@ -25,6 +25,7 @@ withDefaults(
     :class="[`base-button--${variant}`, `base-button--${size}`]"
     :type="type"
     :disabled="disabled"
+    v-bind="$attrs"
   >
     <slot />
   </button>

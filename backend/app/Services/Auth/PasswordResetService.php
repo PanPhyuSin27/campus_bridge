@@ -15,13 +15,18 @@ use Illuminate\Validation\ValidationException;
 class PasswordResetService
 {
 
-    public function sendOtp(string $email): void
+
+    public function sendOtp(string $email): string
     {
         $user = User::where('email', $email)->first();
 
-        // Do not reveal whether the email exists
+        // Generate expiry time (5 minutes)
+        $expiresAt = now()->addMinutes(5);
+
+        // Do not reveal whether the email exists.
+        // Return the same response structure for unknown emails.
         if (!$user) {
-            return;
+            return $expiresAt->toISOString();
         }
 
         // Generate a 6-digit OTP
@@ -32,7 +37,7 @@ class PasswordResetService
             ['email' => $email],
             [
                 'otp' => Hash::make($otp),
-                'expires_at' => now()->addMinutes(5),
+                'expires_at' => $expiresAt,
                 'attempts' => 0,
             ]
         );
@@ -47,6 +52,56 @@ class PasswordResetService
         Mail::to($email)->send(
             new PasswordOtpMail($otp)
         );
+
+        // Return expiry time to controller
+        return $expiresAt->toISOString();
+    }
+
+    public function verifyOtp(string $email, string $otp): void
+    {
+        $status = DB::transaction(function () use ($email, $otp) {
+            $record = PasswordResetOtp::where('email', $email)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$record) {
+                return 'invalid';
+            }
+
+            if ($record->expires_at->isPast()) {
+                return 'expired';
+            }
+
+            if ($record->attempts >= 5) {
+                return 'too_many_attempts';
+            }
+
+            if (!Hash::check($otp, $record->otp)) {
+                $record->increment('attempts');
+
+                return 'invalid';
+            }
+
+            return 'valid';
+        });
+
+        if ($status === 'expired') {
+            throw ValidationException::withMessages([
+                'otp' => ['OTP has expired. Please request a new OTP.'],
+            ]);
+        }
+
+        if ($status === 'too_many_attempts') {
+            throw ValidationException::withMessages([
+                'otp' => ['Too many attempts. Please request a new OTP.'],
+            ]);
+        }
+
+        if ($status !== 'valid') {
+            throw ValidationException::withMessages([
+                'otp' => ['Invalid OTP.'],
+            ]);
+        }
     }
 
     /**

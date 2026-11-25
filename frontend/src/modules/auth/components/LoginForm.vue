@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -52,39 +53,53 @@ const onSubmit = handleSubmit(async (values) => {
 
     authStatus.value = 'Login successful! Redirecting...'
 
-    // Navigate to Dashboard
+    // Redirect to the requested page if valid
     const redirect = route.query.redirect
+
     const destination =
-      typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+      typeof redirect === 'string' &&
+      redirect.startsWith('/') &&
+      !redirect.startsWith('//')
         ? redirect
-        : '/'
+        : response.user.role === 'admin'
+          ? '/admin/dashboard'
+          : '/dashboard'
+
     await router.replace(destination)
-    const targetRoute = response.user.role === 'admin' ? '/admin/dashboard' : '/dashboard'
-    await router.replace(targetRoute)
+  } catch (error: unknown) {
+    console.error('Login Error:', error)
 
-  } catch (error) {
-  console.error('Login Error:', error)
+    if (axios.isAxiosError(error)) {
+      console.error('Status:', error.response?.status)
+      console.error('Response:', error.response?.data)
 
-  if (axios.isAxiosError(error)) {
-    console.error('Status:', error.response?.status)
-    console.error('Response:', error.response?.data)
+      const status = error.response?.status
 
-    authStatus.value =
-      error.response?.data?.message ??
-      error.message ??
-      'Unable to connect to the server.'
-  } else {
-    authStatus.value = 'An unexpected error occurred.'
+      if (status === 401 || status === 403) {
+        authStatus.value =
+          'Unable to sign in. Check your credentials or account status.'
+      } else if (status === 422) {
+        authStatus.value = 'Please check your email and password.'
+      } else {
+        authStatus.value =
+          error.response?.data?.message ??
+          'Unable to connect to the server. Please try again.'
+      }
+    } else {
+      authStatus.value = 'An unexpected error occurred.'
+    }
   }
-}
 })
 </script>
+
 <template>
- <form class="login-form" novalidate @submit.prevent="onSubmit">
+  <form class="login-form" novalidate @submit.prevent="onSubmit">
     <div class="form-field">
       <label for="login-email">University email</label>
+
       <div class="input-wrap" :class="{ 'input-wrap--invalid': errors.email }">
         <Mail class="field-icon" :size="18" aria-hidden="true" />
+
         <input
           id="login-email"
           v-model="email"
@@ -100,15 +115,26 @@ const onSubmit = handleSubmit(async (values) => {
           :aria-describedby="errors.email ? 'login-email-error' : undefined"
         />
       </div>
-      <p v-if="errors.email" id="login-email-error" class="field-error" role="alert">
+
+      <p
+        v-if="errors.email"
+        id="login-email-error"
+        class="field-error"
+        role="alert"
+      >
         {{ errors.email }}
       </p>
     </div>
 
     <div class="form-field">
       <label for="login-password">Password</label>
-      <div class="input-wrap" :class="{ 'input-wrap--invalid': errors.password }">
+
+      <div
+        class="input-wrap"
+        :class="{ 'input-wrap--invalid': errors.password }"
+      >
         <LockKeyhole class="field-icon" :size="18" aria-hidden="true" />
+
         <input
           id="login-password"
           v-model="password"
@@ -119,8 +145,11 @@ const onSubmit = handleSubmit(async (values) => {
           placeholder="Enter your password"
           required
           :aria-invalid="Boolean(errors.password)"
-          :aria-describedby="errors.password ? 'login-password-error' : undefined"
+          :aria-describedby="
+            errors.password ? 'login-password-error' : undefined
+          "
         />
+
         <button
           class="password-toggle"
           type="button"
@@ -132,27 +161,30 @@ const onSubmit = handleSubmit(async (values) => {
           <Eye v-else :size="18" aria-hidden="true" />
         </button>
       </div>
-      <p v-if="errors.password" id="login-password-error" class="field-error" role="alert">
+
+      <p
+        v-if="errors.password"
+        id="login-password-error"
+        class="field-error"
+        role="alert"
+      >
         {{ errors.password }}
       </p>
     </div>
 
-    <p
-  v-if="authStatus"
-  class="auth-status"
-  role="status"
-  aria-live="polite"
->
-  {{ authStatus }}
-</p>
+    <p v-if="authStatus" class="auth-status" role="status" aria-live="polite">
+      {{ authStatus }}
+    </p>
 
-    <BaseButton
-  class="login-submit"
-  type="submit"
-  :disabled="isBusy"
->
-  {{ isBusy ? 'Signing in...' : 'Sign in' }}
-</BaseButton>
+    <BaseButton class="login-submit" type="submit" :disabled="isBusy">
+      {{ isBusy ? 'Signing in...' : 'Sign in' }}
+    </BaseButton>
+
+    <div class="forgot-link">
+      <RouterLink to="/forgot-password">
+        Forgot password?
+      </RouterLink>
+    </div>
   </form>
 </template>
 
@@ -259,5 +291,22 @@ const onSubmit = handleSubmit(async (values) => {
 :deep(.login-submit) {
   width: 100%;
   min-height: 48px;
+}
+
+.forgot-link {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.forgot-link a {
+  color: var(--purple);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.forgot-link a:hover {
+  text-decoration: underline;
 }
 </style>
