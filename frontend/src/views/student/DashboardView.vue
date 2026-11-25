@@ -4,8 +4,10 @@ import {
   Bell,
   BookOpen,
   Building2,
-  GraduationCap,
+
+  GraduationCap,  
   Handshake,
+
   Inbox,
   MapPin,
   PackagePlus,

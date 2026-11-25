@@ -3,12 +3,15 @@ import { watch } from "vue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
+
 import BaseButton from "@/components/ui/BaseButton.vue";
+
 import {
   DEFAULT_STUDENT_PASSWORD,
   ROLL_NUMBER_PREFIX,
   UNIVERSITY_EMAIL_DOMAIN,
 } from "@/constants/campus";
+
 import type { CreateStudentPayload } from "@/features/admin/api/adminStudents.api";
 
 const props = defineProps<{
@@ -20,7 +23,13 @@ const emit = defineEmits<{
   submit: [payload: CreateStudentPayload];
 }>();
 
-const normalizeEmailUsername = (value: string | null | undefined): string => {
+// ==========================================
+// EMAIL NORMALIZATION
+// ==========================================
+
+const normalizeEmailUsername = (
+  value: string | null | undefined,
+): string => {
   const trimmed = (value ?? "").trim();
 
   if (!trimmed.includes("@")) {
@@ -31,6 +40,10 @@ const normalizeEmailUsername = (value: string | null | undefined): string => {
 
   return localPart.trim();
 };
+
+// ==========================================
+// VALIDATION
+// ==========================================
 
 const emailUsernameSchema = z
   .string()
@@ -43,7 +56,10 @@ const emailUsernameSchema = z
   .refine((value) => {
     const raw = value ?? "";
     const [localPart = ""] = raw.split("@");
-    const normalized = raw.includes("@") ? localPart.trim() : raw.trim();
+
+    const normalized = raw.includes("@")
+      ? localPart.trim()
+      : raw.trim();
 
     if (!normalized || !/^[A-Za-z0-9._-]+$/.test(normalized)) {
       return false;
@@ -64,7 +80,7 @@ const rollNumberSchema = z
   .trim()
   .min(1, "Enter the roll number.")
   .max(
-    50,
+    50 - ROLL_NUMBER_PREFIX.length,
     `Roll number must be ${50 - ROLL_NUMBER_PREFIX.length} digits or fewer.`,
   )
   .regex(
@@ -80,7 +96,16 @@ const formSchema = toTypedSchema(
   }),
 );
 
-const { defineField, errors, handleSubmit, resetForm } = useForm({
+// ==========================================
+// FORM
+// ==========================================
+
+const {
+  defineField,
+  errors,
+  handleSubmit,
+  resetForm,
+} = useForm({
   validationSchema: formSchema,
   initialValues: {
     name: "",
@@ -90,16 +115,29 @@ const { defineField, errors, handleSubmit, resetForm } = useForm({
 });
 
 const [name, nameAttrs] = defineField("name");
-const [emailUsername, emailUsernameAttrs] = defineField("emailUsername");
-const [rollNumber, rollNumberAttrs] = defineField("rollNumber");
 
-/** The roll number is prefixed automatically; the admin types digits only. */
+const [emailUsername, emailUsernameAttrs] =
+  defineField("emailUsername");
+
+const [rollNumber, rollNumberAttrs] =
+  defineField("rollNumber");
+
+// ==========================================
+// STUDENT NUMBER
+// ==========================================
+
 function buildStudentNumber(rawRollNumber: string): string {
-  return `${ROLL_NUMBER_PREFIX}${rollNumber.value.trim()}`;
+  return `${ROLL_NUMBER_PREFIX}${rawRollNumber.trim()}`;
 }
 
+// ==========================================
+// SUBMIT
+// ==========================================
+
 const onSubmit = handleSubmit((values) => {
-  const username = normalizeEmailUsername(values.emailUsername);
+  const username = normalizeEmailUsername(
+    values.emailUsername,
+  );
 
   emit("submit", {
     name: values.name,
@@ -110,20 +148,33 @@ const onSubmit = handleSubmit((values) => {
   });
 });
 
-// Keep the visible value free of anything non-numeric as the admin types.
+// ==========================================
+// ROLL NUMBER WATCH
+// ==========================================
+
 watch(rollNumber, (value) => {
   if (value && /\D/.test(value)) {
     rollNumber.value = value.replace(/\D/g, "");
   }
 });
 
+// ==========================================
+// EXPOSE RESET FORM
+// ==========================================
+
 defineExpose({ resetForm });
 </script>
 
 <template>
-  <form class="create-student-form" novalidate @submit="onSubmit">
+  <form
+    class="create-student-form"
+    novalidate
+    @submit="onSubmit"
+  >
+    <!-- FULL NAME -->
     <label class="form-field">
       <span>Full Name</span>
+
       <input
         v-model="name"
         v-bind="nameAttrs"
@@ -132,13 +183,20 @@ defineExpose({ resetForm });
         required
         :aria-invalid="Boolean(errors.name)"
       />
-      <small v-if="errors.name" class="field-error" role="alert">{{
-        errors.name
-      }}</small>
+
+      <small
+        v-if="errors.name"
+        class="field-error"
+        role="alert"
+      >
+        {{ errors.name }}
+      </small>
     </label>
 
+    <!-- UNIVERSITY EMAIL -->
     <label class="form-field">
       <span>University Email Username</span>
+
       <div class="email-input-group">
         <input
           v-model="emailUsername"
@@ -148,21 +206,33 @@ defineExpose({ resetForm });
           required
           :aria-invalid="Boolean(errors.emailUsername)"
         />
-        <span class="input-affix" aria-hidden="true">{{
-          UNIVERSITY_EMAIL_DOMAIN
-        }}</span>
+
+        <span class="input-affix" aria-hidden="true">
+          {{ UNIVERSITY_EMAIL_DOMAIN }}
+        </span>
       </div>
-      <small v-if="errors.emailUsername" class="field-error" role="alert">
+
+      <small
+        v-if="errors.emailUsername"
+        class="field-error"
+        role="alert"
+      >
         {{ errors.emailUsername }}
       </small>
     </label>
 
+    <!-- ROLL NUMBER -->
     <label class="form-field">
       <span>Roll No</span>
+
       <div class="email-input-group">
-        <span class="input-affix input-affix--lead" aria-hidden="true">{{
-          ROLL_NUMBER_PREFIX
-        }}</span>
+        <span
+          class="input-affix input-affix--lead"
+          aria-hidden="true"
+        >
+          {{ ROLL_NUMBER_PREFIX }}
+        </span>
+
         <input
           v-model="rollNumber"
           v-bind="rollNumberAttrs"
@@ -172,18 +242,35 @@ defineExpose({ resetForm });
           :aria-invalid="Boolean(errors.rollNumber)"
         />
       </div>
-      <small v-if="errors.rollNumber" class="field-error" role="alert">
+
+      <small
+        v-if="errors.rollNumber"
+        class="field-error"
+        role="alert"
+      >
         {{ errors.rollNumber }}
       </small>
     </label>
 
+    <!-- ACTIONS -->
     <footer class="form-actions">
-      <BaseButton type="submit" :disabled="props.submitting">
-        {{ props.submitting ? "Creating..." : "Create Student" }}
+      <BaseButton
+        type="submit"
+        :disabled="props.submitting"
+      >
+        {{
+          props.submitting
+            ? "Creating..."
+            : "Create Student"
+        }}
       </BaseButton>
     </footer>
 
-    <p v-if="props.successMessage" class="success-message" role="status">
+    <p
+      v-if="props.successMessage"
+      class="success-message"
+      role="status"
+    >
       {{ props.successMessage }}
     </p>
   </form>

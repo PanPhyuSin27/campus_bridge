@@ -3,20 +3,33 @@
 namespace App\Http\Requests\Academic;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreSemesterRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('name')) {
+            $name = strtolower(trim((string) $this->input('name')));
+
+            $names = [
+                'first' => 'First',
+                'first semester' => 'First Semester',
+                'second' => 'Second',
+                'second semester' => 'Second Semester',
+            ];
+
+            $this->merge([
+                'name' => $names[$name] ?? $this->input('name'),
+            ]);
+        }
+    }
+
     public function rules(): array
     {
         return [
@@ -24,15 +37,13 @@ class StoreSemesterRequest extends FormRequest
                 'required',
                 'string',
                 'max:30',
-                'unique:semesters,name',
-            ],
-
-            'sort_order' => [
-                'required',
-                'integer',
-                'min:1',
-                'max:255',
-                'unique:semesters,sort_order',
+                Rule::in([
+                    'First',
+                    'First Semester',
+                    'Second',
+                    'Second Semester',
+                ]),
+                Rule::unique('semesters', 'name'),
             ],
         ];
     }

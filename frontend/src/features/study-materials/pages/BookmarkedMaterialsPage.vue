@@ -119,7 +119,7 @@ async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void
 
 function formatDate(value: string | null | undefined): string {
   if (!value) return 'Date unavailable'
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value))
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value));
 }
 
 function formatFileSize(size: number): string {
