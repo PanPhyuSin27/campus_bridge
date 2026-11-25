@@ -78,16 +78,23 @@ class SubjectOfferingController extends RoutingController
         );
     }
 
-    /**
-     * Store a newly created subject offering.
-     */
     public function store(StoreSubjectOfferingRequest $request)
     {
         $this->authorize('create', SubjectOffering::class);
 
-        $subjectOffering = $this->service->create(
-            $request->validated()
-        );
+        $data = $request->validated();
+
+        if (isset($data['subject'])) {
+            $subjectOffering = $this->service->createWithSubject($data);
+        } else {
+            $subjectOffering = $this->service->create([
+                'subject_id' => $data['subject_id'],
+                'academic_year_id' => $data['academic_year_id'],
+                'year_level_id' => $data['year_level_id'],
+                'major_id' => $data['major_id'],
+                'semester_id' => $data['semester_id'],
+            ]);
+        }
 
         return (new SubjectOfferingResource($subjectOffering))
             ->response()

@@ -68,12 +68,15 @@ class StudentAcademicEnrollmentService
     ): StudentAcademicEnrollment {
         return DB::transaction(function () use ($enrollment, $data) {
 
-            $academicYearId = (int) (
-                $data['academic_year_id']
-                ?? $enrollment->academic_year_id
-            );
-
-            $this->validateActiveAcademicYear($academicYearId);
+            // Validate only when changing to another academic year
+            if (
+                isset($data['academic_year_id']) &&
+                (int) $data['academic_year_id'] !== (int) $enrollment->academic_year_id
+            ) {
+                $this->validateActiveAcademicYear(
+                    (int) $data['academic_year_id']
+                );
+            }
 
             return $this->enrollmentRepository->update(
                 $enrollment,

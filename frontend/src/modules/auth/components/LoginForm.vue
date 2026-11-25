@@ -1,93 +1,105 @@
+
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { useForm } from "vee-validate";
-import axios from "axios";
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useForm } from 'vee-validate'
+import axios from 'axios'
 
-import { Eye, EyeOff, Mail, LockKeyhole } from "@lucide/vue";
+import { Eye, EyeOff, Mail, LockKeyhole } from '@lucide/vue'
 
-import BaseButton from "../../../components/ui/BaseButton.vue";
-import { loginSchema } from "../schemas/loginSchema";
-import { useLogin } from "../composables/useLogin";
+import BaseButton from '../../../components/ui/BaseButton.vue'
+import { loginSchema } from '../schemas/loginSchema'
+import { useLogin } from '../composables/useLogin'
 
 // Vue Router
-const router = useRouter();
-const route = useRoute();
+const router = useRouter()
+const route = useRoute()
 
 // Password Visibility
-const showPassword = ref(false);
+const showPassword = ref(false)
 
 // Login Status Message
-const authStatus = ref("");
+const authStatus = ref('')
 
 // TanStack Query Login Mutation
-const login = useLogin();
+const login = useLogin()
 
 // VeeValidate + Zod
 const { defineField, errors, handleSubmit, isSubmitting } = useForm({
   validationSchema: loginSchema,
   initialValues: {
-    email: "",
-    password: "",
+    email: '',
+    password: '',
   },
-});
+})
 
-const [email, emailAttrs] = defineField("email");
-const [password, passwordAttrs] = defineField("password");
+const [email, emailAttrs] = defineField('email')
+const [password, passwordAttrs] = defineField('password')
 
 // Prevent Multiple Submissions
 const isBusy = computed(() => {
-  return isSubmitting.value || login.isPending.value;
-});
+  return isSubmitting.value || login.isPending.value
+})
 
 // Login Submission
 const onSubmit = handleSubmit(async (values) => {
-  authStatus.value = "";
+  authStatus.value = ''
 
   try {
     const response = await login.mutateAsync({
       email: values.email,
       password: values.password,
-    });
+    })
 
-    authStatus.value = "Login successful! Redirecting...";
+    authStatus.value = 'Login successful! Redirecting...'
 
-    // Navigate to Dashboard
-    const redirect = route.query.redirect;
+    // Redirect to the requested page if valid
+    const redirect = route.query.redirect
+
     const destination =
-      typeof redirect === "string" &&
-      redirect.startsWith("/") &&
-      !redirect.startsWith("//")
+      typeof redirect === 'string' &&
+      redirect.startsWith('/') &&
+      !redirect.startsWith('//')
         ? redirect
-        : "/";
-    await router.replace(destination);
-    const targetRoute =
-      response.user.role === "admin" ? "/admin/dashboard" : "/dashboard";
-    await router.replace(targetRoute);
-  } catch (error) {
+        : response.user.role === 'admin'
+          ? '/admin/dashboard'
+          : '/dashboard'
+
+    await router.replace(destination)
+  } catch (error: unknown) {
+    console.error('Login Error:', error)
+
     if (axios.isAxiosError(error)) {
-      const status = error.response?.status;
+      console.error('Status:', error.response?.status)
+      console.error('Response:', error.response?.data)
+
+      const status = error.response?.status
 
       if (status === 401 || status === 403) {
         authStatus.value =
-          "Unable to sign in. Check your credentials or account status.";
+          'Unable to sign in. Check your credentials or account status.'
       } else if (status === 422) {
-        authStatus.value = "Please check your email and password.";
+        authStatus.value = 'Please check your email and password.'
       } else {
-        authStatus.value = "Unable to connect to the server. Please try again.";
+        authStatus.value =
+          error.response?.data?.message ??
+          'Unable to connect to the server. Please try again.'
       }
     } else {
-      authStatus.value = "An unexpected error occurred.";
+      authStatus.value = 'An unexpected error occurred.'
     }
   }
-});
+})
 </script>
+
 <template>
-  <form class="login-form" novalidate @submit="onSubmit">
+  <form class="login-form" novalidate @submit.prevent="onSubmit">
     <div class="form-field">
       <label for="login-email">University email</label>
+
       <div class="input-wrap" :class="{ 'input-wrap--invalid': errors.email }">
         <Mail class="field-icon" :size="18" aria-hidden="true" />
+
         <input
           id="login-email"
           v-model="email"
@@ -103,6 +115,7 @@ const onSubmit = handleSubmit(async (values) => {
           :aria-describedby="errors.email ? 'login-email-error' : undefined"
         />
       </div>
+
       <p
         v-if="errors.email"
         id="login-email-error"
@@ -115,11 +128,13 @@ const onSubmit = handleSubmit(async (values) => {
 
     <div class="form-field">
       <label for="login-password">Password</label>
+
       <div
         class="input-wrap"
         :class="{ 'input-wrap--invalid': errors.password }"
       >
         <LockKeyhole class="field-icon" :size="18" aria-hidden="true" />
+
         <input
           id="login-password"
           v-model="password"
@@ -134,6 +149,7 @@ const onSubmit = handleSubmit(async (values) => {
             errors.password ? 'login-password-error' : undefined
           "
         />
+
         <button
           class="password-toggle"
           type="button"
@@ -145,6 +161,7 @@ const onSubmit = handleSubmit(async (values) => {
           <Eye v-else :size="18" aria-hidden="true" />
         </button>
       </div>
+
       <p
         v-if="errors.password"
         id="login-password-error"
@@ -160,11 +177,13 @@ const onSubmit = handleSubmit(async (values) => {
     </p>
 
     <BaseButton class="login-submit" type="submit" :disabled="isBusy">
-      {{ isBusy ? "Signing in..." : "Sign in" }}
+      {{ isBusy ? 'Signing in...' : 'Sign in' }}
     </BaseButton>
 
     <div class="forgot-link">
-      <RouterLink to="/forgot-password"> Forgot password? </RouterLink>
+      <RouterLink to="/forgot-password">
+        Forgot password?
+      </RouterLink>
     </div>
   </form>
 </template>
@@ -273,6 +292,7 @@ const onSubmit = handleSubmit(async (values) => {
   width: 100%;
   min-height: 48px;
 }
+
 .forgot-link {
   display: flex;
   justify-content: flex-end;

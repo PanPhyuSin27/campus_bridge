@@ -13,7 +13,14 @@ interface YearLevelRepositoryInterface
 
     public function create(array $data): YearLevel;
 
-    public function update(YearLevel $yearLevel, array $data): YearLevel;
+    public function update(
+        YearLevel $yearLevel,
+        array $data
+    ): YearLevel;
 
     public function delete(YearLevel $yearLevel): bool;
+
+    public function getNextSortOrder(): int;
+
+    public function finalYearExists(?int $ignoreId = null): bool;
 }

@@ -11,6 +11,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Routing\Controller;
+use App\Http\Requests\Admin\CreateStudentWithEnrollmentRequest;
+use App\Http\Resources\Academic\StudentEnrollmentResource;
+use App\Models\StudentAcademicEnrollment;
+use Illuminate\Support\Facades\Gate;
+
 
 class UserController extends Controller
 {
@@ -29,6 +34,22 @@ class UserController extends Controller
             'user' => new AuthUserResource($student),
         ], 201);
     }
+
+    
+    public function storeWithEnrollment(
+        CreateStudentWithEnrollmentRequest $request
+    ) {
+        $result = $this->userService->createStudentWithEnrollment(
+            $request->validated()
+        );
+
+        return response()->json([
+            'message' => 'Student and enrollment created successfully.',
+            'student' => new AuthUserResource($result['student']),
+            'enrollment' => $result['enrollment'],
+        ], 201);
+    }
+
 
     public function update(
         UpdateUserRequest $request,

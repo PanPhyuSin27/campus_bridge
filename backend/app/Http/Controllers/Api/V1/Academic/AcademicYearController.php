@@ -10,13 +10,10 @@ use App\Services\Academic\AcademicYearService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
-
-
 use Illuminate\Routing\Controller as RoutingController;
 
 class AcademicYearController extends RoutingController
 {
-
     use AuthorizesRequests;
 
     public function __construct(
@@ -57,6 +54,22 @@ class AcademicYearController extends RoutingController
     }
 
     /**
+     * Get the latest academic year's start date.
+     */
+    public function latestStartDate(): JsonResponse
+    {
+        $latestAcademicYear = AcademicYear::query()
+            ->orderByDesc('start_date')
+            ->first();
+
+        return response()->json([
+            'data' => [
+                'start_date' => $latestAcademicYear?->start_date,
+            ],
+        ]);
+    }
+
+    /**
      * Store a newly created academic year.
      */
     public function store(StoreAcademicYearRequest $request): JsonResponse
@@ -79,7 +92,11 @@ class AcademicYearController extends RoutingController
     {
         $academicYear = $this->service->findById($academicYear);
 
-        abort_if(!$academicYear, 404, 'Academic year not found.');
+        abort_if(
+            !$academicYear,
+            404,
+            'Academic year not found.'
+        );
 
         $this->authorize('view', $academicYear);
 
@@ -95,7 +112,18 @@ class AcademicYearController extends RoutingController
     ) {
         $academicYear = $this->service->findById($academicYear);
 
-        abort_if(!$academicYear, 404, 'Academic year not found.');
+        abort_if(
+            !$academicYear,
+            404,
+            'Academic year not found.'
+        );
+
+        // Prevent editing inactive academic years
+        abort_if(
+            !$academicYear->is_active,
+            403,
+            'Inactive academic years cannot be edited.'
+        );
 
         $this->authorize('update', $academicYear);
 
@@ -114,14 +142,12 @@ class AcademicYearController extends RoutingController
     {
         $academicYear = $this->service->findById($academicYear);
 
-        abort_if(!$academicYear, 404, 'Academic year not found.');
+        abort_if(
+            !$academicYear,
+            404,
+            'Academic year not found.'
+        );
 
-        $this->authorize('delete', $academicYear);
-
-        $this->service->delete($academicYear);
-
-        return response()->json([
-            'message' => 'Academic year deleted successfully.',
-        ]);
+        abort(403, 'Academic years cannot be deleted.');
     }
 }
