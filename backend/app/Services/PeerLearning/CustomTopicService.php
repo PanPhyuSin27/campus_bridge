@@ -12,13 +12,18 @@ class CustomTopicService
         protected CustomTopicRepositoryInterface $repository
     ) {}
 
-    public function getRecentShared(): Collection
+    public function getRecentShared(?int $viewerId = null): Collection
     {
-        return $this->repository->getRecentShared();
+        return $this->repository->getRecentShared($viewerId);
     }
 
     public function createForUser(int $userId, array $data): CustomTopic
     {
         return $this->repository->createForUser($userId, $data);
+    }
+
+    public function delete(CustomTopic $customTopic): bool
+    {
+        return $this->repository->delete($customTopic);
     }
 }

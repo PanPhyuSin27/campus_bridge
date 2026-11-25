@@ -66,6 +66,7 @@ class UserManagementService
     public function getAllStudents(): LengthAwarePaginator
     {
         return User::query()
+            ->with('studentProfile:id,user_id,student_number')
             ->where('role', 'student')
             ->latest()
             ->paginate(15);

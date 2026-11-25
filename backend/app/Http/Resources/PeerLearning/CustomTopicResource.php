@@ -14,6 +14,8 @@ class CustomTopicResource extends JsonResource
             'title' => $this->title,
             'subtitle' => $this->subtitle,
             'description' => $this->description,
+            'is_mine' => $request->user() !== null
+                && (int) $this->user_id === (int) $request->user()->getAuthIdentifier(),
         ];
     }
 }

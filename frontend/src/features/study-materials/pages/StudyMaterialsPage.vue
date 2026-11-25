@@ -33,7 +33,7 @@ function closeUploadDialog(): void {
 }
 
 function handleUploadSubmit(_payload: CreateStudyMaterialPayload): void {
-  uploadNotice.value = 'The upload form is ready. File upload will be connected next.'
+  closeUploadDialog()
 }
 </script>
 

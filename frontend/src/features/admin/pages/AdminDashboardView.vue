@@ -13,6 +13,7 @@ import {
 import { RouterLink } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
+import { useToast } from '@/composables/useToast'
 import {
   createStudent,
   fetchAllStudents,
@@ -21,9 +22,10 @@ import {
 import CreateStudentForm from '@/features/admin/components/CreateStudentForm.vue'
 
 const queryClient = useQueryClient()
+const toast = useToast()
 const createDialog = ref<HTMLDialogElement | null>(null)
+const createStudentFormRef = ref<{ resetForm: () => void } | null>(null)
 const formKey = ref(0)
-const showCreatedNotice = ref(false)
 
 const createMutation = useMutation({
   mutationFn: createStudent,
@@ -32,7 +34,8 @@ const createMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: ['admin-students'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard-students'] }),
     ])
-    showCreatedNotice.value = true
+    createStudentFormRef.value?.resetForm()
+    toast.success('Student account created successfully.')
   },
 })
 
@@ -67,7 +70,7 @@ const quickActions = [
 ]
 
 function openCreateDialog(): void {
-  showCreatedNotice.value = false
+  createStudentFormRef.value?.resetForm()
   createMutation.reset()
   createDialog.value?.showModal()
 }
@@ -79,6 +82,7 @@ function closeCreateDialog(): void {
 function handleDialogClose(): void {
   formKey.value += 1
   createMutation.reset()
+  createStudentFormRef.value?.resetForm()
 }
 
 function handleCreateStudent(payload: CreateStudentPayload): void {
@@ -120,10 +124,6 @@ const createErrorMessage = computed(() => {
       </div>
       <ShieldCheck class="hero-art" :size="72" stroke-width="1.7" aria-hidden="true" />
     </header>
-
-    <p v-if="showCreatedNotice" class="success-message" role="status">
-      Student account created successfully.
-    </p>
 
     <section class="stats" aria-label="Student statistics">
       <BaseCard v-if="isLoading" as="article" class="stat stat--loading">
@@ -234,6 +234,7 @@ const createErrorMessage = computed(() => {
         </p>
 
         <CreateStudentForm
+          ref="createStudentFormRef"
           :key="formKey"
           :submitting="createMutation.isPending.value"
           @submit="handleCreateStudent"

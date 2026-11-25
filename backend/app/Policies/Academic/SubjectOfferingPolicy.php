@@ -9,14 +9,12 @@ class SubjectOfferingPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === 'admin'
-            && $user->status === 'active';
+        return $this->canView($user);
     }
 
     public function view(User $user, SubjectOffering $subjectOffering): bool
     {
-        return $user->role === 'admin'
-            && $user->status === 'active';
+        return $this->canView($user);
     }
 
     public function create(User $user): bool
@@ -35,7 +33,13 @@ class SubjectOfferingPolicy
     {
         return $user->role === 'admin'
             && $user->status === 'active'
-            && !$subjectOffering->studyMaterials()->exists()
-            && !$subjectOffering->peerLearningRequests()->exists();
+            && ! $subjectOffering->studyMaterials()->exists()
+            && ! $subjectOffering->peerLearningRequests()->exists();
+    }
+
+    private function canView(User $user): bool
+    {
+        return in_array($user->role, ['admin', 'student'], true)
+            && $user->status === 'active';
     }
 }

@@ -21,6 +21,23 @@ class IndexPeerLearningRequest extends FormRequest
                 'nullable',
                 'in:open,matched,closed,cancelled',
             ],
+            'academic_year_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:academic_years,id',
+            ],
+            'year_level_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:year_levels,id',
+            ],
+            'topic_type' => [
+                'sometimes',
+                'nullable',
+                'in:custom,official',
+            ],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ];
     }

@@ -7,7 +7,9 @@ use Illuminate\Database\Eloquent\Collection;
 
 interface CustomTopicRepositoryInterface
 {
-    public function getRecentShared(): Collection;
+    public function getRecentShared(?int $viewerId = null): Collection;
 
     public function createForUser(int $userId, array $data): CustomTopic;
+
+    public function delete(CustomTopic $customTopic): bool;
 }

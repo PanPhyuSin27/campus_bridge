@@ -3,24 +3,24 @@
 
 use Illuminate\Support\Facades\Route;
 
-// ==========================================
+// ==================================================
 // AUTH CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\ForgotPasswordController;
 
-// ==========================================
+// ==================================================
 // ADMIN CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
 
-// ==========================================
+// ==================================================
 // ACADEMIC CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
@@ -29,30 +29,29 @@ use App\Http\Controllers\Api\V1\Academic\SubjectController;
 use App\Http\Controllers\Api\V1\Academic\SubjectOfferingController;
 use App\Http\Controllers\Api\V1\Academic\YearLevelController;
 
-// ==========================================
+// ==================================================
 // PROFILE CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\Profile\ProfileController;
 
-// ==========================================
+// ==================================================
 // STUDY MATERIAL CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 
-// ==========================================
+// ==================================================
 // MARKETPLACE CONTROLLERS
-// ==========================================
+// ==================================================
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
 use App\Http\Controllers\Api\V1\Marketplace\ListingRequestController;
 use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
 
-// ==========================================
+// ==================================================
 // PEER LEARNING CONTROLLERS
-// ==========================================
-// Uncomment when Peer Learning module is ready.
-// use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
-// use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+// ==================================================
+use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 
 
 // ==================================================
@@ -148,43 +147,36 @@ Route::prefix('v1')->group(function () {
         ->middleware(['auth:sanctum', 'active'])
         ->group(function () {
 
-            // Academic Years
             Route::apiResource(
                 'academic-years',
                 AcademicYearController::class
             );
 
-            // Year Levels
             Route::apiResource(
                 'year-levels',
                 YearLevelController::class
             );
 
-            // Majors
             Route::apiResource(
                 'majors',
                 MajorController::class
             );
 
-            // Semesters
             Route::apiResource(
                 'semesters',
                 SemesterController::class
             );
 
-            // Subjects
             Route::apiResource(
                 'subjects',
                 SubjectController::class
             );
 
-            // Subject Offerings
             Route::apiResource(
                 'subject-offerings',
                 SubjectOfferingController::class
             );
 
-            // Student Academic Enrollments
             Route::apiResource(
                 'studentacademicenrollments',
                 StudentEnrollmentController::class
@@ -200,7 +192,7 @@ Route::prefix('v1')->group(function () {
         ->middleware(['auth:sanctum', 'active'])
         ->group(function () {
 
-            // Active campus locations for dropdowns.
+            // Active campus locations for dropdowns
             Route::get('/locations/active', [
                 CampusLocationController::class,
                 'activeLocations',
@@ -246,24 +238,13 @@ Route::prefix('v1')->group(function () {
         ->middleware(['auth:sanctum', 'active'])
         ->group(function () {
 
-            // ------------------------------------------
             // Categories
-            // ------------------------------------------
-
             Route::apiResource(
                 'categories',
                 MarketplaceCategoryController::class
             );
 
-
-            // ------------------------------------------
-            // Listings
-            // ------------------------------------------
-
             // Seller's own listings
-            // Keep this before apiResource to avoid
-            // matching "my-listings" as a listing ID.
-
             Route::get('/my-listings', [
                 MarketplaceListingController::class,
                 'myListings',
@@ -274,11 +255,6 @@ Route::prefix('v1')->group(function () {
                 'listings',
                 MarketplaceListingController::class
             );
-
-
-            // ------------------------------------------
-            // Listing Requests
-            // ------------------------------------------
 
             // Buyer's own requests
             Route::get('/my-requests', [
@@ -322,11 +298,7 @@ Route::prefix('v1')->group(function () {
                 [ListingRequestController::class, 'cancel']
             );
 
-
-            // ------------------------------------------
-            // Listing Schedule
-            // ------------------------------------------
-
+            // Release listing schedule
             Route::patch(
                 '/listings/{listing}/release-schedule',
                 [ListingRequestController::class, 'releaseSchedule']
@@ -338,11 +310,7 @@ Route::prefix('v1')->group(function () {
                 [ListingRequestController::class, 'complete']
             );
 
-
-            // ------------------------------------------
             // Saved Listings
-            // ------------------------------------------
-
             Route::get('/saved-listings', [
                 SavedListingController::class,
                 'index',
@@ -364,7 +332,6 @@ Route::prefix('v1')->group(function () {
     // 8. PEER LEARNING MODULE
     // ==================================================
 
-    /*
     Route::prefix('peer-learning')
         ->middleware(['auth:sanctum', 'active'])
         ->group(function () {
@@ -390,6 +357,10 @@ Route::prefix('v1')->group(function () {
                 CustomTopicController::class,
                 'store',
             ]);
+
+            Route::delete('/custom-topics/{customTopic}', [
+                CustomTopicController::class,
+                'destroy',
+            ]);
         });
-    */
 });

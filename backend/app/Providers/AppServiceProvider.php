@@ -24,41 +24,57 @@ use App\Policies\Academic\YearLevelPolicy;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Eloquent\Academic\YearLevelRepository;
 
+use App\Models\CustomTopic;
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\Semester;
-use App\Models\Subject;
+use App\Models\StudentAcademicEnrollment;
 use App\Models\StudyMaterial;
+use App\Models\Subject;
+
+
+use App\Models\SubjectOffering;
+// Models
+
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
+use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
+use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\SubjectPolicy;
-
 use App\Policies\CampusLocationPolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
-
-use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
-use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
-use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
-use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
-use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
-
-use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository as CampusEloquentCampusLocationRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository as MarketplaceEloquentMarketplaceCategoryRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
-
+// Policies
+use App\Policies\PeerLearning\CustomTopicPolicy;
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
+
+use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+
+use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
+
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
+use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
+// Repository Interfaces
+use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
+
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
+use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
+use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
+// Repositories
 use App\Repositories\Eloquent\Academic\SubjectRepository;
-use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
+use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
+
 
 
 class AppServiceProvider extends ServiceProvider
@@ -115,11 +131,11 @@ class AppServiceProvider extends ServiceProvider
         );
         $this->app->bind(
             CampusLocationRepositoryInterface::class,
-            CampusEloquentCampusLocationRepository::class
+            EloquentCampusLocationRepository::class
         );
         $this->app->bind(
             MarketplaceCategoryRepositoryInterface::class,
-            MarketplaceEloquentMarketplaceCategoryRepository::class
+            EloquentMarketplaceCategoryRepository::class
         );
     }
 
@@ -170,6 +186,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             MarketplaceListing::class,
             MarketplaceListingPolicy::class
+        );
+
+        Gate::policy(
+            CustomTopic::class,
+            CustomTopicPolicy::class
         );
 
         Gate::policy(
