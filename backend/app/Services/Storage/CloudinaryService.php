@@ -1,8 +1,8 @@
 <?php
 
-
 namespace App\Services\Storage;
 
+use Cloudinary\Asset\File;
 use Cloudinary\Cloudinary;
 use Illuminate\Http\UploadedFile;
 
@@ -12,7 +12,7 @@ class CloudinaryService
 
     public function __construct()
     {
-        $this->cloudinary = new Cloudinary();
+        $this->cloudinary = new Cloudinary;
     }
 
     /**
@@ -42,15 +42,14 @@ class CloudinaryService
     }
 
     /**
-<<<<<<< HEAD
-     * Delete one image from Cloudinary.
-=======
      * Upload a study document as an authenticated Cloudinary raw asset.
      *
      * @return array{public_id: string, asset_id: string, resource_type: string, delivery_type: string}
      */
     public function uploadRawFile(UploadedFile $file): array
     {
+        $originalName = basename(str_replace('\\', '/', $file->getClientOriginalName()));
+
         $result = $this->cloudinary
             ->uploadApi()
             ->upload(
@@ -60,7 +59,9 @@ class CloudinaryService
                     'resource_type' => 'raw',
                     'type' => 'authenticated',
                     'use_filename' => true,
-                    'unique_filename' => true,
+                    'unique_filename' => false,
+                    'overwrite' => false,
+                    'filename_override' => $originalName,
                 ]
             );
 
@@ -74,7 +75,6 @@ class CloudinaryService
 
     /**
      * Delete image from Cloudinary.
->>>>>>> 38661ed027312d23f7eb396faafe9831ad31627d
      */
     public function deleteImage(string $publicId): void
     {
@@ -95,5 +95,34 @@ class CloudinaryService
                 'type' => 'authenticated',
                 'invalidate' => true,
             ]);
+    }
+
+    public function privateDownloadUrl(
+        string $publicId,
+        string $format
+    ): string {
+        return $this->cloudinary
+            ->uploadApi()
+            ->privateDownloadUrl($publicId, $format, [
+                'resource_type' => 'raw',
+                'type' => 'authenticated',
+                'attachment' => true,
+            ]);
+    }
+
+    public function privatePreviewUrl(
+        string $publicId,
+        string $format
+    ): string {
+        if (pathinfo($publicId, PATHINFO_EXTENSION) === '') {
+            $publicId .= '.'.$format;
+        }
+
+        return (string) File::authenticated(
+            $publicId,
+            $this->cloudinary->configuration
+        )
+            ->signUrl()
+            ->toUrl();
     }
 }

@@ -266,15 +266,21 @@ const hasScheduleWarning = computed(() =>
 const MIN_SESSION_MINUTES = 30
 
 function durationInMinutes(startTime: string, endTime: string): number {
-  const [startHours, startMinutes] = startTime.split(':').map(Number)
-  const [endHours, endMinutes] = endTime.split(':').map(Number)
+const [startHoursText = '', startMinutesText = ''] = startTime.split(':')
+const [endHoursText = '', endMinutesText = ''] = endTime.split(':')
 
-  if (
-    Number.isNaN(startHours) || Number.isNaN(startMinutes)
-    || Number.isNaN(endHours) || Number.isNaN(endMinutes)
-  ) {
-    return 0
-  }
+const startHours = Number(startHoursText)
+const startMinutes = Number(startMinutesText)
+const endHours = Number(endHoursText)
+const endMinutes = Number(endMinutesText)
+
+if (
+  !startHoursText || !startMinutesText || !endHoursText || !endMinutesText
+  || Number.isNaN(startHours) || Number.isNaN(startMinutes)
+  || Number.isNaN(endHours) || Number.isNaN(endMinutes)
+) {
+  return 0
+}
 
   return (endHours * 60 + endMinutes) - (startHours * 60 + startMinutes)
 }
@@ -534,6 +540,7 @@ function submitForm(): void {
           <option value="in_person">In person</option>
         </select>
       </div>
+
 
     </section>
 
