@@ -1,0 +1,12 @@
+/**
+ * Shared campus-wide constants used across the admin portal.
+ */
+
+/** University email domain appended to student email usernames. */
+export const UNIVERSITY_EMAIL_DOMAIN = "@ucspyay.edu.mm";
+
+/** Prefix automatically prepended to every student roll number. */
+export const ROLL_NUMBER_PREFIX = "YKPT";
+
+/** Default password assigned to newly created students. */
+export const DEFAULT_STUDENT_PASSWORD = "UCSPYAY@2026";
