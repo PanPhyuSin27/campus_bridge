@@ -9,7 +9,10 @@ import {
   useCompleteListing,
 } from "../composables/useMarketplace";
 
-import type { ListingRequest } from "../types/marketplace";
+import type {
+  ListingRequest,
+  AcceptListingRequestPayload,
+} from "../types/marketplace";
 
 const props = defineProps<{
   request: ListingRequest;
@@ -101,6 +104,7 @@ function rejectRequest() {
 
 // Submit schedule
 function submitSchedule() {
+  // 1. Check buyer confirmation
   if (!props.request.confirmation) {
     window.alert(
       "You cannot schedule this request until the buyer confirms the updated listing.",
@@ -108,6 +112,7 @@ function submitSchedule() {
     return;
   }
 
+  // 2. Validate required fields
   if (
     !sellerPhone.value.trim() ||
     !campusLocationId.value ||
@@ -118,7 +123,35 @@ function submitSchedule() {
     return;
   }
 
-  // Keep the rest of your existing submitSchedule code here
+  // 3. Combine date and time
+  const meetingAt = `${meetingDate.value}T${meetingTime.value}:00`;
+
+  // 4. Prepare API payload
+  const payload: AcceptListingRequestPayload = {
+    seller_phone: sellerPhone.value.trim(),
+    campus_location_id: Number(campusLocationId.value),
+    seller_message: sellerMessage.value.trim(),
+    meeting_at: meetingAt,
+  };
+
+  // 5. Call mutation
+  acceptMutation.mutate(
+    {
+      requestId: props.request.id,
+      payload,
+    },
+    {
+      onSuccess: () => {
+        window.alert("Meeting scheduled successfully.");
+        showScheduleModal.value = false;
+      },
+      onError: () => {
+        window.alert(
+          "Failed to schedule meeting. Please check the request and try again.",
+        );
+      },
+    },
+  );
 }
 
 // Release schedule

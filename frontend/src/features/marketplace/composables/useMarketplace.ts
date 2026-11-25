@@ -17,19 +17,29 @@ import type {
 export const marketplaceKeys = {
   all: ["marketplace"] as const,
 
+  // Listings
   listings: () => [...marketplaceKeys.all, "listings"] as const,
 
+  myListings: () => [...marketplaceKeys.all, "my-listings"] as const,
+
   listing: (id: number) => [...marketplaceKeys.all, "listing", id] as const,
+
+  // Listing Requests
+  myRequests: () => [...marketplaceKeys.all, "my-requests"] as const,
 
   listingRequests: (id: number) =>
     [...marketplaceKeys.all, "listing-requests", id] as const,
 
-  myRequests: () => [...marketplaceKeys.all, "my-requests"] as const,
+  // Other
+  categories: () => [...marketplaceKeys.all, "categories"] as const,
+
+  campusLocations: () => [...marketplaceKeys.all, "campus-locations"] as const,
+
   savedListings: () => [...marketplaceKeys.all, "saved-listings"] as const,
 };
 
 // ============================================
-// Browse Listings
+// Browse All Listings
 // ============================================
 
 export function useMarketplaceListings() {
@@ -57,7 +67,51 @@ export function useMarketplaceListing(id: MaybeRefOrGetter<number>) {
 }
 
 // ============================================
-// Send Listing Request
+// Seller: My Listings
+// ============================================
+
+export function useMyListings() {
+  return useQuery({
+    queryKey: marketplaceKeys.myListings(),
+
+    queryFn: () => marketplaceApi.getMyListings(),
+
+    staleTime: 30_000,
+  });
+}
+
+// ============================================
+// Buyer: My Requests
+// ============================================
+
+export function useMyRequests() {
+  return useQuery({
+    queryKey: marketplaceKeys.myRequests(),
+
+    queryFn: () => marketplaceApi.getMyRequests(),
+
+    staleTime: 30_000,
+  });
+}
+
+// ============================================
+// Seller: Get Requests for a Listing
+// ============================================
+
+export function useListingRequests(listingId: MaybeRefOrGetter<number>) {
+  return useQuery({
+    queryKey: computed(() =>
+      marketplaceKeys.listingRequests(toValue(listingId)),
+    ),
+
+    queryFn: () => marketplaceApi.getListingRequests(toValue(listingId)),
+
+    enabled: computed(() => toValue(listingId) > 0),
+  });
+}
+
+// ============================================
+// Buyer: Send Listing Request
 // ============================================
 
 export function useSendListingRequest(listingId: number) {
@@ -86,23 +140,7 @@ export function useSendListingRequest(listingId: number) {
 }
 
 // ============================================
-// Get Seller Requests
-// ============================================
-
-export function useListingRequests(listingId: MaybeRefOrGetter<number>) {
-  return useQuery({
-    queryKey: computed(() =>
-      marketplaceKeys.listingRequests(toValue(listingId)),
-    ),
-
-    queryFn: () => marketplaceApi.getListingRequests(toValue(listingId)),
-
-    enabled: computed(() => toValue(listingId) > 0),
-  });
-}
-
-// ============================================
-// Seller Accepts or Rejects
+// Seller: Accept or Reject Request
 // ============================================
 
 export function useUpdateRequestStatus() {
@@ -118,25 +156,17 @@ export function useUpdateRequestStatus() {
     }) => marketplaceApi.updateRequestStatus(requestId, { status }),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.all,
-        }),
-      ]);
+      await queryClient.invalidateQueries({
+        queryKey: marketplaceKeys.all,
+      });
     },
   });
 }
 
 // ============================================
-// Student Cancels Own Request
+// Buyer: Cancel Own Request
 // ============================================
-export function useMyRequests() {
-  return useQuery({
-    queryKey: ["marketplace", "my-requests"],
-    queryFn: () => marketplaceApi.getMyRequests(),
-    staleTime: 30_000,
-  });
-}
+
 export function useCancelListingRequest() {
   const queryClient = useQueryClient();
 
@@ -144,36 +174,15 @@ export function useCancelListingRequest() {
     mutationFn: (requestId: number) => marketplaceApi.cancelRequest(requestId),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.all,
-        }),
-      ]);
+      await queryClient.invalidateQueries({
+        queryKey: marketplaceKeys.all,
+      });
     },
   });
 }
 
-export function useMyListings() {
-  return useQuery({
-    queryKey: ["marketplace", "my-listings"],
-    queryFn: () => marketplaceApi.getMyListings(),
-    staleTime: 30_000,
-  });
-}
 // ============================================
-// Get Campus Locations
-// ============================================
-
-export function useCampusLocations() {
-  return useQuery({
-    queryKey: [...marketplaceKeys.all, "campus-locations"],
-    queryFn: () => marketplaceApi.getCampusLocations(),
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
-// ============================================
-// Accept Request and Schedule
+// Seller: Accept Request and Schedule
 // ============================================
 
 export function useAcceptListingRequest() {
@@ -197,7 +206,28 @@ export function useAcceptListingRequest() {
 }
 
 // ============================================
-// Release Schedule
+// Buyer: Confirm Updated Listing
+// ============================================
+
+export function useConfirmListingRequest() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (requestId: number) =>
+      marketplaceApi.confirmListingRequest(requestId),
+
+    onSuccess: async () => {
+      // Refresh buyer requests, seller requests,
+      // listing details and seller listings.
+      await queryClient.invalidateQueries({
+        queryKey: marketplaceKeys.all,
+      });
+    },
+  });
+}
+
+// ============================================
+// Seller: Release Schedule
 // ============================================
 
 export function useReleaseSchedule() {
@@ -216,7 +246,7 @@ export function useReleaseSchedule() {
 }
 
 // ============================================
-// Mark Listing as Done
+// Seller: Mark Listing as Done
 // ============================================
 
 export function useCompleteListing() {
@@ -234,18 +264,8 @@ export function useCompleteListing() {
   });
 }
 
-export function useMarketplaceCategories() {
-  return useQuery({
-    queryKey: [...marketplaceKeys.all, "categories"],
-    queryFn: () => marketplaceApi.getCategories(),
-  });
-}
 // ============================================
-// Get Saved Listings
-// ============================================
-
-// ============================================
-// Unsave Listing
+// Create Listing
 // ============================================
 
 export function useCreateListing() {
@@ -254,8 +274,8 @@ export function useCreateListing() {
   return useMutation({
     mutationFn: (formData: FormData) => marketplaceApi.createListing(formData),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
         queryKey: marketplaceKeys.all,
       });
     },
@@ -263,13 +283,41 @@ export function useCreateListing() {
 }
 
 // ============================================
-// Get Saved Listings
+// Marketplace Categories
+// ============================================
+
+export function useMarketplaceCategories() {
+  return useQuery({
+    queryKey: marketplaceKeys.categories(),
+
+    queryFn: () => marketplaceApi.getCategories(),
+  });
+}
+
+// ============================================
+// Campus Locations
+// ============================================
+
+export function useCampusLocations() {
+  return useQuery({
+    queryKey: marketplaceKeys.campusLocations(),
+
+    queryFn: () => marketplaceApi.getCampusLocations(),
+
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+// ============================================
+// Saved Listings
 // ============================================
 
 export function useSavedListings() {
   return useQuery({
     queryKey: marketplaceKeys.savedListings(),
+
     queryFn: () => marketplaceApi.getSavedListings(),
+
     staleTime: 30_000,
   });
 }
@@ -309,17 +357,27 @@ export function useUnsaveListing() {
     },
   });
 }
-export function useConfirmListingRequest() {
+export function useUpdateListing() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (requestId: number) =>
-      marketplaceApi.confirmListingRequest(requestId),
+    mutationFn: ({
+      listingId,
+      formData,
+    }: {
+      listingId: number;
+      formData: FormData;
+    }) => marketplaceApi.updateListing(listingId, formData),
 
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: marketplaceKeys.all,
-      });
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: marketplaceKeys.all,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: marketplaceKeys.listing(variables.listingId),
+        }),
+      ]);
     },
   });
 }

@@ -3,21 +3,17 @@
 namespace App\Http\Controllers\Api\V1\Marketplace;
 
 
-
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Marketplace\StoreMarketplaceListingRequest;
 use App\Http\Requests\Marketplace\UpdateMarketplaceListingRequest;
 use App\Http\Resources\Marketplace\MarketplaceListingResource;
 use App\Models\MarketplaceListing;
 use App\Services\Marketplace\MarketplaceListingService;
-
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller as RoutingController;
 use Illuminate\Support\Facades\Gate;
-use App\Http\Requests\Marketplace\StoreMarketplaceListingRequest;
 
-
-class MarketplaceListingController extends RoutingController
+class MarketplaceListingController extends Controller
 {
     public function __construct(
         protected MarketplaceListingService $listingService
@@ -38,8 +34,7 @@ class MarketplaceListingController extends RoutingController
             'user_id',
         ]);
 
-        // Students must not access other users' pending listings
-        // by requesting status=pending.
+        // Students can only browse pending listings.
         if ($request->user()->role !== 'admin') {
             $filters['status'] = 'pending';
         }
@@ -56,7 +51,6 @@ class MarketplaceListingController extends RoutingController
     {
         $data = $request->validated();
 
-        // Get uploaded images explicitly
         $data['images'] = $request->file('images', []);
 
         $listing = $this->listingService->create(
@@ -65,7 +59,7 @@ class MarketplaceListingController extends RoutingController
         );
 
         return response()->json([
-            'message' => 'Listing created successfully',
+            'message' => 'Listing created successfully.',
             'data' => new MarketplaceListingResource($listing),
         ], 201);
     }
@@ -79,12 +73,14 @@ class MarketplaceListingController extends RoutingController
 
         abort_if(! $listing, 404, 'Listing not found.');
 
-
-
         Gate::authorize('view', $listing);
 
         return new MarketplaceListingResource($listing);
     }
+
+    /**
+     * Display authenticated user's listings.
+     */
     public function myListings(Request $request)
     {
         $filters = [
@@ -95,8 +91,9 @@ class MarketplaceListingController extends RoutingController
 
         return MarketplaceListingResource::collection($listings);
     }
+
     /**
-     * Update listing and optionally add more images.
+     * Update listing and optionally replace images.
      */
     public function update(
         UpdateMarketplaceListingRequest $request,
@@ -108,12 +105,27 @@ class MarketplaceListingController extends RoutingController
 
         Gate::authorize('update', $listing);
 
+        abort_if(! $listing, 404, 'Listing not found.');
+
+        // Check listing ownership through policy.
+        Gate::authorize('update', $listing);
+
+        $data = $request->validated();
+
+        // Only replace images when new images are uploaded.
+        if ($request->hasFile('images')) {
+            $data['images'] = $request->file('images');
+        }
+
         $updatedListing = $this->listingService->update(
             $listing,
-            $request->validated()
+            $data
         );
 
-        return new MarketplaceListingResource($updatedListing);
+        return response()->json([
+            'message' => 'Listing updated successfully.',
+            'data' => new MarketplaceListingResource($updatedListing),
+        ]);
     }
 
     /**

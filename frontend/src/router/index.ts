@@ -160,6 +160,15 @@ const router = createRouter({
             requiresAuth: true,
           },
         },
+        {
+          path: "/marketplace/:id/edit",
+          name: "marketplace-edit",
+          component: () =>
+            import("../features/marketplace/pages/EditListingPage.vue"),
+          meta: {
+            requiresAuth: true,
+          },
+        },
       ],
     },
 

@@ -129,7 +129,7 @@ export const marketplaceApi = {
   // Get active campus locations
   async getCampusLocations(): Promise<CampusLocationsResponse> {
     const response = await http.get<CampusLocationsResponse>(
-      "/admin/campus/locations",
+      "/campus/locations/active",
     );
 
     return response.data;
@@ -223,11 +223,34 @@ export const marketplaceApi = {
 
     return response.data;
   },
+  // ============================================
+  // Buyer: Confirm Updated Listing
+  // PATCH /marketplace/requests/{id}/confirm
+  // ============================================
+
   async confirmListingRequest(requestId: number): Promise<ListingRequest> {
-    const response = await http.patch(
+    const response = await http.patch<ListingRequestResponse>(
       `/marketplace/requests/${requestId}/confirm`,
     );
 
     return response.data.data;
+  },
+  // ============================================
+  // Update Marketplace Listing (Seller)
+  // PUT /marketplace/listings/{id}
+  // ============================================
+
+  async updateListing(listingId: number, formData: FormData) {
+    const response = await http.post(
+      `/marketplace/listings/${listingId}`,
+      formData,
+      {
+        params: {
+          _method: "PUT",
+        },
+      },
+    );
+
+    return response.data;
   },
 };

@@ -19,7 +19,7 @@ class ListingRequestResource extends JsonResource
             ],
             'message' => $this->message,
             'status' => $this->status,
-            'confirmation' => $this->confirmation,
+
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'listing' => [
@@ -33,6 +33,7 @@ class ListingRequestResource extends JsonResource
             'seller_phone' => $this->seller_phone,
             'seller_message' => $this->seller_message,
             'meeting_at' => $this->meeting_at?->toISOString(),
+            'confirmation' => (bool) $this->confirmation,
 
             'campus_location' => $this->campusLocation ? [
                 'id' => $this->campusLocation->id,

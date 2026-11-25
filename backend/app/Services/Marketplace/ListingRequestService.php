@@ -216,33 +216,35 @@ class ListingRequestService
     ): ListingRequest {
         return DB::transaction(function () use ($buyer, $listingRequest) {
 
-            // 1. Lock the listing first to avoid conflicts with seller edits.
             $listing = MarketplaceListing::query()
                 ->whereKey($listingRequest->listing_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 2. Lock and get the latest request.
             $request = ListingRequest::query()
                 ->whereKey($listingRequest->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 3. Only the buyer who created this request can confirm it.
             if ($request->requester_id !== $buyer->id) {
                 throw ValidationException::withMessages([
                     'request' => 'You are not allowed to confirm this request.',
                 ]);
             }
 
-            // 4. Only pending requests can be confirmed.
             if ($request->status !== 'pending') {
                 throw ValidationException::withMessages([
                     'status' => 'Only pending requests can be confirmed.',
                 ]);
             }
-
-            // 5. Confirm the updated listing.
+            // Prevent unnecessary repeated confirmation.
+            if ($request->confirmation) {
+                return $request->fresh([
+                    'listing',
+                    'requester',
+                    'campusLocation',
+                ]);
+            }
             $request->update([
                 'confirmation' => true,
             ]);

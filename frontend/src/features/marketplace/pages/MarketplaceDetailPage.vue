@@ -173,16 +173,21 @@ async function deleteListing() {
             </div>
           </div>
 
-          <!-- Owner Actions -->
           <div v-if="isOwner" class="owner-actions">
-            <button type="button" class="edit-button" @click="goToEdit">
+            <RouterLink
+              :to="{
+                name: 'marketplace-edit',
+                params: { id: listing.id },
+              }"
+              class="edit-button"
+            >
               Edit Listing
-            </button>
+            </RouterLink>
 
             <button
               type="button"
               class="delete-button"
-              :disabled="['scheduled', 'completed'].includes(listing.status)"
+              :disabled="['reserved', 'sold'].includes(listing.status)"
               @click="deleteListing"
             >
               Delete Listing

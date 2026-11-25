@@ -123,12 +123,9 @@ class ListingRequestController extends Controller
     /**
      * Buyer cancels their pending request.
      */
-    public function cancel(): JsonResponse
-    {
-        $listingRequest = ListingRequest::findOrFail(
-            request()->route('listingRequest')
-        );
-
+    public function cancel(
+        ListingRequest $listingRequest
+    ): JsonResponse {
         $cancelledRequest = $this->listingRequestService->cancelRequest(
             request()->user(),
             $listingRequest
