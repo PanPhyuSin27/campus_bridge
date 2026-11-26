@@ -2,10 +2,15 @@
 
 namespace App\Services\Profile;
 
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
 class ProfileService
@@ -77,5 +82,44 @@ class ProfileService
             'student_profile' => $profile->refresh(),
             'avatar_url' => $uploadedImage['secure_url'],
         ];
+    }
+
+    public function updateBio(User $user, ?string $bio): StudentProfile
+    {
+        $profile = $user->studentProfile()->firstOrFail();
+        $profile->bio = $bio;
+        $profile->saveOrFail();
+
+        return $profile->refresh();
+    }
+
+    public function changePassword(User $user, array $data): void
+    {
+        $this->verifyCurrentPassword($user, $data['current_password']);
+
+        DB::transaction(function () use ($user, $data): void {
+            $user->password = $data['password'];
+            $user->saveOrFail();
+
+            $currentAccessToken = $user->currentAccessToken();
+            $currentTokenId = $currentAccessToken instanceof PersonalAccessToken
+                ? $currentAccessToken->getKey()
+                : null;
+
+            if ($currentTokenId !== null) {
+                $user->tokens()->where('id', '!=', $currentTokenId)->delete();
+            } else {
+                $user->tokens()->delete();
+            }
+        });
+    }
+
+    public function verifyCurrentPassword(User $user, string $currentPassword): void
+    {
+        if (! Hash::check($currentPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password is incorrect.'],
+            ]);
+        }
     }
 }

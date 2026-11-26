@@ -55,15 +55,11 @@ class StoreMarketplaceListingRequest extends FormRequest
                 Rule::in(['new', 'like_new', 'good', 'fair', 'poor']),
             ],
 
-            'images' => [
-                'required',
-                'array',
-                'min:1',
-                'max:5',
-            ],
+            'images' => $this->input('listing_type') === 'wanted'
+                ? ['sometimes', 'array', 'max:5']
+                : ['required', 'array', 'min:1', 'max:5'],
 
             'images.*' => [
-                'required',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120',

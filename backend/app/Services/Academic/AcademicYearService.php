@@ -6,7 +6,7 @@ use App\Models\AcademicYear;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-
+use Illuminate\Validation\ValidationException;
 class AcademicYearService
 {
     public function __construct(
@@ -36,12 +36,21 @@ class AcademicYearService
     {
         return DB::transaction(function () use ($data) {
 
-            // Deactivate all existing academic years
-            AcademicYear::query()->update([
-                'is_active' => false,
-            ]);
+            $latestAcademicYear = AcademicYear::query()
+                ->orderBy('start_date', 'desc')
+                ->first();
 
-            // Set new academic year as active
+            if (
+                $latestAcademicYear &&
+                $data['start_date'] <= $latestAcademicYear->start_date
+            ) {
+                throw ValidationException::withMessages([
+                    'name' => 'You cannot create an academic year before the latest existing academic year.',
+                ]);
+            }
+
+            AcademicYear::query()->update(['is_active' => false]);
+
             $data['is_active'] = true;
 
             return $this->academicYearRepository->create($data);
@@ -57,12 +66,15 @@ class AcademicYearService
     ): AcademicYear {
         return DB::transaction(function () use ($academicYear, $data) {
 
-            if (($data['is_active'] ?? false) === true) {
+            // Prevent editing inactive academic years
+            abort_unless(
+                $academicYear->is_active,
+                403,
+                'Inactive academic years cannot be edited.'
+            );
 
-                AcademicYear::query()->update([
-                    'is_active' => false,
-                ]);
-            }
+            // Do not allow changing active status through update
+            unset($data['is_active']);
 
             return $this->academicYearRepository->update(
                 $academicYear,
@@ -76,6 +88,9 @@ class AcademicYearService
      */
     public function delete(AcademicYear $academicYear): bool
     {
-        return $this->academicYearRepository->delete($academicYear);
+        abort(
+            403,
+            'Academic years cannot be deleted.'
+        );
     }
 }

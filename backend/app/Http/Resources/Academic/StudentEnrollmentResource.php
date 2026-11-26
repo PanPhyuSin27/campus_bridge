@@ -9,6 +9,15 @@ class StudentEnrollmentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $attributes = $this->resource->getAttributes();
+
+        $matchedSubjectOfferings = array_key_exists(
+            'matched_subject_offerings',
+            $attributes
+        )
+            ? $this->resource->getAttribute('matched_subject_offerings')
+            : null;
+
         return [
             'id' => $this->id,
 
@@ -39,6 +48,22 @@ class StudentEnrollmentResource extends JsonResource
             ],
 
             'status' => $this->status,
+
+            // Include subjects only when the detail repository attaches them.
+            'subjects' => $matchedSubjectOfferings !== null
+                ? $matchedSubjectOfferings->map(function ($offering) {
+                    return [
+                        'subject_offering_id' => $offering->id,
+
+                        'subject' => [
+                            'id' => $offering->subject?->id,
+                            'subject_code' => $offering->subject?->subject_code,
+                            'subject_name' => $offering->subject?->subject_name,
+                            'description' => $offering->subject?->description,
+                        ],
+                    ];
+                })->values()
+                : null,
 
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

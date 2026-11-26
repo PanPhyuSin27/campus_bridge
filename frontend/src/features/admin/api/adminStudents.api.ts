@@ -1,11 +1,40 @@
 import { http } from '@/services/http'
 
+import type { StudentEnrollment } from '@/features/academic/interfaces/studentEnrollment.interface'
+
+export interface CreateStudentWithEnrollmentPayload
+  extends CreateStudentPayload {
+  academic_year_id: number
+  year_level_id: number
+  major_id: number
+  semester_id: number
+  status: 'active' | 'completed' | 'withdrawn' | 'suspended'
+}
+
+export interface CreateStudentWithEnrollmentResponse {
+  message: string
+  student: AdminStudent
+  enrollment: StudentEnrollment
+}
+
+export async function createStudentWithEnrollment(
+  payload: CreateStudentWithEnrollmentPayload,
+): Promise<CreateStudentWithEnrollmentResponse> {
+  const response = await http.post<CreateStudentWithEnrollmentResponse>(
+    '/admin/students/with-enrollment',
+    payload,
+  )
+
+  return response.data
+}
+
 export type StudentStatus = 'active' | 'suspended' | 'inactive'
 
 export interface AdminStudent {
   id: number
   name: string
   email: string
+  student_number: string | null
   role: 'student'
   status: StudentStatus
   created_at: string

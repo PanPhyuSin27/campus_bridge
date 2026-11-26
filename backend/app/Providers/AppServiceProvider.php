@@ -2,108 +2,93 @@
 
 namespace App\Providers;
 
-
-
-
-
-use App\Models\StudyMaterial;
-
-
-//Mentor
-use App\Models\MentorProfile;
-use App\Models\MentorPost;
-use App\Policies\Mentor\MentorProfilePolicy;
-use App\Policies\Mentor\MentorPostPolicy;
-
-use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
-use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
-use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
-use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
-use App\Repositories\Eloquent\Mentor\MentorPostRepository;
-use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
-
-
-//PeerLearning
-use App\Models\PeerLearningMatch;
-use App\Policies\PeerLearning\PeerLearningMatchPolicy;
-use App\Policies\PeerLearning\PeerLearningRequestPolicy;
-
-use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
-use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
-use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
-use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
-use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
-use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
-use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
-use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\ServiceProvider;
-
 // Models
 use App\Models\AcademicYear;
-
-use App\Models\YearLevel;
+use App\Models\CampusLocation;
+use App\Models\CustomTopic;
+use App\Models\MentorPost;
+use App\Models\MentorProfile;
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
+use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\Semester;
+use App\Models\StudentAcademicEnrollment;
+use App\Models\StudyMaterial;
 use App\Models\Subject;
 use App\Models\SubjectOffering;
-use App\Models\StudentAcademicEnrollment;
+use App\Models\YearLevel;
 
 // Policies
 use App\Policies\Academic\AcademicYearPolicy;
-use App\Policies\Academic\YearLevelPolicy;
 use App\Policies\Academic\MajorPolicy;
 use App\Policies\Academic\SemesterPolicy;
-use App\Policies\Academic\SubjectPolicy;
-
-use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
+use App\Policies\Academic\SubjectOfferingPolicy;
+use App\Policies\Academic\SubjectPolicy;
+use App\Policies\Academic\YearLevelPolicy;
+use App\Policies\CampusLocationPolicy;
+use App\Policies\Mentor\MentorPostPolicy;
+use App\Policies\Mentor\MentorProfilePolicy;
+use App\Policies\MarketplaceCategoryPolicy;
+use App\Policies\MarketplaceListingPolicy;
+use App\Policies\PeerLearning\CustomTopicPolicy;
+use App\Policies\PeerLearning\PeerLearningMatchPolicy;
+use App\Policies\PeerLearning\PeerLearningRequestPolicy;
+use App\Policies\StudyMaterial\StudyMaterialPolicy;
 
 // Repository Interfaces
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
-use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
-
-//CampusLocation and MarketPlace
-use App\Models\CampusLocation;
-
-use App\Policies\CampusLocationPolicy;
-use App\Policies\MarketplaceCategoryPolicy;
-use App\Policies\MarketplaceListingPolicy;
-use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
-use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
-use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
-use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
-use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
-
-use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository as CampusEloquentCampusLocationRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository as MarketplaceEloquentMarketplaceCategoryRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
-
-use App\Policies\StudyMaterial\StudyMaterialPolicy;
-
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
-use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
+use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
+use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
+use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
+use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
+use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 
-// Repositories
+// Eloquent Repositories
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
-use App\Repositories\Eloquent\Academic\YearLevelRepository;
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
-use App\Repositories\Eloquent\Academic\SubjectRepository;
-use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
+use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
+use App\Repositories\Eloquent\Academic\SubjectRepository;
+use App\Repositories\Eloquent\Academic\YearLevelRepository;
+use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
+use App\Repositories\Eloquent\Mentor\MentorPostRepository;
+use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
+use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
+use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
+use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
+    /**
+     * Register application services.
+     */
     public function register(): void
     {
+        // Academic Repositories
         $this->app->bind(
             AcademicYearRepositoryInterface::class,
             AcademicYearRepository::class
@@ -139,6 +124,29 @@ class AppServiceProvider extends ServiceProvider
             StudentAcademicEnrollmentRepository::class
         );
 
+        // Marketplace Repositories
+        $this->app->bind(
+            MarketplaceListingRepositoryInterface::class,
+            EloquentMarketplaceListingRepository::class
+        );
+
+        $this->app->bind(
+            MarketplaceCategoryRepositoryInterface::class,
+            EloquentMarketplaceCategoryRepository::class
+        );
+
+        $this->app->bind(
+            ListingRequestRepositoryInterface::class,
+            ListingRequestRepository::class
+        );
+
+        // Campus Location Repository
+        $this->app->bind(
+            CampusLocationRepositoryInterface::class,
+            EloquentCampusLocationRepository::class
+        );
+
+        // Peer Learning Repositories
         $this->app->bind(
             PeerLearningRequestRepositoryInterface::class,
             PeerLearningRequestRepository::class
@@ -154,15 +162,16 @@ class AppServiceProvider extends ServiceProvider
             CustomTopicRepository::class
         );
 
+        // Study Material Repository
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
         );
 
-            $this->app->bind(
+        $this->app->bind(
             MentorProfileRepositoryInterface::class,
             MentorProfileRepository::class
-    );
+        );
 
         $this->app->bind(
             MentorPostRepositoryInterface::class,
@@ -173,15 +182,14 @@ class AppServiceProvider extends ServiceProvider
             MentorDiscoveryRepositoryInterface::class,
             MentorDiscoveryRepository::class
         );
-
-            $this->app->bind(
-            CampusLocationRepositoryInterface::class,
-            CampusEloquentCampusLocationRepository::class
-    );
     }
 
+    /**
+     * Register application policies.
+     */
     public function boot(): void
     {
+        // Academic Policies
         Gate::policy(
             AcademicYear::class,
             AcademicYearPolicy::class
@@ -208,7 +216,6 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
-
             SubjectOffering::class,
             SubjectOfferingPolicy::class
         );
@@ -216,21 +223,29 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
+        );
 
-            );
-            Gate::policy(
-
-                CampusLocation::class,
-                CampusLocationPolicy::class
-            );
+        // Marketplace Policies
         Gate::policy(
             MarketplaceCategory::class,
             MarketplaceCategoryPolicy::class
         );
+
         Gate::policy(
             MarketplaceListing::class,
             MarketplaceListingPolicy::class
+        );
 
+        // Campus Location Policy
+        Gate::policy(
+            CampusLocation::class,
+            CampusLocationPolicy::class
+        );
+
+        // Peer Learning Policies
+        Gate::policy(
+            CustomTopic::class,
+            CustomTopicPolicy::class
         );
 
         Gate::policy(
@@ -243,16 +258,16 @@ class AppServiceProvider extends ServiceProvider
             PeerLearningMatchPolicy::class
         );
 
+        // Study Material Policy
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
-
         );
 
         Gate::policy(
-        MentorProfile::class,
-        MentorProfilePolicy::class
-    );
+            MentorProfile::class,
+            MentorProfilePolicy::class
+        );
 
         Gate::policy(
             MentorPost::class,

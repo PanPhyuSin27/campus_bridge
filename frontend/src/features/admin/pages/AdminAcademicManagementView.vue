@@ -1,5 +1,14 @@
+
 <script setup lang="ts">
-import { BookOpen, CalendarRange, GraduationCap, NotebookText, School, Sparkles } from '@lucide/vue'
+import {
+  BookOpen,
+  CalendarRange,
+  GraduationCap,
+  NotebookText,
+  School,
+  Sparkles,
+} from '@lucide/vue'
+
 import BaseCard from '@/components/ui/BaseCard.vue'
 
 const academicSections = [
@@ -7,31 +16,37 @@ const academicSections = [
     title: 'Academic Years',
     description: 'Manage intake periods and academic calendars.',
     icon: CalendarRange,
+    route: 'admin-academic-years',
   },
   {
     title: 'Year Levels',
     description: 'Track progression across all study years.',
     icon: School,
+    route: 'admin-year-levels',
   },
   {
     title: 'Majors',
     description: 'Configure university programs and specialization paths.',
     icon: GraduationCap,
+    route: 'admin-majors',
   },
   {
     title: 'Semesters',
     description: 'Coordinate enrollment timing and academic terms.',
     icon: NotebookText,
+    route: 'admin-semesters',
   },
   {
     title: 'Subjects',
     description: 'Maintain the catalog of available courses.',
     icon: BookOpen,
+    route: 'admin-subjects',
   },
   {
     title: 'Subject Offerings',
     description: 'Map subjects to terms, majors and year groups.',
     icon: Sparkles,
+    route: 'admin-subject-offerings',
   },
 ]
 </script>
@@ -46,19 +61,25 @@ const academicSections = [
     </header>
 
     <div class="grid">
-      <BaseCard
+      <RouterLink
         v-for="section in academicSections"
         :key="section.title"
-        as="article"
-        class="card"
-        padded
+        :to="{ name: section.route }"
+        class="card-link"
       >
-        <div class="icon-wrap">
-          <component :is="section.icon" :size="24" aria-hidden="true" />
-        </div>
-        <h2>{{ section.title }}</h2>
-        <p>{{ section.description }}</p>
-      </BaseCard>
+        <BaseCard
+          as="article"
+          class="card"
+          padded
+        >
+          <div class="icon-wrap">
+            <component :is="section.icon" :size="24" aria-hidden="true" />
+          </div>
+
+          <h2>{{ section.title }}</h2>
+          <p>{{ section.description }}</p>
+        </BaseCard>
+      </RouterLink>
     </div>
   </section>
 </template>
@@ -92,8 +113,28 @@ h1 {
   gap: 16px;
 }
 
+/* Remove RouterLink underline */
+.card-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Keep card design and add hover animation */
 .card {
   min-height: 180px;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.card-link:hover .card {
+  transform: scale(1.05);
+  box-shadow: 0 10px 25px rgba(106, 67, 204, 0.12);
+}
+
+.card-link:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 4px;
+  border-radius: 12px;
 }
 
 .icon-wrap {
