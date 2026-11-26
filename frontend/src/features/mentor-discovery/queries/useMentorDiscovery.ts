@@ -1,0 +1,53 @@
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import {
+  fetchMentorFilterOptions,
+  fetchMentorProfile,
+  fetchMentors,
+  fetchPublicMentorPost,
+} from '../api/mentorDiscovery.api'
+import type { MentorDiscoveryFilters } from '../interfaces/mentorDiscovery.interface'
+import { mentorDiscoveryQueryKeys } from './mentorDiscoveryQueryKeys'
+
+export function useMentorDiscovery(
+  filters: MaybeRefOrGetter<MentorDiscoveryFilters> = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
+  return useQuery({
+    queryKey: computed(() =>
+      mentorDiscoveryQueryKeys.list(currentFilters.value),
+    ),
+    queryFn: () => fetchMentors(currentFilters.value),
+  })
+}
+
+export function useMentorProfile(
+  mentorProfileId: MaybeRefOrGetter<number | null>,
+) {
+  const id = computed(() => toValue(mentorProfileId))
+
+  return useQuery({
+    queryKey: computed(() => mentorDiscoveryQueryKeys.detail(id.value)),
+    queryFn: () => fetchMentorProfile(id.value as number),
+    enabled: computed(() => id.value !== null),
+  })
+}
+
+export function usePublicMentorPost(postId: MaybeRefOrGetter<number | null>) {
+  const id = computed(() => toValue(postId))
+
+  return useQuery({
+    queryKey: computed(() => mentorDiscoveryQueryKeys.post(id.value)),
+    queryFn: () => fetchPublicMentorPost(id.value as number),
+    enabled: computed(() => id.value !== null),
+  })
+}
+
+export function useMentorFilterOptions() {
+  return useQuery({
+    queryKey: mentorDiscoveryQueryKeys.filters(),
+    queryFn: fetchMentorFilterOptions,
+    staleTime: 5 * 60 * 1000,
+  })
+}

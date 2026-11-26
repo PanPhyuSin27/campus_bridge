@@ -89,6 +89,91 @@ class PeerLearningMatchService
         }
     }
 
+    public function acceptForMentor(
+        int $mentorUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return $this->respondToMatch($mentorUserId, $match, 'accepted');
+    }
+
+    public function rejectForMentor(
+        int $mentorUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return $this->respondToMatch($mentorUserId, $match, 'rejected');
+    }
+
+    private function respondToMatch(
+        int $mentorUserId,
+        PeerLearningMatch $match,
+        string $decision
+    ): PeerLearningMatch {
+        return DB::transaction(function () use ($mentorUserId, $match, $decision): PeerLearningMatch {
+            $learnerId = (int) $match->peerLearningRequest()->value('learner_id');
+
+            $this->repository->lockLearner($learnerId);
+            $request = $this->repository->findRequestForUpdate(
+                $learnerId,
+                (int) $match->peer_learning_request_id
+            );
+
+            $matches = PeerLearningMatch::query()
+                ->where('peer_learning_request_id', $request->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $lockedMatch = $matches->firstWhere('id', $match->id);
+
+            if ($lockedMatch === null) {
+                throw new ApiException('This mentor request could not be found.', 'match_not_found', 404);
+            }
+
+            $post = $lockedMatch->mentorPost()
+                ->with('mentorProfile')
+                ->first();
+
+            if (
+                $post === null
+                || (int) ($post->mentorProfile?->user_id) !== $mentorUserId
+            ) {
+                throw new ApiException('You cannot respond to this mentor request.', 'forbidden', 403);
+            }
+
+            if ($lockedMatch->status !== 'pending') {
+                throw new ApiException(
+                    'This mentor request is no longer pending.',
+                    'match_not_pending'
+                );
+            }
+
+            if ($decision === 'accepted') {
+                if ($matches->contains(fn (PeerLearningMatch $other): bool => $other->status === 'accepted')) {
+                    throw new ApiException(
+                        'Another mentor request for this learning request has already been accepted.',
+                        'request_already_matched'
+                    );
+                }
+
+                $lockedMatch->status = 'accepted';
+                $lockedMatch->save();
+
+                PeerLearningMatch::query()
+                    ->where('peer_learning_request_id', $request->id)
+                    ->where('id', '!=', $lockedMatch->id)
+                    ->where('status', 'pending')
+                    ->update(['status' => 'cancelled']);
+
+                $request->status = 'matched';
+                $request->save();
+            } else {
+                $lockedMatch->status = 'rejected';
+                $lockedMatch->save();
+            }
+
+            return $this->repository->loadForResponse($lockedMatch);
+        });
+    }
+
     private function assertRequestIsOpen(PeerLearningRequest $request): void
     {
         if ($request->status !== 'open') {

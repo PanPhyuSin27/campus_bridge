@@ -26,6 +26,24 @@ class PeerLearningMatchResource extends JsonResource
                     'status' => $this->mentorPost->status,
                 ]
                 : null),
+            'peer_learning_request' => $this->whenLoaded(
+                'peerLearningRequest',
+                fn () => $this->peerLearningRequest
+                    ? [
+                        'id' => (int) $this->peerLearningRequest->id,
+                        'title' => $this->peerLearningRequest->title,
+                        'description' => $this->peerLearningRequest->description,
+                        'topic_title' => $this->peerLearningRequest->customTopic?->title
+                            ?? $this->peerLearningRequest->subjectOffering?->subject?->subject_name,
+                        'learner' => $this->peerLearningRequest->relationLoaded('learner')
+                            ? [
+                                'id' => (int) $this->peerLearningRequest->learner->id,
+                                'name' => $this->peerLearningRequest->learner->name,
+                            ]
+                            : null,
+                    ]
+                    : null
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

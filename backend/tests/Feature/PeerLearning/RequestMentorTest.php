@@ -631,6 +631,94 @@ class RequestMentorTest extends TestCase
         $this->assertTrue(method_exists($match, 'mentorPost'));
     }
 
+    public function test_accepting_one_match_cancels_only_other_pending_matches_for_its_request(): void
+    {
+        [$firstMentor, $firstProfile] = $this->mentor();
+        [, $secondProfile] = $this->mentor();
+        [, $thirdProfile] = $this->mentor();
+        $learner = $this->student();
+        $request = $this->learningRequest($learner);
+        $otherRequest = $this->learningRequest($learner);
+        $accepted = $this->createMatch($request, $this->publishedPost($firstProfile), 'pending');
+        $cancelled = $this->createMatch($request, $this->publishedPost($secondProfile), 'pending');
+        $unrelated = $this->createMatch($otherRequest, $this->publishedPost($thirdProfile), 'pending');
+
+        $this->actingAs($firstMentor, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$accepted->id.'/accept')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'accepted');
+
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'id' => $accepted->id,
+            'status' => 'accepted',
+        ]);
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'id' => $cancelled->id,
+            'status' => 'cancelled',
+        ]);
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'id' => $unrelated->id,
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $request->id,
+            'status' => 'matched',
+        ]);
+        $this->assertDatabaseCount('mentoring_bookings', 0);
+    }
+
+    public function test_rejecting_a_match_changes_only_the_selected_pending_match(): void
+    {
+        [$firstMentor, $firstProfile] = $this->mentor();
+        [, $secondProfile] = $this->mentor();
+        $request = $this->learningRequest($this->student());
+        $rejected = $this->createMatch($request, $this->publishedPost($firstProfile), 'pending');
+        $remaining = $this->createMatch($request, $this->publishedPost($secondProfile), 'pending');
+
+        $this->actingAs($firstMentor, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$rejected->id.'/reject')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $rejected->id, 'status' => 'rejected']);
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $remaining->id, 'status' => 'pending']);
+        $this->assertDatabaseHas('peer_learning_requests', ['id' => $request->id, 'status' => 'open']);
+    }
+
+    public function test_mentor_cannot_accept_or_reject_another_mentors_match(): void
+    {
+        [$owner, $ownerProfile] = $this->mentor();
+        [$intruder] = $this->mentor();
+        $request = $this->learningRequest($this->student());
+        $match = $this->createMatch($request, $this->publishedPost($ownerProfile), 'pending');
+
+        $this->actingAs($intruder, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$match->id.'/accept')
+            ->assertForbidden();
+
+        $this->actingAs($intruder, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$match->id.'/reject')
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'pending']);
+    }
+
+    public function test_incoming_requests_are_scoped_to_the_mentors_own_posts(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        [, $otherProfile] = $this->mentor();
+        $request = $this->learningRequest($this->student());
+        $ownedMatch = $this->createMatch($request, $this->publishedPost($profile), 'pending');
+        $this->createMatch($request, $this->publishedPost($otherProfile), 'pending');
+
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/peer-learning/incoming-requests')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $ownedMatch->id)
+            ->assertJsonPath('data.0.peer_learning_request.learner.id', $request->learner_id);
+    }
+
     private function sendRequest(
         User $learner,
         PeerLearningRequest $request,

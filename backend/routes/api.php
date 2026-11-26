@@ -140,6 +140,18 @@ Route::prefix('v1/peer-learning')
             PeerLearningMatchController::class,
             'store',
         ]);
+        Route::get('incoming-requests', [
+            PeerLearningMatchController::class,
+            'incoming',
+        ]);
+        Route::post('matches/{match}/accept', [
+            PeerLearningMatchController::class,
+            'accept',
+        ]);
+        Route::post('matches/{match}/reject', [
+            PeerLearningMatchController::class,
+            'reject',
+        ]);
 
         Route::get('custom-topics/recent', [
             CustomTopicController::class,

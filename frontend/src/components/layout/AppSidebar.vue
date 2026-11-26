@@ -168,6 +168,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Handshake,
         label: 'Find Mentors',
+        routeName: 'find-mentors',
       },
       {
         icon: FileText,
@@ -186,6 +187,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: GraduationCap,
         label: 'Become / Manage Mentor',
+        routeName: 'mentor-center',
       },
       {
         icon: Calendar,
