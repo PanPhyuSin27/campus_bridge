@@ -18,7 +18,19 @@ class MeController extends Controller
     public function __invoke(Request $request) : AuthUserResource
     {
         $user = $request->user();
-        $user->loadMissing('studentProfile');
+        $user->loadMissing([
+            'studentProfile',
+            'academicEnrollments' => fn ($query) => $query
+                ->where('status', 'active')
+                ->with([
+                    'academicYear:id,name',
+                    'yearLevel:id,name',
+                    'semester:id,name',
+                    'major:id,name',
+                ])
+                ->orderByDesc('academic_year_id')
+                ->orderByDesc('semester_id'),
+        ]);
 
         return new AuthUserResource($user);
     }
