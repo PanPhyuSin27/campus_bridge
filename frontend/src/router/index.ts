@@ -80,6 +80,26 @@ const router = createRouter({
             title: 'Learning Needs Feed',
           },
         },
+        {
+          path: 'peer-learning/mentors',
+          name: 'find-mentors',
+          component: () =>
+            import(
+              '../features/mentor-discovery/pages/FindMentorsPage.vue'
+            ),
+          meta: {
+            title: 'Find Mentors',
+          },
+        },
+        {
+          path: 'peer-learning/mentor',
+          name: 'mentor-center',
+          component: () =>
+            import('../features/mentor/pages/MentorCenterPage.vue'),
+          meta: {
+            title: 'Mentor Center',
+          },
+        },
 
         // STUDY MATERIAL ROUTES
         {
