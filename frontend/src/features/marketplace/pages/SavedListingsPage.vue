@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Bookmark } from "@lucide/vue";
+import { ref } from "vue";
+import { Heart } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -7,19 +8,28 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import ListingCard from "../components/ListingCard.vue";
+import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
+import type { MarketplaceListing } from "../types/marketplace";
 
 const { data, isLoading, isError, refetch } = useSavedListings();
+const selectedListing = ref<MarketplaceListing | null>(null);
+const isDetailsModalOpen = ref(false);
+
+function openListingDetails(listing: MarketplaceListing) {
+  selectedListing.value = listing;
+  isDetailsModalOpen.value = true;
+}
 </script>
 
 <template>
   <main class="saved-listings-page">
     <PageHero
       eyebrow="CAMPUS MARKETPLACE"
-      title="Saved listings"
+      title="Wishlist"
       title-id="saved-listings-title"
-      description="Your bookmarked marketplace listings, ready when you need them."
-      :icon="Bookmark"
+      description="Marketplace listings you have saved for later."
+      :icon="Heart"
     />
 
     <div class="page-actions">
@@ -35,13 +45,13 @@ const { data, isLoading, isError, refetch } = useSavedListings();
 
     <BaseCard v-else-if="isError" as="section" padded>
       <BaseEmptyState title="Saved listings could not be loaded" description="Please try again in a moment.">
-        <template #icon><Bookmark :size="30" /></template>
+        <template #icon><Heart :size="30" /></template>
         <template #action><BaseButton size="sm" @click="refetch()">Try Again</BaseButton></template>
       </BaseEmptyState>
     </BaseCard>
 
     <BaseEmptyState v-else-if="!data?.data.length" title="No saved listings yet" description="Save listings that interest you and find them here later.">
-      <template #icon><Bookmark :size="30" /></template>
+      <template #icon><Heart :size="30" /></template>
       <template #action>
         <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
           <BaseButton @click="navigate">Explore Marketplace</BaseButton>
@@ -50,8 +60,14 @@ const { data, isLoading, isError, refetch } = useSavedListings();
     </BaseEmptyState>
 
     <div v-else class="listings-grid">
-      <ListingCard v-for="listing in data.data" :key="listing.id" :listing="listing" />
+      <ListingCard
+        v-for="listing in data.data"
+        :key="listing.id"
+        :listing="listing"
+        @view-details="openListingDetails"
+      />
     </div>
+    <ListingDetailsModal v-model="isDetailsModalOpen" :listing="selectedListing" />
   </main>
 </template>
 
