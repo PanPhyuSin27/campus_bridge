@@ -23,7 +23,6 @@ return new class extends Migration
             $table->string('title');      // eg - Laravel
             $table->string('subtitle')->nullable(); // eg - Error Handling
             $table->text('description')->nullable();
-
             $table->timestamps();
         });
     }

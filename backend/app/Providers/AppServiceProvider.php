@@ -4,19 +4,34 @@ namespace App\Providers;
 
 
 
+
+
 use App\Models\StudyMaterial;
 
 
+//Mentor
+use App\Models\MentorProfile;
+use App\Models\MentorPost;
+use App\Policies\Mentor\MentorProfilePolicy;
+use App\Policies\Mentor\MentorPostPolicy;
 
-use App\Models\CampusLocation;
+use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
+use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
+use App\Repositories\Eloquent\Mentor\MentorPostRepository;
+use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
 
 
-
-
+//PeerLearning
+use App\Models\PeerLearningMatch;
+use App\Policies\PeerLearning\PeerLearningMatchPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
@@ -51,11 +66,12 @@ use App\Policies\Academic\StudentAcademicEnrollmentPolicy;
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 
+//CampusLocation and MarketPlace
+use App\Models\CampusLocation;
 
 use App\Policies\CampusLocationPolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
-
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
 use App\Repositories\Contracts\Campus\EloquentCampusLocationRepository;
 use App\Repositories\Contracts\Marketplace\EloquentMarketplaceCategoryRepository;
@@ -129,6 +145,11 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
+            PeerLearningMatchRepositoryInterface::class,
+            PeerLearningMatchRepository::class
+        );
+
+        $this->app->bind(
             CustomTopicRepositoryInterface::class,
             CustomTopicRepository::class
         );
@@ -137,6 +158,26 @@ class AppServiceProvider extends ServiceProvider
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
         );
+
+            $this->app->bind(
+            MentorProfileRepositoryInterface::class,
+            MentorProfileRepository::class
+    );
+
+        $this->app->bind(
+            MentorPostRepositoryInterface::class,
+            MentorPostRepository::class
+        );
+
+        $this->app->bind(
+            MentorDiscoveryRepositoryInterface::class,
+            MentorDiscoveryRepository::class
+        );
+
+            $this->app->bind(
+            CampusLocationRepositoryInterface::class,
+            CampusEloquentCampusLocationRepository::class
+    );
     }
 
     public function boot(): void
@@ -176,12 +217,12 @@ class AppServiceProvider extends ServiceProvider
             StudentAcademicEnrollment::class,
             StudentAcademicEnrollmentPolicy::class
 
-        );
-        Gate::policy(
+            );
+            Gate::policy(
 
-            CampusLocation::class,
-            CampusLocationPolicy::class
-        );
+                CampusLocation::class,
+                CampusLocationPolicy::class
+            );
         Gate::policy(
             MarketplaceCategory::class,
             MarketplaceCategoryPolicy::class
@@ -198,9 +239,24 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Gate::policy(
+            PeerLearningMatch::class,
+            PeerLearningMatchPolicy::class
+        );
+
+        Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
 
+        );
+
+        Gate::policy(
+        MentorProfile::class,
+        MentorProfilePolicy::class
+    );
+
+        Gate::policy(
+            MentorPost::class,
+            MentorPostPolicy::class
         );
     }
 }

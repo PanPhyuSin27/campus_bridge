@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'peer_learning_request_id',
     'mentor_profile_id',
+    'mentor_post_id',
     'message',
     'status',
 ])]
@@ -23,6 +24,11 @@ class PeerLearningMatch extends Model
     public function mentorProfile(): BelongsTo
     {
         return $this->belongsTo(MentorProfile::class);
+    }
+
+    public function mentorPost(): BelongsTo
+    {
+        return $this->belongsTo(MentorPost::class, 'mentor_post_id');
     }
 
     public function mentoringBookings(): HasMany
