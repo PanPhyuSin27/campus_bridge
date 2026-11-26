@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import type { Component } from "vue";
+import { computed, type Component } from "vue";
+import { RouterLink, useRouter, type RouteLocationRaw } from "vue-router";
 import {
   Bell,
   BookOpen,
   Building2,
-
-  GraduationCap,  
+  GraduationCap,
   Handshake,
-
   Inbox,
   MapPin,
   PackagePlus,
@@ -19,34 +18,78 @@ import BaseButton from "../../components/ui/BaseButton.vue";
 import BaseCard from "../../components/ui/BaseCard.vue";
 import BaseEmptyState from "../../components/ui/BaseEmptyState.vue";
 import PageHero from "../../components/layout/PageHero.vue";
+import { useMyListings } from "../../features/marketplace/composables/useMarketplace";
+import { useMyStudyMaterials } from "../../features/study-materials/queries/useMyStudyMaterials";
+import { useStudyMaterials } from "../../features/study-materials/queries/useStudyMaterials";
+import { usePeerLearningRequests } from "../../features/peer-learning/queries/usePeerLearningRequests";
 
-const statistics: { icon: Component; label: string }[] = [
-  { icon: PackagePlus, label: "My marketplace listings" },
-  { icon: BookOpen, label: "My study uploads" },
-  { icon: Handshake, label: "My learning requests" },
-  { icon: Sparkles, label: "Mentor matches" },
-  { icon: Bell, label: "Unread alerts" },
-];
+const router = useRouter();
+const { data: myListings } = useMyListings();
+const { data: myUploads } = useMyStudyMaterials({ per_page: 1 });
+const { data: myLearningRequests } = usePeerLearningRequests({ per_page: 1 });
+const {
+  data: recentMaterialsPage,
+  isPending: isRecentMaterialsPending,
+  isError: isRecentMaterialsError,
+  refetch: refetchRecentMaterials,
+} = useStudyMaterials({ per_page: 5 });
+
+const recentMaterials = computed(() => recentMaterialsPage.value?.data ?? []);
+
+const statistics = computed(() => [
+  {
+    icon: PackagePlus,
+    label: "My marketplace listings",
+    value: myListings.value?.meta.total ?? "—",
+    to: { name: "seller-requests" },
+  },
+  {
+    icon: BookOpen,
+    label: "My study uploads",
+    value: myUploads.value?.meta.total ?? "—",
+    to: { name: "my-uploads" },
+  },
+  {
+    icon: Handshake,
+    label: "My learning requests",
+    value: myLearningRequests.value?.meta.total ?? "—",
+    to: { name: "peer-learning-requests" },
+  },
+  {
+    icon: Sparkles,
+    label: "Mentor matches",
+    value: "—",
+  },
+  {
+    icon: Bell,
+    label: "Unread alerts",
+    value: "—",
+  },
+]);
 
 const quickActions: {
   icon: Component;
   title: string;
   description: string;
+  to?: RouteLocationRaw;
 }[] = [
   {
     icon: PackagePlus,
     title: "Create Listing",
     description: "Sell, donate or post a wanted item",
+    to: { name: "marketplace", query: { create: "1" } },
   },
   {
     icon: Upload,
     title: "Upload Material",
     description: "Share class notes and lecture files",
+    to: { name: "study-materials", query: { upload: "1" } },
   },
   {
     icon: Handshake,
     title: "Request Learning Help",
     description: "Choose a topic; time is optional",
+    to: { name: "peer-learning-requests", query: { create: "1" } },
   },
   {
     icon: GraduationCap,
@@ -72,14 +115,17 @@ const quickActions: {
         v-for="stat in statistics"
         :key="stat.label"
         as="article"
-        class="stat"
+        :class="['stat', { 'stat-link': Boolean(stat.to) }]"
+        :role="stat.to ? 'link' : undefined"
+        :tabindex="stat.to ? 0 : undefined"
+        @click="stat.to && router.push(stat.to)"
+        @keydown.enter="stat.to && router.push(stat.to)"
       >
         <span class="stat-icon">
           <component :is="stat.icon" :size="26" aria-hidden="true" />
         </span>
         <div>
-          <strong aria-hidden="true">—</strong>
-          <span class="sr-only">Not available yet</span>
+          <strong>{{ stat.value }}</strong>
           <div class="small">{{ stat.label }}</div>
         </div>
       </BaseCard>
@@ -87,29 +133,37 @@ const quickActions: {
 
     <div class="bar">
       <h2>Quick actions</h2>
-      <span class="fine" role="status">
-        Everything you need, one dashboard · Live data unavailable
-      </span>
+      <span class="fine">Shortcuts to your campus activities</span>
     </div>
 
     <section class="grid4" aria-label="Quick actions">
-      <button
-        v-for="action in quickActions"
-        :key="action.title"
-        class="quick"
-        type="button"
-        disabled
-        :aria-label="`${action.title}. Unavailable until this feature is implemented.`"
-      >
-        <component
-          :is="action.icon"
-          class="quick-icon"
-          :size="23"
-          aria-hidden="true"
-        />
-        <strong>{{ action.title }}</strong>
-        <small>{{ action.description }}</small>
-      </button>
+      <template v-for="action in quickActions" :key="action.title">
+        <RouterLink v-if="action.to" :to="action.to" class="quick">
+          <component
+            :is="action.icon"
+            class="quick-icon"
+            :size="23"
+            aria-hidden="true"
+          />
+          <strong>{{ action.title }}</strong>
+          <small>{{ action.description }}</small>
+        </RouterLink>
+        <button
+          v-else
+          class="quick quick-unavailable"
+          type="button"
+          disabled
+        >
+          <component
+            :is="action.icon"
+            class="quick-icon"
+            :size="23"
+            aria-hidden="true"
+          />
+          <strong>{{ action.title }}</strong>
+          <small>{{ action.description }}</small>
+        </button>
+      </template>
     </section>
 
     <div class="layout2">
@@ -117,9 +171,9 @@ const quickActions: {
         <BaseCard as="section" padded>
           <div class="card-head">
             <h2><Sparkles :size="18" aria-hidden="true" /> Matched mentors</h2>
-            <BaseButton variant="ghost" size="sm" disabled>
-              All learning requests →
-            </BaseButton>
+            <RouterLink class="section-link" :to="{ name: 'peer-learning-requests' }">
+              All learning requests <span aria-hidden="true">→</span>
+            </RouterLink>
           </div>
           <BaseEmptyState
             title="No live data available"
@@ -135,13 +189,54 @@ const quickActions: {
               <BookOpen :size="18" aria-hidden="true" /> Recently shared study
               materials
             </h2>
+            <RouterLink class="section-link" :to="{ name: 'study-materials' }">
+              Browse all <span aria-hidden="true">→</span>
+            </RouterLink>
           </div>
           <BaseEmptyState
-            title="No live data available"
-            description="Recently shared study resources will appear here when data is connected."
+            v-if="isRecentMaterialsPending"
+            title="Loading recent materials..."
+            description="Please wait while we find the latest shared resources."
           >
             <template #icon><Inbox :size="42" /></template>
           </BaseEmptyState>
+          <BaseEmptyState
+            v-else-if="isRecentMaterialsError"
+            title="Recent materials could not be loaded"
+            description="Try again or browse all study materials."
+          >
+            <template #icon><Inbox :size="42" /></template>
+            <template #action>
+              <BaseButton size="sm" variant="outline" @click="refetchRecentMaterials()">
+                Try Again
+              </BaseButton>
+            </template>
+          </BaseEmptyState>
+          <BaseEmptyState
+            v-else-if="recentMaterials.length === 0"
+            title="No study materials yet"
+            description="Shared notes and course resources will appear here."
+          >
+            <template #icon><Inbox :size="42" /></template>
+          </BaseEmptyState>
+          <ul v-else class="recent-material-list">
+            <li v-for="material in recentMaterials" :key="material.id">
+              <RouterLink
+                :to="{ name: 'study-materials', query: { preview: String(material.id) } }"
+                class="recent-material-link"
+              >
+                <span class="recent-file-icon"><BookOpen :size="18" aria-hidden="true" /></span>
+                <span class="recent-material-copy">
+                  <strong>{{ material.title }}</strong>
+                  <small>
+                    {{ material.subject_offering?.subject.subject_name || 'Custom material' }}
+                    · {{ material.uploader?.name || 'Campus learner' }}
+                  </small>
+                </span>
+                <span class="recent-material-arrow" aria-hidden="true">→</span>
+              </RouterLink>
+            </li>
+          </ul>
         </BaseCard>
       </div>
 
@@ -202,7 +297,12 @@ const quickActions: {
   align-items: center;
   gap: 13px;
   padding: 19px;
+  cursor: pointer;
+  transition: transform .18s ease, border-color .18s ease;
 }
+
+.stat-link:hover { transform: translateY(-2px); border-color: #c9b8f3; }
+.stat-link:focus-visible, .quick:focus-visible, .section-link:focus-visible, .recent-material-link:focus-visible { outline: 3px solid #a98af0; outline-offset: 3px; }
 
 .stat-icon {
   display: grid;
@@ -243,6 +343,7 @@ const quickActions: {
 }
 
 .quick {
+  display: block;
   width: 100%;
   padding: 17px;
   border: 1px solid #e6e0fa;
@@ -250,7 +351,12 @@ const quickActions: {
   background: linear-gradient(155deg, #fff, #f6f1ff);
   color: var(--text);
   text-align: left;
+  text-decoration: none;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
+
+.quick:hover { transform: translateY(-2px); border-color: #c9b8f3; box-shadow: 0 8px 20px #2413440d; }
+.quick-unavailable { cursor: not-allowed; opacity: .7; }
 
 .quick-icon {
   display: block;
@@ -305,6 +411,16 @@ const quickActions: {
   flex: none;
   color: var(--purple);
 }
+
+.section-link { display: inline-flex; align-items: center; gap: 5px; color: var(--purple); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.recent-material-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.recent-material-link { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; color: inherit; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
+.recent-material-link:hover { border-color: #d7c9f3; background: #faf8ff; }
+.recent-file-icon { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border-radius: 11px; background: #f2ebff; color: var(--purple); }
+.recent-material-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.recent-material-copy strong { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.recent-material-copy small { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.recent-material-arrow { flex: none; color: #8a5be0; font-size: 18px; }
 
 .muted {
   color: var(--muted);

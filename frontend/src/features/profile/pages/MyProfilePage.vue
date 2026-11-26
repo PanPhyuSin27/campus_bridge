@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import axios from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Camera, CircleUserRound, UserRound, X } from '@lucide/vue'
+import { Camera, CircleUserRound, GraduationCap, UserRound, X } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -327,9 +327,30 @@ onMounted(() => {
           </BaseButton>
         </div>
 
-        <p v-if="user.role === 'student'" class="profile-note">
-          Year 1 can only choose CST. Years 2–4 choose CS or CT. Enrollment is normally managed through the academic module.
-        </p>
+        <section v-if="user.role === 'student'" class="academic-info-card" aria-labelledby="academic-info-title">
+          <div class="academic-info-heading">
+            <GraduationCap :size="18" aria-hidden="true" />
+            <h2 id="academic-info-title">Academic Information</h2>
+          </div>
+          <dl class="academic-info-list">
+            <div>
+              <dt>Academic year</dt>
+              <dd>{{ user.academic_information?.academic_year || 'Not set' }}</dd>
+            </div>
+            <div>
+              <dt>Year</dt>
+              <dd>{{ user.academic_information?.year_level || 'Not set' }}</dd>
+            </div>
+            <div>
+              <dt>Semester</dt>
+              <dd>{{ user.academic_information?.semester || 'Not set' }}</dd>
+            </div>
+            <div>
+              <dt>Major</dt>
+              <dd>{{ user.academic_information?.major || 'Not set' }}</dd>
+            </div>
+          </dl>
+        </section>
       </BaseCard>
 
       <BaseCard as="section" padded class="profile-card" aria-labelledby="student-info-title">
@@ -721,16 +742,13 @@ onMounted(() => {
   margin-top: 17px;
 }
 
-.profile-note {
-  margin: 16px 0 0;
-  padding: 14px 17px;
-  border: 1px solid #e5d9ff;
-  border-radius: 13px;
-  background: #f7f2ff;
-  color: #6844bb;
-  font-size: 13px;
-  line-height: 1.7;
-}
+.academic-info-card { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 15px; border: 1px solid #e5d9ff; border-radius: 13px; background: #f7f2ff; }
+.academic-info-heading { display: flex; align-items: center; gap: 8px; color: #6844bb; }
+.academic-info-heading h2 { margin: 0; font-size: 14px; font-weight: 750; }
+.academic-info-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 16px; margin: 13px 0 0; }
+.academic-info-list > div { display: grid; gap: 4px; min-width: 0; }
+.academic-info-list dt { color: var(--muted); font-size: 11px; }
+.academic-info-list dd { margin: 0; color: var(--text); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
 
 .profile-actions-card {
   display: grid;
@@ -741,10 +759,6 @@ onMounted(() => {
 }
 
 .profile-actions-card .profile-actions {
-  margin-top: 4px;
-}
-
-.profile-actions-card .profile-note {
   margin-top: 4px;
 }
 
