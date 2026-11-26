@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { GraduationCap } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import type { MarketplaceListing } from "../types/marketplace";
@@ -16,10 +17,11 @@ const currentImage = computed(() => images.value[selectedImageIndex.value]?.url 
 const formattedPrice = computed(() => {
   const listing = props.listing;
   if (!listing || listing.listing_type === "donation") return "Free";
-  if (listing.listing_type === "wanted" || listing.price === null) return "Price not available";
+  if (listing.listing_type === "wanted") return "Open to Offers";
+  if (listing.price === null) return "Contact for price";
   const price = Number(listing.price);
   return Number.isNaN(price)
-    ? "Price not available"
+    ? "Contact for price"
     : new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(price) + " MMK";
 });
 const formattedDate = computed(() => {
@@ -46,7 +48,11 @@ watch(() => props.listing?.id, () => { selectedImageIndex.value = 0; });
       <div class="details-gallery">
         <div class="main-image">
           <img v-if="currentImage" :src="currentImage" :alt="listing.title" />
-          <span v-else>No image available</span>
+          <div v-else class="image-placeholder" aria-label="No listing photo uploaded">
+            <span class="placeholder-icon"><GraduationCap :size="29" aria-hidden="true" /></span>
+            <strong>Campus community</strong>
+            <span class="placeholder-caption">{{ listing.listing_type === "wanted" ? "Wanted by a student" : "Shared by a student" }}</span>
+          </div>
         </div>
         <div v-if="images.length > 1" class="thumbnail-list" aria-label="Listing photos">
           <button
@@ -87,7 +93,14 @@ watch(() => props.listing?.id, () => { selectedImageIndex.value = 0; });
 .details-gallery { min-width: 0; }
 .main-image { display: grid; min-height: 250px; max-height: 390px; place-items: center; overflow: hidden; padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: #f6f6fd; }
 .main-image img { display: block; width: 100%; max-height: 360px; object-fit: contain; }
-.main-image span { color: var(--muted); font-size: 13px; }
+.image-placeholder { position: relative; display: flex; width: 100%; min-height: 220px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: hidden; border: 1px dashed #d9cef4; border-radius: 12px; background: radial-gradient(ellipse at 50% 120%, #e9ddff 0, #f4efff 42%, #faf9ff 80%); color: var(--text); }
+.image-placeholder::before, .image-placeholder::after { position: absolute; width: 105px; height: 105px; border: 1px solid #e5dcf7; border-radius: 50%; content: ""; }
+.image-placeholder::before { top: -65px; left: -35px; }
+.image-placeholder::after { right: -38px; bottom: -72px; width: 140px; height: 140px; }
+.placeholder-icon { z-index: 1; display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid #e3d9f8; border-radius: 15px; background: #fff; color: var(--purple); box-shadow: 0 5px 15px #4c2c8e12; }
+.image-placeholder strong, .placeholder-caption { z-index: 1; }
+.image-placeholder strong { font-size: 13px; font-weight: 750; }
+.placeholder-caption { color: var(--muted); font-size: 11px; }
 .thumbnail-list { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; }
 .thumbnail-list button { width: 64px; height: 64px; flex: none; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; }
 .thumbnail-list button.active { border-color: var(--purple); box-shadow: 0 0 0 2px #7246db20; }

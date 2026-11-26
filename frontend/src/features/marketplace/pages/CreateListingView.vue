@@ -134,7 +134,7 @@ function submitListing() {
     }
   }
 
-  if (selectedImages.value.length === 0) {
+  if (listingType.value !== "wanted" && selectedImages.value.length === 0) {
     errorMessage.value = "Please upload at least one image.";
     return;
   }
@@ -317,12 +317,15 @@ onBeforeUnmount(() => {
 
       <!-- Images -->
       <div class="form-group">
-        <label for="images">Item Images *</label>
+        <label for="images">
+          Item Images {{ listingType === "wanted" ? "(Optional)" : "*" }}
+        </label>
 
         <label class="upload-area" for="images">
           <span class="upload-icon">＋</span>
           <strong>Click to upload images</strong>
           <span>JPG, PNG, WEBP · Maximum 5 images · 5 MB each</span>
+          <span v-if="listingType === 'wanted'">Photos are optional for wanted listings.</span>
         </label>
 
         <input

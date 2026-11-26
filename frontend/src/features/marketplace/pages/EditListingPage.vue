@@ -78,7 +78,8 @@ function handleImageChange(event: Event) {
   const files = Array.from(target.files ?? []);
 
   errorMessage.value = "";
-  const totalImages = existingImages.value.length + files.length;
+  const totalImages =
+    existingImages.value.length + selectedImages.value.length + files.length;
 
   if (totalImages > 5) {
     errorMessage.value = "You can have a maximum of 5 images.";
@@ -102,11 +103,8 @@ function handleImageChange(event: Event) {
     }
   }
 
-  // Release previous temporary previews
-  imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
-
-  selectedImages.value = files;
-  imagePreviews.value = files.map((file) => URL.createObjectURL(file));
+  selectedImages.value.push(...files);
+  imagePreviews.value.push(...files.map((file) => URL.createObjectURL(file)));
 
   target.value = "";
 }
@@ -198,7 +196,7 @@ function submitListing() {
 
         imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
-        router.push("/marketplace");
+        void router.push({ name: "seller-requests" });
       },
       onError: (error: any) => {
         const errors = error.response?.data?.errors;
@@ -338,11 +336,11 @@ onBeforeUnmount(() => {
         </select>
       </div>
 
-      <!-- Existing Images -->
+      <!-- Existing and newly selected images -->
       <div class="form-group">
-        <label>Current Images</label>
+        <label>Listing Images</label>
 
-        <div v-if="existingImages.length" class="image-grid">
+        <div v-if="existingImages.length || imagePreviews.length" class="image-grid">
           <div
             v-for="image in existingImages"
             :key="image.id"
@@ -359,20 +357,31 @@ onBeforeUnmount(() => {
               ×
             </button>
           </div>
+          <div
+            v-for="(preview, index) in imagePreviews"
+            :key="preview"
+            class="image-preview"
+          >
+            <img :src="preview" alt="New selected image" />
+
+            <button
+              type="button"
+              class="remove-image"
+              aria-label="Remove newly selected image"
+              @click="removeNewImage(index)"
+            >
+              ×
+            </button>
+          </div>
         </div>
 
-        <small v-else>No current images.</small>
-      </div>
-
-      <!-- New Images -->
-      <div class="form-group">
-        <label for="images">Replace Images (Optional)</label>
+        <small v-else>No images added yet.</small>
 
         <label class="upload-area" for="images">
-          <span class="upload-icon">＋</span>
-          <strong>Click to upload new images</strong>
-          <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
-          <span> Uploading new images will replace all current images. </span>
+          <span class="upload-icon">+</span>
+          <strong>Add photos</strong>
+          <span>JPG, PNG, WEBP · Maximum 5 images · 5 MB each</span>
+          <span>New photos are added alongside current images.</span>
         </label>
 
         <input
@@ -384,26 +393,7 @@ onBeforeUnmount(() => {
           @change="handleImageChange"
         />
 
-        <div v-if="imagePreviews.length" class="image-grid">
-          <div
-            v-for="(preview, index) in imagePreviews"
-            :key="preview"
-            class="image-preview"
-          >
-            <img :src="preview" alt="New selected image" />
-
-            <button
-              type="button"
-              class="remove-image"
-              aria-label="Remove image"
-              @click="removeNewImage(index)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <small> {{ selectedImages.length }} / 5 new images selected </small>
+        <small>{{ existingImages.length + selectedImages.length }} / 5 total images</small>
       </div>
 
       <!-- Actions -->

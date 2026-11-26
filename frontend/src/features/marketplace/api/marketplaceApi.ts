@@ -241,16 +241,17 @@ export const marketplaceApi = {
   // ============================================
 
   async updateListing(listingId: number, formData: FormData) {
+    formData.append("_method", "PUT");
+
     const response = await http.post(
       `/marketplace/listings/${listingId}`,
       formData,
-      {
-        params: {
-          _method: "PUT",
-        },
-      },
     );
 
     return response.data;
+  },
+
+  async deleteListing(listingId: number): Promise<void> {
+    await http.delete("/marketplace/listings/" + listingId);
   },
 };

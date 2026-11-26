@@ -381,3 +381,16 @@ export function useUpdateListing() {
     },
   });
 }
+
+export function useDeleteListing() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (listingId: number) => marketplaceApi.deleteListing(listingId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: marketplaceKeys.all,
+      });
+    },
+  });
+}

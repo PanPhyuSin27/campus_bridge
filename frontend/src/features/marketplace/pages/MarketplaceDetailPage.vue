@@ -107,17 +107,21 @@ const currentImage = computed(() => {
 
 const formattedPrice = computed(() => {
   if (listing.value?.listing_type === "wanted") {
-    return "Wanted";
+    return "Open to offers";
   }
 
-  if (!listing.value?.price) {
+  if (listing.value?.listing_type === "donation") {
     return "Free";
+  }
+
+  if (listing.value?.price === null || listing.value?.price === undefined) {
+    return "Contact for price";
   }
 
   const price = Number(listing.value.price);
 
   if (Number.isNaN(price)) {
-    return "Price not available";
+    return "Contact for price";
   }
 
   return `${new Intl.NumberFormat("en-US").format(price)} MMK`;

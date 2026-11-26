@@ -21,9 +21,14 @@ const confirmRequestMutation = useConfirmListingRequest();
 
 const requests = computed(() => requestsResponse.value?.data ?? []);
 
-function formatPrice(price: string | number | null): string {
+function formatPrice(
+  price: string | number | null,
+  listingType: "sale" | "donation" | "wanted",
+): string {
+  if (listingType === "donation") return "Free";
+  if (listingType === "wanted") return "Open to offers";
   if (price === null || price === "") {
-    return "No price";
+    return "Contact for price";
   }
 
   return `${Number(price).toLocaleString("en-US")} MMK`;
@@ -167,7 +172,7 @@ function handleConfirmRequest(requestId: number) {
             </p>
 
             <p class="price">
-              {{ formatPrice(request.listing.price) }}
+              {{ formatPrice(request.listing.price, request.listing.listing_type) }}
             </p>
 
             <!-- Buyer's Original Request Message -->
