@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { Store } from "@lucide/vue";
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 
 import {
   useMyListings,
@@ -12,6 +16,7 @@ import type { MarketplaceListing } from "../types/marketplace";
 
 // Get seller's own listings
 const { data, isLoading, isError, error } = useMyListings();
+const listings = computed(() => data.value?.data ?? []);
 
 // Selected listing
 const selectedListing = ref<number | null>(null);
@@ -40,12 +45,13 @@ function formatPrice(price: string | null) {
 
 <template>
   <main class="seller-page">
+    <PageHero eyebrow="CAMPUS MARKETPLACE" title="Seller requests" title-id="seller-requests-title" description="Review and manage requests from students interested in your listings." :icon="Store" />
     <section class="listings-section">
       <div class="section-header">
         <h2>My Listings</h2>
 
         <span class="listing-count">
-          {{ data?.data.length ?? 0 }} Listings
+          {{ listings.length }} Listings
         </span>
       </div>
 
@@ -55,13 +61,11 @@ function formatPrice(price: string | null) {
         {{ error?.message || "Failed to load listings." }}
       </div>
 
-      <div v-else-if="!data?.data.length" class="state-message">
-        You haven't created any listings yet.
-      </div>
+      <BaseEmptyState v-else-if="!listings.length" title="No listings yet" description="Create a marketplace listing to receive requests from other students." />
 
       <div v-else class="listing-grid">
         <article
-          v-for="listing in data.data"
+          v-for="listing in listings"
           :key="listing.id"
           class="listing-card"
           :class="{
@@ -70,7 +74,7 @@ function formatPrice(price: string | null) {
           @click="selectListing(listing)"
         >
           <img
-            v-if="listing.images.length"
+            v-if="listing.images[0]?.url"
             :src="listing.images[0].url"
             :alt="listing.title"
             class="listing-image"
@@ -93,13 +97,13 @@ function formatPrice(price: string | null) {
               {{ formatPrice(listing.price) }}
             </p>
 
-            <button
+            <BaseButton
               type="button"
-              class="view-button"
+              size="sm"
               @click.stop="selectListing(listing)"
             >
               View Requests
-            </button>
+            </BaseButton>
           </div>
         </article>
       </div>
@@ -147,24 +151,10 @@ function formatPrice(price: string | null) {
 
 <style scoped>
 .seller-page {
+  display: grid;
+  gap: 18px;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 32px 24px;
-}
-
-.page-header {
-  margin-bottom: 32px;
-}
-
-.page-header h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 28px;
-}
-
-.page-header p {
-  margin: 0;
-  color: #64748b;
 }
 
 .section-header {
@@ -176,12 +166,12 @@ function formatPrice(price: string | null) {
 
 .section-header h2,
 .requests-section h2 {
-  color: #1e293b;
+  color: var(--text);
   font-size: 20px;
 }
 
 .listing-count {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -193,7 +183,7 @@ function formatPrice(price: string | null) {
 
 .listing-card {
   overflow: hidden;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 14px;
   background: white;
   cursor: pointer;
@@ -204,8 +194,8 @@ function formatPrice(price: string | null) {
 
 .listing-card:hover,
 .listing-card.selected {
-  border-color: #6366f1;
-  box-shadow: 0 5px 18px #6366f11a;
+  border-color: var(--purple);
+  box-shadow: 0 5px 18px #7246db1a;
 }
 
 .listing-image,
@@ -220,7 +210,7 @@ function formatPrice(price: string | null) {
   align-items: center;
   justify-content: center;
   background: #f1f5f9;
-  color: #94a3b8;
+  color: var(--muted);
 }
 
 .listing-content {
@@ -235,17 +225,17 @@ function formatPrice(price: string | null) {
 
 .listing-content h3 {
   margin: 8px 0;
-  color: #1e293b;
+  color: var(--text);
   font-size: 17px;
 }
 
 .category {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
 .price {
-  color: #4f46e5;
+  color: var(--purple);
   font-weight: 700;
 }
 
@@ -255,7 +245,7 @@ function formatPrice(price: string | null) {
   padding: 11px;
   border: none;
   border-radius: 8px;
-  background: #4f46e5;
+  background: var(--purple);
   color: white;
   cursor: pointer;
 }
@@ -267,7 +257,7 @@ function formatPrice(price: string | null) {
 .state-message {
   padding: 30px;
   text-align: center;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .error {
@@ -277,12 +267,12 @@ function formatPrice(price: string | null) {
 .requests-section {
   margin-top: 40px;
   padding: 24px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 14px;
 }
 
 .request-placeholder {
-  color: #64748b;
+  color: var(--muted);
 }
 
 @media (max-width: 600px) {

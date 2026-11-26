@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { ClipboardList } from "@lucide/vue";
 import { RouterLink } from "vue-router";
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 
 import {
   useMyRequests,
@@ -75,15 +79,8 @@ function handleConfirmRequest(requestId: number) {
 
 <template>
   <main class="my-requests-page">
-    <!-- Page Header -->
-    <header class="page-header">
-      <div>
-        <h1>My Requests</h1>
-        <p>Manage the requests you have sent to other students.</p>
-      </div>
-
-      <span class="total-count"> {{ requests.length }} Requests </span>
-    </header>
+    <PageHero eyebrow="CAMPUS MARKETPLACE" title="My requests" title-id="my-marketplace-requests-title" description="Manage the requests you have sent to other students." :icon="ClipboardList" />
+    <div class="total-count">{{ requests.length }} requests</div>
 
     <!-- Loading -->
     <div v-if="isLoading" class="state-message">Loading your requests...</div>
@@ -94,14 +91,14 @@ function handleConfirmRequest(requestId: number) {
     </div>
 
     <!-- Empty -->
-    <div v-else-if="requests.length === 0" class="empty-state">
-      <h2>No Requests Yet</h2>
-
-      <p>
-        You haven't sent any listing requests yet. Explore the marketplace and
-        find something you need.
-      </p>
-    </div>
+    <BaseEmptyState v-else-if="requests.length === 0" title="No requests yet" description="You haven't sent any listing requests yet. Explore the marketplace and find something you need.">
+      <template #icon><ClipboardList :size="30" /></template>
+      <template #action>
+        <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+          <BaseButton @click="navigate">Explore Marketplace</BaseButton>
+        </RouterLink>
+      </template>
+    </BaseEmptyState>
 
     <!-- Request List -->
     <section v-else class="request-list">
@@ -306,36 +303,18 @@ function handleConfirmRequest(requestId: number) {
 ============================================ */
 
 .my-requests-page {
+  display: grid;
+  gap: 18px;
   width: 100%;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 32px;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 28px;
-}
-
-.page-header h1 {
-  margin: 0 0 8px;
-  font-size: 28px;
-  color: #1f2937;
-}
-
-.page-header p {
-  margin: 0;
-  color: #6b7280;
 }
 
 .total-count {
   padding: 9px 15px;
   border-radius: 20px;
-  background: #eff6ff;
-  color: #2563eb;
+  background: #f2eeff;
+  color: var(--purple);
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
@@ -353,7 +332,7 @@ function handleConfirmRequest(requestId: number) {
 
 .request-card {
   padding: 22px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--line);
   border-radius: 12px;
   background: #fff;
 }
@@ -370,7 +349,7 @@ function handleConfirmRequest(requestId: number) {
 
 .request-info h2 {
   margin: 8px 0;
-  color: #111827;
+  color: var(--text);
   font-size: 20px;
 }
 
@@ -617,7 +596,7 @@ function handleConfirmRequest(requestId: number) {
 
 .message-action {
   margin-left: auto;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -625,7 +604,7 @@ function handleConfirmRequest(requestId: number) {
 .seller-message-content {
   padding: 15px;
   border-top: 1px solid #bfdbfe;
-  color: #334155;
+  color: var(--text);
   font-size: 14px;
   line-height: 1.7;
   white-space: pre-wrap;
@@ -661,7 +640,7 @@ function handleConfirmRequest(requestId: number) {
 
 .schedule-heading h3 {
   margin: 6px 0 0;
-  color: #1e293b;
+  color: var(--text);
   font-size: 18px;
 }
 
@@ -685,20 +664,20 @@ function handleConfirmRequest(requestId: number) {
   flex-direction: column;
   gap: 7px;
   padding: 13px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 9px;
   background: white;
   overflow-wrap: anywhere;
 }
 
 .detail-label {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   font-weight: 600;
 }
 
 .detail-value {
-  color: #1e293b;
+  color: var(--text);
   font-size: 14px;
   font-weight: 600;
 }
@@ -714,7 +693,7 @@ function handleConfirmRequest(requestId: number) {
 
 .schedule-notice {
   margin: 16px 0 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }

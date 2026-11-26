@@ -411,6 +411,17 @@ Route::prefix('v1/profile')
             'updateBio',
         ])->name('api.v1.profile.bio.update');
 
+        Route::put('/password', [
+            ProfileController::class,
+            'changePassword',
+        ])->name('api.v1.profile.password.update');
+
+        Route::post('/password/verify', [
+            ProfileController::class,
+            'verifyCurrentPassword',
+        ])->middleware('throttle:5,1')
+            ->name('api.v1.profile.password.verify');
+
         Route::post('/avatar', [
             ProfileController::class,
             'uploadAvatar',

@@ -62,6 +62,7 @@ onMounted(async () => {
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
+        :role="currentUser?.role"
       />
     </div>
   </header>

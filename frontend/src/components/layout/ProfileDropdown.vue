@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ChevronDown, CircleUserRound, LogOut, UserRound } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ChevronDown, CircleUserRound, KeyRound, LogOut, UserRound } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { useLogout } from '@/modules/auth/composables/useLogout'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     displayName?: string
     avatarUrl?: string
+    role?: string
   }>(),
   {
     displayName: '',
     avatarUrl: '',
+    role: 'student',
   },
 )
+
+const profileLocation = computed(() => ({
+  name: props.role === 'admin' ? 'admin-profile' : 'profile',
+  query: { section: 'password' },
+}))
 
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -116,11 +123,11 @@ onBeforeUnmount(() => {
       @click="toggleMenu"
       @keydown.down.prevent="setOpen(true, true)"
     >
-      <img v-if="avatarUrl" class="avatar" :src="avatarUrl" alt="" />
+      <img v-if="props.avatarUrl" class="avatar" :src="props.avatarUrl" alt="" />
       <span v-else class="avatar avatar-fallback" aria-hidden="true">
         <CircleUserRound :size="22" />
       </span>
-      <span class="profile-name">{{ displayName || 'Account' }}</span>
+      <span class="profile-name">{{ props.displayName || 'Account' }}</span>
       <ChevronDown class="chevron" :class="{ 'chevron-open': isOpen }" :size="16" aria-hidden="true" />
     </button>
 
@@ -136,11 +143,20 @@ onBeforeUnmount(() => {
       <RouterLink
         class="menu-item"
         role="menuitem"
-        :to="{ name: 'profile' }"
+        :to="{ name: props.role === 'admin' ? 'admin-profile' : 'profile' }"
         @click="setOpen(false)"
       >
         <UserRound :size="16" aria-hidden="true" />
         <span>My Profile</span>
+      </RouterLink>
+      <RouterLink
+        class="menu-item"
+        role="menuitem"
+        :to="profileLocation"
+        @click="setOpen(false)"
+      >
+        <KeyRound :size="16" aria-hidden="true" />
+        <span>Change Password</span>
       </RouterLink>
       <button
         class="menu-item"

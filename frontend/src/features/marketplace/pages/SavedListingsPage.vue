@@ -1,151 +1,210 @@
 <script setup lang="ts">
+import { ref } from "vue";
+import { Heart } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import ListingCard from "../components/ListingCard.vue";
+import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
+import type { MarketplaceListing } from "../types/marketplace";
 
 const { data, isLoading, isError, refetch } = useSavedListings();
+const selectedListing = ref<MarketplaceListing | null>(null);
+const isDetailsModalOpen = ref(false);
+
+function openListingDetails(listing: MarketplaceListing) {
+  selectedListing.value = listing;
+  isDetailsModalOpen.value = true;
+}
 </script>
 
 <template>
-  <section class="saved-listings-page">
-    <div class="page-header">
-      <div>
-        <h1>Saved Listings</h1>
-        <p>Your bookmarked marketplace listings.</p>
-      </div>
+  <main class="saved-listings-page">
+    <PageHero
+      eyebrow="CAMPUS MARKETPLACE"
+      title="Wishlist"
+      title-id="saved-listings-title"
+      description="Marketplace listings you have saved for later."
+      :icon="Heart"
+    />
 
-      <RouterLink :to="{ name: 'marketplace' }" class="back-link">
-        Browse Marketplace
-      </RouterLink>
-    </div>
+    <BaseCard as="section" padded class="wishlist-panel" aria-labelledby="wishlist-heading">
+      <header class="panel-heading">
+        <div class="heading-icon" aria-hidden="true">
+          <Heart :size="20" />
+        </div>
+        <div class="heading-copy">
+          <h2 id="wishlist-heading">My Wishlist</h2>
+          <p>Keep track of the marketplace items you want to revisit.</p>
+        </div>
+        <div class="panel-actions">
+          <span class="saved-count">
+            <strong>{{ data?.meta?.total ?? data?.data.length ?? 0 }}</strong>
+            {{ (data?.meta?.total ?? data?.data.length ?? 0) === 1 ? "saved item" : "saved items" }}
+          </span>
+          <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+            <BaseButton variant="outline" @click="navigate">Browse Marketplace</BaseButton>
+          </RouterLink>
+        </div>
+      </header>
 
-    <div v-if="isLoading" class="state-message">Loading saved listings...</div>
+      <BaseEmptyState
+        v-if="isLoading"
+        title="Loading wishlist..."
+        description="Your saved marketplace listings will appear here."
+      >
+        <template #icon><Heart :size="34" /></template>
+      </BaseEmptyState>
 
-    <div v-else-if="isError" class="state-message error">
-      Failed to load saved listings.
+      <BaseEmptyState
+        v-else-if="isError"
+        title="Wishlist could not be loaded"
+        description="Please try again in a moment."
+      >
+        <template #icon><Heart :size="34" /></template>
+        <template #action>
+          <BaseButton size="sm" @click="refetch()">Try Again</BaseButton>
+        </template>
+      </BaseEmptyState>
 
-      <button @click="refetch()">Try Again</button>
-    </div>
+      <BaseEmptyState
+        v-else-if="!data?.data.length"
+        title="Your wishlist is empty"
+        description="Save listings from Browse Marketplace and they’ll be collected here."
+      >
+        <template #icon><Heart :size="34" /></template>
+        <template #action>
+          <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Explore Marketplace</BaseButton>
+          </RouterLink>
+        </template>
+      </BaseEmptyState>
 
-    <div v-else-if="!data?.data.length" class="empty-state">
-      <div class="empty-icon">☆</div>
-      <h2>No Saved Listings Yet</h2>
-      <p>Save listings that interest you and find them here later.</p>
-
-      <RouterLink :to="{ name: 'marketplace' }" class="browse-button">
-        Explore Marketplace
-      </RouterLink>
-    </div>
-
-    <div v-else>
-      <p class="result-count">{{ data.meta.total }} saved listing(s)</p>
-
-      <div class="listings-grid">
+      <div v-else class="wishlist-grid">
         <ListingCard
           v-for="listing in data.data"
           :key="listing.id"
           :listing="listing"
+          @view-details="openListingDetails"
         />
       </div>
-    </div>
-  </section>
+    </BaseCard>
+
+    <ListingDetailsModal v-model="isDetailsModalOpen" :listing="selectedListing" />
+  </main>
 </template>
 
 <style scoped>
 .saved-listings-page {
-  padding: 28px;
+  display: grid;
+  width: 100%;
+  max-width: 1400px;
+  gap: 18px;
+  margin: 0 auto;
 }
 
-.page-header {
+.wishlist-panel {
+  display: grid;
+  gap: 20px;
+}
+
+.panel-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 13px;
+}
+
+.heading-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  place-items: center;
+  border-radius: 13px;
+  background: #f1eaff;
+  color: var(--danger);
+}
+
+.heading-copy {
+  min-width: 0;
+}
+
+.heading-copy h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 19px;
+}
+
+.heading-copy p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.panel-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 28px;
+  gap: 14px;
+  margin-left: auto;
 }
 
-.page-header h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 26px;
-}
-
-.page-header p {
-  margin: 0;
-  color: #64748b;
-  font-size: 14px;
-}
-
-.back-link,
-.browse-button {
-  display: inline-block;
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: #4f46e5;
-  color: white;
+.saved-count {
+  color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
+  white-space: nowrap;
 }
 
-.result-count {
-  margin-bottom: 18px;
-  color: #64748b;
-  font-size: 13px;
+.saved-count strong {
+  color: var(--text);
+  font-size: 17px;
 }
 
-.listings-grid {
+.wishlist-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 20px;
 }
 
-.state-message {
-  padding: 40px 20px;
-  color: #64748b;
-  text-align: center;
+@media (max-width: 1050px) {
+  .wishlist-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.error {
-  color: #dc2626;
-}
-
-.error button {
-  display: block;
-  margin: 12px auto;
-  padding: 8px 14px;
-  cursor: pointer;
-}
-
-.empty-state {
-  padding: 70px 20px;
-  text-align: center;
-}
-
-.empty-icon {
-  color: #6366f1;
-  font-size: 54px;
-}
-
-.empty-state h2 {
-  color: #1e293b;
-}
-
-.empty-state p {
-  margin-bottom: 22px;
-  color: #64748b;
-  font-size: 14px;
-}
-
-@media (max-width: 600px) {
-  .saved-listings-page {
-    padding: 18px;
+@media (max-width: 760px) {
+  .panel-heading {
+    flex-wrap: wrap;
   }
 
-  .page-header {
-    align-items: flex-start;
+  .panel-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 59px;
+  }
+
+}
+
+@media (max-width: 480px) {
+  .wishlist-panel {
+    padding: 16px;
+  }
+
+  .panel-actions {
+    align-items: stretch;
     flex-direction: column;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 650px) {
+  .wishlist-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -2,6 +2,8 @@
 import { useRoute, useRouter } from "vue-router";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import BaseBackButton from "@/components/ui/BaseBackButton.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 
 import {
   useMarketplaceListing,
@@ -137,10 +139,6 @@ const errorMessage = computed(() => {
 // Actions
 // ============================================
 
-function goBack() {
-  router.push({ name: "marketplace" });
-}
-
 function goToEdit() {
   router.push({
     name: "marketplace-edit",
@@ -163,9 +161,7 @@ async function deleteListing() {
 <template>
   <main class="detail-page">
     <!-- Back Button -->
-    <button class="back-button" type="button" @click="goBack">
-      ← Back to Marketplace
-    </button>
+    <BaseBackButton to="/marketplace" />
 
     <!-- Loading -->
     <section v-if="isLoading" class="state-container">
@@ -257,18 +253,18 @@ async function deleteListing() {
           <!-- ================================= -->
 
           <div v-if="isOwner" class="owner-actions">
-            <button type="button" class="edit-button" @click="goToEdit">
+            <BaseButton type="button" variant="outline" @click="goToEdit">
               Edit Listing
-            </button>
+            </BaseButton>
 
-            <button
+            <BaseButton
               type="button"
-              class="delete-button"
+              variant="danger"
               :disabled="['reserved', 'sold'].includes(listing.status)"
               @click="deleteListing"
             >
               Delete Listing
-            </button>
+            </BaseButton>
           </div>
 
           <!-- ================================= -->
@@ -353,7 +349,7 @@ async function deleteListing() {
 .back-button {
   margin-bottom: 25px;
   padding: 10px 15px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #ffffff;
   color: #475569;
@@ -363,7 +359,7 @@ async function deleteListing() {
 
 .back-button:hover {
   border-color: #818cf8;
-  color: #4f46e5;
+  color: var(--purple);
 }
 
 /* Layout */
@@ -401,7 +397,7 @@ async function deleteListing() {
 }
 
 .image-placeholder {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -426,7 +422,7 @@ async function deleteListing() {
 }
 
 .thumbnail-button.active {
-  border-color: #6366f1;
+  border-color: var(--purple);
 }
 
 .thumbnail-button img {
@@ -440,7 +436,7 @@ async function deleteListing() {
 
 .category-label {
   margin-bottom: 12px;
-  color: #6366f1;
+  color: var(--purple);
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
@@ -448,14 +444,14 @@ async function deleteListing() {
 
 .information-section h1 {
   margin: 0 0 15px;
-  color: #1e293b;
+  color: var(--text);
   font-size: 29px;
   line-height: 1.3;
 }
 
 .price {
   margin-bottom: 18px;
-  color: #4f46e5;
+  color: var(--purple);
   font-size: 25px;
   font-weight: 800;
 }
@@ -480,19 +476,19 @@ async function deleteListing() {
 .divider {
   height: 1px;
   margin: 25px 0;
-  background: #e2e8f0;
+  background: var(--line);
 }
 
 .information-section h2 {
   margin: 0 0 12px;
-  color: #1e293b;
+  color: var(--text);
   font-size: 17px;
 }
 
 /* Description */
 
 .description {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -507,7 +503,7 @@ async function deleteListing() {
   gap: 12px;
   margin: 25px 0;
   padding: 15px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 
@@ -518,8 +514,8 @@ async function deleteListing() {
   width: 45px;
   height: 45px;
   border-radius: 50%;
-  background: #eef2ff;
-  color: #4f46e5;
+  background: #f2eeff;
+  color: var(--purple);
   font-weight: 800;
 }
 
@@ -530,12 +526,12 @@ async function deleteListing() {
 }
 
 .seller-label {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
 .seller-information strong {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
 }
 
@@ -559,7 +555,7 @@ async function deleteListing() {
 }
 
 .edit-button {
-  background: #4f46e5;
+  background: var(--purple);
 }
 
 .delete-button {
@@ -579,7 +575,7 @@ async function deleteListing() {
 
 .request-section > p {
   margin: 0 0 15px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -599,7 +595,7 @@ async function deleteListing() {
 }
 
 .already-requested-message span {
-  color: #64748b;
+  color: var(--muted);
 }
 
 /* Unavailable */
@@ -609,7 +605,7 @@ async function deleteListing() {
   padding: 15px;
   border-radius: 9px;
   background: #f8fafc;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -642,7 +638,7 @@ async function deleteListing() {
 }
 
 .state-container p {
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -650,7 +646,7 @@ async function deleteListing() {
   padding: 10px 18px;
   border: none;
   border-radius: 8px;
-  background: #4f46e5;
+  background: var(--purple);
   color: white;
   cursor: pointer;
 }
@@ -659,7 +655,7 @@ async function deleteListing() {
   width: 35px;
   height: 35px;
   border: 3px solid #e0e7ff;
-  border-top-color: #4f46e5;
+  border-top-color: var(--purple);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }

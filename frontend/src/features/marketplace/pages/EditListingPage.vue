@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Pencil } from "@lucide/vue";
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 
 import {
   useMarketplaceCategories,
@@ -219,13 +222,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="create-listing-page">
-    <header class="page-header">
-      <div>
-        <span class="eyebrow">CAMPUS BRIDGE</span>
-        <h1>Edit Listing</h1>
-        <p>Update your item information.</p>
-      </div>
-    </header>
+    <PageHero eyebrow="CAMPUS MARKETPLACE" title="Edit listing" title-id="edit-listing-title" description="Update your item information." :icon="Pencil" />
 
     <div v-if="listingLoading" class="alert">Loading listing...</div>
 
@@ -411,17 +408,14 @@ onBeforeUnmount(() => {
 
       <!-- Actions -->
       <div class="form-actions">
-        <button type="button" class="cancel-button" @click="router.back()">
-          Cancel
-        </button>
+        <BaseButton type="button" variant="outline" @click="router.back()">Cancel</BaseButton>
 
-        <button
+        <BaseButton
           type="submit"
-          class="submit-button"
           :disabled="isSubmitting || categoriesLoading || !categoryId"
         >
           {{ isSubmitting ? "Updating..." : "Save Changes" }}
-        </button>
+        </BaseButton>
       </div>
     </form>
   </main>
@@ -439,7 +433,7 @@ onBeforeUnmount(() => {
 }
 
 .eyebrow {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
@@ -447,13 +441,13 @@ onBeforeUnmount(() => {
 
 .page-header h1 {
   margin: 9px 0;
-  color: #1e293b;
+  color: var(--text);
   font-size: 28px;
   font-weight: 800;
 }
 
 .page-header p {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -462,7 +456,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 20px;
   padding: 28px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
 }
@@ -474,7 +468,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group > label:not(.upload-area) {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -485,18 +479,18 @@ onBeforeUnmount(() => {
   width: 100%;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 9px;
   outline: none;
   background: #f8fafc;
-  color: #1e293b;
+  color: var(--text);
   font-size: 13px;
 }
 
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
-  border-color: #818cf8;
+  border-color: var(--purple);
   background: #fff;
 }
 
@@ -518,22 +512,22 @@ onBeforeUnmount(() => {
 }
 
 .upload-area:hover {
-  border-color: #818cf8;
-  background: #eef2ff;
+  border-color: var(--purple);
+  background: #f2eeff;
 }
 
 .upload-icon {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 30px;
 }
 
 .upload-area strong {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
 }
 
 .upload-area span:last-child {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -574,7 +568,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group small {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -603,7 +597,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--line);
 }
 
 .cancel-button,
@@ -616,14 +610,14 @@ onBeforeUnmount(() => {
 }
 
 .cancel-button {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   background: #fff;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .submit-button {
   border: none;
-  background: #4f46e5;
+  background: var(--purple);
   color: #fff;
 }
 
@@ -633,10 +627,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
-  .create-listing-page {
-    padding: 18px;
-  }
-
   .listing-form {
     padding: 18px;
   }

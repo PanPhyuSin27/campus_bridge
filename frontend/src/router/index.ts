@@ -196,6 +196,15 @@ const router = createRouter({
           redirect: { name: 'admin-dashboard' },
         },
         {
+          path: 'profile',
+          name: 'admin-profile',
+          component: () =>
+            import('../features/profile/pages/MyProfilePage.vue'),
+          meta: {
+            title: 'My Profile',
+          },
+        },
+        {
           path: 'dashboard',
           name: 'admin-dashboard',
           component: () =>
