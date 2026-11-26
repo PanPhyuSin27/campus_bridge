@@ -37,17 +37,17 @@ function formatFileSize(size: number): string {
       <p class="description">{{ material.description || 'No description provided.' }}</p>
     </div>
 
-    <p class="uploader-line">
-      <UserRound :size="14" aria-hidden="true" />
-      <span>{{ uploaderLabel }} <strong>{{ uploaderName }}</strong></span>
-    </p>
-
     <div class="file-meta">
       <span class="file-name" :title="material.original_filename">
         {{ material.original_filename }}
       </span>
       <span class="file-size">{{ formatFileSize(material.file_size) }}</span>
     </div>
+
+    <p class="uploader-line">
+      <UserRound :size="14" aria-hidden="true" />
+      <span>{{ uploaderLabel }} <strong>{{ uploaderName }}</strong></span>
+    </p>
 
     <footer class="card-actions">
       <div class="action-group">
@@ -188,7 +188,7 @@ function formatFileSize(size: number): string {
   gap: 10px;
   margin-top: auto;
   padding: 10px 0;
-  border-top: 1px solid #f0edf6;
+  border-bottom: 1px solid #f0edf6;
   color: #77718b;
   font-size: 11px;
 }
