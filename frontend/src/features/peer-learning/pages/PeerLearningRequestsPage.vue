@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
   Clock3,
@@ -30,6 +31,8 @@ import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearning
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const academicYearId = ref<number | null>(null)
+const route = useRoute()
+const router = useRouter()
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
 const { data: subjectOfferingPage } = useSubjectOfferings()
@@ -131,6 +134,10 @@ const deleteErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
 )
 
+onMounted(() => {
+  if (route.query.create === '1') openCreateDialog()
+})
+
 watch(topicType, (type) => {
   if (type !== 'official') {
     academicYearId.value = null
@@ -198,6 +205,12 @@ function clearFilters(): void {
 
 function closeCreateDialog(): void {
   createDialog.value?.close()
+
+  if (route.query.create === '1') {
+    const query = { ...route.query }
+    delete query.create
+    void router.replace({ path: route.path, query, hash: route.hash })
+  }
 }
 
 function handleDialogClose(): void {

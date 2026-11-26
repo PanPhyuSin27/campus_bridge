@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, Download, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
@@ -180,6 +180,26 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
 function openPreview(material: StudyMaterial): void {
   void previewDialog.value?.open(material)
 }
+
+watch(
+  () => [route.query.preview, materialPage.value?.data] as const,
+  async ([previewId, materials]) => {
+    if (typeof previewId !== 'string' || !materials) return
+
+    const selectedMaterial = materials.find(
+      (material) => String(material.id) === previewId,
+    )
+    if (!selectedMaterial) return
+
+    await nextTick()
+    openPreview(selectedMaterial)
+
+    const query = { ...route.query }
+    delete query.preview
+    void router.replace({ query })
+  },
+  { immediate: true, flush: 'post' },
+)
 </script>
 
 <template>

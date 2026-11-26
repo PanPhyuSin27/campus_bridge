@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { Plus, Search, Store } from "@lucide/vue";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
@@ -14,11 +15,21 @@ import type { MarketplaceListing } from "../types/marketplace";
 import { useMarketplaceCategories, useMarketplaceListings } from "../composables/useMarketplace";
 
 const searchQuery = ref("");
+const route = useRoute();
+const router = useRouter();
 const selectedCategory = ref("");
 const selectedType = ref("");
 const isCreateModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
 const selectedListing = ref<MarketplaceListing | null>(null);
+
+watch(
+  () => route.query.create,
+  (value) => {
+    if (value === "1") isCreateModalOpen.value = true;
+  },
+  { immediate: true },
+);
 
 const { data, isLoading, isError, error, refetch } = useMarketplaceListings();
 const { data: categoryResponse } = useMarketplaceCategories();
@@ -55,6 +66,16 @@ function clearFilters() {
 function openListingDetails(listing: MarketplaceListing) {
   selectedListing.value = listing;
   isDetailsModalOpen.value = true;
+}
+
+function closeCreateModal() {
+  isCreateModalOpen.value = false;
+
+  if (route.query.create === "1") {
+    const query = { ...route.query };
+    delete query.create;
+    void router.replace({ name: "marketplace", query });
+  }
 }
 </script>
 
@@ -167,8 +188,8 @@ function openListingDetails(listing: MarketplaceListing) {
     >
       <CreateListingView
         embedded
-        @close="isCreateModalOpen = false"
-        @created="isCreateModalOpen = false"
+        @close="closeCreateModal"
+        @created="closeCreateModal"
       />
     </BaseModal>
     <ListingDetailsModal
