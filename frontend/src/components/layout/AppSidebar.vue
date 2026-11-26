@@ -142,7 +142,7 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: Heart,
-        label: 'Wishlist (Demo)',
+        label: 'Wishlist',
         routeName: 'saved-listings',
       },
     ],
