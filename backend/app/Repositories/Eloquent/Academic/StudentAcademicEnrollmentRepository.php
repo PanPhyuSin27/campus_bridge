@@ -3,6 +3,7 @@
 namespace App\Repositories\Eloquent\Academic;
 
 use App\Models\StudentAcademicEnrollment;
+use App\Models\SubjectOffering;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
@@ -75,7 +76,7 @@ class StudentAcademicEnrollmentRepository implements StudentAcademicEnrollmentRe
      */
     public function findById(int $id): ?StudentAcademicEnrollment
     {
-        return $this->model
+        $enrollment = $this->model
             ->newQuery()
             ->with([
                 'user',
@@ -85,6 +86,27 @@ class StudentAcademicEnrollmentRepository implements StudentAcademicEnrollmentRe
                 'semester',
             ])
             ->find($id);
+
+        if (!$enrollment) {
+            return null;
+        }
+
+        // Find subject offerings that match this enrollment's academic context.
+        $subjectOfferings = SubjectOffering::query()
+            ->with('subject')
+            ->where('academic_year_id', $enrollment->academic_year_id)
+            ->where('year_level_id', $enrollment->year_level_id)
+            ->where('major_id', $enrollment->major_id)
+            ->where('semester_id', $enrollment->semester_id)
+            ->get();
+
+        // Attach the matching subject offerings for the detail response.
+        $enrollment->setAttribute(
+            'matched_subject_offerings',
+            $subjectOfferings
+        );
+
+        return $enrollment;
     }
 
     /**

@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 
+import { http } from '@/services/http'
+
 import {
   Search,
   RotateCcw,
@@ -38,6 +40,92 @@ import type {
 } from '../interfaces/studentEnrollment.interface'
 
 import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
+
+import StudentEnrollmentDetailModal from '../components/student-enrollments/StudentEnrollmentDetailModal.vue'
+
+// ==========================================
+// VIEW DETAIL MODAL
+// ==========================================
+
+const selectedDetailEnrollment = ref<StudentEnrollment | null>(null)
+
+const showDetailModal = ref(false)
+
+const detailError = ref('')
+
+// ==========================================
+// ENROLLMENT DETAIL QUERY
+// ==========================================
+
+const {
+  data: enrollmentDetailData,
+  isPending: isDetailPending,
+  isFetching: isDetailFetching,
+  error: enrollmentDetailQueryError,
+} = useQuery({
+  queryKey: [
+    'student-enrollment-detail',
+    computed(() => selectedDetailEnrollment.value?.id),
+  ],
+
+  queryFn: async () => {
+    const id = selectedDetailEnrollment.value?.id
+
+    if (!id) {
+      throw new Error('Enrollment ID not found.')
+    }
+
+    const response = await http.get(
+      `/academic/studentacademicenrollments/${id}`,
+    )
+
+    return response.data?.data ?? response.data
+  },
+
+  enabled: computed(
+    () => showDetailModal.value && !!selectedDetailEnrollment.value?.id,
+  ),
+})
+
+const enrollmentDetail = computed<StudentEnrollment | null>(
+  () => enrollmentDetailData.value ?? null,
+)
+
+const detailLoading = computed(
+  () => isDetailPending.value || isDetailFetching.value,
+)
+
+watch(enrollmentDetailQueryError, (queryError) => {
+  detailError.value = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Unable to load enrollment details.'
+    : ''
+})
+
+// ==========================================
+// VIEW ENROLLMENT DETAIL
+// ==========================================
+
+function openDetailModal(enrollment: StudentEnrollment) {
+  selectedDetailEnrollment.value = enrollment
+
+  detailError.value = ''
+
+  showDetailModal.value = true
+}
+
+// ==========================================
+// CLOSE DETAIL MODAL
+// ==========================================
+
+function closeDetailModal() {
+  showDetailModal.value = false
+
+  selectedDetailEnrollment.value = null
+
+  detailError.value = ''
+}
 
 // ==========================================
 // PROPS
@@ -609,6 +697,7 @@ function handlePageChange(page: number) {
         :enrollments="enrollments"
         :loading="loading"
         :pagination="pagination"
+        @viewDetail="openDetailModal"
         @edit="openEditModal"
         @delete="handleDelete"
         @page="handlePageChange"
@@ -629,6 +718,20 @@ function handlePageChange(page: number) {
         :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
+      />
+    </BaseModal>
+
+    <!-- STUDENT ENROLLMENT DETAIL MODAL -->
+    <BaseModal
+      v-model="showDetailModal"
+      title="Student Enrollment Details"
+      @close="closeDetailModal"
+    >
+      <StudentEnrollmentDetailModal
+        :enrollment="enrollmentDetail"
+        :loading="detailLoading"
+        :error="detailError"
+        @close="closeDetailModal"
       />
     </BaseModal>
 

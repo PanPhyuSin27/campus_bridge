@@ -1,13 +1,14 @@
 <?php
 
 namespace App\Services\Academic;
-use App\Models\AcademicYear;
-use Illuminate\Validation\ValidationException;
 
+use App\Models\AcademicYear;
 use App\Models\StudentAcademicEnrollment;
+use App\Models\SubjectOffering;
 use App\Repositories\Contracts\Academic\StudentAcademicEnrollmentRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class StudentAcademicEnrollmentService
 {
@@ -30,11 +31,21 @@ class StudentAcademicEnrollmentService
     {
         return $this->enrollmentRepository->findById($id);
     }
-    
-    /*  validation for the academic years */
+
+    /**
+     * Validate that the academic year is active.
+     */
     private function validateActiveAcademicYear(int $academicYearId): void
     {
-        $academicYear = AcademicYear::findOrFail($academicYearId);
+        $academicYear = AcademicYear::find($academicYearId);
+
+        if (!$academicYear) {
+            throw ValidationException::withMessages([
+                'academic_year_id' => [
+                    'The selected academic year does not exist.'
+                ],
+            ]);
+        }
 
         if (!$academicYear->is_active) {
             throw ValidationException::withMessages([
@@ -44,6 +55,42 @@ class StudentAcademicEnrollmentService
             ]);
         }
     }
+
+    /**
+     * Validate that subject offerings exist for the selected
+     * academic year, year level, major and semester.
+     */
+    private function validateAvailableSubjectOfferings(
+        array $data
+    ): void {
+        $offeringExists = SubjectOffering::query()
+            ->where('academic_year_id', $data['academic_year_id'])
+            ->where('year_level_id', $data['year_level_id'])
+            ->where('major_id', $data['major_id'])
+            ->where('semester_id', $data['semester_id'])
+            ->exists();
+
+        if (!$offeringExists) {
+            throw ValidationException::withMessages([
+                'semester_id' => [
+                    'Cannot enroll this student because no subject offerings are available for the selected academic year, year level, major and semester. Please create subject offerings first.'
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Validate the complete enrollment academic setup.
+     */
+    private function validateEnrollmentSetup(array $data): void
+    {
+        $this->validateActiveAcademicYear(
+            (int) $data['academic_year_id']
+        );
+
+        $this->validateAvailableSubjectOfferings($data);
+    }
+
     /**
      * Create a new student academic enrollment.
      */
@@ -51,9 +98,8 @@ class StudentAcademicEnrollmentService
     {
         return DB::transaction(function () use ($data) {
 
-            $this->validateActiveAcademicYear(
-                (int) $data['academic_year_id']
-            );
+            // Validate academic setup before creating enrollment.
+            $this->validateEnrollmentSetup($data);
 
             return $this->enrollmentRepository->create($data);
         });
@@ -68,15 +114,23 @@ class StudentAcademicEnrollmentService
     ): StudentAcademicEnrollment {
         return DB::transaction(function () use ($enrollment, $data) {
 
-            // Validate only when changing to another academic year
-            if (
-                isset($data['academic_year_id']) &&
-                (int) $data['academic_year_id'] !== (int) $enrollment->academic_year_id
-            ) {
-                $this->validateActiveAcademicYear(
-                    (int) $data['academic_year_id']
-                );
-            }
+            // Merge existing enrollment data with incoming changes.
+            $validationData = [
+                'academic_year_id' => $data['academic_year_id']
+                    ?? $enrollment->academic_year_id,
+
+                'year_level_id' => $data['year_level_id']
+                    ?? $enrollment->year_level_id,
+
+                'major_id' => $data['major_id']
+                    ?? $enrollment->major_id,
+
+                'semester_id' => $data['semester_id']
+                    ?? $enrollment->semester_id,
+            ];
+
+            // Validate the entire academic combination.
+            $this->validateEnrollmentSetup($validationData);
 
             return $this->enrollmentRepository->update(
                 $enrollment,
@@ -93,7 +147,6 @@ class StudentAcademicEnrollmentService
         return DB::transaction(function () use ($enrollment) {
 
             return $this->enrollmentRepository->delete($enrollment);
-
         });
     }
 }

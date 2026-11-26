@@ -40,7 +40,7 @@ class UserManagementService
                 'password' => $data['password'],
             ]);
 
-            // 2. Create enrollment using the new student's ID
+            // 2. Create enrollment
             $enrollment = $this->enrollmentService->create([
                 'user_id' => $student->id,
                 'academic_year_id' => $data['academic_year_id'],
