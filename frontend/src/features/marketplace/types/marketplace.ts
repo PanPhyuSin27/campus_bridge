@@ -1,3 +1,4 @@
+
 export interface MarketplaceUser {
   id: number;
   name: string;
@@ -28,12 +29,19 @@ export interface CampusLocation {
   is_active: boolean;
 }
 
+// Listing information included in a request
 export interface ListingRequestListing {
   id: number;
   title: string;
   price: string | null;
   listing_type: "sale" | "donation" | "wanted";
-  status: "pending" | "active" | "reserved" | "sold" | "closed" | "rejected";
+  status:
+    | "pending"
+    | "active"
+    | "reserved"
+    | "sold"
+    | "closed"
+    | "rejected";
 }
 
 export interface ListingRequestRequester {
@@ -43,7 +51,10 @@ export interface ListingRequestRequester {
 
 export interface ListingRequest {
   id: number;
-  listing: ListingRequestListing;
+
+  // Changed to full MarketplaceListing
+  listing: MarketplaceListing;
+
   requester: ListingRequestRequester;
   message: string | null;
   status: ListingRequestStatus;
