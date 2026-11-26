@@ -81,15 +81,26 @@ class ListingRequestService
         ]);
     }
 
+    
     /**
      * Get requests submitted by the authenticated buyer.
      */
     public function getMyRequests(User $requester): Collection
     {
-        return $this->listingRequestRepository
+        $requests = $this->listingRequestRepository
             ->getMyRequests($requester->id);
-    }
 
+        // Load complete listing information and related data.
+        $requests->load([
+            'listing.user',
+            'listing.category',
+            'listing.images',
+            'requester',
+            'campusLocation',
+        ]);
+
+        return $requests;
+    }
 
     public function releaseSchedule(
         User $seller,

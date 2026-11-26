@@ -151,15 +151,29 @@ const router = createRouter({
             requiresAuth: true,
           },
         },
-        {
-          path: 'seller/requests',
-          name: 'seller-requests',
-          component: () =>
-            import('../features/marketplace/pages/SellerRequestsPage.vue'),
-          meta: {
-            title: 'Seller Requests',
-          },
-        },
+        // MY LISTINGS PAGE
+{
+  path: 'seller/requests',
+  name: 'seller-requests-list',
+  component: () =>
+    import('../features/marketplace/pages/SellerRequestsPage.vue'),
+  meta: {
+    title: 'My Listings',
+    requiresAuth: true,
+  },
+},
+
+// INCOMING REQUESTS PAGE
+{
+  path: 'marketplace/my-listings/:id/requests',
+  name: 'seller-requests',
+  component: () =>
+    import('../features/marketplace/pages/SellerRequestsView.vue'),
+  meta: {
+    title: 'Seller Requests',
+    requiresAuth: true,
+  },
+},
         {
           path: 'my-requests',
           name: 'my-requests',
