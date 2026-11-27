@@ -592,22 +592,22 @@ const navigationGroups = computed(() =>
   font-size: 12px;
 }
 
+
 /* ==========================================
-   SCROLLBAR
+   HIDE SIDEBAR SCROLLBAR
 ========================================== */
 
+.navigation-content {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
 .navigation-content::-webkit-scrollbar {
-  width: 4px;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
-.navigation-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.navigation-content::-webkit-scrollbar-thumb {
-  border-radius: 10px;
-  background: rgb(255 255 255 / 25%);
-}
 
 /* ==========================================
    RESPONSIVE SIDEBAR

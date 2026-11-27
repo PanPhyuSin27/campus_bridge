@@ -1192,4 +1192,5 @@ function handlePageChange(page: number) {
     justify-content: center;
   }
 }
+
 </style>

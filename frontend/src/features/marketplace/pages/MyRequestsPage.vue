@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { ClipboardList, Search } from "@lucide/vue";
@@ -32,9 +31,22 @@ const searchQuery = ref("");
 const selectedListing = ref<MarketplaceListing | null>(null);
 const showListingDetails = ref(false);
 
+const selectedScheduleRequest = ref<ListingRequest | null>(null);
+const showScheduleModal = ref(false);
+
 function openListingDetails(listing: MarketplaceListing) {
   selectedListing.value = listing;
   showListingDetails.value = true;
+}
+
+function openScheduleModal(request: ListingRequest) {
+  selectedScheduleRequest.value = request;
+  showScheduleModal.value = true;
+}
+
+function closeScheduleModal() {
+  showScheduleModal.value = false;
+  selectedScheduleRequest.value = null;
 }
 
 const filteredRequests = computed(() => {
@@ -200,7 +212,7 @@ function handleConfirmRequest(requestId: number) {
               <th>Price</th>
               <th>Status</th>
               <th>Requested Date</th>
-              <th>Actions</th>
+              <th class="actions-heading">Actions</th>
             </tr>
           </thead>
 
@@ -224,235 +236,348 @@ function handleConfirmRequest(requestId: number) {
               </td>
             </tr>
 
-            <tr v-for="request in filteredRequests" :key="request.id">
-              <!-- Request ID -->
-              <td class="request-id-cell">
-                <span class="request-id">
-                  #{{ request.id }}
-                </span>
-              </td>
+            <template v-for="request in filteredRequests" :key="request.id">
+              <!-- Main Request Row -->
+              <tr>
+                <!-- Request ID -->
+                <td class="request-id-cell">
+                  <span class="request-id">
+                    {{ request.id }}
+                  </span>
+                </td>
 
-              <!-- Listing -->
-              <td class="listing-cell">
-                <RouterLink
-                  :to="`/marketplace/${request.listing.id}`"
-                  class="listing-title-link"
-                >
-                  {{ request.listing.title }}
-                </RouterLink>
-
-                <div class="request-message">
-                  {{ request.message || "No message provided." }}
-                </div>
-
-                <details
-                  v-if="request.seller_message"
-                  class="seller-message-accordion"
-                >
-                  <summary>
-                    Message from Seller
-                  </summary>
-
-                  <div class="seller-message-content">
-                    {{ request.seller_message }}
-                  </div>
-                </details>
-
-                <!-- Listing Updated Confirmation -->
-                <div
-                  v-if="request.status === 'pending' && !request.confirmation"
-                  class="confirmation-panel"
-                >
-                  <h4>Listing Updated</h4>
-
-                  <p>
-                    The seller has updated this listing.
-                    Please review the updated post and confirm
-                    if you are still interested.
-                  </p>
-
+                <!-- Listing -->
+                <td class="listing-cell">
                   <RouterLink
                     :to="`/marketplace/${request.listing.id}`"
-                    class="review-listing-button"
+                    class="listing-title-link"
+                  >
+                    {{ request.listing.title }}
+                  </RouterLink>
+
+                  <div class="request-message">
+                    {{ request.message || "No message provided." }}
+                  </div>
+                </td>
+
+                <!-- Listing Type -->
+                <td>
+                  <span class="listing-type">
+                    {{ request.listing.listing_type }}
+                  </span>
+                </td>
+
+                <!-- Price -->
+                <td class="price-cell">
+                  {{
+                    formatPrice(
+                      request.listing.price,
+                      request.listing.listing_type,
+                    )
+                  }}
+                </td>
+
+                <!-- Status -->
+                <td>
+                  <span
+                    :class="[
+                      'status-badge',
+                      `status-${request.status}`,
+                    ]"
+                  >
+                    {{ formatStatus(request.status) }}
+                  </span>
+                </td>
+
+                <!-- Requested Date -->
+                <td class="date-cell">
+                  {{ formatDate(request.created_at) }}
+                </td>
+
+                <!-- Actions when listing is updated -->
+                <td
+                  v-if="request.status === 'pending' && !request.confirmation"
+                  class="actions-cell"
+                >
+                  <button
+                    type="button"
+                    class="review-button"
+                    @click="openListingDetails(request.listing)"
                   >
                     Review Listing
-                  </RouterLink>
+                  </button>
 
                   <button
                     type="button"
-                    class="confirm-button"
-                    :disabled="confirmRequestMutation.isPending.value"
-                    @click="handleConfirmRequest(request.id)"
+                    class="cancel-button"
+                    :disabled="cancelMutation.isPending.value"
+                    @click="cancelRequest(request)"
                   >
                     {{
-                      confirmRequestMutation.isPending.value
-                        ? "Confirming..."
-                        : "Confirm Updated Listing"
+                      cancelMutation.isPending.value
+                        ? "Cancelling..."
+                        : "Cancel"
                     }}
                   </button>
-                </div>
+                </td>
 
-                <div
-                  v-else-if="request.status === 'pending' && request.confirmation"
-                  class="confirmation-success"
+                <!-- Actions after buyer confirmation -->
+                <td
+                  v-else-if="
+                    request.status === 'pending' && request.confirmation
+                  "
+                  class="actions-cell"
                 >
-                  You confirmed this listing.
-                </div>
-              </td>
+                  <button
+                    type="button"
+                    class="view-button"
+                    @click="openListingDetails(request.listing)"
+                  >
+                    View Listing
+                  </button>
 
-              <!-- Listing Type -->
-              <td>
-                <span class="listing-type">
-                  {{ request.listing.listing_type }}
-                </span>
-              </td>
+                  <button
+                    type="button"
+                    class="cancel-button"
+                    :disabled="cancelMutation.isPending.value"
+                    @click="cancelRequest(request)"
+                  >
+                    {{
+                      cancelMutation.isPending.value
+                        ? "Cancelling..."
+                        : "Cancel"
+                    }}
+                  </button>
+                </td>
 
-              <!-- Price -->
-              <td class="price-cell">
-                {{
-                  formatPrice(
-                    request.listing.price,
-                    request.listing.listing_type,
-                  )
-                }}
-              </td>
-
-              <!-- Status -->
-              <td>
-                <span
-                  :class="[
-                    'status-badge',
-                    `status-${request.status}`,
-                  ]"
+                <!-- Accepted Request: Seller Schedule Modal Button -->
+                <td
+                  v-else-if="request.status === 'accepted'"
+                  class="actions-cell"
                 >
-                  {{ formatStatus(request.status) }}
-                </span>
-              </td>
+                  <button
+                    type="button"
+                    class="view-schedule-button"
+                    @click="openScheduleModal(request)"
+                  >
+                    View Schedule
+                  </button>
+                </td>
 
-              <!-- Requested Date -->
-              <td class="date-cell">
-                {{ formatDate(request.created_at) }}
-              </td>
+                <!-- Other statuses -->
+                <td v-else class="actions-cell">
+                  <span class="no-action-text">
+                    No actions
+                  </span>
+                </td>
+              </tr>
 
-              <!-- Actions -->
-              <td class="actions-cell">
-                <button
-                  type="button"
-                  class="view-button"
-                  @click="openListingDetails(request.listing)"
-                >
-                  View Listing
-                </button>
+              <!-- Listing Updated Confirmation - Full Table Width -->
+              <tr
+                v-if="request.status === 'pending' && !request.confirmation"
+                class="listing-updated-row"
+              >
+                <td colspan="7">
+                  <div class="confirmation-panel">
+                    <div class="confirmation-content">
+                      <div class="confirmation-text">
+                        <h4>Listing Updated</h4>
 
-                <button
-                  v-if="request.status === 'pending'"
-                  type="button"
-                  class="cancel-button"
-                  :disabled="cancelMutation.isPending.value"
-                  @click="cancelRequest(request)"
-                >
-                  {{
-                    cancelMutation.isPending.value
-                      ? "Cancelling..."
-                      : "Cancel"
-                  }}
-                </button>
-              </td>
-            </tr>
+                        <p>
+                          The seller has updated this listing.
+                          Please review the updated post and confirm
+                          if you are still interested.
+                        </p>
+                      </div>
+
+                      <div class="confirmation-actions">
+                        <button
+                          type="button"
+                          class="confirm-button"
+                          :disabled="confirmRequestMutation.isPending.value"
+                          @click="handleConfirmRequest(request.id)"
+                        >
+                          {{
+                            confirmRequestMutation.isPending.value
+                              ? "Confirming..."
+                              : "Confirm Updated Listing"
+                          }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- Buyer Confirmation Success -->
+              <tr
+                v-else-if="
+                  request.status === 'pending' && request.confirmation
+                "
+                class="confirmation-success-row"
+              >
+                <td colspan="7">
+                  <div class="confirmation-success">
+                    You confirmed this listing.
+                  </div>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
       </div>
+    </section>
 
-      <!-- Accepted Request Meeting Information -->
+    <!-- Seller Schedule Modal -->
+    <Teleport to="body">
       <div
-        v-for="request in requests.filter(
-          (item) => item.status === 'accepted',
-        )"
-        :key="`schedule-${request.id}`"
-        class="schedule-panel"
+        v-if="showScheduleModal && selectedScheduleRequest"
+        class="schedule-modal-overlay"
+        @click.self="closeScheduleModal"
       >
-        <div class="schedule-heading">
-          <div>
-            <span class="schedule-label">
-              SELLER SCHEDULE
-            </span>
-
-            <h3>
-              {{ request.listing.title }}
-            </h3>
-
-            <p class="schedule-request-id">
-              Request #{{ request.id }}
-            </p>
-          </div>
-
-          <span class="schedule-confirmed">
-            Scheduled
-          </span>
-        </div>
-
-        <div class="schedule-details">
-          <!-- Seller Phone -->
-          <div class="schedule-item">
-            <span class="detail-label">
-              Seller Phone
-            </span>
-
-            <a
-              v-if="request.seller_phone"
-              :href="`tel:${request.seller_phone}`"
-              class="detail-value phone-link"
-            >
-              {{ request.seller_phone }}
-            </a>
-
-            <span v-else class="detail-value">
-              Not provided
-            </span>
-          </div>
-
-          <!-- Campus Location -->
-          <div class="schedule-item">
-            <span class="detail-label">
-              Meeting Location
-            </span>
-
-            <span class="detail-value">
-              {{
-                request.campus_location?.display_name ||
-                request.campus_location?.name ||
-                "Not provided"
-              }}
-            </span>
-          </div>
-
-          <!-- Meeting Date -->
-          <div class="schedule-item">
-            <span class="detail-label">
-              Meeting Date & Time
-            </span>
-
-            <span class="detail-value">
-              {{ formatDateTime(request.meeting_at) }}
-            </span>
-          </div>
-        </div>
-
-        <p class="schedule-notice">
-          Your request has been accepted.
-          Please contact the seller if you need to discuss
-          the meeting details.
-        </p>
-
-        <!-- Completed / Sold -->
         <div
-          v-if="request.listing.status === 'sold'"
-          class="completed-notice"
+          class="schedule-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="schedule-modal-title"
         >
-          This listing has been marked as completed.
+          <!-- Modal Header -->
+          <div class="schedule-modal-header">
+            <div class="schedule-header-content">
+              <span class="schedule-label">
+                CAMPUS MARKETPLACE
+              </span>
+
+              <h3 id="schedule-modal-title">
+                Seller Schedule
+              </h3>
+
+              <p class="schedule-subtitle">
+                Meeting details for your accepted request
+              </p>
+            </div>
+
+            <button
+              type="button"
+              class="schedule-modal-close"
+              aria-label="Close schedule modal"
+              @click="closeScheduleModal"
+            >
+              &times;
+            </button>
+          </div>
+
+          <!-- Meeting Details -->
+          <div class="schedule-section">
+            <h4 class="schedule-section-title">
+              Meeting Information
+            </h4>
+
+            <div class="schedule-details">
+              <!-- Seller Phone -->
+              <div class="schedule-item">
+                <span class="detail-label">
+                  Seller Phone
+                </span>
+
+                <a
+                  v-if="selectedScheduleRequest.seller_phone"
+                  :href="`tel:${selectedScheduleRequest.seller_phone}`"
+                  class="detail-value phone-link"
+                >
+                  {{ selectedScheduleRequest.seller_phone }}
+                </a>
+
+                <span v-else class="detail-value">
+                  Not provided
+                </span>
+              </div>
+
+              <!-- Campus Location -->
+              <div class="schedule-item">
+                <span class="detail-label">
+                  Meeting Location
+                </span>
+
+                <span class="detail-value">
+                  {{
+                    selectedScheduleRequest.campus_location?.display_name ||
+                    selectedScheduleRequest.campus_location?.name ||
+                    "Not provided"
+                  }}
+                </span>
+              </div>
+
+              <!-- Meeting Date -->
+              <div class="schedule-item">
+                <span class="detail-label">
+                  Meeting Date & Time
+                </span>
+
+                <span class="detail-value">
+                  {{ formatDateTime(selectedScheduleRequest.meeting_at) }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Messages -->
+          <div class="schedule-section">
+            <!-- Seller Message -->
+            <div class="schedule-message-box seller-message-box">
+              <div class="message-heading">
+                <span class="message-avatar seller-avatar">
+                  <icon-placeholder />
+                  S
+                </span>
+
+                <div>
+                  <span class="message-title">
+                    Message from Seller
+                  </span>
+
+                  <span class="message-subtitle">
+                    Seller's message about your meeting
+                  </span>
+                </div>
+              </div>
+
+              <p class="message-content">
+                {{
+                  selectedScheduleRequest.seller_message ||
+                  "The seller has not provided an additional message."
+                }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Completed / Sold -->
+          <div
+            v-if="selectedScheduleRequest.listing.status === 'sold'"
+            class="completed-notice"
+          >
+            This listing has been marked as completed.
+          </div>
+
+          <!-- Footer -->
+          <div class="schedule-modal-footer">
+            <p class="schedule-notice">
+              Your request has been accepted. Please contact the seller
+              using the phone number above if you need to discuss
+              the meeting details.
+            </p>
+
+            <button
+              type="button"
+              class="schedule-close-button"
+              @click="closeScheduleModal"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
-    </section>
+    </Teleport>
 
     <!-- Listing Details Modal -->
     <ListingDetailsModal
@@ -751,19 +876,72 @@ function handleConfirmRequest(requestId: number) {
 ============================================ */
 
 .actions-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  min-width: 120px;
+  min-width: 165px;
+  vertical-align: middle !important;
+  text-align: center;
 }
 
+.actions-cell button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 145px;
+  min-width: 145px;
+  box-sizing: border-box;
+  margin: 0 auto 10px;
+}
+
+.actions-cell button:last-child {
+  margin-bottom: 0;
+}
+
+.actions-cell .no-action-text {
+  display: inline-block;
+  text-align: center;
+}
+
+.actions-heading {
+  min-width: 165px;
+  text-align: center !important;
+}
+
+/* Review Listing */
+.review-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 145px;
+  min-width: 145px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #f5d58b;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.review-button:hover {
+  border-color: #6c2dea;
+  background: #6c2dea;
+  color: #fff;
+}
+
+/* View Listing */
 .view-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 9px 12px;
+  width: 145px;
+  min-width: 145px;
+  box-sizing: border-box;
+  padding: 10px 12px;
   border: 1px solid #d7c7ff;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #faf8ff;
   color: #6c2dea;
   font-size: 12px;
@@ -779,10 +957,41 @@ function handleConfirmRequest(requestId: number) {
   color: #fff;
 }
 
+/* View Schedule */
+.view-schedule-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 145px;
+  min-width: 145px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d7c7ff;
+  border-radius: 9px;
+  background: #faf8ff;
+  color: #6c2dea;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.view-schedule-button:hover {
+  border-color: #6c2dea;
+  background: #6c2dea;
+  color: #fff;
+}
+
 .cancel-button {
-  padding: 9px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 145px;
+  min-width: 145px;
+  box-sizing: border-box;
+  padding: 10px 12px;
   border: 1px solid #fecaca;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #fff;
   color: #dc2626;
   font-size: 12px;
@@ -800,6 +1009,11 @@ function handleConfirmRequest(requestId: number) {
 .cancel-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.no-action-text {
+  color: #a1a1b5;
+  font-size: 12px;
 }
 
 /* ============================================
@@ -841,23 +1055,41 @@ function handleConfirmRequest(requestId: number) {
 }
 
 /* ============================================
-   Buyer Confirmation
+   Listing Updated - Full Table Width
 ============================================ */
 
+.listing-updated-row td {
+  padding: 14px 16px !important;
+  background: #fcfbff;
+  border-bottom: 1px solid #fcfbff;
+}
+
 .confirmation-panel {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 14px;
-  border: 1px solid #f5d58b;
-  border-radius: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 18px 20px;
+  border: 1px solid #f5b58b;
+  border-radius: 12px;
   background: #fffbeb;
 }
 
+.confirmation-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+}
+
+.confirmation-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .confirmation-panel h4 {
-  margin: 0;
+  margin: 0 0 8px;
   color: #92400e;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 750;
 }
 
@@ -868,34 +1100,23 @@ function handleConfirmRequest(requestId: number) {
   line-height: 1.7;
 }
 
-.review-listing-button {
-  display: inline-flex;
-  width: fit-content;
+.confirmation-actions {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 9px 12px;
-  border: 1px solid #d97706;
-  border-radius: 8px;
-  background: #fff;
-  color: #92400e;
-  font-size: 12px;
-  font-weight: 650;
-  text-decoration: none;
-  transition: all 0.2s ease;
-}
-
-.review-listing-button:hover {
-  background: #fef3c7;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .confirm-button {
   display: inline-flex;
-  width: fit-content;
   align-items: center;
   justify-content: center;
-  padding: 10px 12px;
-  border: none;
-  border-radius: 8px;
+  min-width: 190px;
+  padding: 10px 14px;
+  border: 1px solid #6c2dea;
+  border-radius: 9px;
   background: #6c2dea;
   color: #fff;
   font-size: 12px;
@@ -905,6 +1126,7 @@ function handleConfirmRequest(requestId: number) {
 }
 
 .confirm-button:hover:not(:disabled) {
+  border-color: #5820c9;
   background: #5820c9;
 }
 
@@ -913,9 +1135,19 @@ function handleConfirmRequest(requestId: number) {
   cursor: not-allowed;
 }
 
+/* ============================================
+   Buyer Confirmation Success
+============================================ */
+
+.confirmation-success-row td {
+  padding: 10px 16px !important;
+  background: #fcfbff;
+}
+
 .confirmation-success {
-  margin-top: 12px;
-  padding: 10px 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
   border: 1px solid #bbf7d0;
   border-radius: 9px;
   background: #f0fdf4;
@@ -925,140 +1157,215 @@ function handleConfirmRequest(requestId: number) {
 }
 
 /* ============================================
-   Seller Message
+   Seller Schedule Modal
 ============================================ */
 
-.seller-message-accordion {
-  margin-top: 12px;
-  border: 1px solid #e5d9ff;
-  border-radius: 10px;
-  background: #faf8ff;
-  overflow: hidden;
+.schedule-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(16, 17, 50, 0.58);
+  backdrop-filter: blur(5px);
 }
 
-.seller-message-accordion summary {
-  padding: 10px 12px;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
+.schedule-modal {
+  width: 100%;
+  max-width: 620px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 26px;
+  border: 1px solid #e8e7f0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(16, 17, 50, 0.24);
+  animation: schedule-modal-enter 0.2s ease-out;
 }
 
-.seller-message-accordion summary::-webkit-details-marker {
-  display: none;
+@keyframes schedule-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.seller-message-accordion summary::after {
-  content: "+";
-  float: right;
-  font-size: 17px;
-  font-weight: 400;
-}
-
-.seller-message-accordion[open] summary::after {
-  content: "−";
-}
-
-.seller-message-content {
-  padding: 12px;
-  border-top: 1px solid #e5d9ff;
-  color: #44445a;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* ============================================
-   Schedule Information
-============================================ */
-
-.schedule-panel {
-  display: grid;
-  gap: 20px;
-  padding: 22px;
-  border: 1px solid #dcd5ff;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #faf8ff, #fff);
-}
-
-.schedule-heading {
+.schedule-modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #eeebf5;
 }
 
 .schedule-label {
   color: #6c2dea;
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 1px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
 }
 
-.schedule-heading h3 {
-  margin: 7px 0 0;
+.schedule-modal-header h3 {
+  margin: 8px 0 5px;
   color: #101132;
-  font-size: 19px;
-  font-weight: 750;
+  font-size: 22px;
+  font-weight: 800;
 }
 
-.schedule-request-id {
-  margin: 5px 0 0;
+.schedule-subtitle {
+  margin: 0;
   color: #8b8ba3;
   font-size: 12px;
+  line-height: 1.6;
+}
+
+.schedule-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border: 1px solid #e8e7f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #77778e;
+  font-size: 24px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.schedule-modal-close:hover {
+  border-color: #d7c7ff;
+  background: #f4efff;
+  color: #6c2dea;
+}
+
+/* Listing Card */
+
+.schedule-listing-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e5dcff;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #faf8ff, #fff);
+}
+
+.schedule-listing-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: #eee7ff;
+  color: #6c2dea;
+}
+
+.schedule-listing-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-listing-label {
+  color: #9292a8;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.8px;
+}
+
+.schedule-listing-info h4 {
+  margin: 4px 0;
+  color: #101132;
+  font-size: 14px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.schedule-listing-info p {
+  margin: 0;
+  color: #9292a8;
+  font-size: 11px;
 }
 
 .schedule-confirmed {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 13px;
+  padding: 7px 11px;
   border: 1px solid #bbf7d0;
   border-radius: 20px;
   background: #f0fdf4;
   color: #15803d;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
 }
+
+/* Modal Sections */
+
+.schedule-section {
+  margin-top: 22px;
+}
+
+.schedule-section-title {
+  margin: 0 0 12px;
+  color: #101132;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+/* Meeting Details */
 
 .schedule-details {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 10px;
 }
 
 .schedule-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  gap: 7px;
+  padding: 13px 15px;
   border: 1px solid #e8e7f0;
-  border-radius: 11px;
+  border-radius: 10px;
   background: #fff;
-  overflow-wrap: anywhere;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .schedule-item:hover {
   border-color: #d7c7ff;
+  background: #fdfcff;
 }
 
 .detail-label {
   color: #8b8ba3;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .detail-value {
   color: #101132;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 700;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .phone-link {
+  width: fit-content;
   color: #6c2dea;
   text-decoration: none;
 }
@@ -1067,25 +1374,142 @@ function handleConfirmRequest(requestId: number) {
   text-decoration: underline;
 }
 
-.schedule-notice {
-  margin: 0;
-  padding: 13px;
-  border-radius: 9px;
-  background: #f4efff;
-  color: #6c2dea;
-  font-size: 12px;
-  line-height: 1.7;
+/* Message Boxes */
+
+.schedule-message-box {
+  padding: 15px;
+  border: 1px solid #e5dcff;
+  border-radius: 12px;
+  background: #faf8ff;
 }
 
+.schedule-message-box + .schedule-message-box {
+  margin-top: 12px;
+}
+
+.seller-message-box {
+  border-color: #f5d58b;
+  background: #fffbeb;
+}
+
+.message-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 13px;
+}
+
+.message-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.student-avatar {
+  background: #eee7ff;
+  color: #6c2dea;
+}
+
+.seller-avatar {
+  background: #fef0c7;
+  color: #92400e;
+}
+
+.message-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.message-title {
+  color: #6c2dea;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.seller-message-box .message-title {
+  color: #92400e;
+}
+
+.message-subtitle {
+  color: #9292a8;
+  font-size: 10px;
+}
+
+.message-content {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(108, 45, 234, 0.12);
+  color: #44445a;
+  font-size: 12px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.seller-message-box .message-content {
+  border-top-color: rgba(146, 64, 14, 0.13);
+}
+
+/* Completed Notice */
+
 .completed-notice {
-  padding: 15px;
+  margin-top: 18px;
+  padding: 13px 15px;
   border: 1px solid #bbf7d0;
   border-radius: 10px;
   background: #f0fdf4;
   color: #15803d;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 650;
-  line-height: 1.6;
+  line-height: 1.7;
+}
+
+/* Modal Footer */
+
+.schedule-modal-footer {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #eeebf5;
+}
+
+.schedule-notice {
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid #e5dcff;
+  border-radius: 9px;
+  background: #f4efff;
+  color: #6c2dea;
+  font-size: 11px;
+  line-height: 1.8;
+}
+
+.schedule-close-button {
+  justify-self: end;
+  min-width: 110px;
+  padding: 10px 20px;
+  border: 1px solid #d7c7ff;
+  border-radius: 9px;
+  background: #faf8ff;
+  color: #6c2dea;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.schedule-close-button:hover {
+  border-color: #6c2dea;
+  background: #6c2dea;
+  color: #fff;
 }
 
 /* ============================================
@@ -1134,13 +1558,58 @@ function handleConfirmRequest(requestId: number) {
     flex-shrink: 0;
   }
 
-  .schedule-details {
-    grid-template-columns: 1fr;
+  .confirmation-content {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .schedule-heading {
+  .confirmation-actions {
+    justify-content: flex-start;
+  }
+
+  .confirm-button {
+    width: 100%;
+  }
+
+  .schedule-modal {
+    padding: 19px;
+    border-radius: 14px;
+  }
+
+  .schedule-modal-header h3 {
+    font-size: 19px;
+  }
+
+  .schedule-listing-card {
     align-items: flex-start;
-    flex-direction: column;
+    flex-wrap: wrap;
+  }
+
+  .schedule-confirmed {
+    margin-left: 54px;
+  }
+
+  .schedule-close-button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .schedule-modal-overlay {
+    padding: 10px;
+  }
+
+  .schedule-modal {
+    max-height: 94vh;
+    padding: 16px;
+  }
+
+  .schedule-listing-card {
+    gap: 10px;
+  }
+
+  .schedule-listing-info h4 {
+    font-size: 13px;
   }
 }
 </style>
