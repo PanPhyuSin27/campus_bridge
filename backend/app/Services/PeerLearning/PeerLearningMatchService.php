@@ -206,7 +206,7 @@ class PeerLearningMatchService
             throw $this->mentorPostUnavailable();
         }
 
-        if ((int) $mentorUser->getKey() === $learnerId) {
+        if ((int) $profile->user_id === $learnerId) {
             throw new ApiException(
                 'You cannot request mentoring from yourself.',
                 'self_request',

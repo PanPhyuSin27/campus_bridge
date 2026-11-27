@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useMutation, useQueryClient } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   BookOpen,
   CalendarDays,
@@ -14,6 +14,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
 import { usePeerLearningRequests } from '@/features/peer-learning/queries/usePeerLearningRequests'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
+import { authApi } from '@/modules/auth/api/authApi'
 import { sendMentorRequest } from '../api/mentorMatch.api'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
 import type { MentorAvailabilitySlot } from '../interfaces/mentorDiscovery.interface'
@@ -35,6 +36,10 @@ const emit = defineEmits<{
 const postId = computed(() => props.postId)
 const toast = useToast()
 const queryClient = useQueryClient()
+const currentUserQuery = useQuery({
+  queryKey: ['auth', 'me'],
+  queryFn: authApi.me,
+})
 const requestPage = usePeerLearningRequests({ status: 'open', per_page: 50 })
 const selectedLearningRequestId = ref<number | null>(null)
 const requestMessage = ref('')
@@ -70,6 +75,19 @@ const {
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, 'load this mentor post'),
+)
+const isSelfPost = computed(() => {
+  const userId = currentUserQuery.data.value?.id
+  const ownerUserId = post.value?.mentor?.user_id
+
+  return userId !== undefined && ownerUserId !== undefined && userId === ownerUserId
+})
+const canRequest = computed(() =>
+  !currentUserQuery.isPending.value
+  && !currentUserQuery.isFetching.value
+  && currentUserQuery.data.value !== undefined
+  && post.value?.mentor?.user_id !== undefined
+  && !isSelfPost.value,
 )
 const upcomingSlots = computed(
   () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],
@@ -232,7 +250,11 @@ function sendRequest(): void {
         The meeting link stays private until a booking is confirmed.
       </p>
 
-      <form class="request-form" @submit.prevent="sendRequest">
+      <p v-if="isSelfPost" class="post-note" role="status">
+        You cannot request mentoring from your own post.
+      </p>
+
+      <form v-else-if="canRequest" class="request-form" @submit.prevent="sendRequest">
         <h3>Request this mentor</h3>
         <label for="learning-request-select">Select an existing Learning Request</label>
         <select

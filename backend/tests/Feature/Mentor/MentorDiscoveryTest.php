@@ -489,6 +489,7 @@ class MentorDiscoveryTest extends TestCase
             ->assertJsonPath('data.status', 'published')
             ->assertJsonPath('data.max_participants', 6)
             ->assertJsonPath('data.mentor.name', 'Safe Mentor')
+            ->assertJsonPath('data.mentor.user_id', $mentor->id)
             ->assertJsonCount(2, 'data.topics')
             ->assertJsonCount(1, 'data.availability_slots');
 
