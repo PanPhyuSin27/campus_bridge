@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Pencil } from "@lucide/vue";
+import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 
@@ -18,6 +19,7 @@ import type {
 
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
 const props = withDefaults(
   defineProps<{
     embedded?: boolean;
@@ -61,7 +63,6 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
-const successMessage = ref("");
 
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
@@ -157,7 +158,6 @@ function cancelForm() {
 // Submit update
 function submitListing() {
   errorMessage.value = "";
-  successMessage.value = "";
 
   if (!categoryId.value) {
     errorMessage.value = "Please select a category.";
@@ -212,7 +212,7 @@ function submitListing() {
     },
     {
       onSuccess: () => {
-        successMessage.value = "Listing updated successfully!";
+        toast.success("Marketplace listing updated successfully.");
 
         imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
@@ -262,10 +262,6 @@ onBeforeUnmount(() => {
     <form v-else class="listing-form" @submit.prevent="submitListing">
       <div v-if="errorMessage" class="alert error-alert">
         {{ errorMessage }}
-      </div>
-
-      <div v-if="successMessage" class="alert success-alert">
-        {{ successMessage }}
       </div>
 
       <!-- Title -->

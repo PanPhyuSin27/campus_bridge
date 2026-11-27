@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Bookmark, BookOpen, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import { useToast } from '@/composables/useToast'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -62,6 +63,7 @@ const hasActiveFilters = computed(() =>
 const { data: bookmarkPage, isPending: isBookmarksPending } =
   useBookmarkedStudyMaterials(filters)
 const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
+const toast = useToast()
 
 watch(materialType, (type) => {
   if (type !== 'official') {
@@ -98,8 +100,9 @@ function openPreview(material: BookmarkedStudyMaterial): void {
 function removeBookmark(material: BookmarkedStudyMaterial): void {
   removeBookmarkMutation(material.id, {
     onSuccess: () => {
-      notice.value = 'Material removed from bookmarks.'
+      toast.success('Material removed from bookmarks.')
     },
+    onError: () => toast.error('Material could not be removed from bookmarks.'),
   })
 }
 
