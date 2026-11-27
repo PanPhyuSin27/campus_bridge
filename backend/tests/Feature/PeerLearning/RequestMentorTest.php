@@ -86,17 +86,41 @@ class RequestMentorTest extends TestCase
     public function test_rejects_a_self_request(): void
     {
         $learner = $this->student();
+        $this->profileFor($this->student());
         $profile = $this->profileFor($learner);
+        $this->assertNotSame((int) $learner->id, (int) $profile->id);
         $post = $this->publishedPost($profile);
         $this->addSlot($post, $this->date(10), $this->date(20));
         $request = $this->learningRequest($learner);
 
         $this->sendRequest($learner, $request, $post)
             ->assertUnprocessable()
+            ->assertJsonPath('message', 'You cannot request mentoring from yourself.')
             ->assertJsonPath('code', 'self_request')
             ->assertJsonValidationErrors(['mentor_post_id']);
 
         $this->assertDatabaseCount('peer_learning_matches', 0);
+    }
+
+    public function test_a_mentor_can_request_another_mentors_post(): void
+    {
+        $learner = $this->student();
+        $learnerProfile = $this->profileFor($learner);
+        $this->publishedPost($learnerProfile);
+        [, $otherMentorProfile] = $this->mentor();
+        $otherPost = $this->publishedPost($otherMentorProfile);
+        $this->addSlot($otherPost, $this->date(10), $this->date(20));
+        $request = $this->learningRequest($learner);
+
+        $this->sendRequest($learner, $request, $otherPost)
+            ->assertCreated()
+            ->assertJsonPath('data.mentor_post_id', $otherPost->id);
+
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'peer_learning_request_id' => $request->id,
+            'mentor_post_id' => $otherPost->id,
+            'status' => 'pending',
+        ]);
     }
 
     public function test_rejects_unpublished_mentor_posts(): void
@@ -165,6 +189,7 @@ class RequestMentorTest extends TestCase
             'preferred_end_date' => $this->date(20),
             'preferred_start_time' => '10:00',
             'preferred_end_time' => '11:00',
+            'learner_id' => $learner->id,
             'mentor_profile_id' => $profile->id,
             'peer_learning_request_id' => $request->id,
             'status' => 'accepted',
