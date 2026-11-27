@@ -15,6 +15,7 @@ class Availability extends Model
 
     protected $fillable = [
         'mentor_profile_id',
+        'mentor_post_id',
         'start_date',
         'end_date',
         'start_time',
@@ -26,6 +27,11 @@ class Availability extends Model
     public function mentorProfile(): BelongsTo
     {
         return $this->belongsTo(MentorProfile::class, 'mentor_profile_id');
+    }
+
+    public function mentorPost(): BelongsTo
+    {
+        return $this->belongsTo(MentorPost::class, 'mentor_post_id');
     }
 
     public function learningRequests(): HasMany

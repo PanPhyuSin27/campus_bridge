@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Resources\PeerLearning;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class PeerLearningMatchResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => (int) $this->id,
+            'peer_learning_request_id' => (int) $this->peer_learning_request_id,
+            'mentor_profile_id' => (int) $this->mentor_profile_id,
+            'mentor_post_id' => $this->mentor_post_id === null
+                ? null
+                : (int) $this->mentor_post_id,
+            'message' => $this->message,
+            'status' => $this->status,
+            'mentor_post' => $this->whenLoaded('mentorPost', fn () => $this->mentorPost
+                ? [
+                    'id' => (int) $this->mentorPost->id,
+                    'title' => $this->mentorPost->title,
+                    'teaching_mode' => $this->mentorPost->teaching_mode,
+                    'status' => $this->mentorPost->status,
+                ]
+                : null),
+            'peer_learning_request' => $this->whenLoaded(
+                'peerLearningRequest',
+                fn () => $this->peerLearningRequest
+                    ? [
+                        'id' => (int) $this->peerLearningRequest->id,
+                        'title' => $this->peerLearningRequest->title,
+                        'description' => $this->peerLearningRequest->description,
+                        'topic_title' => $this->peerLearningRequest->customTopic?->title
+                            ?? $this->peerLearningRequest->subjectOffering?->subject?->subject_name,
+                        'learner' => $this->peerLearningRequest->relationLoaded('learner')
+                            ? [
+                                'id' => (int) $this->peerLearningRequest->learner->id,
+                                'name' => $this->peerLearningRequest->learner->name,
+                            ]
+                            : null,
+                    ]
+                    : null
+            ),
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
+        ];
+    }
+}

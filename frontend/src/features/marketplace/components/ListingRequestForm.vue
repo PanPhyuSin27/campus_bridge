@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { MessageCircle } from "@lucide/vue";
+import { useToast } from "@/composables/useToast";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import { useSendListingRequest } from "../composables/useMarketplace";
 
 const props = defineProps<{ listingId: number }>();
+const toast = useToast();
 const message = ref("");
 const { mutate, isPending, isSuccess, isError, error, reset } =
   useSendListingRequest(props.listingId);
 
 function submitRequest() {
   reset();
-  mutate({ message: message.value.trim() });
+  mutate(
+    { message: message.value.trim() },
+    {
+      onSuccess: () => toast.success("Marketplace request sent successfully."),
+    },
+  );
 }
 </script>
 
@@ -40,7 +47,6 @@ function submitRequest() {
       <BaseButton type="submit" :disabled="isPending || isSuccess">
         {{ isPending ? "Sending..." : "Send Request" }}
       </BaseButton>
-      <p v-if="isSuccess" class="success-message">Your request has been sent successfully.</p>
       <p v-if="isError" class="error-message">{{ error?.message || "Unable to send request." }}</p>
     </form>
   </BaseCard>
@@ -59,7 +65,5 @@ function submitRequest() {
 .request-card textarea:focus { border-color: var(--purple); box-shadow: 0 0 0 3px #7246db1c; }
 .character-count { color: var(--muted); font-size: 11px; text-align: right; }
 .request-card :deep(button[type="submit"]) { width: 100%; margin-top: 5px; }
-.success-message, .error-message { margin: 0; font-size: 13px; }
-.success-message { color: var(--success); }
-.error-message { color: var(--danger); }
+.error-message { margin: 0; font-size: 13px; color: var(--danger); }
 </style>

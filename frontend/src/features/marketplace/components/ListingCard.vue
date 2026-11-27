@@ -135,7 +135,7 @@ async function toggleSave() {
 .listing-condition { display: flex; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: 12px; }
 .listing-condition strong { color: var(--text); font-weight: 650; text-transform: capitalize; }
 .listing-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); }
-.card-actions { display: flex; flex: none; align-items: center; gap: 7px; }
+.card-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
 .listing-price { color: var(--purple); font-size: 16px; font-weight: 800; }
 .seller-name { margin-top: 4px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 @media (max-width: 480px) { .listing-content { padding: 15px; } .listing-card-footer { align-items: flex-start; flex-direction: column; } }

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Pencil } from "@lucide/vue";
+import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 
@@ -18,8 +19,20 @@ import type {
 
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    listingId?: number;
+  }>(),
+  { embedded: false },
+);
+const emit = defineEmits<{
+  close: [];
+  updated: [];
+}>();
 
-const listingId = Number(route.params.id);
+const listingId = computed(() => props.listingId ?? Number(route.params.id));
 
 const {
   data: listing,
@@ -50,7 +63,6 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
-const successMessage = ref("");
 
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
@@ -134,10 +146,18 @@ function handleListingTypeChange() {
   }
 }
 
+function cancelForm() {
+  if (props.embedded) {
+    emit("close");
+    return;
+  }
+
+  router.back();
+}
+
 // Submit update
 function submitListing() {
   errorMessage.value = "";
-  successMessage.value = "";
 
   if (!categoryId.value) {
     errorMessage.value = "Please select a category.";
@@ -187,16 +207,20 @@ function submitListing() {
 
   updateMutation.mutate(
     {
-      listingId,
+          listingId: listingId.value,
       formData,
     },
     {
       onSuccess: () => {
-        successMessage.value = "Listing updated successfully!";
+        toast.success("Marketplace listing updated successfully.");
 
         imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
-        void router.push({ name: "seller-requests" });
+        if (props.embedded) {
+          emit("updated");
+        } else {
+          void router.push({ name: "seller-requests" });
+        }
       },
       onError: (error: any) => {
         const errors = error.response?.data?.errors;
@@ -219,8 +243,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="create-listing-page">
-    <PageHero eyebrow="CAMPUS MARKETPLACE" title="Edit listing" title-id="edit-listing-title" description="Update your item information." :icon="Pencil" />
+  <main class="create-listing-page" :class="{ 'create-listing-page--embedded': embedded }">
+    <PageHero
+      v-if="!embedded"
+      eyebrow="CAMPUS MARKETPLACE"
+      title="Edit listing"
+      title-id="edit-listing-title"
+      description="Update your item information."
+      :icon="Pencil"
+    />
 
     <div v-if="listingLoading" class="alert">Loading listing...</div>
 
@@ -231,10 +262,6 @@ onBeforeUnmount(() => {
     <form v-else class="listing-form" @submit.prevent="submitListing">
       <div v-if="errorMessage" class="alert error-alert">
         {{ errorMessage }}
-      </div>
-
-      <div v-if="successMessage" class="alert success-alert">
-        {{ successMessage }}
       </div>
 
       <!-- Title -->
@@ -398,7 +425,7 @@ onBeforeUnmount(() => {
 
       <!-- Actions -->
       <div class="form-actions">
-        <BaseButton type="button" variant="outline" @click="router.back()">Cancel</BaseButton>
+        <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
 
         <BaseButton
           type="submit"
@@ -416,6 +443,18 @@ onBeforeUnmount(() => {
   max-width: 850px;
   margin: 0 auto;
   padding: 30px;
+}
+
+.create-listing-page--embedded {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.create-listing-page--embedded .listing-form {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .page-header {

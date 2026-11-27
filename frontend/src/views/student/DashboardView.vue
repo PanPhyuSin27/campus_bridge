@@ -18,13 +18,22 @@ import BaseButton from "../../components/ui/BaseButton.vue";
 import BaseCard from "../../components/ui/BaseCard.vue";
 import BaseEmptyState from "../../components/ui/BaseEmptyState.vue";
 import PageHero from "../../components/layout/PageHero.vue";
-import { useMyListings } from "../../features/marketplace/composables/useMarketplace";
+import {
+  useCampusLocations,
+  useMyListings,
+} from "../../features/marketplace/composables/useMarketplace";
 import { useMyStudyMaterials } from "../../features/study-materials/queries/useMyStudyMaterials";
 import { useStudyMaterials } from "../../features/study-materials/queries/useStudyMaterials";
 import { usePeerLearningRequests } from "../../features/peer-learning/queries/usePeerLearningRequests";
 
 const router = useRouter();
 const { data: myListings } = useMyListings();
+const {
+  data: campusLocationsResponse,
+  isPending: isCampusLocationsPending,
+  isError: isCampusLocationsError,
+  refetch: refetchCampusLocations,
+} = useCampusLocations();
 const { data: myUploads } = useMyStudyMaterials({ per_page: 1 });
 const { data: myLearningRequests } = usePeerLearningRequests({ per_page: 1 });
 const {
@@ -35,6 +44,9 @@ const {
 } = useStudyMaterials({ per_page: 5 });
 
 const recentMaterials = computed(() => recentMaterialsPage.value?.data ?? []);
+const campusLocations = computed(() =>
+  (campusLocationsResponse.value?.data ?? []).filter((location) => location.is_active),
+);
 
 const statistics = computed(() => [
   {
@@ -94,7 +106,8 @@ const quickActions: {
   {
     icon: GraduationCap,
     title: "Become a Mentor",
-    description: "Create one profile with several skills",
+    description: "Create your profile and publish mentor posts",
+    to: { name: "mentor-center", query: { create_profile: "1" } },
   },
 ];
 </script>
@@ -264,13 +277,42 @@ const quickActions: {
             Marketplace pickups and in-person mentoring use approved locations
             only.
           </p>
-          <div class="location-empty">
-            <MapPin :size="18" aria-hidden="true" />
-            <span
-              >Approved locations will appear here when live data is
-              available.</span
-            >
-          </div>
+          <BaseEmptyState
+            v-if="isCampusLocationsPending"
+            title="Loading approved locations..."
+            description="Please wait while we load campus exchange locations."
+          >
+            <template #icon><MapPin :size="35" aria-hidden="true" /></template>
+          </BaseEmptyState>
+          <BaseEmptyState
+            v-else-if="isCampusLocationsError"
+            title="Locations could not be loaded"
+            description="Try again in a moment."
+          >
+            <template #icon><MapPin :size="35" aria-hidden="true" /></template>
+            <template #action>
+              <BaseButton size="sm" variant="outline" @click="refetchCampusLocations()">
+                Try Again
+              </BaseButton>
+            </template>
+          </BaseEmptyState>
+          <BaseEmptyState
+            v-else-if="campusLocations.length === 0"
+            title="No approved locations yet"
+            description="Approved exchange locations will appear here when available."
+          >
+            <template #icon><MapPin :size="35" aria-hidden="true" /></template>
+          </BaseEmptyState>
+          <ul v-else class="location-list">
+            <li v-for="location in campusLocations" :key="location.id" class="location-item">
+              <span class="location-item-icon"><MapPin :size="17" aria-hidden="true" /></span>
+              <span class="location-copy">
+                <strong>{{ location.name }}</strong>
+                <small v-if="location.building">{{ location.building }}</small>
+              </span>
+              <span class="approved-badge">Approved</span>
+            </li>
+          </ul>
         </BaseCard>
       </div>
     </div>
@@ -426,20 +468,13 @@ const quickActions: {
   color: var(--muted);
 }
 
-.location-empty {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 10px 0;
-  border-bottom: 1px solid #f0ecfa;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.location-empty svg {
-  flex: none;
-  color: var(--purple);
-}
+.location-list { display: grid; gap: 9px; margin: 12px 0 0; padding: 0; list-style: none; }
+.location-item { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; background: #fff; }
+.location-item-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 10px; background: #f2ebff; color: var(--purple); }
+.location-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.location-copy strong { color: var(--text); font-size: 12px; overflow-wrap: anywhere; }
+.location-copy small { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.approved-badge { flex: none; padding: 4px 8px; border-radius: 999px; background: #e9f8f1; color: #16734f; font-size: 10px; font-weight: 750; }
 
 @media (max-width: 1150px) {
   .grid4 {

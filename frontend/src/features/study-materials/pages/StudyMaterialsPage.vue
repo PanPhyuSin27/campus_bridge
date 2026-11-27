@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, Download, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -25,6 +26,7 @@ import { getStudyMaterialApiErrorMessage } from '../utils/apiErrorMessage'
 import { useDebouncedSearch } from '../utils/useDebouncedSearch'
 
 const uploadDialog = ref<HTMLDialogElement | null>(null)
+const toast = useToast()
 const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
 const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
@@ -129,7 +131,7 @@ function handleUploadSubmit(payload: CreateStudyMaterialPayload): void {
   materialNotice.value = ''
   uploadMaterial(payload, {
     onSuccess: () => {
-      materialNotice.value = 'Study material uploaded successfully.'
+      toast.success('Study material uploaded successfully.')
       uploadFormKey.value += 1
       closeUploadDialog()
     },
@@ -143,12 +145,10 @@ function toggleBookmark(material: StudyMaterial): void {
   const options = {
     onSuccess: () => {
       material.is_bookmarked = !wasBookmarked
-      materialNotice.value = wasBookmarked
-        ? 'Material removed from bookmarks.'
-        : 'Material saved to bookmarks.'
+      toast.success(wasBookmarked ? 'Material removed from bookmarks.' : 'Material saved to bookmarks.')
     },
     onError: () => {
-      materialNotice.value = 'Bookmark could not be updated. Please try again.'
+      toast.error('Bookmark could not be updated. Please try again.')
     },
     onSettled: () => {
       bookmarkPendingId.value = null

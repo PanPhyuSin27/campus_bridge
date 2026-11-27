@@ -20,11 +20,6 @@ class CampusLocation extends Model
         'is_active',
     ];
 
-    public function mentorProfiles(): HasMany
-    {
-        return $this->hasMany(MentorProfile::class, 'campus_location_id');
-    }
-
     public function learningRequests(): HasMany
     {
         return $this->hasMany(PeerLearningRequest::class, 'campus_location_id');

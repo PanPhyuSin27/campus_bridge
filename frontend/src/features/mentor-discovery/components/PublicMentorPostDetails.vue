@@ -1,0 +1,572 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import {
+  BookOpen,
+  CalendarDays,
+  GraduationCap,
+  MapPin,
+  UsersRound,
+  Video,
+  X,
+} from '@lucide/vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import { useToast } from '@/composables/useToast'
+import { usePeerLearningRequests } from '@/features/peer-learning/queries/usePeerLearningRequests'
+import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
+import { authApi } from '@/modules/auth/api/authApi'
+import { sendMentorRequest } from '../api/mentorMatch.api'
+import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
+import type { MentorAvailabilitySlot } from '../interfaces/mentorDiscovery.interface'
+import { usePublicMentorPost } from '../queries/useMentorDiscovery'
+import {
+  formatDate,
+  formatTime,
+  teachingModeLabel,
+} from '../utils/format'
+
+const props = defineProps<{
+  postId: number | null
+}>()
+
+const emit = defineEmits<{
+  close: []
+}>()
+
+const postId = computed(() => props.postId)
+const toast = useToast()
+const queryClient = useQueryClient()
+const currentUserQuery = useQuery({
+  queryKey: ['auth', 'me'],
+  queryFn: authApi.me,
+})
+const requestPage = usePeerLearningRequests({ status: 'open', per_page: 50 })
+const selectedLearningRequestId = ref<number | null>(null)
+const requestMessage = ref('')
+const sendRequestMutation = useMutation({
+  mutationFn: (requestId: number) => {
+    if (post.value === undefined) {
+      throw new Error('Mentor post details are required before sending a request.')
+    }
+
+    return sendMentorRequest(requestId, {
+      mentor_post_id: post.value.id,
+      message: requestMessage.value.trim() || null,
+    })
+  },
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({
+      queryKey: peerLearningQueryKeys.requestLists(),
+    })
+    requestMessage.value = ''
+    toast.success('Mentor request sent successfully!', { duration: 3000 })
+  },
+  onError: (error) => {
+    toast.error(getMentorDiscoveryApiError(error, 'send this mentor request'), { duration: 3000 })
+  },
+})
+const {
+  data: post,
+  isPending,
+  isError,
+  error,
+  refetch,
+} = usePublicMentorPost(postId)
+
+const errorMessage = computed(() =>
+  getMentorDiscoveryApiError(error.value, 'load this mentor post'),
+)
+const isSelfPost = computed(() => {
+  const userId = currentUserQuery.data.value?.id
+  const ownerUserId = post.value?.mentor?.user_id
+
+  return userId !== undefined && ownerUserId !== undefined && userId === ownerUserId
+})
+const canRequest = computed(() =>
+  !currentUserQuery.isPending.value
+  && !currentUserQuery.isFetching.value
+  && currentUserQuery.data.value !== undefined
+  && post.value?.mentor?.user_id !== undefined
+  && !isSelfPost.value,
+)
+const upcomingSlots = computed(
+  () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],
+)
+const pastSlots = computed(
+  () => post.value?.availability_slots.filter((slot) => !slot.is_upcoming) ?? [],
+)
+
+function slotLabel(slot: MentorAvailabilitySlot): string {
+  const dates =
+    slot.end_date && slot.end_date !== slot.start_date
+      ? `${formatDate(slot.start_date)} – ${formatDate(slot.end_date)}`
+      : formatDate(slot.start_date)
+
+  if (!slot.start_time && !slot.end_time) return dates
+
+  return `${dates} · ${formatTime(slot.start_time)} – ${formatTime(slot.end_time)}`
+}
+
+function campusLabel(): string {
+  if (!post.value?.campus_location) return 'Not specified'
+
+  return post.value.campus_location.building
+    ? `${post.value.campus_location.name} · ${post.value.campus_location.building}`
+    : post.value.campus_location.name
+}
+
+function sendRequest(): void {
+  if (selectedLearningRequestId.value === null || sendRequestMutation.isPending.value) return
+  sendRequestMutation.mutate(selectedLearningRequestId.value)
+}
+</script>
+
+<template>
+  <section class="post-details" aria-live="polite">
+    <header class="post-heading">
+      <div>
+        <p class="eyebrow">MENTOR POST</p>
+        <h2 id="mentor-post-details-title">
+          {{ post?.title || 'Post details' }}
+        </h2>
+      </div>
+      <BaseButton
+        variant="ghost"
+        aria-label="Close mentor post details"
+        @click="emit('close')"
+      >
+        <X :size="19" aria-hidden="true" />
+      </BaseButton>
+    </header>
+
+    <div v-if="isPending" class="post-state" role="status">
+      Loading post details...
+    </div>
+
+    <div v-else-if="isError" class="post-error" role="alert">
+      <strong>Mentor post could not be loaded.</strong>
+      <p>{{ errorMessage }}</p>
+      <BaseButton variant="outline" size="sm" @click="refetch()">
+        Try again
+      </BaseButton>
+    </div>
+
+    <div v-else-if="post" class="post-content">
+      <div v-if="post.mentor" class="mentor-summary">
+        <span class="mentor-summary__icon" aria-hidden="true">
+          <GraduationCap :size="19" />
+        </span>
+        <div>
+          <p class="mentor-summary__label">Mentored by</p>
+          <p class="mentor-summary__name">
+            {{ post.mentor.name || 'CampusBridge mentor' }}
+          </p>
+          <p v-if="post.mentor.introduction" class="mentor-summary__bio">
+            {{ post.mentor.introduction }}
+          </p>
+        </div>
+      </div>
+
+      <div class="post-section">
+        <h3>Description</h3>
+        <p>{{ post.description || 'No description has been provided.' }}</p>
+      </div>
+
+      <div class="post-section">
+        <h3>Topics</h3>
+        <div v-if="post.topics.length" class="topic-list">
+          <span
+            v-for="topic in post.topics"
+            :key="`${topic.type}-${topic.id}`"
+            class="topic-chip"
+            :class="`topic-chip--${topic.type}`"
+          >
+            {{ topic.title }}
+          </span>
+        </div>
+        <p v-else>No topics listed.</p>
+      </div>
+
+      <dl class="post-facts">
+        <div>
+          <dt>Teaching mode</dt>
+          <dd>
+            <BookOpen :size="14" aria-hidden="true" />
+            {{ teachingModeLabel(post.teaching_mode) }}
+          </dd>
+        </div>
+        <div>
+          <dt>Meeting platform</dt>
+          <dd>
+            <Video :size="14" aria-hidden="true" />
+            {{ post.meeting_platform || 'To be arranged' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Campus location</dt>
+          <dd>
+            <MapPin :size="14" aria-hidden="true" />
+            {{ campusLabel() }}
+          </dd>
+        </div>
+        <div>
+          <dt>Capacity</dt>
+          <dd>
+            <UsersRound :size="14" aria-hidden="true" />
+            Up to {{ post.max_participants }} learner{{
+              post.max_participants === 1 ? '' : 's'
+            }}
+          </dd>
+        </div>
+      </dl>
+
+      <div class="post-section">
+        <h3>Availability</h3>
+        <p v-if="!upcomingSlots.length" class="post-state post-state--inline">
+          No upcoming slots
+        </p>
+        <ul v-else class="slot-list">
+          <li
+            v-for="(slot, index) in upcomingSlots"
+            :key="`upcoming-${index}`"
+          >
+            <CalendarDays :size="14" aria-hidden="true" />
+            {{ slotLabel(slot) }}
+          </li>
+        </ul>
+
+        <template v-if="pastSlots.length">
+          <h4 class="past-heading">Past windows</h4>
+          <ul class="slot-list slot-list--muted">
+            <li v-for="(slot, index) in pastSlots" :key="`past-${index}`">
+              <CalendarDays :size="14" aria-hidden="true" />
+              {{ slotLabel(slot) }}
+            </li>
+          </ul>
+        </template>
+      </div>
+
+      <p class="post-note">
+        The meeting link stays private until a booking is confirmed.
+      </p>
+
+      <p v-if="isSelfPost" class="post-note" role="status">
+        You cannot request mentoring from your own post.
+      </p>
+
+      <form v-else-if="canRequest" class="request-form" @submit.prevent="sendRequest">
+        <h3>Request this mentor</h3>
+        <label for="learning-request-select">Select an existing Learning Request</label>
+        <select
+          id="learning-request-select"
+          v-model.number="selectedLearningRequestId"
+          required
+          :disabled="requestPage.isPending.value || !requestPage.data.value?.data.length"
+        >
+          <option :value="null" disabled>
+            {{ requestPage.isPending.value ? 'Loading your requests...' : 'Choose a Learning Request' }}
+          </option>
+          <option
+            v-for="learningRequest in requestPage.data.value?.data ?? []"
+            :key="learningRequest.id"
+            :value="learningRequest.id"
+          >
+            {{ learningRequest.title }}
+          </option>
+        </select>
+        <p v-if="!requestPage.isPending.value && !requestPage.data.value?.data.length">
+          You need an open Learning Request before requesting a mentor.
+        </p>
+        <label for="mentor-request-message">Message (optional)</label>
+        <textarea
+          id="mentor-request-message"
+          v-model="requestMessage"
+          rows="3"
+          maxlength="5000"
+          placeholder="Tell the mentor what you hope to learn."
+        />
+        <BaseButton
+          type="submit"
+          :disabled="selectedLearningRequestId === null || sendRequestMutation.isPending.value"
+        >
+          {{ sendRequestMutation.isPending.value ? 'Sending...' : 'Send Request' }}
+        </BaseButton>
+      </form>
+
+      <div class="post-actions">
+        <BaseButton variant="outline" @click="emit('close')">Close</BaseButton>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.post-details {
+  display: grid;
+  gap: 16px;
+  color: var(--text);
+}
+
+.post-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 8px;
+  background: #fff;
+}
+
+.eyebrow {
+  margin: 0 0 5px;
+  color: #6a43cc;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+}
+
+.post-heading h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.post-content {
+  display: grid;
+  gap: 16px;
+}
+
+.mentor-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border: 1px solid #e9e3f7;
+  border-radius: 13px;
+  background: linear-gradient(160deg, #fff, #fbf8ff);
+}
+
+.mentor-summary__icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  background: #f1eaff;
+  color: #6335c5;
+}
+
+.mentor-summary__label {
+  margin: 0;
+  color: #817998;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mentor-summary__name {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.mentor-summary__bio {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.post-section {
+  display: grid;
+  gap: 7px;
+}
+
+.post-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.post-section p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.topic-chip {
+  max-width: 100%;
+  padding: 5px 9px;
+  overflow-wrap: anywhere;
+  border-radius: 999px;
+  background: #f1eaff;
+  color: #6335c5;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: normal;
+}
+
+.topic-chip--official {
+  background: #e8f7f2;
+  color: #12765a;
+}
+
+.post-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 9px;
+  margin: 0;
+}
+
+.post-facts div {
+  padding: 10px 12px;
+  border: 1px solid #eee8fa;
+  border-radius: 10px;
+  background: #fdfbff;
+}
+
+.post-facts dt {
+  color: #817998;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.post-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 5px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.slot-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.slot-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e9f4ef;
+  border-radius: 9px;
+  background: #f6fcf9;
+  color: #17664f;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.slot-list--muted li {
+  border-color: #f0ecfa;
+  background: #fbfaff;
+  color: #817998;
+}
+
+.past-heading {
+  margin: 4px 0 0;
+  color: #817998;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.post-state,
+.post-error {
+  padding: 22px 14px;
+  border: 1px dashed #dbd4ee;
+  border-radius: 12px;
+  background: #fff;
+  color: #7d7694;
+  text-align: center;
+}
+
+.post-state--inline {
+  padding: 13px;
+  border-style: solid;
+  border-color: #f0ecfa;
+  background: #fbfaff;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.post-error {
+  border-color: #ffc9d0;
+  background: #fff7f8;
+  color: #a72b43;
+  text-align: left;
+}
+
+.post-error p {
+  margin: 6px 0 11px;
+}
+
+.post-note {
+  margin: 0;
+  color: #817998;
+  font-size: 11px;
+  text-align: center;
+}
+
+.request-form {
+  display: grid;
+  gap: 9px;
+  padding: 16px;
+  border: 1px solid #e7e0f5;
+  border-radius: 14px;
+  background: #faf8ff;
+}
+
+.request-form h3,
+.request-form p {
+  margin: 0;
+}
+
+.request-form label {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.request-form select,
+.request-form textarea {
+  width: 100%;
+  padding: 10px 11px;
+  border: 1px solid #d8d1e6;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+}
+
+.request-form textarea {
+  resize: vertical;
+}
+
+.post-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

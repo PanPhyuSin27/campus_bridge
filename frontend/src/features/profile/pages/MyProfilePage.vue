@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
 import { authApi } from '@/modules/auth/api/authApi'
 import { profileApi } from '../api/profile.api'
 import type { ProfileUser } from '../interfaces/profile.interface'
@@ -18,12 +19,12 @@ const isLoading = ref(true)
 const isUploading = ref(false)
 const isSavingBio = ref(false)
 const errorMessage = ref('')
-const successMessage = ref('')
 const avatarInput = ref<HTMLInputElement | null>(null)
 const profileDialog = ref<HTMLDialogElement | null>(null)
 const passwordDialog = ref<HTMLDialogElement | null>(null)
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const currentPasswordInput = ref<HTMLInputElement | null>(null)
 const newPasswordInput = ref<HTMLInputElement | null>(null)
 const currentPassword = ref('')
@@ -64,7 +65,6 @@ async function loadProfile(): Promise<void> {
 
 async function openChangePasswordDialog(): Promise<void> {
   passwordError.value = ''
-  successMessage.value = ''
   passwordStep.value = 'current'
   currentPassword.value = ''
   newPassword.value = ''
@@ -167,10 +167,11 @@ async function changePassword(): Promise<void> {
     currentPassword.value = ''
     newPassword.value = ''
     confirmPassword.value = ''
-    successMessage.value = 'Your password was changed successfully.'
+    toast.success('Your password was changed successfully.')
     closeChangePasswordDialog()
   } catch (error: unknown) {
     passwordError.value = getPasswordError(error)
+    toast.error('Your password could not be changed. Please check the details and try again.')
   } finally {
     isChangingPassword.value = false
   }
@@ -178,7 +179,6 @@ async function changePassword(): Promise<void> {
 
 async function saveBio(): Promise<void> {
   errorMessage.value = ''
-  successMessage.value = ''
   isSavingBio.value = true
 
   try {
@@ -186,10 +186,11 @@ async function saveBio(): Promise<void> {
     if (user.value) {
       user.value.bio = bio.value
     }
-    successMessage.value = 'Your bio was saved.'
+    toast.success('Your profile was updated successfully.')
     closeProfileEditor()
   } catch {
     errorMessage.value = 'Your bio could not be saved. Please try again.'
+    toast.error('Your profile could not be updated. Please try again.')
   } finally {
     isSavingBio.value = false
   }
@@ -198,7 +199,6 @@ async function saveBio(): Promise<void> {
 async function openProfileEditor(): Promise<void> {
   draftBio.value = bio.value
   errorMessage.value = ''
-  successMessage.value = ''
   await nextTick()
   profileDialog.value?.showModal()
 }
@@ -222,7 +222,6 @@ async function uploadAvatar(event: Event): Promise<void> {
   const file = input.files?.[0]
   input.value = ''
   errorMessage.value = ''
-  successMessage.value = ''
 
   if (!file) return
 
@@ -241,9 +240,10 @@ async function uploadAvatar(event: Event): Promise<void> {
   try {
     const result = await profileApi.uploadAvatar(file)
     avatarUrl.value = result.avatar_url
-    successMessage.value = 'Your profile photo was updated.'
+    toast.success('Your profile photo was updated.')
   } catch {
     errorMessage.value = 'Your profile photo could not be uploaded. Please try again.'
+    toast.error('Your profile photo could not be uploaded. Please try again.')
   } finally {
     isUploading.value = false
   }
@@ -269,9 +269,6 @@ onMounted(() => {
 
     <p v-if="errorMessage && !profileDialog?.open" class="feedback feedback--error" role="alert">
       {{ errorMessage }}
-    </p>
-    <p v-if="successMessage" class="feedback feedback--success" role="status">
-      {{ successMessage }}
     </p>
 
     <div v-if="isLoading" class="loading-state" role="status">Loading your profile…</div>
@@ -1032,12 +1029,6 @@ onMounted(() => {
   border: 1px solid #facbd2;
   background: #fff5f6;
   color: #ae2b40;
-}
-
-.feedback--success {
-  border: 1px solid #c9efde;
-  background: #f0fcf6;
-  color: #16734f;
 }
 
 .loading-state {

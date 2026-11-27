@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
+import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
@@ -23,6 +24,7 @@ const { data: requestsResponse, isLoading, isError, error } = useMyRequests();
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
+const toast = useToast();
 
 const requests = computed(() => requestsResponse.value?.data ?? []);
 
@@ -121,7 +123,10 @@ function cancelRequest(request: ListingRequest) {
 
   if (!confirmed) return;
 
-  cancelMutation.mutate(request.id);
+  cancelMutation.mutate(request.id, {
+    onSuccess: () => toast.success("Marketplace request cancelled."),
+    onError: () => toast.error("The marketplace request could not be cancelled."),
+  });
 }
 
 function handleConfirmRequest(requestId: number) {
