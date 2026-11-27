@@ -4,6 +4,7 @@ namespace Tests\Support;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -231,6 +232,7 @@ trait InteractsWithIsolatedMySql
             $table->string('subtitle')->nullable();
             $table->text('description')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         $schema->create('campus_locations', function (Blueprint $table): void {
@@ -581,7 +583,7 @@ trait InteractsWithIsolatedMySql
         $this->assertNotSame(0, $result['status'], 'Worker returned no HTTP response.');
     }
 
-    protected function isolatedDb(): \Illuminate\Database\Connection
+    protected function isolatedDb(): Connection
     {
         return DB::connection($this->isolatedConnection);
     }

@@ -31,6 +31,7 @@ class StorePeerLearningMatchRequest extends FormRequest
 
             // The learner must not choose a session date or time. The selected
             // mentor post already defines the availability windows.
+            'learner_id' => ['prohibited'],
             'peer_learning_request_id' => ['prohibited'],
             'mentor_profile_id' => ['prohibited'],
             'status' => ['prohibited'],
