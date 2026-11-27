@@ -14,5 +14,5 @@ final class CampusConstants
     public const ROLL_NUMBER_PREFIX = 'YKPT';
 
     /** Default password assigned to newly created students. */
-    public const DEFAULT_STUDENT_PASSWORD = 'UCSPYAY@2026';
+    public const DEFAULT_STUDENT_PASSWORD = 'student123';
 }
