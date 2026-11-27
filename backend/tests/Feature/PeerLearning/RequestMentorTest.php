@@ -3,9 +3,9 @@
 namespace Tests\Feature\PeerLearning;
 
 use App\Models\Availability;
+use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
-use App\Models\MentoringBooking;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\User;
@@ -644,7 +644,7 @@ class RequestMentorTest extends TestCase
         $learner = $this->student();
         $request = $this->learningRequest($learner);
 
-        $match = new PeerLearningMatch();
+        $match = new PeerLearningMatch;
         $match->fill([
             'peer_learning_request_id' => $request->id,
             'mentor_profile_id' => $profile->id,
@@ -972,6 +972,7 @@ class RequestMentorTest extends TestCase
             $table->string('subtitle')->nullable();
             $table->text('description')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('campus_locations', function (Blueprint $table): void {

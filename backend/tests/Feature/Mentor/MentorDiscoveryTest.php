@@ -869,6 +869,7 @@ class MentorDiscoveryTest extends TestCase
             $table->string('subtitle')->nullable();
             $table->text('description')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('availability', function (Blueprint $table): void {
