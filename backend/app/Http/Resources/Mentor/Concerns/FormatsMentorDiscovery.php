@@ -48,6 +48,7 @@ trait FormatsMentorDiscovery
     {
         return [
             'id' => (int) $profile->id,
+            'user_id' => (int) $profile->user_id,
             'name' => $profile->user?->name,
             'avatar_url' => $profile->user?->studentProfile?->avatar_url,
             'introduction' => $profile->introduction,

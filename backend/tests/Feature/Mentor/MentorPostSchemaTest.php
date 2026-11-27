@@ -3,6 +3,7 @@
 namespace Tests\Feature\Mentor;
 
 use App\Models\Availability;
+use App\Models\CustomTopic;
 use App\Models\MentorProfile;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -106,10 +107,11 @@ class MentorPostSchemaTest extends TestCase
 
         $this->assertCount(2, $post->fresh()->customTopics);
         $this->assertSame([1, 2], $post->fresh()->customTopics->pluck('id')->all());
-        $this->assertCount(1, \App\Models\CustomTopic::query()->findOrFail(1)->mentorPosts);
+        $this->assertCount(1, CustomTopic::query()->findOrFail(1)->mentorPosts);
     }
 
-    public function test_mentor_post_has_many_availability_slots(): void    {
+    public function test_mentor_post_has_many_availability_slots(): void
+    {
         $profile = $this->createMentorProfile();
         $post = $profile->mentorPosts()->create($this->postAttributes('Algebra'));
 
@@ -230,6 +232,7 @@ class MentorPostSchemaTest extends TestCase
 
         Schema::create('custom_topics', function (Blueprint $table): void {
             $table->id();
+            $table->softDeletes();
         });
 
         Schema::create('availability', function (Blueprint $table): void {

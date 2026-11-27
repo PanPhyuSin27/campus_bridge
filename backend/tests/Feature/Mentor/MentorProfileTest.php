@@ -497,6 +497,7 @@ class MentorProfileTest extends TestCase
             $table->string('subtitle')->nullable();
             $table->text('description')->nullable();
             $table->timestamps();
+            $table->softDeletes();
         });
 
         Schema::create('peer_learning_requests', function (Blueprint $table): void {

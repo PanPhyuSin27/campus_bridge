@@ -52,6 +52,7 @@ export interface PublicMentorPost {
     name: string | null
     avatar_url: string | null
     introduction: string | null
+    user_id: number
   } | null
   topics: MentorTopicSummary[]
   teaching_mode: MentorTeachingMode
