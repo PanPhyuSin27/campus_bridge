@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Pencil, Plus, Store, Trash2 } from "@lucide/vue";
+import { ChevronDown, Pencil, Plus, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -10,7 +10,9 @@ import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
 import ListingCard from "../components/ListingCard.vue";
+import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import CreateListingView from "./CreateListingView.vue";
+import EditListingPage from "./EditListingPage.vue";
 
 import {
   useDeleteListing,
@@ -33,6 +35,10 @@ const deleteListingMutation = useDeleteListing();
 
 const deleteError = ref("");
 const isCreateModalOpen = ref(false);
+const isEditModalOpen = ref(false);
+const isDetailsModalOpen = ref(false);
+const editingListingId = ref<number | null>(null);
+const selectedListing = ref<MarketplaceListing | null>(null);
 
 const listings = computed(() => data.value?.data ?? []);
 
@@ -42,10 +48,38 @@ function handleListingCreated() {
 }
 
 function editListing(listing: MarketplaceListing) {
-  void router.push({
-    name: "marketplace-edit",
-    params: { id: listing.id },
-  });
+  editingListingId.value = listing.id;
+  isEditModalOpen.value = true;
+}
+
+function closeEditModal() {
+  isEditModalOpen.value = false;
+}
+
+function handleListingUpdated() {
+  closeEditModal();
+  void refetch();
+}
+
+function viewListingDetails(listing: MarketplaceListing) {
+  selectedListing.value = listing;
+  isDetailsModalOpen.value = true;
+}
+
+function closeListingViewMenu(event: MouseEvent) {
+  (event.currentTarget as HTMLElement)
+    .closest("details")
+    ?.removeAttribute("open");
+}
+
+function showListingDetailsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+  closeListingViewMenu(event);
+  viewListingDetails(listing);
+}
+
+function showListingRequestsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+  closeListingViewMenu(event);
+  viewRequests(listing);
 }
 
 function viewRequests(listing: MarketplaceListing) {
@@ -184,14 +218,26 @@ function deleteListing(listing: MarketplaceListing) {
           badge-mode="status"
         >
           <template #primary-action>
-            <BaseButton
-              type="button"
-              variant="outline"
-              size="sm"
-              @click.stop="viewRequests(listing)"
-            >
-              View Requests
-            </BaseButton>
+            <details class="listing-view-dropdown" @click.stop>
+              <summary class="listing-view-trigger">
+                View
+                <ChevronDown :size="15" aria-hidden="true" />
+              </summary>
+              <div class="listing-view-menu">
+                <button
+                  type="button"
+                  @click.stop="showListingDetailsFromMenu($event, listing)"
+                >
+                  View Details
+                </button>
+                <button
+                  type="button"
+                  @click.stop="showListingRequestsFromMenu($event, listing)"
+                >
+                  View Requests
+                </button>
+              </div>
+            </details>
           </template>
 
           <template #management-actions="{ listing: cardListing }">
@@ -238,6 +284,25 @@ function deleteListing(listing: MarketplaceListing) {
         @created="handleListingCreated"
       />
     </BaseModal>
+
+    <BaseModal
+      v-model="isEditModalOpen"
+      title="Edit marketplace listing"
+      subtitle="Update your item information and photos."
+    >
+      <EditListingPage
+        v-if="isEditModalOpen && editingListingId !== null"
+        embedded
+        :listing-id="editingListingId"
+        @close="closeEditModal"
+        @updated="handleListingUpdated"
+      />
+    </BaseModal>
+
+    <ListingDetailsModal
+      v-model="isDetailsModalOpen"
+      :listing="selectedListing"
+    />
   </main>
 </template>
 
@@ -314,6 +379,76 @@ function deleteListing(listing: MarketplaceListing) {
   margin: 0;
   color: var(--danger);
   font-size: 13px;
+}
+
+.listing-view-dropdown {
+  position: relative;
+  flex: none;
+}
+
+.listing-view-trigger {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--purple);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.listing-view-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.listing-view-trigger:hover,
+.listing-view-dropdown[open] .listing-view-trigger {
+  border-color: #c9b8f3;
+  background: #f8f5ff;
+}
+
+.listing-view-trigger:focus-visible,
+.listing-view-menu button:focus-visible {
+  outline: 3px solid #a98af0;
+  outline-offset: 2px;
+}
+
+.listing-view-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  z-index: 10;
+  display: grid;
+  min-width: 145px;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(26 18 54 / 14%);
+}
+
+.listing-view-menu button {
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.listing-view-menu button:hover {
+  background: #f5f0ff;
+  color: var(--purple);
 }
 
 .listing-grid :deep(.icon-only-action) {

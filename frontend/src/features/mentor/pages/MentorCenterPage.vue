@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import axios from 'axios'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Archive,
   Calendar,
@@ -18,7 +19,7 @@ import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
-import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
+// import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
   useMentorPost,
@@ -52,6 +53,8 @@ import {
 import { normalizeMaximumParticipantsInput } from '../utils/maximumParticipants'
 
 const toast = useToast()
+const route = useRoute()
+const router = useRouter()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
@@ -173,6 +176,25 @@ function openProfileDialog(): void {
   formError.value = ''
   profileDialog.value?.showModal()
 }
+
+watch(
+  () => [
+    route.query.create_profile,
+    profileQuery.isPending.value,
+    hasProfileQueryError.value,
+  ] as const,
+  async ([createProfile, isLoadingProfile, hasError]) => {
+    if (createProfile !== '1' || isLoadingProfile || hasError) return
+
+    await nextTick()
+    openProfileDialog()
+
+    const query = { ...route.query }
+    delete query.create_profile
+    void router.replace({ query })
+  },
+  { immediate: true, flush: 'post' },
+)
 
 function closeProfileDialog(): void {
   profileDialog.value?.close()

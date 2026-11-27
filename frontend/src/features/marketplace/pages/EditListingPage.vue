@@ -18,8 +18,19 @@ import type {
 
 const route = useRoute();
 const router = useRouter();
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    listingId?: number;
+  }>(),
+  { embedded: false },
+);
+const emit = defineEmits<{
+  close: [];
+  updated: [];
+}>();
 
-const listingId = Number(route.params.id);
+const listingId = computed(() => props.listingId ?? Number(route.params.id));
 
 const {
   data: listing,
@@ -134,6 +145,15 @@ function handleListingTypeChange() {
   }
 }
 
+function cancelForm() {
+  if (props.embedded) {
+    emit("close");
+    return;
+  }
+
+  router.back();
+}
+
 // Submit update
 function submitListing() {
   errorMessage.value = "";
@@ -187,7 +207,7 @@ function submitListing() {
 
   updateMutation.mutate(
     {
-      listingId,
+          listingId: listingId.value,
       formData,
     },
     {
@@ -196,7 +216,11 @@ function submitListing() {
 
         imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
-        void router.push({ name: "seller-requests" });
+        if (props.embedded) {
+          emit("updated");
+        } else {
+          void router.push({ name: "seller-requests" });
+        }
       },
       onError: (error: any) => {
         const errors = error.response?.data?.errors;
@@ -219,8 +243,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="create-listing-page">
-    <PageHero eyebrow="CAMPUS MARKETPLACE" title="Edit listing" title-id="edit-listing-title" description="Update your item information." :icon="Pencil" />
+  <main class="create-listing-page" :class="{ 'create-listing-page--embedded': embedded }">
+    <PageHero
+      v-if="!embedded"
+      eyebrow="CAMPUS MARKETPLACE"
+      title="Edit listing"
+      title-id="edit-listing-title"
+      description="Update your item information."
+      :icon="Pencil"
+    />
 
     <div v-if="listingLoading" class="alert">Loading listing...</div>
 
@@ -398,7 +429,7 @@ onBeforeUnmount(() => {
 
       <!-- Actions -->
       <div class="form-actions">
-        <BaseButton type="button" variant="outline" @click="router.back()">Cancel</BaseButton>
+        <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
 
         <BaseButton
           type="submit"
@@ -416,6 +447,18 @@ onBeforeUnmount(() => {
   max-width: 850px;
   margin: 0 auto;
   padding: 30px;
+}
+
+.create-listing-page--embedded {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.create-listing-page--embedded .listing-form {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 .page-header {

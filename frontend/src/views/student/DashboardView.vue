@@ -94,7 +94,8 @@ const quickActions: {
   {
     icon: GraduationCap,
     title: "Become a Mentor",
-    description: "Create one profile with several skills",
+    description: "Create your profile and publish mentor posts",
+    to: { name: "mentor-center", query: { create_profile: "1" } },
   },
 ];
 </script>
