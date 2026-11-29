@@ -15,14 +15,20 @@ class UpdatePeerLearningRequest extends FormRequest
         $request = $this->currentRequest();
         $user = $this->user();
 
-        return $request !== null
-            && $user !== null
-            && $user->can('update', $request);
+        if ($request === null || $user === null || ! $user->can('update', $request)) {
+            return false;
+        }
+
+        // A Direct Mentor Request owns its internal learning request. Editing it
+        // could turn a private record into a public learning need, so it is not
+        // editable at all.
+        return $request->source === PeerLearningRequestModel::SOURCE_FEED;
     }
 
     public function rules(): array
     {
         return [
+            'source' => ['prohibited'],
             'subject_offering_id' => [
                 'sometimes',
                 'nullable',

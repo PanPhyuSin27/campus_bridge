@@ -12,10 +12,10 @@ import {
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
-import { usePeerLearningRequests } from '@/features/peer-learning/queries/usePeerLearningRequests'
+import { mentorDiscoveryQueryKeys } from '../queries/mentorDiscoveryQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import { authApi } from '@/modules/auth/api/authApi'
-import { sendMentorRequest } from '../api/mentorMatch.api'
+import { sendDirectMentorRequest, sendMentorRequest } from '../api/mentorMatch.api'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
 import type { MentorAvailabilitySlot } from '../interfaces/mentorDiscovery.interface'
 import { usePublicMentorPost } from '../queries/useMentorDiscovery'
@@ -27,6 +27,7 @@ import {
 
 const props = defineProps<{
   postId: number | null
+  recommendationRequestId: number | null
 }>()
 
 const emit = defineEmits<{
@@ -34,23 +35,31 @@ const emit = defineEmits<{
 }>()
 
 const postId = computed(() => props.postId)
+const recommendationRequestId = computed(() => props.recommendationRequestId)
 const toast = useToast()
 const queryClient = useQueryClient()
 const currentUserQuery = useQuery({
   queryKey: ['auth', 'me'],
   queryFn: authApi.me,
 })
-const requestPage = usePeerLearningRequests({ status: 'open', per_page: 50 })
-const selectedLearningRequestId = ref<number | null>(null)
 const requestMessage = ref('')
+
 const sendRequestMutation = useMutation({
-  mutationFn: (requestId: number) => {
+  mutationFn: () => {
     if (post.value === undefined) {
       throw new Error('Mentor post details are required before sending a request.')
     }
 
-    return sendMentorRequest(requestId, {
-      mentor_post_id: post.value.id,
+    if (recommendationRequestId.value) {
+      // Recommendation-based discovery: use the matches endpoint with mentor_post_id
+      return sendMentorRequest(recommendationRequestId.value, {
+        mentor_post_id: post.value.id,
+        message: requestMessage.value.trim() || null,
+      })
+    }
+
+    // Manual discovery: direct request without a Learning Request
+    return sendDirectMentorRequest(post.value.id, {
       message: requestMessage.value.trim() || null,
     })
   },
@@ -58,6 +67,12 @@ const sendRequestMutation = useMutation({
     await queryClient.invalidateQueries({
       queryKey: peerLearningQueryKeys.requestLists(),
     })
+    // Also invalidate recommendation queries if in recommendation context
+    if (recommendationRequestId.value) {
+      await queryClient.invalidateQueries({
+        queryKey: mentorDiscoveryQueryKeys.recommendations(recommendationRequestId.value, 6),
+      })
+    }
     requestMessage.value = ''
     toast.success('Mentor request sent successfully!', { duration: 3000 })
   },
@@ -89,6 +104,12 @@ const canRequest = computed(() =>
   && post.value?.mentor?.user_id !== undefined
   && !isSelfPost.value,
 )
+const isPostFull = computed(() => post.value?.is_full === true)
+const spotsLabel = computed(() => {
+  if (post.value === undefined) return ''
+
+  return `${post.value.remaining_capacity} / ${post.value.max_participants}`
+})
 const upcomingSlots = computed(
   () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],
 )
@@ -116,8 +137,8 @@ function campusLabel(): string {
 }
 
 function sendRequest(): void {
-  if (selectedLearningRequestId.value === null || sendRequestMutation.isPending.value) return
-  sendRequestMutation.mutate(selectedLearningRequestId.value)
+  if (sendRequestMutation.isPending.value || isPostFull.value) return
+  sendRequestMutation.mutate()
 }
 </script>
 
@@ -254,46 +275,77 @@ function sendRequest(): void {
         You cannot request mentoring from your own post.
       </p>
 
-      <form v-else-if="canRequest" class="request-form" @submit.prevent="sendRequest">
-        <h3>Request this mentor</h3>
-        <label for="learning-request-select">Select an existing Learning Request</label>
-        <select
-          id="learning-request-select"
-          v-model.number="selectedLearningRequestId"
-          required
-          :disabled="requestPage.isPending.value || !requestPage.data.value?.data.length"
+      <div v-else-if="canRequest" class="request-modal">
+        <form
+          class="request-modal__form"
+          @submit.prevent="sendRequest"
         >
-          <option :value="null" disabled>
-            {{ requestPage.isPending.value ? 'Loading your requests...' : 'Choose a Learning Request' }}
-          </option>
-          <option
-            v-for="learningRequest in requestPage.data.value?.data ?? []"
-            :key="learningRequest.id"
-            :value="learningRequest.id"
-          >
-            {{ learningRequest.title }}
-          </option>
-        </select>
-        <p v-if="!requestPage.isPending.value && !requestPage.data.value?.data.length">
-          You need an open Learning Request before requesting a mentor.
-        </p>
-        <label for="mentor-request-message">Message (optional)</label>
-        <textarea
-          id="mentor-request-message"
-          v-model="requestMessage"
-          rows="3"
-          maxlength="5000"
-          placeholder="Tell the mentor what you hope to learn."
-        />
-        <BaseButton
-          type="submit"
-          :disabled="selectedLearningRequestId === null || sendRequestMutation.isPending.value"
-        >
-          {{ sendRequestMutation.isPending.value ? 'Sending...' : 'Send Request' }}
-        </BaseButton>
-      </form>
+          <header class="request-modal__header">
+            <h3 id="request-mentor-title">Request Mentor</h3>
+            <BaseButton
+              variant="ghost"
+              size="sm"
+              aria-label="Cancel this mentor request"
+              @click="emit('close')"
+            >
+              <X :size="16" aria-hidden="true" />
+            </BaseButton>
+          </header>
 
-      <div class="post-actions">
+          <dl class="request-modal__summary">
+            <div>
+              <dt>Post</dt>
+              <dd>{{ post.title }}</dd>
+            </div>
+            <div>
+              <dt>Mentor</dt>
+              <dd>{{ post.mentor?.name || 'CampusBridge mentor' }}</dd>
+            </div>
+            <div>
+              <dt>Available spots</dt>
+              <dd :class="{ 'request-modal__spots--full': isPostFull }">
+                {{ spotsLabel }}
+              </dd>
+            </div>
+          </dl>
+
+          <p v-if="isPostFull" class="request-modal__notice" role="status">
+            This session is full. No more requests can be sent for this post.
+          </p>
+
+          <template v-else>
+            <label class="request-modal__label" for="mentor-request-message">
+              Message <span>(Optional)</span>
+            </label>
+            <textarea
+              id="mentor-request-message"
+              v-model="requestMessage"
+              class="request-modal__textarea"
+              rows="4"
+              maxlength="5000"
+              placeholder="I would like to join your session."
+            />
+          </template>
+
+          <footer class="request-modal__actions">
+            <BaseButton
+              type="button"
+              variant="outline"
+              @click="emit('close')"
+            >
+              Cancel
+            </BaseButton>
+            <BaseButton
+              type="submit"
+              :disabled="isPostFull || sendRequestMutation.isPending.value"
+            >
+              {{ sendRequestMutation.isPending.value ? 'Sending...' : 'Send Request' }}
+            </BaseButton>
+          </footer>
+        </form>
+      </div>
+
+      <div v-else class="post-actions">
         <BaseButton variant="outline" @click="emit('close')">Close</BaseButton>
       </div>
     </div>
@@ -531,38 +583,118 @@ function sendRequest(): void {
   text-align: center;
 }
 
-.request-form {
-  display: grid;
-  gap: 9px;
-  padding: 16px;
+.request-modal {
   border: 1px solid #e7e0f5;
-  border-radius: 14px;
-  background: #faf8ff;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 18px 44px -26px rgba(74, 44, 140, 0.38);
 }
 
-.request-form h3,
-.request-form p {
-  margin: 0;
+.request-modal__form {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  min-width: 0;
 }
 
-.request-form label {
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.request-form select,
-.request-form textarea {
+.request-modal__textarea {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 10px 11px;
   border: 1px solid #d8d1e6;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fff;
   color: var(--text);
   font: inherit;
+  resize: vertical;
 }
 
-.request-form textarea {
+.request-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.request-modal__header h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.request-modal__summary {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #efebf9;
+  border-radius: 12px;
+  background: #faf8ff;
+}
+
+.request-modal__summary div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.request-modal__summary dt {
+  color: #817998;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.request-modal__summary dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.request-modal__spots--full {
+  color: #a72b43;
+}
+
+.request-modal__notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #ffc9d0;
+  border-radius: 10px;
+  background: #fff7f8;
+  color: #a72b43;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.request-modal__label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.request-modal__label span {
+  color: #817998;
+  font-weight: 600;
+}
+
+.request-modal__textarea {
+  width: 100%;
+  padding: 10px 11px;
+  border: 1px solid #d8d1e6;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
   resize: vertical;
+}
+
+.request-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
 }
 
 .post-actions {

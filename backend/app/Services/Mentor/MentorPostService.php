@@ -4,6 +4,8 @@ namespace App\Services\Mentor;
 
 use App\Models\MentorPost;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
+use App\Services\PeerLearning\MentorMatchRules;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,8 +21,15 @@ class MentorPostService
         'Other',
     ];
 
+    /**
+     * Capacity changes must not strand accepted participants, so the post row
+     * is locked and the occupied count read from current committed state before
+     * any max_participants update is applied.
+     */
     public function __construct(
-        protected MentorPostRepositoryInterface $repository
+        protected MentorPostRepositoryInterface $repository,
+        protected PeerLearningMatchRepositoryInterface $matches,
+        protected MentorMatchRules $rules
     ) {}
 
     public function listForUser(int $userId): Collection
@@ -71,6 +80,15 @@ class MentorPostService
             $post = $this->repository->findOwnedPostForUpdate($userId, $postId);
             $this->ensureEditable($post);
             $profile = $this->repository->findProfileForUser($userId, true);
+
+            // findOwnedPostForUpdate() already holds the post row lock, so the
+            // occupied count read here is current committed state.
+            $this->ensureCapacityNotBelowOccupied(
+                $post,
+                array_key_exists('max_participants', $data)
+                    ? (int) $data['max_participants']
+                    : null
+            );
             $slotsWereProvided = array_key_exists('availability_slots', $data);
             $slots = $data['availability_slots'] ?? [];
             unset($data['availability_slots']);
@@ -262,6 +280,23 @@ class MentorPostService
         if (! AvailabilityWindow::hasUsableSlot($post->availabilities)) {
             throw ValidationException::withMessages([
                 'availability_slots' => 'At least one valid future availability slot is required to publish.',
+            ]);
+        }
+    }
+
+    private function ensureCapacityNotBelowOccupied(
+        MentorPost $post,
+        ?int $requestedCapacity
+    ): void {
+        if ($requestedCapacity === null) {
+            return;
+        }
+
+        $occupied = $this->matches->occupiedParticipantCount((int) $post->id, true);
+
+        if ($requestedCapacity < $occupied) {
+            throw ValidationException::withMessages([
+                'max_participants' => 'Capacity cannot be reduced below the number of accepted participants ('.$occupied.').',
             ]);
         }
     }

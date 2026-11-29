@@ -9,4 +9,6 @@ export const mentorDiscoveryQueryKeys = {
   post: (postId: number | null) =>
     ['mentor-discovery', 'post', postId] as const,
   filters: () => ['mentor-discovery', 'filters'] as const,
+  recommendations: (peerLearningRequestId: number | null, limit: number) =>
+    ['mentor-discovery', 'recommendations', peerLearningRequestId, limit] as const,
 }

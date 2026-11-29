@@ -29,6 +29,15 @@ interface PeerLearningRequestRepositoryInterface
         array $data
     ): PeerLearningRequest;
 
+    /**
+     * Create an internal request for a Direct Mentor Request. The source is
+     * forced server-side; callers cannot influence it.
+     */
+    public function createDirectForLearner(
+        int $learnerId,
+        array $data
+    ): PeerLearningRequest;
+
     public function update(
         PeerLearningRequest $request,
         array $data

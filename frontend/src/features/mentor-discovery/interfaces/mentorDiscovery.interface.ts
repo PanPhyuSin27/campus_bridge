@@ -63,6 +63,11 @@ export interface PublicMentorPost {
     building: string | null
   } | null
   max_participants: number
+  /** Learners currently occupying a seat (accepted/completed only). */
+  occupied_participants_count: number
+  /** Seats still available; 0 when the post is full. */
+  remaining_capacity: number
+  is_full: boolean
   availability_slots: MentorAvailabilitySlot[]
   has_upcoming_availability: boolean
   next_available_at: MentorNextAvailability | null

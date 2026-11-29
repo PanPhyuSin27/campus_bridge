@@ -19,6 +19,8 @@ import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
+import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
+import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
 // import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
@@ -83,6 +85,10 @@ const postDetailsDialog = ref<HTMLDialogElement | null>(null)
 const profileDialogMode = ref<'create' | 'edit'>('create')
 const postDialogMode = ref<'create' | 'edit'>('create')
 const activePost = ref<MentorPost | null>(null)
+const schedulePostId = ref<number | null>(null)
+const showScheduleDialog = ref(false)
+function openSchedule(post: MentorPost) { schedulePostId.value = post.id; showScheduleDialog.value = true }
+function closeSchedule() { showScheduleDialog.value = false; schedulePostId.value = null }
 
 const profileIntroduction = ref('')
 const profileExperience = ref('')
@@ -606,6 +612,10 @@ function profileErrorMessage(): string {
 
     <IncomingMentorRequests />
 
+    <MentorBookingsSection />
+
+    <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
+
     <p v-if="pageNotice" class="success-message" role="status">{{ pageNotice }}</p>
 
     <BaseCard as="section" padded class="panel" aria-labelledby="profile-heading">
@@ -764,6 +774,7 @@ function profileErrorMessage(): string {
               <Eye :size="15" aria-hidden="true" />
               View
             </BaseButton>
+            <BaseButton size="sm" @click="openSchedule(post)">Schedule Session</BaseButton>
             <template v-if="post.status !== 'archived'">
             <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
               <Pencil :size="15" aria-hidden="true" />
@@ -858,7 +869,7 @@ function profileErrorMessage(): string {
             </BaseButton>
           </div>
         </form>
-      </section>
+  </section>
     </dialog>
 
     <dialog
@@ -1031,7 +1042,7 @@ function profileErrorMessage(): string {
                 >{{ maxParticipantsMessage }}</small>
               </div>
             </div>
-          </section>
+  </section>
 
           <section class="form-section" aria-labelledby="post-meeting-heading">
             <div class="section-heading">
@@ -1114,7 +1125,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
             </div>
-          </section>
+  </section>
 
           <section class="form-section" aria-labelledby="post-slots-heading">
             <div class="section-heading">
@@ -1240,7 +1251,7 @@ function profileErrorMessage(): string {
               <Plus :size="15" aria-hidden="true" />
               Add Time Slot
             </BaseButton>
-          </section>
+  </section>
 
           <div class="dialog-actions">
             <BaseButton variant="outline" :disabled="isBusy" @click="closePostDialog">Cancel</BaseButton>
@@ -1249,7 +1260,7 @@ function profileErrorMessage(): string {
             </BaseButton>
           </div>
         </form>
-      </section>
+  </section>
     </dialog>
 
     <dialog
@@ -1374,7 +1385,7 @@ function profileErrorMessage(): string {
             </BaseButton>
           </div>
         </div>
-      </section>
+  </section>
     </dialog>
   </section>
 </template>

@@ -10,6 +10,7 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -35,6 +36,18 @@ const route = useRoute()
 const router = useRouter()
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
+
+/** Only public feed requests that are still open can show recommendations. */
+function canRecommend(request: PeerLearningRequest): boolean {
+  return request.source === 'feed' && request.status === 'open'
+}
+
+function viewRecommendations(request: PeerLearningRequest): void {
+  void router.push({
+    name: 'find-mentors',
+    query: { learningRequest: String(request.id) },
+  })
+}
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
@@ -404,6 +417,16 @@ function formatDate(value: string | null): string {
               </span>
             </div>
             <div class="request-card-actions">
+              <BaseButton
+                v-if="canRecommend(request)"
+                variant="outline"
+                size="sm"
+                title="View recommended mentors for this request"
+                @click="viewRecommendations(request)"
+              >
+                <Sparkles :size="15" aria-hidden="true" />
+                Recommended Mentors
+              </BaseButton>
               <BaseButton
                 variant="outline"
                 size="sm"

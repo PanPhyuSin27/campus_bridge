@@ -72,6 +72,15 @@ const router = createRouter({
           },
         },
         {
+          path: 'peer-learning/bookings',
+          name: 'peer-learning-bookings',
+          component: () =>
+            import('../features/peer-learning/pages/MyMentoringBookingsPage.vue'),
+          meta: {
+            title: 'My Mentoring Bookings',
+          },
+        },
+        {
           path: 'peer-learning/feed',
           name: 'learning-needs-feed',
           component: () =>

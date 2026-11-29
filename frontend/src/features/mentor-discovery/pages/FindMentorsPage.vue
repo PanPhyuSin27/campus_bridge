@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
+  Sparkles,
   UsersRound,
 } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
@@ -14,6 +16,7 @@ import MentorCard from '../components/MentorCard.vue'
 import MentorFilters from '../components/MentorFilters.vue'
 import MentorProfileDetails from '../components/MentorProfileDetails.vue'
 import PublicMentorPostDetails from '../components/PublicMentorPostDetails.vue'
+import RecommendedMentorCard from '../components/RecommendedMentorCard.vue'
 import type {
   MentorDiscoveryFilters,
   MentorTeachingMode,
@@ -21,8 +24,24 @@ import type {
 import {
   useMentorDiscovery,
   useMentorFilterOptions,
+  useMentorRecommendations,
 } from '../queries/useMentorDiscovery'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
+
+const route = useRoute()
+const router = useRouter()
+
+/**
+ * Recommendation context: set when arriving from "View Recommended Mentors"
+ * on a Learning Request. Absent for the normal discovery experience.
+ */
+const recommendationRequestId = computed<number | null>(() => {
+  const raw = route.query.learningRequest
+  const parsed = typeof raw === 'string' ? Number.parseInt(raw, 10) : NaN
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+})
+const isRecommendationMode = computed(() => recommendationRequestId.value !== null)
 
 const search = ref('')
 const searchTerm = ref('')
@@ -65,6 +84,32 @@ const {
   error: filterOptionsError,
   refetch: refetchFilterOptions,
 } = useMentorFilterOptions()
+
+const {
+  data: recommendationResult,
+  isPending: recommendationsPending,
+  isError: recommendationsError,
+  error: recommendationsErrorValue,
+  refetch: refetchRecommendations,
+} = useMentorRecommendations(recommendationRequestId)
+
+const recommendationsErrorMessage = computed(() =>
+  getMentorDiscoveryApiError(
+    recommendationsErrorValue.value,
+    'load recommended mentors',
+  ),
+)
+
+/** Topic shown above the ranked cards in recommendation mode. */
+const recommendationTopic = computed(() => {
+  const firstPost = recommendationResult.value?.data[0]?.compatible_posts[0]
+
+  return firstPost?.topics[0]?.title ?? null
+})
+
+function exitRecommendationMode(): void {
+  void router.replace({ name: 'find-mentors' })
+}
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, 'load mentors'),
@@ -122,6 +167,11 @@ async function openProfile(mentorId: number): Promise<void> {
   }
 }
 
+/** Pass the recommendation request ID when in recommendation mode. */
+const profileRecommendationRequestId = computed(() =>
+  isRecommendationMode.value ? recommendationRequestId.value : null,
+)
+
 function closeProfile(): void {
   profileDialog.value?.close()
 }
@@ -159,6 +209,67 @@ function closeOnBackdrop(
     />
 
     <BaseCard
+      v-if="isRecommendationMode"
+      as="section"
+      padded
+      class="find-mentors__panel"
+      aria-labelledby="recommended-mentors-title"
+    >
+      <div class="mentor-toolbar">
+        <div>
+          <h2 id="recommended-mentors-title">
+            <Sparkles :size="17" aria-hidden="true" />
+            Recommended mentors
+          </h2>
+          <p v-if="recommendationTopic">
+            Ranked for your learning request: {{ recommendationTopic }}
+          </p>
+          <p v-else>Ranked mentors for your selected learning request.</p>
+        </div>
+        <BaseButton variant="outline" size="sm" @click="exitRecommendationMode">
+          Browse all mentors
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-if="recommendationsPending"
+        title="Finding mentors for you..."
+        description="We're ranking mentors who fit your learning request."
+      >
+        <template #icon><Sparkles :size="38" /></template>
+      </BaseEmptyState>
+
+      <div v-else-if="recommendationsError" class="mentor-error" role="alert">
+        <strong>Recommended mentors could not be loaded.</strong>
+        <p>{{ recommendationsErrorMessage }}</p>
+        <BaseButton variant="outline" size="sm" @click="refetchRecommendations()">
+          Try again
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-else-if="!recommendationResult?.data.length"
+        title="No mentors match this request yet"
+        description="Try browsing all mentors, or check back later as more posts are published."
+      >
+        <template #icon><UsersRound :size="38" /></template>
+      </BaseEmptyState>
+
+      <ul v-else class="mentor-list">
+        <li
+          v-for="item in recommendationResult.data"
+          :key="item.mentor.mentor_profile_id"
+        >
+          <RecommendedMentorCard
+            :recommendation="item"
+            @view="openProfile"
+          />
+        </li>
+      </ul>
+    </BaseCard>
+
+    <BaseCard
+      v-else
       as="section"
       padded
       class="find-mentors__panel"
@@ -276,6 +387,7 @@ function closeOnBackdrop(
         >
           <MentorProfileDetails
             :mentor-id="selectedMentorId"
+            :recommendation-request-id="profileRecommendationRequestId"
             @close="closeProfile"
             @view-post="openPost"
           />
@@ -301,6 +413,7 @@ function closeOnBackdrop(
         >
           <PublicMentorPostDetails
             :post-id="selectedPostId"
+            :recommendation-request-id="recommendationRequestId"
             @close="closePost"
           />
         </div>

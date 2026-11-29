@@ -6,12 +6,13 @@ import {
   Eye,
   GraduationCap,
   Laptop,
+  Sparkles,
   UserRound,
   X,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { MentorAcademicSummary } from '../interfaces/mentorDiscovery.interface'
-import { useMentorProfile } from '../queries/useMentorDiscovery'
+import type { MentorAcademicSummary, PublicMentorPost } from '../interfaces/mentorDiscovery.interface'
+import { useMentorProfile, useMentorRecommendations } from '../queries/useMentorDiscovery'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
 import {
   academicSummaryLabel,
@@ -23,6 +24,7 @@ import {
 
 const props = defineProps<{
   mentorId: number | null
+  recommendationRequestId: number | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +34,7 @@ const emit = defineEmits<{
 
 const avatarFailed = ref(false)
 const mentorId = computed(() => props.mentorId)
+
 const {
   data: mentor,
   isPending,
@@ -40,12 +43,35 @@ const {
   refetch,
 } = useMentorProfile(mentorId)
 
+/** When in recommendation context, fetch the ranked compatible posts for this mentor. */
+const {
+  data: recommendationResult,
+  isPending: recommendationsPending,
+} = useMentorRecommendations(props.recommendationRequestId)
+
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, 'load this mentor profile'),
 )
 const academicLabel = computed(() =>
   academicSummaryLabel(mentor.value?.academic_summary ?? null),
 )
+
+/** Filter posts to only compatible ones when in recommendation context. */
+const displayPosts = computed(() => {
+  if (!props.recommendationRequestId || !recommendationResult.value) {
+    return mentor.value?.posts ?? []
+  }
+
+  const ranked = recommendationResult.value.data.find(
+    (r) => r.mentor.mentor_profile_id === props.mentorId,
+  )
+
+  if (!ranked) return []
+
+  const compatibleIds = new Set(ranked.compatible_posts.map((p) => p.id))
+
+  return (mentor.value?.posts ?? []).filter((post) => compatibleIds.has(post.id))
+})
 
 watch(
   () => props.mentorId,
@@ -67,7 +93,6 @@ function academicDetails(
   ].filter((item) => item.value)
 }
 </script>
-
 <template>
   <section class="profile-details" aria-live="polite">
     <header class="profile-heading">
@@ -171,14 +196,18 @@ function academicDetails(
 
       <div class="profile-section profile-posts-section">
         <h3>Published mentor posts</h3>
-        <p class="section-hint">
+        <p class="section-hint" v-if="!props.recommendationRequestId">
           All currently published posts from this mentor are shown, even when
           you reached this profile through a filtered search.
         </p>
+        <p class="section-hint" v-else>
+          <Sparkles :size="13" aria-hidden="true" />
+          Only posts compatible with your learning request are shown.
+        </p>
 
-        <ul v-if="mentor.posts.length" class="profile-post-list">
+        <ul v-if="displayPosts.length" class="profile-post-list">
           <li
-            v-for="post in mentor.posts"
+            v-for="post in displayPosts"
             :key="post.id"
             class="profile-post-card"
           >
