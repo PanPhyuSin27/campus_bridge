@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Inbox, Search, Upload, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import { useToast } from '@/composables/useToast'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -20,7 +21,7 @@ const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
-const notice = ref('')
+const toast = useToast()
 const selectedMaterial = ref<StudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 const editDialog = ref<HTMLDialogElement | null>(null)
@@ -112,10 +113,10 @@ function submitEdit(payload: Parameters<typeof updateMaterial>[0]): void {
   updateMaterial(payload, {
     onSuccess: () => {
       closeEdit()
-      notice.value = 'Study material updated successfully.'
+      toast.success('Study material updated successfully.')
     },
     onError: () => {
-      notice.value = 'Study material could not be updated. Please try again.'
+      toast.error('Study material could not be updated. Please try again.')
     },
   })
 }
@@ -125,10 +126,10 @@ function deleteUpload(material: StudyMaterial): void {
 
   deleteMaterial(material.id, {
     onSuccess: () => {
-      notice.value = 'Study material deleted successfully.'
+      toast.success('Study material deleted successfully.')
     },
     onError: () => {
-      notice.value = 'Study material could not be deleted. Please try again.'
+      toast.error('Study material could not be deleted. Please try again.')
     },
   })
 }
@@ -213,8 +214,6 @@ function formatFileSize(size: number): string {
         </div>
         <span class="result-count">{{ uploadPage?.data.length ?? 0 }} shown</span>
       </div>
-
-      <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
         v-if="isUploadsPending || !uploadPage?.data.length"

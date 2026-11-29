@@ -13,6 +13,8 @@ import {
   useUpdateRequestStatus,
   useCampusLocations,
   useAcceptListingRequest,
+  useReleaseSchedule,
+  useCompleteListing,
 } from "../composables/useMarketplace";
 
 import type {
@@ -36,6 +38,9 @@ const requestList = computed(() => requests.value?.data ?? []);
 
 const statusMutation = useUpdateRequestStatus();
 const acceptMutation = useAcceptListingRequest();
+
+const releaseMutation = useReleaseSchedule();
+const completeMutation = useCompleteListing();
 
 const {
   data: campusResponse,
@@ -63,7 +68,9 @@ const today = new Date().toLocaleDateString("en-CA");
 const isSubmitting = computed(
   () =>
     acceptMutation.isPending.value ||
-    statusMutation.isPending.value,
+    statusMutation.isPending.value ||
+    releaseMutation.isPending.value ||
+    completeMutation.isPending.value,
 );
 
 function formatDate(date: string | null | undefined): string {
@@ -203,6 +210,44 @@ function submitSchedule() {
       },
     },
   );
+}
+
+// Release schedule
+function releaseSchedule(request: ListingRequest) {
+  const confirmed = window.confirm(
+    "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+  );
+
+  if (!confirmed) return;
+
+  releaseMutation.mutate(request.listing.id, {
+    onSuccess: () => {
+      window.alert("Schedule released successfully.");
+      refetch();
+    },
+    onError: () => {
+      window.alert("Failed to release schedule. Please try again.");
+    },
+  });
+}
+
+// Complete listing
+function markAsDone(request: ListingRequest) {
+  const confirmed = window.confirm(
+    "Confirm that the transaction is completed and this item has been sold?",
+  );
+
+  if (!confirmed) return;
+
+  completeMutation.mutate(request.listing.id, {
+    onSuccess: () => {
+      window.alert("Listing marked as completed.");
+      refetch();
+    },
+    onError: () => {
+      window.alert("Failed to complete listing. Please try again.");
+    },
+  });
 }
 </script>
 
@@ -352,6 +397,7 @@ function submitSchedule() {
 
               <!-- ACTIONS -->
               <td class="action-cell">
+                <!-- Pending requests -->
                 <div
                   v-if="request.status === 'pending'"
                   class="action-buttons"
@@ -380,20 +426,43 @@ function submitSchedule() {
                   </button>
                 </div>
 
+                <!-- Waiting for buyer confirmation -->
                 <span
-                  v-if="
-                    request.status === 'pending' &&
-                    !request.confirmation
-                  "
+                  v-if="request.status === 'pending' && !request.confirmation"
                   class="confirmation-hint"
                 >
                   Waiting for buyer confirmation
                 </span>
 
-                <span
-                  v-else-if="request.status !== 'pending'"
-                  class="no-action"
+                <!-- Accepted and reserved listing -->
+                <div
+                  v-else-if="
+                    request.status === 'accepted' &&
+                    request.listing.status === 'reserved'
+                  "
+                  class="schedule-actions"
                 >
+                  <button
+                    type="button"
+                    class="release-button"
+                    :disabled="isSubmitting"
+                    @click="releaseSchedule(request)"
+                  >
+                    Release Schedule
+                  </button>
+
+                  <button
+                    type="button"
+                    class="complete-button"
+                    :disabled="isSubmitting"
+                    @click="markAsDone(request)"
+                  >
+                    Mark as Done
+                  </button>
+                </div>
+
+                <!-- Other statuses -->
+                <span v-else class="no-action">
                   —
                 </span>
               </td>
@@ -1216,6 +1285,64 @@ function submitSchedule() {
 
   .modal-actions button {
     width: 100%;
+  }
+}
+
+
+/* Release and Complete actions */
+.schedule-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.schedule-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.release-button {
+  border-color: #f59e0b;
+  background: #f59e0b;
+  color: #ffffff;
+}
+
+.release-button:hover:not(:disabled) {
+  background: #d97706;
+  border-color: #d97706;
+}
+
+.complete-button {
+  border-color: #16a34a;
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.complete-button:hover:not(:disabled) {
+  background: #15803d;
+  border-color: #15803d;
+}
+
+.schedule-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .schedule-actions {
+    flex-wrap: wrap;
   }
 }
 </style>

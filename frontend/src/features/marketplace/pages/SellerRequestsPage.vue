@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import { ChevronDown, Pencil, Plus, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
+import { useToast } from "@/composables/useToast";
 
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -22,6 +23,7 @@ import {
 import type { MarketplaceListing } from "../types/marketplace";
 
 const router = useRouter();
+const toast = useToast();
 
 const {
   data,
@@ -33,7 +35,6 @@ const {
 
 const deleteListingMutation = useDeleteListing();
 
-const deleteError = ref("");
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
@@ -102,17 +103,17 @@ function deleteListing(listing: MarketplaceListing) {
     return;
   }
 
-  deleteError.value = "";
-
   deleteListingMutation.mutate(listing.id, {
     onSuccess: () => {
+      toast.success("Marketplace listing deleted successfully.");
       void refetch();
     },
     onError: (mutationError) => {
-      deleteError.value =
+      toast.error(
         mutationError instanceof Error
           ? mutationError.message
-          : "The listing could not be deleted. Please try again.";
+          : "The listing could not be deleted. Please try again.",
+      );
     },
   });
 }
@@ -158,10 +159,6 @@ function deleteListing(listing: MarketplaceListing) {
           Create Listing
         </BaseButton>
       </header>
-
-      <p v-if="deleteError" class="delete-error" role="alert">
-        {{ deleteError }}
-      </p>
 
       <BaseEmptyState
         v-if="isLoading"
@@ -373,12 +370,6 @@ function deleteListing(listing: MarketplaceListing) {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
   gap: 20px;
-}
-
-.delete-error {
-  margin: 0;
-  color: var(--danger);
-  font-size: 13px;
 }
 
 .listing-view-dropdown {

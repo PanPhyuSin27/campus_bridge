@@ -699,12 +699,46 @@ function handleSubmit() {
 </template>
 
 <style scoped>
+
 .student-enrollment-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: 100%;
+
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
+
+.student-enrollment-form::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+
+  padding: 10px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fcfbff;
+}
+
+.subject-list::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 
 .form-group {
   display: flex;
@@ -776,26 +810,7 @@ function handleSubmit() {
   margin-top: 2px;
 }
 
-.subject-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 220px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding: 10px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fcfbff;
-}
 
-.subject-list::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
 
 .subject-item {
   display: flex;
@@ -892,6 +907,7 @@ function handleSubmit() {
   border-top: 1px solid #eae6f2;
 }
 
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -907,4 +923,6 @@ function handleSubmit() {
     width: 100%;
   }
 }
+
 </style>
+

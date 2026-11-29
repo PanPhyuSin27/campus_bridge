@@ -167,8 +167,24 @@ const emit = defineEmits<{
 }
 
 .table-wrapper {
+  display: block;
   width: 100%;
-  overflow-x: auto;
+  max-width: 100%;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+
+  /* Hide scrollbar in Firefox */
+  scrollbar-width: none !important;
+
+  /* Hide scrollbar in older Edge */
+  -ms-overflow-style: none !important;
+}
+
+/* Hide scrollbar in Chrome, Edge and Safari */
+.table-wrapper::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
 table {

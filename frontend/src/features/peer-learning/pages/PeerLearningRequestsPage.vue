@@ -19,6 +19,7 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
 import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearningRequest'
 import type {
@@ -32,6 +33,7 @@ import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearning
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const academicYearId = ref<number | null>(null)
+const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const yearLevelId = ref<number | null>(null)
@@ -130,7 +132,6 @@ const activeSubjectOffering = computed(() => {
     (offering) => offering.id === subjectOfferingId,
   ) ?? null
 })
-const pageNotice = ref('')
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
 const requestsErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(requestsError.value, 'load your learning requests'),
@@ -165,19 +166,19 @@ watch(academicYearId, () => {
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
-  pageNotice.value = 'Your learning request was created.'
+  toast.success('Learning request created successfully.')
   closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
-  pageNotice.value = 'Your learning request was updated.'
+  toast.success('Learning request updated successfully.')
   closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
-  if (success) pageNotice.value = 'Your learning request was deleted.'
+  if (success) toast.success('Learning request deleted successfully.')
 })
 
 function resetMutations(): void {
@@ -187,7 +188,6 @@ function resetMutations(): void {
 }
 
 function showDialog(mode: 'create' | 'edit' | 'details', request?: PeerLearningRequest): void {
-  pageNotice.value = ''
   resetMutations()
   dialogMode.value = mode
   activeRequest.value = request ?? null
@@ -248,7 +248,6 @@ function handleDelete(request: PeerLearningRequest): void {
   )
 
   if (shouldDelete) {
-    pageNotice.value = ''
     resetDeleteMutation()
     deleteRequest(request.id)
   }
@@ -272,9 +271,6 @@ function formatDate(value: string | null): string {
       :icon="Handshake"
     />
 
-    <p v-if="pageNotice" class="success-message" role="status">
-      {{ pageNotice }}
-    </p>
     <p v-if="isDeleteError" class="error-message page-error" role="alert">
       {{ deleteErrorMessage }}
     </p>
@@ -866,12 +862,6 @@ function formatDate(value: string | null): string {
   flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 7px;
-}
-
-.success-message {
-  margin: 0;
-  color: var(--success);
-  font-weight: 650;
 }
 
 .error-state,

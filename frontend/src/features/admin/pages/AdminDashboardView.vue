@@ -435,7 +435,7 @@ const createErrorMessage = computed(() => {
       @cancel.prevent
       @close="handleDialogClose"
     >
-      <BaseCard as="section" padded class="dialog-card">
+      <BaseCard as="section" padded class="dialog-card" >
 
         <!-- STEP 1: CREATE STUDENT FORM -->
         <div v-show="showCreateStudentForm">
@@ -735,6 +735,10 @@ const createErrorMessage = computed(() => {
   border-radius: 18px;
   background: transparent;
 }
+.create-dialog::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
 
 .create-dialog::backdrop {
   background: rgba(33, 26, 55, 0.65);
@@ -743,6 +747,8 @@ const createErrorMessage = computed(() => {
 
 .dialog-card {
   background: #fff;
+   overflow-y: auto;
+  max-height: 100%
 }
 
 .dialog-heading {
