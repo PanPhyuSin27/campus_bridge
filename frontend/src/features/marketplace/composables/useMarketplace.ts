@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
+import { useToast } from "@/composables/useToast";
 
 import { marketplaceApi } from "../api/marketplaceApi";
 
@@ -116,12 +117,15 @@ export function useListingRequests(listingId: MaybeRefOrGetter<number>) {
 
 export function useSendListingRequest(listingId: number) {
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   return useMutation({
     mutationFn: (payload: ListingRequestForm) =>
       marketplaceApi.sendRequest(listingId, payload),
 
     onSuccess: async () => {
+      toast.success("Marketplace request sent successfully.");
+
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: marketplaceKeys.listing(listingId),

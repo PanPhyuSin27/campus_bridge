@@ -196,7 +196,7 @@ function formatFileSize(size: number): string {
               </option>
             </select>
           </label>
-          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
         </div>
         <span class="result-count">{{ bookmarkPage?.data.length ?? 0 }} shown</span>
       </div>

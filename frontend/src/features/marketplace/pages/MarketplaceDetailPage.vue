@@ -299,9 +299,7 @@ async function deleteListing() {
               v-else-if="isAlreadyRequested"
               class="already-requested-message"
             >
-              <strong> You have already requested this post. </strong>
-
-              <span> Your request has been sent successfully. </span>
+              <strong>You already have an active request for this item.</strong>
             </div>
 
             <!-- Checking Request -->

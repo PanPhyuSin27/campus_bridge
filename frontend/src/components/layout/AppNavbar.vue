@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Bell, Menu, Search } from '@lucide/vue'
+import { Bell, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
@@ -44,16 +44,6 @@ onMounted(async () => {
       <Menu :size="18" aria-hidden="true" />
     </BaseButton>
 
-    <label class="globalsearch">
-      <Search :size="16" aria-hidden="true" />
-      <input
-        type="search"
-        placeholder="Search marketplace, materials, topics or mentors…"
-        autocomplete="off"
-        aria-label="Search marketplace, materials, topics or mentors"
-      />
-    </label>
-
     <div class="userbar">
       <button class="bell" type="button" title="Open notifications" aria-label="Open notifications">
         <Bell :size="21" aria-hidden="true" />
@@ -85,27 +75,6 @@ onMounted(async () => {
 
 .topbar .menu-button {
   display: none;
-}
-
-.globalsearch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 560px;
-  padding: var(--navbar-search-padding);
-  border: 1px solid #e0dbf3;
-  border-radius: var(--navbar-search-radius);
-  background: #fbfaff;
-  color: #74718d;
-}
-
-.globalsearch input {
-  flex: 1;
-  min-width: 50px;
-  border: 0;
-  outline: 0;
-  background: transparent;
 }
 
 .userbar {
@@ -149,10 +118,6 @@ onMounted(async () => {
 
   .topbar .menu-button {
     display: inline-flex;
-  }
-
-  .globalsearch {
-    display: none;
   }
 
   .userbar {

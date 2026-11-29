@@ -270,7 +270,7 @@ watch(
               </option>
             </select>
           </label>
-          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
         </div>
       </div>
 

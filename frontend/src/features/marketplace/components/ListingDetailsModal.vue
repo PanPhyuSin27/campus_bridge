@@ -312,9 +312,7 @@ watch(
             v-else-if="isAlreadyRequested"
             class="request-message already-requested"
           >
-            <strong>You have already requested this item.</strong>
-
-            <p>Your request has been sent successfully.</p>
+            <strong>You already have an active request for this item.</strong>
           </div>
 
           <!-- Checking Request History -->

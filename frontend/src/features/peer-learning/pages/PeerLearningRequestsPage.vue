@@ -312,7 +312,7 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <ClearFiltersButton
-            :disabled="!hasActiveFilters"
+            v-if="hasActiveFilters"
             @clear="clearFilters"
           />
         </div>

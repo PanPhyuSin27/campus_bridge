@@ -7,6 +7,7 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import { useToast } from "@/composables/useToast";
 
 import {
   useListingRequests,
@@ -23,6 +24,7 @@ import type {
 } from "../types/marketplace";
 
 const route = useRoute();
+const toast = useToast();
 
 const listingId = computed(() => Number(route.params.id));
 
@@ -143,11 +145,11 @@ function rejectRequest(request: ListingRequest) {
     },
     {
       onSuccess: () => {
-        window.alert("Request rejected successfully.");
+        toast.success("Marketplace request rejected.");
         refetch();
       },
       onError: () => {
-        window.alert("Failed to reject request. Please try again.");
+        toast.error("The marketplace request could not be rejected.");
       },
     },
   );
@@ -196,7 +198,7 @@ function submitSchedule() {
     },
     {
       onSuccess: () => {
-        window.alert("Meeting scheduled successfully.");
+        toast.success("Request accepted and meeting scheduled.");
 
         showScheduleModal.value = false;
         selectedRequest.value = null;
@@ -204,9 +206,7 @@ function submitSchedule() {
         refetch();
       },
       onError: () => {
-        window.alert(
-          "Failed to schedule meeting. Please check the request and try again.",
-        );
+        toast.error("The request could not be accepted and scheduled.");
       },
     },
   );

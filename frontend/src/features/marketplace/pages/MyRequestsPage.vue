@@ -130,7 +130,10 @@ function cancelRequest(request: ListingRequest) {
 }
 
 function handleConfirmRequest(requestId: number) {
-  confirmRequestMutation.mutate(requestId);
+  confirmRequestMutation.mutate(requestId, {
+    onSuccess: () => toast.success("Updated listing confirmed."),
+    onError: () => toast.error("The updated listing could not be confirmed."),
+  });
 }
 </script>
 

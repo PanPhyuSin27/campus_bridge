@@ -19,6 +19,9 @@ const route = useRoute();
 const router = useRouter();
 const selectedCategory = ref("");
 const selectedType = ref("");
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
+);
 const isCreateModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
 const selectedListing = ref<MarketplaceListing | null>(null);
@@ -139,7 +142,7 @@ function closeCreateModal() {
               <option value="wanted">Wanted</option>
             </select>
           </label>
-          <BaseButton type="button" variant="outline" size="sm" @click="clearFilters">
+          <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
             Clear Filters
           </BaseButton>
         </div>
@@ -165,7 +168,7 @@ function closeCreateModal() {
       >
         <template #icon><Store :size="30" aria-hidden="true" /></template>
         <template v-if="listings.length > 0" #action>
-          <BaseButton type="button" variant="outline" size="sm" @click="clearFilters">
+          <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
             Clear Filters
           </BaseButton>
         </template>
