@@ -19,12 +19,12 @@ export type ListingRequestStatus =
   | "accepted"
   | "rejected"
   | "cancelled";
-
 export interface CampusLocation {
   id: number;
   name: string;
-  building: string | null;
-  display_name: string | null;
+  building: string;
+  display_name: string;
+  is_active: boolean | number;
 }
 
 export interface ListingRequestListing {
