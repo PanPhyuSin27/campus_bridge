@@ -24,7 +24,7 @@ import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
 import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
-// import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
+import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
   useMentorPost,
