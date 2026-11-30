@@ -7,6 +7,30 @@ function responseMessage(data: unknown): string | null {
   return typeof message === 'string' && message.trim() ? message : null
 }
 
+/**
+ * Extracts the backend's own error text for a forbidden response, but only when
+ * it is a short, human-readable sentence. Anything long or structured (stack
+ * traces, HTML error pages) is discarded so no internal detail leaks to the UI.
+ */
+function safeAuthorizationMessage(data: unknown): string | null {
+  const message = responseMessage(data)
+
+  if (message === null) return null
+
+  const trimmed = message.trim()
+
+  // Laravel's generic framework fallback is unhelpful; prefer the neutral text.
+  if (trimmed === 'This action is unauthorized.') return null
+
+  // Reject anything that looks like a leaked exception, stack trace or markup.
+  if (trimmed.length > 200) return null
+  if (/[\r\n\t]/.test(trimmed)) return null
+  if (/<(?:!doctype|html|body|pre|div|span)\b/i.test(trimmed)) return null
+  if (/\bSQLSTATE\b|#\d+\s+\/|Exception\b|\.php(?::\d+)?/i.test(trimmed)) return null
+
+  return trimmed
+}
+
 export function getPeerLearningApiErrorMessage(
   error: unknown,
   action: string,
@@ -26,7 +50,11 @@ export function getPeerLearningApiErrorMessage(
   }
 
   if (status === 403) {
-    return 'An active student account is required to use Peer Learning.'
+    // A 403 is not always an inactive account: the backend uses it for
+    // ownership and business-rule rejections too. Show the server's own safe
+    // message when it provides one, otherwise a neutral permission message.
+    return safeAuthorizationMessage(error.response.data)
+      ?? 'You do not have permission to perform this action.'
   }
 
   if (status !== undefined && status >= 500) {
