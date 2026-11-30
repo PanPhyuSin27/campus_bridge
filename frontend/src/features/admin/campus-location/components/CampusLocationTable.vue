@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 import {
   Pencil,
   Trash2,
@@ -6,14 +8,14 @@ import {
   MapPin,
 } from '@lucide/vue'
 
-import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
 import type {
   CampusLocation,
 } from '../interfaces/campusLocation.interface'
 
-defineProps<{
+const props = defineProps<{
   locations: CampusLocation[]
   loading: boolean
   currentPage: number
@@ -27,6 +29,28 @@ const emit = defineEmits<{
   deactivate: [location: CampusLocation]
   page: [page: number]
 }>()
+
+// Delete confirmation dialog
+const showDeleteDialog = ref(false)
+const selectedLocation = ref<CampusLocation | null>(null)
+
+function openDeleteDialog(location: CampusLocation) {
+  selectedLocation.value = location
+  showDeleteDialog.value = true
+}
+
+function closeDeleteDialog() {
+  showDeleteDialog.value = false
+  selectedLocation.value = null
+}
+
+function confirmDelete() {
+  if (!selectedLocation.value) return
+
+  emit('delete', selectedLocation.value)
+
+  closeDeleteDialog()
+}
 
 function previousPage(currentPage: number) {
   if (currentPage > 1) {
@@ -130,7 +154,7 @@ function nextPage(currentPage: number, lastPage: number) {
                     type="button"
                     class="action-button delete-button"
                     title="Delete location"
-                    @click="emit('delete', location)"
+                    @click="openDeleteDialog(location)"
                   >
                     <Trash2 :size="16" />
                   </button>
@@ -184,6 +208,20 @@ function nextPage(currentPage: number, lastPage: number) {
         </div>
       </div>
     </template>
+
+    <!-- Delete Confirmation Dialog -->
+    <BaseConfirmDialog
+      :open="showDeleteDialog"
+      title="Delete Campus Location"
+      :message="
+        `Are you sure you want to delete '${selectedLocation?.name ?? 'this location'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Location"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      @confirm="confirmDelete"
+      @cancel="closeDeleteDialog"
+    />
   </div>
 </template>
 

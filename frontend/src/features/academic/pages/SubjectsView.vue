@@ -9,13 +9,12 @@ import {
   Layers,
 } from '@lucide/vue'
 
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import SubjectForm from '../components/subjects/SubjectForm.vue'
 import SubjectTable from '../components/subjects/SubjectTable.vue'
@@ -49,15 +48,10 @@ import type {
 } from '../interfaces/subjectOffering.interface'
 
 // ==========================================
-// GLOBAL PAGE MESSAGE
+// GLOBAL TOAST
 // ==========================================
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
+const toast = useToast()
 
 // ==========================================
 // STATE
@@ -85,6 +79,21 @@ const existingSubjectId = ref<number | null>(null)
 const offeringFormData = ref<SubjectOfferingFormData>(
   getEmptySubjectOfferingForm(),
 )
+
+// Confirmation Dialog
+type ConfirmDialogType = 'delete' | 'another' | null
+
+const showConfirmDialog = ref(false)
+const confirmDialogType = ref<ConfirmDialogType>(null)
+const selectedSubject = ref<Subject | null>(null)
+
+// ==========================================
+// SEARCH WATCHER
+// ==========================================
+
+watch(search, () => {
+  currentPage.value = 1
+})
 
 // ==========================================
 // TANSTACK QUERY
@@ -170,7 +179,7 @@ watch(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load subjects.',
@@ -193,6 +202,10 @@ const saving = computed(
     updateSubject.isPending.value ||
     createSubjectOffering.isPending.value ||
     createSubjectWithOffering.isPending.value,
+)
+
+const deleting = computed(
+  () => deleteSubject.isPending.value,
 )
 
 // ==========================================
@@ -220,6 +233,35 @@ const lockedSubject = computed(() => {
   }
 })
 
+// Confirmation dialog content
+const confirmDialogTitle = computed(() => {
+  if (confirmDialogType.value === 'delete') {
+    return 'Delete Subject'
+  }
+
+  return 'Create Another Offering'
+})
+
+const confirmDialogMessage = computed(() => {
+  if (confirmDialogType.value === 'delete') {
+    return `Are you sure you want to delete "${selectedSubject.value?.subject_name ?? 'this subject'}"? This action cannot be undone.`
+  }
+
+  return (
+    'Subject Offering Created Successfully!\n\n' +
+    'The subject has been successfully added. ' +
+    'Would you like to offer this subject to another major?'
+  )
+})
+
+const confirmDialogLabel = computed(() => {
+  if (confirmDialogType.value === 'delete') {
+    return 'Delete Subject'
+  }
+
+  return 'Yes, Add Another'
+})
+
 // ==========================================
 // CREATE SUBJECT MODAL
 // ==========================================
@@ -231,8 +273,6 @@ function openCreateModal() {
 
   subjectDraft.value = null
   existingSubjectId.value = null
-
-  clearMessages()
 
   showModal.value = true
 }
@@ -249,8 +289,6 @@ function openEditModal(subject: Subject) {
     subject_name: subject.subject_name,
     description: subject.description ?? '',
   }
-
-  clearMessages()
 
   showModal.value = true
 }
@@ -297,13 +335,11 @@ function openOfferingForNewSubject(
 // ==========================================
 
 async function submitForm() {
-  clearError()
-
   if (
     !formData.value.subject_code.trim() ||
     !formData.value.subject_name.trim()
   ) {
-    showError('Please complete all required fields.')
+    toast.warning('Please complete all required fields.')
     return
   }
 
@@ -320,7 +356,7 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess('Subject updated successfully.')
+      toast.success('Subject updated successfully.')
 
       showModal.value = false
       editingId.value = null
@@ -338,7 +374,7 @@ async function submitForm() {
   } catch (error: unknown) {
     console.error('Failed to submit subject:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save subject. Please try again.',
@@ -351,8 +387,6 @@ async function submitForm() {
 // ==========================================
 
 function handleAddOffering(subject: Subject) {
-  clearMessages()
-
   subjectDraft.value = {
     subject_code: subject.subject_code,
     subject_name: subject.subject_name,
@@ -385,8 +419,6 @@ function prepareAnotherOffering() {
     // Reuse the same Subject.
     subject_id: existingSubjectId.value ?? 0,
   }
-
-  clearError()
 }
 
 // ==========================================
@@ -408,17 +440,68 @@ function finishOfferingWorkflow() {
 }
 
 // ==========================================
+// CONFIRMATION DIALOG
+// ==========================================
+
+function openAnotherOfferingDialog() {
+  confirmDialogType.value = 'another'
+  selectedSubject.value = null
+  showConfirmDialog.value = true
+}
+
+function openDeleteDialog(subject: Subject) {
+  selectedSubject.value = subject
+  confirmDialogType.value = 'delete'
+  showConfirmDialog.value = true
+}
+
+function closeConfirmDialog() {
+  if (deleting.value) return
+
+  const currentType = confirmDialogType.value
+
+  showConfirmDialog.value = false
+  confirmDialogType.value = null
+  selectedSubject.value = null
+
+  // If the user chooses No after creating an offering,
+  // finish the offering workflow.
+  if (currentType === 'another') {
+    finishOfferingWorkflow()
+  }
+}
+
+async function confirmDialogAction() {
+  if (confirmDialogType.value === 'another') {
+    showConfirmDialog.value = false
+    confirmDialogType.value = null
+
+    // Keep the same Subject and reset offering fields.
+    prepareAnotherOffering()
+
+    showOfferingModal.value = true
+
+    return
+  }
+
+  if (
+    confirmDialogType.value === 'delete' &&
+    selectedSubject.value
+  ) {
+    await confirmDeleteSubject()
+  }
+}
+
+// ==========================================
 // SUBMIT SUBJECT + OFFERING
 // ==========================================
 
 async function submitOfferingForm() {
-  clearError()
-
   if (
     existingSubjectId.value === null &&
     !subjectDraft.value
   ) {
-    showError('Subject information is missing.')
+    toast.error('Subject information is missing.')
     return
   }
 
@@ -435,7 +518,7 @@ async function submitOfferingForm() {
     !major_id ||
     !semester_id
   ) {
-    showError('Please complete all required offering fields.')
+    toast.warning('Please complete all required offering fields.')
     return
   }
 
@@ -461,12 +544,11 @@ async function submitOfferingForm() {
           offering: offeringData,
         })
 
-      // IMPORTANT:
       // Save the created Subject ID.
       // All additional offerings will reuse this ID.
       existingSubjectId.value = createdOffering.subject.id
 
-      showSuccess(
+      toast.success(
         'Subject and first offering created successfully.',
       )
     }
@@ -478,34 +560,16 @@ async function submitOfferingForm() {
         subject_id: existingSubjectId.value,
       })
 
-      showSuccess('Subject offering created successfully.')
+      toast.success('Subject offering created successfully.')
     }
 
-    // Ask after every successful offering.
-    const createAnother = window.confirm(
-      'Subject Offering Created Successfully!\n\n' +
-      'The subject has been successfully added. ' +
-      'Would you like to offer this subject to another major?',
-    )
-
-    if (createAnother) {
-      // Keep Subject ID and Subject details.
-      // Reset Year Level, Major and Semester.
-      prepareAnotherOffering()
-
-      // Keep the Offering Modal open.
-      showOfferingModal.value = true
-
-      return
-    }
-
-    // User selected No.
-    finishOfferingWorkflow()
+    // Show custom confirmation dialog instead of window.confirm().
+    openAnotherOfferingDialog()
 
   } catch (error: unknown) {
     console.error('Failed to create subject offering:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to create subject and offering. Please try again.',
@@ -550,14 +614,10 @@ function cancelOffering() {
 // DELETE SUBJECT
 // ==========================================
 
-async function handleDelete(subject: Subject) {
-  const confirmed = window.confirm(
-    `Are you sure you want to delete "${subject.subject_name}"?`,
-  )
+async function confirmDeleteSubject() {
+  if (!selectedSubject.value || deleting.value) return
 
-  if (!confirmed) return
-
-  clearMessages()
+  const subject = selectedSubject.value
 
   const wasLastItem =
     subjects.value.length === 1 &&
@@ -566,7 +626,11 @@ async function handleDelete(subject: Subject) {
   try {
     await deleteSubject.mutateAsync(subject.id)
 
-    showSuccess('Subject deleted successfully.')
+    toast.success('Subject deleted successfully.')
+
+    showConfirmDialog.value = false
+    confirmDialogType.value = null
+    selectedSubject.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -574,21 +638,12 @@ async function handleDelete(subject: Subject) {
   } catch (error: unknown) {
     console.error('Failed to delete subject:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete subject.',
     )
   }
-}
-
-// ==========================================
-// SEARCH
-// ==========================================
-
-function handleSearch() {
-  clearError()
-  currentPage.value = 1
 }
 
 // ==========================================
@@ -609,12 +664,7 @@ function handlePageChange(page: number) {
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Subjects</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- GLOBAL PAGE MESSAGE -->
-    <BasePageMessage />
 
     <!-- STATISTICS -->
     <section class="stats-grid">
@@ -685,10 +735,7 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -698,22 +745,14 @@ function handlePageChange(page: number) {
             placeholder="Search subject..."
           />
         </div>
-
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <SubjectTable
         :subjects="subjects"
         :loading="loading"
         :pagination="pagination"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteDialog"
         @page="handlePageChange"
         @add-offering="handleAddOffering"
       />
@@ -754,6 +793,23 @@ function handlePageChange(page: number) {
         @cancel="cancelOffering"
       />
     </BaseModal>
+
+    <!-- GLOBAL CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showConfirmDialog"
+      :title="confirmDialogTitle"
+      :message="confirmDialogMessage"
+      :confirm-label="confirmDialogLabel"
+      :cancel-label="
+        confirmDialogType === 'another'
+          ? 'No, Finish'
+          : 'Cancel'
+      "
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="confirmDialogAction"
+      @cancel="closeConfirmDialog"
+    />
 
   </section>
 </template>

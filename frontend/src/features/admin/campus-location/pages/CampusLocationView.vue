@@ -12,9 +12,8 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import CampusLocationForm from '../components/CampusLocationForm.vue'
 import CampusLocationTable from '../components/CampusLocationTable.vue'
@@ -41,6 +40,8 @@ import type {
 // STATE
 // --------------------------------------------------
 
+const toast = useToast()
+
 const search = ref('')
 const currentPage = ref(1)
 const pageSize = 10
@@ -51,13 +52,6 @@ const editingId = ref<number | null>(null)
 const formData = ref<CampusLocationFormData>(
   getEmptyCampusLocationForm(),
 )
-
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
 
 // --------------------------------------------------
 // QUERY
@@ -153,17 +147,13 @@ function handlePageChange(page: number) {
   currentPage.value = page
 }
 
-function handleSearch() {
-  currentPage.value = 1
-}
-
 // --------------------------------------------------
 // QUERY ERROR
 // --------------------------------------------------
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load campus locations.',
@@ -208,7 +198,6 @@ function openCreateModal() {
 
   formData.value = getEmptyCampusLocationForm()
 
-  clearMessages()
   showModal.value = true
 }
 
@@ -222,7 +211,6 @@ function openEditModal(location: CampusLocation) {
     is_active: location.is_active,
   }
 
-  clearMessages()
   showModal.value = true
 }
 
@@ -240,19 +228,17 @@ function closeModal() {
 // --------------------------------------------------
 
 async function submitForm(data: CampusLocationFormData) {
-  clearError()
-
   const name = data.name.trim()
   const building = data.building.trim()
   const description = data.description.trim()
 
   if (!name || !building) {
-    showError('Please complete all required fields.')
+    toast.warning('Please complete all required fields.')
     return
   }
 
   if (name.length > 150 || building.length > 150) {
-    showError(
+    toast.warning(
       'Location name and building cannot exceed 150 characters.',
     )
     return
@@ -272,11 +258,11 @@ async function submitForm(data: CampusLocationFormData) {
         data: payload,
       })
 
-      showSuccess('Campus location updated successfully.')
+      toast.success('Campus location updated successfully.')
     } else {
       await createLocation.mutateAsync(payload)
 
-      showSuccess('Campus location created successfully.')
+      toast.success('Campus location created successfully.')
     }
 
     showModal.value = false
@@ -286,7 +272,7 @@ async function submitForm(data: CampusLocationFormData) {
   } catch (error: unknown) {
     console.error('Failed to save campus location:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save campus location. Please try again.',
@@ -299,22 +285,14 @@ async function submitForm(data: CampusLocationFormData) {
 // --------------------------------------------------
 
 async function handleDelete(location: CampusLocation) {
-  const confirmed = window.confirm(
-    `Are you sure you want to delete "${location.name}"?`,
-  )
-
-  if (!confirmed) return
-
-  clearMessages()
-
   try {
     await deleteLocation.mutateAsync(location.id)
 
-    showSuccess('Campus location deleted successfully.')
+    toast.success('Campus location deleted successfully.')
   } catch (error: unknown) {
     console.error('Failed to delete campus location:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete campus location.',
@@ -327,22 +305,14 @@ async function handleDelete(location: CampusLocation) {
 // --------------------------------------------------
 
 async function handleDeactivate(location: CampusLocation) {
-  const confirmed = window.confirm(
-    `Are you sure you want to deactivate "${location.name}"?`,
-  )
-
-  if (!confirmed) return
-
-  clearMessages()
-
   try {
     await deactivateLocation.mutateAsync(location.id)
 
-    showSuccess('Campus location deactivated successfully.')
+    toast.success('Campus location deactivated successfully.')
   } catch (error: unknown) {
     console.error('Failed to deactivate campus location:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to deactivate campus location.',
@@ -353,7 +323,7 @@ async function handleDeactivate(location: CampusLocation) {
 
 <template>
   <section class="campus-locations-page space-y-6">
-    
+
     <!-- Page Heading -->
     <header class="page-header">
       <div>
@@ -363,9 +333,6 @@ async function handleDeactivate(location: CampusLocation) {
         </h1>
       </div>
     </header>
-
-    <!-- Page Messages -->
-    <BasePageMessage />
 
     <!-- Statistics -->
     <section class="stats-grid">
@@ -433,10 +400,7 @@ async function handleDeactivate(location: CampusLocation) {
       </div>
 
       <!-- Search -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -446,15 +410,7 @@ async function handleDeactivate(location: CampusLocation) {
             placeholder="Search location or building..."
           />
         </div>
-
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <!-- Table -->
       <CampusLocationTable

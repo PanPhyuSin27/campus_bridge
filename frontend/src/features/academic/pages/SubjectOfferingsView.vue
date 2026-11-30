@@ -1,22 +1,17 @@
-
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
-  Plus,
   Search,
-  Sparkles,
   RotateCcw,
 } from '@lucide/vue'
 
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
-import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import SubjectOfferingForm from '../components/subject-offerings/SubjectOfferingForm.vue'
 import SubjectOfferingTable from '../components/subject-offerings/SubjectOfferingTable.vue'
@@ -67,6 +62,12 @@ const route = useRoute()
 const router = useRouter()
 
 // ==========================================
+// GLOBAL TOAST
+// ==========================================
+
+const toast = useToast()
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -88,16 +89,17 @@ const selectedMajor = ref<number | ''>('')
 const showModal = ref(false)
 const editingId = ref<number | null>(null)
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<SubjectOfferingFormData>(
   getEmptySubjectOfferingForm(),
 )
+
+// ==========================================
+// DELETE CONFIRMATION DIALOG
+// ==========================================
+
+const showDeleteDialog = ref(false)
+
+const selectedOffering = ref<SubjectOffering | null>(null)
 
 // ==========================================
 // FILTER DROPDOWN QUERIES
@@ -192,6 +194,19 @@ watch(
 )
 
 // ==========================================
+// FILTER ACTIVE STATE
+// ==========================================
+
+const isFilterActive = computed(() => {
+  return (
+    search.value.trim() !== '' ||
+    selectedYearLevel.value !== '' ||
+    selectedSemester.value !== '' ||
+    selectedMajor.value !== ''
+  )
+})
+
+// ==========================================
 // FILTERS
 // ==========================================
 
@@ -217,6 +232,7 @@ const filters = computed<SubjectOfferingFilters>(() => ({
   per_page: 10,
 }))
 
+// Automatically reset page when search or filters change
 watch(
   [
     search,
@@ -282,6 +298,10 @@ const saving = computed(
     updateSubjectOffering.isPending.value,
 )
 
+const deleting = computed(
+  () => deleteSubjectOfferingMutation.isPending.value,
+)
+
 // ==========================================
 // AUTO OPEN MODAL AFTER SUBJECT FORM
 // ==========================================
@@ -301,8 +321,6 @@ watch(
 
     if (openValue !== 'create') return
 
-    clearMessages()
-
     editingId.value = null
     lockedSubject.value = null
     subjectDraft.value = null
@@ -320,7 +338,7 @@ watch(
       )
 
       if (!savedDraft) {
-        showError(
+        toast.error(
           'Subject draft not found. Please create the subject again.',
         )
         return
@@ -345,7 +363,7 @@ watch(
 
       } catch (error) {
         console.error('Invalid subject draft:', error)
-        showError('Unable to read subject draft.')
+        toast.error('Unable to read subject draft.')
       }
 
       return
@@ -355,7 +373,7 @@ watch(
     const id = Number(subjectIdValue)
 
     if (!Number.isInteger(id) || id <= 0) {
-      showError('Invalid subject ID.')
+      toast.error('Invalid subject ID.')
       return
     }
 
@@ -392,7 +410,7 @@ watch(
 
       showModal.value = false
 
-      showError(
+      toast.error(
         error instanceof Error
           ? error.message
           : 'Unable to load subject details.',
@@ -410,7 +428,7 @@ watch(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load subject offerings.',
@@ -450,7 +468,6 @@ function openCreateModal() {
     academic_year_id: activeAcademicYear.value?.id ?? 0,
   }
 
-  clearMessages()
   showModal.value = true
 }
 
@@ -473,7 +490,6 @@ function openEditModal(offering: SubjectOffering) {
     subject_id: offering.subject?.id ?? 0,
   }
 
-  clearMessages()
   showModal.value = true
 }
 
@@ -513,15 +529,19 @@ function cancelSubjectOffering() {
 }
 
 // ==========================================
-// CLEAR FILTERS
+// DELETE CONFIRMATION
 // ==========================================
 
-function clearFilters() {
-  search.value = ''
-  selectedYearLevel.value = ''
-  selectedSemester.value = ''
-  selectedMajor.value = ''
-  currentPage.value = 1
+function openDeleteDialog(offering: SubjectOffering) {
+  selectedOffering.value = offering
+  showDeleteDialog.value = true
+}
+
+function closeDeleteDialog() {
+  if (deleting.value) return
+
+  showDeleteDialog.value = false
+  selectedOffering.value = null
 }
 
 // ==========================================
@@ -553,13 +573,11 @@ function validateDraftOffering(): string | null {
 // ==========================================
 
 async function submitForm() {
-  clearError()
-
   if (
     editingId.value === null &&
     !formData.value.academic_year_id
   ) {
-    showError('Please select an academic year.')
+    toast.warning('Please select an academic year.')
     return
   }
 
@@ -572,7 +590,7 @@ async function submitForm() {
   }
 
   if (validationError) {
-    showError(validationError)
+    toast.warning(validationError)
     return
   }
 
@@ -596,7 +614,7 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess('Subject offering updated successfully.')
+      toast.success('Subject offering updated successfully.')
 
       showModal.value = false
       editingId.value = null
@@ -622,7 +640,7 @@ async function submitForm() {
 
       sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
 
-      showSuccess('Subject and offering created successfully.')
+      toast.success('Subject and offering created successfully.')
 
       showModal.value = false
       editingId.value = null
@@ -635,10 +653,7 @@ async function submitForm() {
       return
     }
 
-    // ==========================================
     // CREATE ANOTHER OFFERING FOR EXISTING SUBJECT
-    // ==========================================
-
     const currentSubjectId = Number(
       formData.value.subject_id,
     )
@@ -649,18 +664,14 @@ async function submitForm() {
 
     await createSubjectOffering.mutateAsync(payload)
 
-    showSuccess('Subject offering created successfully.')
+    toast.success('Subject offering created successfully.')
 
-    // Reset only Year Level, Major and Semester.
     // Preserve selected Subject and Academic Year.
     formData.value = {
       ...getEmptySubjectOfferingForm(),
       academic_year_id: currentAcademicYearId,
       subject_id: currentSubjectId,
     }
-
-    // Keep lockedSubject unchanged.
-    // This keeps the selected subject visible in the form.
 
     currentPage.value = 1
 
@@ -672,7 +683,7 @@ async function submitForm() {
   } catch (error: unknown) {
     console.error('Subject offering save error:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Failed to save subject offering.',
@@ -681,20 +692,13 @@ async function submitForm() {
 }
 
 // ==========================================
-// DELETE
+// CONFIRM DELETE
 // ==========================================
 
-async function handleDelete(offering: SubjectOffering) {
-  const subjectName =
-    offering.subject?.subject_name ?? 'this subject offering'
+async function confirmDelete() {
+  if (!selectedOffering.value || deleting.value) return
 
-  const confirmed = window.confirm(
-    `Are you sure you want to delete the subject offering for "${subjectName}"?`,
-  )
-
-  if (!confirmed) return
-
-  clearMessages()
+  const offering = selectedOffering.value
 
   const wasLastItem =
     subjectOfferings.value.length === 1 &&
@@ -705,7 +709,10 @@ async function handleDelete(offering: SubjectOffering) {
       offering.id,
     )
 
-    showSuccess('Subject offering deleted successfully.')
+    toast.success('Subject offering deleted successfully.')
+
+    showDeleteDialog.value = false
+    selectedOffering.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -713,7 +720,7 @@ async function handleDelete(offering: SubjectOffering) {
   } catch (error: unknown) {
     console.error('Failed to delete subject offering:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete subject offering.',
@@ -722,11 +729,15 @@ async function handleDelete(offering: SubjectOffering) {
 }
 
 // ==========================================
-// SEARCH
+// CLEAR FILTERS
 // ==========================================
 
-function handleSearch() {
-  clearError()
+function clearFilters() {
+  search.value = ''
+  selectedYearLevel.value = ''
+  selectedSemester.value = ''
+  selectedMajor.value = ''
+
   currentPage.value = 1
 }
 
@@ -748,12 +759,7 @@ function handlePageChange(page: number) {
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Subject Offerings</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
-    <BasePageMessage />
 
     <!-- SUBJECT OFFERING LIST -->
     <BaseCard padded class="academic-list-card">
@@ -774,10 +780,7 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH + FILTERS -->
-      <form
-        class="filters-toolbar"
-        @submit.prevent="handleSearch"
-      >
+      <div class="filters-toolbar">
 
         <!-- SEARCH INPUT -->
         <div class="search-input-wrapper">
@@ -850,28 +853,18 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
-        <!-- SEARCH BUTTON -->
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          <Search :size="16" />
-          Search
-        </BaseButton>
-
         <!-- CLEAR FILTERS -->
-        <BaseButton
+        <button
+          v-if="isFilterActive"
           type="button"
-          variant="outline"
           class="clear-filter-button"
           @click="clearFilters"
         >
           <RotateCcw :size="15" />
           Clear
-        </BaseButton>
+        </button>
 
-      </form>
+      </div>
 
       <!-- TABLE -->
       <SubjectOfferingTable
@@ -879,7 +872,7 @@ function handlePageChange(page: number) {
         :loading="loading"
         :pagination="pagination"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteDialog"
         @page="handlePageChange"
       />
 
@@ -904,6 +897,21 @@ function handlePageChange(page: number) {
         @cancel="cancelSubjectOffering"
       />
     </BaseModal>
+
+    <!-- DELETE CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showDeleteDialog"
+      title="Delete Subject Offering"
+      :message="
+        `Are you sure you want to delete the subject offering for '${selectedOffering?.subject?.subject_name ?? 'this subject'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Offering"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="confirmDelete"
+      @cancel="closeDeleteDialog"
+    />
 
   </section>
 </template>
@@ -1021,10 +1029,7 @@ function handlePageChange(page: number) {
   display: grid;
   grid-template-columns:
     minmax(180px, 1.5fr)
-    minmax(130px, 1fr)
-    minmax(130px, 1fr)
-    minmax(130px, 1fr)
-    auto
+    repeat(3, minmax(130px, 1fr))
     auto;
   align-items: center;
   gap: 10px;
@@ -1105,25 +1110,32 @@ function handlePageChange(page: number) {
   opacity: 0.7;
 }
 
-/* SEARCH AND CLEAR BUTTONS */
+/* CLEAR FILTER BUTTON */
 
-.search-button,
 .clear-filter-button {
+  display: inline-flex;
   height: 39px;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fff;
+  color: #5e566f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
 }
 
-.search-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.clear-filter-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.clear-filter-button:hover {
+  border-color: #8233f4;
+  background: #f7f2ff;
+  color: #8233f4;
 }
 
 /* RESPONSIVE */
@@ -1133,7 +1145,6 @@ function handlePageChange(page: number) {
     grid-template-columns:
       minmax(180px, 1.5fr)
       repeat(3, minmax(110px, 1fr))
-      auto
       auto;
     gap: 8px;
   }
@@ -1141,6 +1152,10 @@ function handlePageChange(page: number) {
   .filter-input {
     padding: 0 8px;
     font-size: 11px;
+  }
+
+  .clear-filter-button {
+    padding: 0 10px;
   }
 }
 
@@ -1151,6 +1166,10 @@ function handlePageChange(page: number) {
 
   .search-input-wrapper {
     grid-column: span 2;
+  }
+
+  .clear-filter-button {
+    grid-column: span 1;
   }
 }
 
@@ -1186,11 +1205,9 @@ function handlePageChange(page: number) {
     grid-column: span 1;
   }
 
-  .search-button,
   .clear-filter-button {
+    grid-column: span 2;
     width: 100%;
-    justify-content: center;
   }
 }
-
 </style>
