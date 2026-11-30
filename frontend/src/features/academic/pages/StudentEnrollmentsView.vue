@@ -11,12 +11,13 @@ import {
 
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import StudentEnrollmentForm from '../components/student-enrollments/StudentEnrollmentForm.vue'
 import StudentEnrollmentTable from '../components/student-enrollments/StudentEnrollmentTable.vue'
+import StudentEnrollmentDetailModal from '../components/student-enrollments/StudentEnrollmentDetailModal.vue'
 
 import { useStudentEnrollments } from '../queries/studentEnrollment.queries'
 
@@ -41,7 +42,11 @@ import type {
 
 import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
 
-import StudentEnrollmentDetailModal from '../components/student-enrollments/StudentEnrollmentDetailModal.vue'
+// ==========================================
+// TOAST
+// ==========================================
+
+const toast = useToast()
 
 // ==========================================
 // VIEW DETAIL MODAL
@@ -109,9 +114,7 @@ watch(enrollmentDetailQueryError, (queryError) => {
 
 function openDetailModal(enrollment: StudentEnrollment) {
   selectedDetailEnrollment.value = enrollment
-
   detailError.value = ''
-
   showDetailModal.value = true
 }
 
@@ -121,9 +124,7 @@ function openDetailModal(enrollment: StudentEnrollment) {
 
 function closeDetailModal() {
   showDetailModal.value = false
-
   selectedDetailEnrollment.value = null
-
   detailError.value = ''
 }
 
@@ -160,16 +161,17 @@ const currentPage = ref(1)
 const showModal = ref(false)
 const editingId = ref<number | null>(null)
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<StudentEnrollmentFormData>(
   getEmptyStudentEnrollmentForm(),
 )
+
+// ==========================================
+// DELETE CONFIRMATION STATE
+// ==========================================
+
+const selectedDeleteEnrollment = ref<StudentEnrollment | null>(null)
+
+const showDeleteModal = ref(false)
 
 // ==========================================
 // FILTER OPTIONS
@@ -210,6 +212,20 @@ const majors = computed(
 const semesters = computed(
   () => semestersData.value?.data ?? [],
 )
+
+// ==========================================
+// FILTER ACTIVE STATE
+// ==========================================
+
+const isFilterActive = computed(() => {
+  return (
+    search.value.trim() !== '' ||
+    statusFilter.value !== '' ||
+    yearLevelFilter.value !== '' ||
+    majorFilter.value !== '' ||
+    semesterFilter.value !== ''
+  )
+})
 
 // ==========================================
 // QUERY
@@ -276,7 +292,7 @@ const totalEnrollments = computed(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load student enrollments.',
@@ -296,6 +312,10 @@ const saving = computed(
   () =>
     createEnrollment.isPending.value ||
     updateEnrollment.isPending.value,
+)
+
+const deleting = computed(
+  () => deleteEnrollmentMutation.isPending.value,
 )
 
 // ==========================================
@@ -330,9 +350,15 @@ const modalStudent = computed(() => {
   return props.student
 })
 
+// ==========================================
+// CREATE MODAL
+// ==========================================
+
 function openCreateModal() {
   if (!props.student?.id) {
-    showError('Please create a student before creating an enrollment.')
+    toast.warning(
+      'Please create a student before creating an enrollment.',
+    )
     return
   }
 
@@ -344,9 +370,12 @@ function openCreateModal() {
     status: 'active',
   }
 
-  clearMessages()
   showModal.value = true
 }
+
+// ==========================================
+// EDIT MODAL
+// ==========================================
 
 function openEditModal(enrollment: StudentEnrollment) {
   editingId.value = enrollment.id
@@ -360,7 +389,6 @@ function openEditModal(enrollment: StudentEnrollment) {
     status: enrollment.status,
   }
 
-  clearMessages()
   showModal.value = true
 }
 
@@ -409,10 +437,10 @@ function getApiErrorMessage(error: unknown): string {
 // ==========================================
 
 async function submitForm() {
-  clearError()
-
   if (editingId.value === null && !props.student?.id) {
-    showError('Please create a student before creating an enrollment.')
+    toast.warning(
+      'Please create a student before creating an enrollment.',
+    )
     return
   }
 
@@ -438,11 +466,9 @@ async function submitForm() {
 
   if (validationError) {
     console.error('Enrollment validation failed:', payload)
-    showError(validationError)
+    toast.warning(validationError)
     return
   }
-
-  console.log('Enrollment payload:', payload)
 
   try {
     if (editingId.value !== null) {
@@ -451,11 +477,15 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess('Student enrollment updated successfully.')
+      toast.success(
+        'Student enrollment updated successfully.',
+      )
     } else {
       await createEnrollment.mutateAsync(payload)
 
-      showSuccess('Student enrollment created successfully.')
+      toast.success(
+        'Student enrollment created successfully.',
+      )
     }
 
     showModal.value = false
@@ -469,25 +499,34 @@ async function submitForm() {
     }
   } catch (error: unknown) {
     console.error('Failed to save enrollment:', error)
-    showError(getApiErrorMessage(error))
+    toast.error(getApiErrorMessage(error))
   }
 }
 
 // ==========================================
-// DELETE
+// DELETE CONFIRMATION
 // ==========================================
 
-async function handleDelete(enrollment: StudentEnrollment) {
-  const studentName =
-    enrollment.user?.name ?? 'this student'
+function openDeleteModal(enrollment: StudentEnrollment) {
+  selectedDeleteEnrollment.value = enrollment
+  showDeleteModal.value = true
+}
 
-  const confirmed = window.confirm(
-    `Are you sure you want to delete the enrollment for "${studentName}"?`,
-  )
+function closeDeleteModal() {
+  if (deleting.value) return
 
-  if (!confirmed) return
+  showDeleteModal.value = false
+  selectedDeleteEnrollment.value = null
+}
 
-  clearMessages()
+// ==========================================
+// CONFIRM DELETE
+// ==========================================
+
+async function handleDelete() {
+  const enrollment = selectedDeleteEnrollment.value
+
+  if (!enrollment || deleting.value) return
 
   const wasLastItem =
     enrollments.value.length === 1 &&
@@ -498,14 +537,19 @@ async function handleDelete(enrollment: StudentEnrollment) {
       enrollment.id,
     )
 
-    showSuccess('Student enrollment deleted successfully.')
+    toast.success(
+      'Student enrollment deleted successfully.',
+    )
+
+    showDeleteModal.value = false
+    selectedDeleteEnrollment.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
     }
   } catch (error: unknown) {
     console.error('Failed to delete enrollment:', error)
-    showError(getApiErrorMessage(error))
+    toast.error(getApiErrorMessage(error))
   }
 }
 
@@ -513,16 +557,16 @@ async function handleDelete(enrollment: StudentEnrollment) {
 // SEARCH AND FILTERS
 // ==========================================
 
-function handleSearch() {
-  clearError()
+// Search typing automatically resets the page
+watch(search, () => {
   currentPage.value = 1
-}
+})
 
 function handleFilterChange() {
-  clearError()
   currentPage.value = 1
 }
 
+// Clear all filters
 function clearFilters() {
   search.value = ''
   statusFilter.value = ''
@@ -531,7 +575,6 @@ function clearFilters() {
   semesterFilter.value = ''
 
   currentPage.value = 1
-  clearError()
 }
 
 // ==========================================
@@ -546,9 +589,7 @@ function handlePageChange(page: number) {
 <template>
   <section class="student-enrollments-page space-y-6">
 
-    
-<!-- Page Heading -->
-
+    <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
@@ -558,10 +599,10 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <BasePageMessage />
-
+    <!-- STUDENT ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
 
+      <!-- LIST HEADER -->
       <div class="list-header">
         <div class="list-heading">
           <h2>Student Enrollment List</h2>
@@ -587,11 +628,10 @@ function handlePageChange(page: number) {
         </div>
       </div>
 
-      <form
-        class="filters-toolbar"
-        @submit.prevent="handleSearch"
-      >
+      <!-- FILTERS -->
+      <div class="filters-toolbar">
 
+        <!-- SEARCH -->
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -602,6 +642,7 @@ function handlePageChange(page: number) {
           />
         </div>
 
+        <!-- STATUS -->
         <div class="filter-group">
           <select
             v-model="statusFilter"
@@ -617,6 +658,7 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
+        <!-- YEAR LEVEL -->
         <div class="filter-group">
           <select
             v-model="yearLevelFilter"
@@ -636,6 +678,7 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
+        <!-- MAJOR -->
         <div class="filter-group">
           <select
             v-model="majorFilter"
@@ -655,6 +698,7 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
+        <!-- SEMESTER -->
         <div class="filter-group">
           <select
             v-model="semesterFilter"
@@ -674,15 +718,9 @@ function handlePageChange(page: number) {
           </select>
         </div>
 
+        <!-- CLEAR FILTERS -->
         <button
-          type="submit"
-          class="search-button"
-        >
-          <Search :size="16" />
-          Search
-        </button>
-
-        <button
+          v-if="isFilterActive"
           type="button"
           class="clear-filter-button"
           @click="clearFilters"
@@ -691,20 +729,22 @@ function handlePageChange(page: number) {
           Clear
         </button>
 
-      </form>
+      </div>
 
+      <!-- TABLE -->
       <StudentEnrollmentTable
         :enrollments="enrollments"
         :loading="loading"
         :pagination="pagination"
         @viewDetail="openDetailModal"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteModal"
         @page="handlePageChange"
       />
 
     </BaseCard>
 
+    <!-- CREATE / EDIT ENROLLMENT MODAL -->
     <BaseModal
       v-model="showModal"
       :title="modalTitle"
@@ -735,11 +775,25 @@ function handlePageChange(page: number) {
       />
     </BaseModal>
 
+    <!-- DELETE CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showDeleteModal"
+      title="Delete Student Enrollment"
+      :message="
+        `Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Enrollment"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="handleDelete"
+      @cancel="closeDeleteModal"
+    />
+
   </section>
 </template>
 
 <style scoped>
-
 .page-header {
   display: flex;
   align-items: center;
@@ -871,7 +925,6 @@ function handlePageChange(page: number) {
     minmax(120px, 1fr)
     minmax(120px, 1fr)
     minmax(120px, 1fr)
-    auto
     auto;
   align-items: center;
   gap: 10px;
@@ -942,7 +995,6 @@ function handlePageChange(page: number) {
   box-shadow: 0 0 0 3px #8233f41a;
 }
 
-.search-button,
 .clear-filter-button {
   display: inline-flex;
   height: 39px;
@@ -963,7 +1015,6 @@ function handlePageChange(page: number) {
   transition: all 0.2s;
 }
 
-.search-button:hover,
 .clear-filter-button:hover {
   border-color: #8233f4;
   background: #f7f2ff;
@@ -975,7 +1026,6 @@ function handlePageChange(page: number) {
     grid-template-columns:
       minmax(180px, 1.5fr)
       repeat(4, minmax(100px, 1fr))
-      auto
       auto;
     gap: 8px;
   }
@@ -985,7 +1035,6 @@ function handlePageChange(page: number) {
     font-size: 11px;
   }
 
-  .search-button,
   .clear-filter-button {
     padding: 0 10px;
   }
@@ -1024,7 +1073,6 @@ function handlePageChange(page: number) {
     grid-column: span 1;
   }
 
-  .search-button,
   .clear-filter-button {
     width: 100%;
   }

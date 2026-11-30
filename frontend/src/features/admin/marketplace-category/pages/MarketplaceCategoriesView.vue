@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
@@ -12,6 +11,8 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+
+import { useToast } from '@/composables/useToast'
 
 import MarketplaceCategoryFilters from '../components/MarketplaceCategoryFilters.vue'
 import MarketplaceCategoryTable from '../components/MarketplaceCategoryTable.vue'
@@ -40,6 +41,8 @@ import {
 // State
 // --------------------------------------------------
 
+const toast = useToast()
+
 const search = ref('')
 const currentPage = ref(1)
 const pageSize = MARKETPLACE_CATEGORY_PAGE_SIZE
@@ -53,9 +56,6 @@ const deletingCategory = ref<MarketplaceCategory | null>(null)
 const formData = ref<MarketplaceCategoryFormData>(
   getEmptyMarketplaceCategoryForm(),
 )
-
-const pageMessage = ref('')
-const messageType = ref<'success' | 'error'>('success')
 
 // --------------------------------------------------
 // Queries
@@ -141,29 +141,12 @@ watch(lastPage, (newLastPage) => {
 })
 
 // --------------------------------------------------
-// Page message
-// --------------------------------------------------
-
-function showMessage(
-  message: string,
-  type: 'success' | 'error' = 'success',
-) {
-  pageMessage.value = message
-  messageType.value = type
-}
-
-function clearMessage() {
-  pageMessage.value = ''
-}
-
-// --------------------------------------------------
 // Create category
 // --------------------------------------------------
 
 function openCreateModal() {
   editingCategory.value = null
   formData.value = getEmptyMarketplaceCategoryForm()
-  clearMessage()
   showModal.value = true
 }
 
@@ -179,7 +162,6 @@ function openEditModal(category: MarketplaceCategory) {
     description: category.description ?? '',
   }
 
-  clearMessage()
   showModal.value = true
 }
 
@@ -189,19 +171,17 @@ function openEditModal(category: MarketplaceCategory) {
 
 async function handleSubmit(data: MarketplaceCategoryFormData) {
   try {
-    clearMessage()
-
     if (editingCategory.value) {
       await updateCategory.mutateAsync({
         id: editingCategory.value.id,
         data,
       })
 
-      showMessage('Marketplace category updated successfully.')
+      toast.success('Marketplace category updated successfully.')
     } else {
       await createCategory.mutateAsync(data)
 
-      showMessage('Marketplace category created successfully.')
+      toast.success('Marketplace category created successfully.')
     }
 
     showModal.value = false
@@ -210,12 +190,14 @@ async function handleSubmit(data: MarketplaceCategoryFormData) {
 
     await refetch()
   } catch (error: unknown) {
+    console.error('Failed to save marketplace category:', error)
+
     const message =
       error instanceof Error
         ? error.message
         : 'Something went wrong. Please try again.'
 
-    showMessage(message, 'error')
+    toast.error(message)
   }
 }
 
@@ -232,24 +214,26 @@ async function handleDelete() {
   if (!deletingCategory.value) return
 
   try {
-    clearMessage()
-
     await deleteCategory.mutateAsync(deletingCategory.value.id)
 
     showDeleteModal.value = false
     deletingCategory.value = null
 
-    showMessage('Marketplace category deleted successfully.')
+    toast.success('Marketplace category deleted successfully.')
 
     await refetch()
   } catch (error: unknown) {
+    console.error('Failed to delete marketplace category:', error)
+
     const message =
       error instanceof Error
         ? error.message
         : 'Unable to delete this category.'
 
     showDeleteModal.value = false
-    showMessage(message, 'error')
+    deletingCategory.value = null
+
+    toast.error(message)
   }
 }
 
@@ -269,15 +253,15 @@ watch(
   queryError,
   (error) => {
     if (error) {
-      showMessage(
-        'Failed to load marketplace categories. Please try again.',
-        'error',
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Failed to load marketplace categories. Please try again.',
       )
     }
   },
 )
 </script>
-
 
 <template>
   <div class="marketplace-category-page">
@@ -302,23 +286,6 @@ watch(
         Add Category
       </BaseButton>
     </header>
-
-    <!-- Page Message -->
-    <div
-      v-if="pageMessage"
-      class="page-message"
-      :class="messageType"
-    >
-      <span>{{ pageMessage }}</span>
-
-      <button
-        type="button"
-        class="message-close"
-        @click="clearMessage"
-      >
-        ×
-      </button>
-    </div>
 
     <!-- Statistics -->
     <div class="stats-grid">
@@ -500,36 +467,6 @@ watch(
 .page-header h1 {
   margin: 0;
   font-size: clamp(28px, 2.7vw, 36px);
-}
-
-/* Page Message */
-
-.page-message {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-
-.page-message.success {
-  background: #ecfdf3;
-  color: #16834a;
-}
-
-.page-message.error {
-  background: #fff1f1;
-  color: #d13b3b;
-}
-
-.message-close {
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  font-size: 20px;
 }
 
 /* Statistics */
