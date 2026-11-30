@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+
 import {
   Pencil,
   Trash2,
@@ -6,6 +8,7 @@ import {
 } from '@lucide/vue'
 
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
 import type {
   MarketplaceCategory,
@@ -30,6 +33,28 @@ const emit = defineEmits<{
 }>()
 
 const PAGE_SIZE = 10
+
+// Delete confirmation dialog
+const showDeleteDialog = ref(false)
+const selectedCategory = ref<MarketplaceCategory | null>(null)
+
+function openDeleteDialog(category: MarketplaceCategory) {
+  selectedCategory.value = category
+  showDeleteDialog.value = true
+}
+
+function closeDeleteDialog() {
+  showDeleteDialog.value = false
+  selectedCategory.value = null
+}
+
+function confirmDelete() {
+  if (!selectedCategory.value) return
+
+  emit('delete', selectedCategory.value)
+
+  closeDeleteDialog()
+}
 
 function previousPage() {
   if (props.currentPage > 1) {
@@ -171,7 +196,7 @@ function getEndNumber(): number {
                     class="action-button delete-button"
                     title="Delete category"
                     aria-label="Delete category"
-                    @click="emit('delete', category)"
+                    @click="openDeleteDialog(category)"
                   >
                     <Trash2 :size="16" />
                   </button>
@@ -234,7 +259,23 @@ function getEndNumber(): number {
 
         </div>
       </div>
+
     </template>
+
+    <!-- Delete Confirmation Dialog -->
+    <BaseConfirmDialog
+      :open="showDeleteDialog"
+      title="Delete Marketplace Category"
+      :message="
+        `Are you sure you want to delete '${selectedCategory?.name ?? 'this category'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Category"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      @confirm="confirmDelete"
+      @cancel="closeDeleteDialog"
+    />
+
   </div>
 </template>
 

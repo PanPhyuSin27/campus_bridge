@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   Plus,
@@ -9,12 +9,11 @@ import {
   Layers,
 } from '@lucide/vue'
 
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
-import { usePageMessage } from '@/composables/usePageMessage'
+
+import { useToast } from '@/composables/useToast'
 
 import AcademicYearForm from '../components/academic-years/AcademicYearForm.vue'
 import AcademicYearTable from '../components/academic-years/AcademicYearTable.vue'
@@ -37,6 +36,12 @@ import type {
 } from '../interfaces/academicYear.interface'
 
 // ==========================================
+// TOAST
+// ==========================================
+
+const toast = useToast()
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -51,17 +56,17 @@ const originalStartDate = ref<string | null>(null)
 
 const latestStartDateLoading = ref(false)
 
-const {
-  showSuccess,
-  showError,
-  clearSuccess,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<AcademicYearFormData>(
   getEmptyAcademicYearForm(),
 )
+
+// ==========================================
+// SEARCH WATCHER
+// ==========================================
+
+watch(search, () => {
+  currentPage.value = 1
+})
 
 // ==========================================
 // TANSTACK QUERY
@@ -146,8 +151,6 @@ async function openCreateModal() {
 
   formData.value = getEmptyAcademicYearForm()
 
-  clearMessages()
-
   latestStartDateLoading.value = true
 
   try {
@@ -155,8 +158,8 @@ async function openCreateModal() {
       await academicYearsApi.getLatestStartDate()
 
     showModal.value = true
-  } catch (error) {
-    showError(
+  } catch (error: unknown) {
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to load the latest academic year. Please try again.',
@@ -187,8 +190,6 @@ function openEditModal(year: AcademicYear) {
 
   latestStartDate.value = null
 
-  clearMessages()
-
   showModal.value = true
 }
 
@@ -206,8 +207,6 @@ function closeModal() {
   originalStartDate.value = null
 
   formData.value = getEmptyAcademicYearForm()
-
-  clearMessages()
 }
 
 // ==========================================
@@ -215,19 +214,19 @@ function closeModal() {
 // ==========================================
 
 async function submitForm() {
-  clearError()
-
   if (
     !formData.value.name.trim() ||
     !formData.value.start_date ||
     !formData.value.end_date
   ) {
-    showError('Please complete all required fields.')
+    toast.warning('Please complete all required fields.')
     return
   }
 
   if (formData.value.end_date < formData.value.start_date) {
-    showError('End date must be after or equal to start date.')
+    toast.warning(
+      'End date must be after or equal to start date.',
+    )
     return
   }
 
@@ -243,32 +242,25 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess('Academic year updated successfully.')
+      toast.success('Academic year updated successfully.')
     } else {
       await createAcademicYear.mutateAsync(payload)
 
-      showSuccess('Academic year created successfully.')
+      toast.success('Academic year created successfully.')
     }
 
     closeModal()
 
     currentPage.value = 1
-  } catch (error) {
-    showError(
+  } catch (error: unknown) {
+    console.error('Failed to save academic year:', error)
+
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save academic year. Please try again.',
     )
   }
-}
-
-// ==========================================
-// SEARCH
-// ==========================================
-
-function handleSearch() {
-  clearError()
-  currentPage.value = 1
 }
 
 // ==========================================
@@ -282,19 +274,14 @@ function handlePageChange(page: number) {
 
 <template>
   <section class="academic-years-page space-y-6">
-  
+
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Academic Years</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- PAGE MESSAGE -->
-    <BasePageMessage />
 
     <!-- STATISTICS -->
     <section class="stats-grid">
@@ -318,7 +305,9 @@ function handlePageChange(page: number) {
         <div class="stat-content">
           <div>
             <p>Active (Current Page)</p>
-            <h2 class="active-number">{{ activeCount }}</h2>
+            <h2 class="active-number">
+              {{ activeCount }}
+            </h2>
           </div>
 
           <div class="stat-icon active-icon">
@@ -332,7 +321,9 @@ function handlePageChange(page: number) {
         <div class="stat-content">
           <div>
             <p>Inactive (Current Page)</p>
-            <h2 class="inactive-number">{{ inactiveCount }}</h2>
+            <h2 class="inactive-number">
+              {{ inactiveCount }}
+            </h2>
           </div>
 
           <div class="stat-icon inactive-icon">
@@ -367,10 +358,7 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -380,15 +368,7 @@ function handlePageChange(page: number) {
             placeholder="Search academic year..."
           />
         </div>
-
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <!-- TABLE -->
       <AcademicYearTable
@@ -429,7 +409,7 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADER - SAME AS ADMIN STUDENT VIEW */
+/* PAGE HEADER */
 
 .page-header {
   display: flex;
@@ -451,30 +431,6 @@ function handlePageChange(page: number) {
 .page-header h1 {
   margin: 0;
   font-size: clamp(28px, 2.7vw, 36px);
-}
-
-/* MESSAGES */
-
-.message {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 12px 15px;
-  border: 1px solid;
-  border-radius: 11px;
-  font-size: 13px;
-}
-
-.success-message {
-  border-color: #bcebd3;
-  background: #effbf4;
-  color: #16845b;
-}
-
-.error-message {
-  border-color: #ffc8ce;
-  background: #fff4f4;
-  color: #c92f49;
 }
 
 /* STATISTICS */
@@ -624,10 +580,6 @@ function handlePageChange(page: number) {
   color: #aaa3b8;
 }
 
-.search-button {
-  flex-shrink: 0;
-}
-
 /* RESPONSIVE */
 
 @media (max-width: 900px) {
@@ -638,8 +590,8 @@ function handlePageChange(page: number) {
 
 @media (max-width: 640px) {
   .page-header {
-  flex-wrap: wrap;
-}
+    flex-wrap: wrap;
+  }
 
   .stats-grid {
     grid-template-columns: 1fr;

@@ -4,19 +4,17 @@ import { computed, ref, watch } from 'vue'
 import {
   Plus,
   Search,
-  Layers,
   CheckCircle,
   ListOrdered,
   NotebookText,
 } from '@lucide/vue'
 
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import SemesterForm from '../components/semesters/SemesterForm.vue'
 import SemesterTable from '../components/semesters/SemesterTable.vue'
@@ -38,6 +36,12 @@ import type {
 } from '../interfaces/semester.interface'
 
 // ==========================================
+// TOAST
+// ==========================================
+
+const toast = useToast()
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -47,16 +51,24 @@ const currentPage = ref(1)
 const showModal = ref(false)
 const editingId = ref<number | null>(null)
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<SemesterFormData>(
   getEmptySemesterForm(),
 )
+
+// ==========================================
+// DELETE CONFIRMATION STATE
+// ==========================================
+
+const showDeleteModal = ref(false)
+const selectedSemester = ref<Semester | null>(null)
+
+// ==========================================
+// SEARCH WATCHER
+// ==========================================
+
+watch(search, () => {
+  currentPage.value = 1
+})
 
 // ==========================================
 // TANSTACK QUERY
@@ -99,7 +111,7 @@ const loading = computed(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load semesters.',
@@ -119,6 +131,10 @@ const saving = computed(
   () =>
     createSemester.isPending.value ||
     updateSemester.isPending.value,
+)
+
+const deleting = computed(
+  () => deleteSemester.isPending.value,
 )
 
 // ==========================================
@@ -147,12 +163,7 @@ function openCreateModal() {
   editingId.value = null
   formData.value = getEmptySemesterForm()
 
-  clearMessages()
-
   showModal.value = true
-
-  console.log('Add Semester clicked')
-  console.log('Modal state:', showModal.value)
 }
 
 // ==========================================
@@ -166,8 +177,6 @@ function openEditModal(semester: Semester) {
     name: semester.name,
     sort_order: semester.sort_order,
   }
-
-  clearMessages()
 
   showModal.value = true
 }
@@ -189,23 +198,21 @@ function closeModal() {
 // ==========================================
 
 async function submitForm(data: SemesterFormData) {
-  clearError()
-
   const name = data.name.trim()
   const sortOrder = Number(data.sort_order)
 
   if (!name || !Number.isInteger(sortOrder)) {
-    showError('Please complete all required fields.')
+    toast.warning('Please complete all required fields.')
     return
   }
 
   if (name.length > 30) {
-    showError('Semester name cannot exceed 30 characters.')
+    toast.warning('Semester name cannot exceed 30 characters.')
     return
   }
 
   if (sortOrder < 1 || sortOrder > 255) {
-    showError('Sort order must be between 1 and 255.')
+    toast.warning('Sort order must be between 1 and 255.')
     return
   }
 
@@ -221,11 +228,11 @@ async function submitForm(data: SemesterFormData) {
         data: payload,
       })
 
-      showSuccess('Semester updated successfully.')
+      toast.success('Semester updated successfully.')
     } else {
       await createSemester.mutateAsync(payload)
 
-      showSuccess('Semester created successfully.')
+      toast.success('Semester created successfully.')
     }
 
     showModal.value = false
@@ -236,7 +243,7 @@ async function submitForm(data: SemesterFormData) {
   } catch (error: unknown) {
     console.error('Failed to save semester:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save semester. Please try again.',
@@ -245,17 +252,29 @@ async function submitForm(data: SemesterFormData) {
 }
 
 // ==========================================
-// DELETE
+// DELETE CONFIRMATION
 // ==========================================
 
-async function handleDelete(semester: Semester) {
-  const confirmed = window.confirm(
-    `Are you sure you want to delete "${semester.name}"?`,
-  )
+function openDeleteModal(semester: Semester) {
+  selectedSemester.value = semester
+  showDeleteModal.value = true
+}
 
-  if (!confirmed) return
+function closeDeleteModal() {
+  if (deleting.value) return
 
-  clearMessages()
+  showDeleteModal.value = false
+  selectedSemester.value = null
+}
+
+// ==========================================
+// CONFIRM DELETE
+// ==========================================
+
+async function handleDelete() {
+  const semester = selectedSemester.value
+
+  if (!semester || deleting.value) return
 
   const wasLastItem =
     semesters.value.length === 1 &&
@@ -264,7 +283,10 @@ async function handleDelete(semester: Semester) {
   try {
     await deleteSemester.mutateAsync(semester.id)
 
-    showSuccess('Semester deleted successfully.')
+    toast.success('Semester deleted successfully.')
+
+    showDeleteModal.value = false
+    selectedSemester.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -272,21 +294,12 @@ async function handleDelete(semester: Semester) {
   } catch (error: unknown) {
     console.error('Failed to delete semester:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete semester.',
     )
   }
-}
-
-// ==========================================
-// SEARCH
-// ==========================================
-
-function handleSearch() {
-  clearError()
-  currentPage.value = 1
 }
 
 // ==========================================
@@ -307,12 +320,7 @@ function handlePageChange(page: number) {
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Semesters</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
-    <BasePageMessage />
 
     <!-- STATISTICS -->
     <section class="stats-grid">
@@ -384,10 +392,7 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -397,15 +402,7 @@ function handlePageChange(page: number) {
             placeholder="Search semester..."
           />
         </div>
-
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <!-- TABLE -->
       <SemesterTable
@@ -413,7 +410,7 @@ function handlePageChange(page: number) {
         :loading="loading"
         :pagination="pagination"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteModal"
         @page="handlePageChange"
       />
 
@@ -433,6 +430,21 @@ function handlePageChange(page: number) {
       />
     </BaseModal>
 
+    <!-- DELETE CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showDeleteModal"
+      title="Delete Semester"
+      :message="
+        `Are you sure you want to delete '${selectedSemester?.name ?? 'this semester'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Semester"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="handleDelete"
+      @cancel="closeDeleteModal"
+    />
+
   </section>
 </template>
 
@@ -443,7 +455,7 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADER - SAME AS ADMIN STUDENT VIEW */
+/* PAGE HEADER */
 
 .page-header {
   display: flex;
@@ -608,10 +620,6 @@ function handlePageChange(page: number) {
 
 .search-input-wrapper input::placeholder {
   color: #aaa3b8;
-}
-
-.search-button {
-  flex-shrink: 0;
 }
 
 /* RESPONSIVE */
