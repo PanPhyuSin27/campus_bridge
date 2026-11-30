@@ -85,65 +85,54 @@ function closeCreateModal() {
 <template>
   <main class="marketplace-page">
     <PageHero
-      eyebrow="CAMPUS MARKETPLACE"
       title="Find what you need"
       title-id="marketplace-title"
       description="Buy, donate, or post a wanted listing with your campus community."
       :icon="Store"
     />
 
-    <BaseCard as="section" padded class="marketplace-panel" aria-labelledby="browse-listings-heading">
-      <header class="panel-heading">
-        <div class="heading-icon" aria-hidden="true">
-          <Store :size="20" />
-        </div>
-        <div class="heading-copy">
-          <h2 id="browse-listings-heading">Explore Listings</h2>
-          <p>Find something useful for your campus life.</p>
-        </div>
-        <div class="panel-actions">
-          <span class="result-summary">
-            <strong>{{ filteredListings.length }}</strong>
-            {{ filteredListings.length === 1 ? "listing" : "listings" }}
-          </span>
-          <BaseButton type="button" @click="isCreateModalOpen = true">
-            <Plus :size="17" aria-hidden="true" />
-            Create Listing
-          </BaseButton>
-        </div>
-      </header>
-
+    <BaseCard as="section" padded class="marketplace-panel" aria-label="Browse marketplace listings">
       <div class="marketplace-toolbar" role="search" aria-label="Filter marketplace listings">
+        <span class="result-summary">
+          <strong>{{ filteredListings.length }}</strong>
+          {{ filteredListings.length === 1 ? "listing" : "listings" }}
+        </span>
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />
           <span class="sr-only">Search marketplace listings</span>
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Search items, descriptions or sellers..."
+            placeholder="Search items..."
           />
         </label>
-        <div class="filter-controls">
-          <label>
-            <span class="sr-only">Listing category</span>
-            <select v-model="selectedCategory">
-              <option value="">All Categories</option>
-              <option v-for="category in categories" :key="category.id" :value="String(category.id)">
-                {{ category.name }}
-              </option>
-            </select>
-          </label>
-          <label>
-            <span class="sr-only">Listing type</span>
-            <select v-model="selectedType">
-              <option value="">All Types</option>
-              <option value="sale">For Sale</option>
-              <option value="donation">Donation</option>
-              <option value="wanted">Wanted</option>
-            </select>
-          </label>
-          <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
-            Clear Filters
+        <div class="marketplace-toolbar-actions">
+          <div class="filter-controls">
+            <label>
+              <span class="sr-only">Listing category</span>
+              <select v-model="selectedCategory">
+                <option value="">All Categories</option>
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                  {{ category.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Listing type</span>
+              <select v-model="selectedType">
+                <option value="">All Types</option>
+                <option value="sale">For Sale</option>
+                <option value="donation">Donation</option>
+                <option value="wanted">Wanted</option>
+              </select>
+            </label>
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+              Clear Filters
+            </BaseButton>
+          </div>
+          <BaseButton type="button" @click="isCreateModalOpen = true">
+            <Plus :size="17" aria-hidden="true" />
+            Create Listing
           </BaseButton>
         </div>
       </div>
@@ -216,47 +205,6 @@ function closeCreateModal() {
   gap: 20px;
 }
 
-.panel-heading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 13px;
-}
-
-.heading-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: var(--purple);
-}
-
-.heading-copy {
-  min-width: 0;
-}
-
-.heading-copy h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 19px;
-}
-
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
-}
-
 .result-summary {
   display: inline-flex;
   align-items: baseline;
@@ -273,17 +221,18 @@ function closeCreateModal() {
 
 .marketplace-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
 }
 
 .search-wrapper {
   position: relative;
   display: flex;
-  width: min(360px, 100%);
-  min-width: 0;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
   min-height: 38px;
   align-items: center;
   gap: 9px;
@@ -316,10 +265,19 @@ function closeCreateModal() {
 
 .filter-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.marketplace-toolbar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .filter-controls label {
@@ -363,29 +321,25 @@ function closeCreateModal() {
 :deep(.modal-header) { background: linear-gradient(100deg, #f2ecff, #e5dbff); }
 :deep(.modal-heading h2) { color: var(--text); }
 
-@media (max-width: 760px) {
-  .panel-heading {
+@media (max-width: 1000px) {
+  .marketplace-toolbar {
     flex-wrap: wrap;
   }
 
-  .panel-actions {
-    width: 100%;
-    justify-content: space-between;
-    margin-left: 59px;
-  }
-
-  .marketplace-toolbar {
-    align-items: stretch;
-  }
-
   .search-wrapper {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
+  }
+
+  .marketplace-toolbar-actions {
     width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
   }
 
   .filter-controls {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 auto;
   }
 
   .filter-controls label {
@@ -398,18 +352,18 @@ function closeCreateModal() {
     padding: 16px;
   }
 
-  .panel-actions {
-    align-items: stretch;
-    flex-direction: column;
-    margin-left: 0;
-  }
-
-  .panel-actions :deep(button) {
-    width: 100%;
+  .marketplace-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
   .filter-controls {
+    display: grid;
     grid-template-columns: 1fr;
+  }
+
+  .marketplace-toolbar-actions > :deep(button) {
+    width: 100%;
   }
 }
 </style>

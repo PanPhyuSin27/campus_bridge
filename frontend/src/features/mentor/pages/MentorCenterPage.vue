@@ -597,7 +597,6 @@ function profileErrorMessage(): string {
 <template>
   <section class="mentor-center" aria-labelledby="mentor-center-title">
     <PageHero
-      eyebrow="PEER LEARNING"
       title="Mentor Center"
       title-id="mentor-center-title"
       description="Create your mentor profile and manage the subjects, teaching modes, and availability you offer."

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { Heart } from "@lucide/vue";
+import { computed, ref } from "vue";
+import { Heart, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -15,6 +15,44 @@ import type { MarketplaceListing } from "../types/marketplace";
 const { data, isLoading, isError, refetch } = useSavedListings();
 const selectedListing = ref<MarketplaceListing | null>(null);
 const isDetailsModalOpen = ref(false);
+const searchQuery = ref("");
+const selectedCategory = ref("");
+const selectedType = ref("");
+
+const savedListings = computed(() => data.value?.data ?? []);
+const categories = computed(() => {
+  const uniqueCategories = new Map<number, string>();
+
+  for (const listing of savedListings.value) {
+    if (listing.category) uniqueCategories.set(listing.category.id, listing.category.name);
+  }
+
+  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
+});
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
+);
+const filteredListings = computed(() => {
+  const keyword = searchQuery.value.trim().toLowerCase();
+
+  return savedListings.value.filter((listing) => {
+    const matchesSearch = !keyword ||
+      listing.title.toLowerCase().includes(keyword) ||
+      (listing.description ?? "").toLowerCase().includes(keyword) ||
+      (listing.user?.name ?? "").toLowerCase().includes(keyword);
+    const matchesCategory = !selectedCategory.value ||
+      String(listing.category?.id ?? "") === selectedCategory.value;
+    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
+
+    return matchesSearch && matchesCategory && matchesType;
+  });
+});
+
+function clearFilters() {
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+}
 
 function openListingDetails(listing: MarketplaceListing) {
   selectedListing.value = listing;
@@ -25,32 +63,55 @@ function openListingDetails(listing: MarketplaceListing) {
 <template>
   <main class="saved-listings-page">
     <PageHero
-      eyebrow="CAMPUS MARKETPLACE"
       title="Wishlist"
       title-id="saved-listings-title"
       description="Marketplace listings you have saved for later."
       :icon="Heart"
     />
 
-    <BaseCard as="section" padded class="wishlist-panel" aria-labelledby="wishlist-heading">
-      <header class="panel-heading">
-        <div class="heading-icon" aria-hidden="true">
-          <Heart :size="20" />
-        </div>
-        <div class="heading-copy">
-          <h2 id="wishlist-heading">My Wishlist</h2>
-          <p>Keep track of the marketplace items you want to revisit.</p>
-        </div>
-        <div class="panel-actions">
-          <span class="saved-count">
-            <strong>{{ data?.meta?.total ?? data?.data.length ?? 0 }}</strong>
-            {{ (data?.meta?.total ?? data?.data.length ?? 0) === 1 ? "saved item" : "saved items" }}
-          </span>
+    <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse saved listings">
+      <div class="wishlist-toolbar" role="search" aria-label="Search and filter saved listings">
+        <span class="saved-count">
+          <strong>{{ filteredListings.length }}</strong>
+          {{ filteredListings.length === 1 ? "saved item" : "saved items" }}
+        </span>
+
+        <label class="wishlist-search">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search saved listings</span>
+          <input v-model="searchQuery" type="search" placeholder="Search saved listings..." />
+        </label>
+
+        <div class="wishlist-toolbar-actions">
+          <div class="wishlist-filters">
+            <label>
+              <span class="sr-only">Listing category</span>
+              <select v-model="selectedCategory">
+                <option value="">All Categories</option>
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                  {{ category.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Listing type</span>
+              <select v-model="selectedType">
+                <option value="">All Types</option>
+                <option value="sale">For Sale</option>
+                <option value="donation">Donation</option>
+                <option value="wanted">Wanted</option>
+              </select>
+            </label>
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+              Clear Filters
+            </BaseButton>
+          </div>
+
           <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
-            <BaseButton variant="outline" @click="navigate">Browse Marketplace</BaseButton>
+            <BaseButton @click="navigate">Browse Marketplace</BaseButton>
           </RouterLink>
         </div>
-      </header>
+      </div>
 
       <BaseEmptyState
         v-if="isLoading"
@@ -72,7 +133,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!data?.data.length"
+        v-else-if="!savedListings.length"
         title="Your wishlist is empty"
         description="Save listings from Browse Marketplace and they’ll be collected here."
       >
@@ -84,9 +145,22 @@ function openListingDetails(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
+      <BaseEmptyState
+        v-else-if="!filteredListings.length"
+        title="No saved listings found"
+        description="Try changing your search or filters, or clear them to see your saved listings."
+      >
+        <template #icon><Search :size="34" /></template>
+        <template #action>
+          <BaseButton type="button" variant="outline" @click="clearFilters">
+            Clear Filters
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
       <div v-else class="wishlist-grid">
         <ListingCard
-          v-for="listing in data.data"
+          v-for="listing in filteredListings"
           :key="listing.id"
           :listing="listing"
           @view-details="openListingDetails"
@@ -112,48 +186,19 @@ function openListingDetails(listing: MarketplaceListing) {
   gap: 20px;
 }
 
-.panel-heading {
+.wishlist-toolbar {
   display: flex;
-  min-width: 0;
+  width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 13px;
-}
-
-.heading-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: var(--danger);
-}
-
-.heading-copy {
-  min-width: 0;
-}
-
-.heading-copy h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 19px;
-}
-
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
+  gap: 10px;
 }
 
 .saved-count {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
@@ -162,6 +207,75 @@ function openListingDetails(listing: MarketplaceListing) {
 .saved-count strong {
   color: var(--text);
   font-size: 17px;
+}
+
+.wishlist-search {
+  display: flex;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.wishlist-search:focus-within {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #7246db1c;
+}
+
+.wishlist-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.wishlist-toolbar-actions,
+.wishlist-filters {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wishlist-toolbar-actions {
+  margin-left: auto;
+}
+
+.wishlist-filters label {
+  min-width: 125px;
+}
+
+.wishlist-filters select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .wishlist-grid {
@@ -177,17 +291,26 @@ function openListingDetails(listing: MarketplaceListing) {
   }
 }
 
-@media (max-width: 760px) {
-  .panel-heading {
+@media (max-width: 1000px) {
+  .wishlist-toolbar {
     flex-wrap: wrap;
   }
 
-  .panel-actions {
-    width: 100%;
-    justify-content: space-between;
-    margin-left: 59px;
+  .wishlist-search {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
   }
 
+  .wishlist-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .wishlist-filters label {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 480px) {
@@ -195,10 +318,18 @@ function openListingDetails(listing: MarketplaceListing) {
     padding: 16px;
   }
 
-  .panel-actions {
-    align-items: stretch;
-    flex-direction: column;
-    margin-left: 0;
+  .wishlist-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .wishlist-filters {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .wishlist-toolbar-actions > :deep(button) {
+    width: 100%;
   }
 }
 

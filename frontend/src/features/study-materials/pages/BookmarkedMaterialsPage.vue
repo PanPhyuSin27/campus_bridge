@@ -134,7 +134,6 @@ function formatFileSize(size: number): string {
 <template>
   <section class="bookmarked-page" aria-labelledby="bookmarked-title">
     <PageHero
-      eyebrow="STUDY MATERIALS"
       title="Bookmarked Materials"
       title-id="bookmarked-title"
       description="Keep useful class notes and resources close at hand."

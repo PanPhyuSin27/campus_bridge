@@ -148,7 +148,6 @@ function formatFileSize(size: number): string {
 <template>
   <section class="my-uploads-page" aria-labelledby="my-uploads-title">
     <PageHero
-      eyebrow="STUDY MATERIALS"
       title="My Study Uploads"
       title-id="my-uploads-title"
       description="Manage the learning resources you have shared with your campus community."

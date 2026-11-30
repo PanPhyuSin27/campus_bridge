@@ -205,7 +205,6 @@ watch(
 <template>
   <section class="study-materials-page" aria-labelledby="study-materials-title">
     <PageHero
-      eyebrow="SHARE WHAT YOU KNOW"
       title="Study Materials"
       title-id="study-materials-title"
       description="Browse course resources shared by your campus community."

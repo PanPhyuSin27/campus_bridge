@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ChevronDown, Pencil, Plus, Store, Trash2 } from "@lucide/vue";
+import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
 
@@ -38,10 +38,48 @@ const deleteListingMutation = useDeleteListing();
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
+const searchQuery = ref("");
+const selectedCategory = ref("");
+const selectedType = ref("");
+const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
 
 const listings = computed(() => data.value?.data ?? []);
+const categories = computed(() => {
+  const uniqueCategories = new Map<number, string>();
+
+  for (const listing of listings.value) {
+    uniqueCategories.set(listing.category.id, listing.category.name);
+  }
+
+  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
+});
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+);
+const filteredListings = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+
+  return listings.value.filter((listing) => {
+    const matchesSearch = !query ||
+      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
+    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
+    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
+
+    return matchesSearch && matchesCategory && matchesType && matchesStatus;
+  });
+});
+
+function clearFilters() {
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+  selectedStatus.value = "";
+}
 
 function handleListingCreated() {
   isCreateModalOpen.value = false;
@@ -122,10 +160,9 @@ function deleteListing(listing: MarketplaceListing) {
 <template>
   <main class="seller-page">
     <PageHero
-      eyebrow="CAMPUS MARKETPLACE"
-      title="My Listings"
+      title="Manage Listings"
       title-id="seller-requests-title"
-      description="Manage your marketplace listings and review requests from students."
+      description="Track each post, check its status, and manage interest from other students."
       :icon="Store"
     />
 
@@ -133,32 +170,58 @@ function deleteListing(listing: MarketplaceListing) {
       as="section"
       padded
       class="seller-panel"
-      aria-labelledby="my-listings-heading"
+      aria-label="Your marketplace listings"
     >
-      <header class="panel-heading">
-        <div class="heading-icon" aria-hidden="true">
-          <Store :size="20" />
-        </div>
-
-        <div class="heading-copy">
-          <h2 id="my-listings-heading">My Listings</h2>
-          <p>Manage your listings and view incoming requests.</p>
-        </div>
-
+      <div class="listings-toolbar" role="search" aria-label="Search your listings">
         <span class="listing-count">
-          <strong>{{ listings.length }}</strong>
-          {{ listings.length === 1 ? "listing" : "listings" }}
+          <strong>{{ filteredListings.length }}</strong>
+          {{ filteredListings.length === 1 ? "listing" : "listings" }}
         </span>
 
-        <BaseButton
-          type="button"
-          class="create-listing-button"
-          @click="isCreateModalOpen = true"
-        >
-          <Plus :size="17" aria-hidden="true" />
-          Create Listing
-        </BaseButton>
-      </header>
+        <label class="listing-search">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search your listings</span>
+          <input
+            v-model="searchQuery"
+            type="search"
+            placeholder="Search listings..."
+          />
+        </label>
+        <div class="listings-toolbar-actions">
+          <div class="listing-filters">
+            <label>
+              <span class="sr-only">Listing category</span>
+              <select v-model="selectedCategory">
+                <option value="">All Categories</option>
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                  {{ category.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Listing type</span>
+              <select v-model="selectedType">
+                <option value="">All Types</option>
+                <option value="sale">For Sale</option>
+                <option value="donation">Donation</option>
+                <option value="wanted">Wanted</option>
+              </select>
+            </label>
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+              Clear Filters
+            </BaseButton>
+          </div>
+
+          <BaseButton
+            type="button"
+            class="create-listing-button"
+            @click="isCreateModalOpen = true"
+          >
+            <Plus :size="17" aria-hidden="true" />
+            Create Listing
+          </BaseButton>
+        </div>
+      </div>
 
       <BaseEmptyState
         v-if="isLoading"
@@ -206,9 +269,22 @@ function deleteListing(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
+      <BaseEmptyState
+        v-else-if="!filteredListings.length"
+        title="No matching listings"
+        description="Try changing your search or filters, or clear them to see all your listings."
+      >
+        <template #icon><Search :size="34" /></template>
+        <template #action>
+          <BaseButton type="button" variant="outline" @click="clearFilters">
+            Clear Filters
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
       <div v-else class="listing-grid">
         <ListingCard
-          v-for="listing in listings"
+          v-for="listing in filteredListings"
           :key="listing.id"
           :listing="listing"
           :show-save="false"
@@ -316,45 +392,91 @@ function deleteListing(listing: MarketplaceListing) {
   gap: 20px;
 }
 
-.panel-heading {
+.listings-toolbar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+}
+
+.listing-search {
+  display: flex;
+  width: min(205px, 21vw);
+  min-width: 145px;
+  flex: 0 1 205px;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.listing-filters {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 13px;
+  gap: 8px;
 }
 
-.heading-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: var(--purple);
-}
-
-.heading-copy {
+.listings-toolbar-actions {
+  display: flex;
   min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
-.heading-copy h2 {
-  margin: 0;
+.listing-filters label {
+  min-width: 115px;
+  flex: 0 1 145px;
+}
+
+.listing-filters select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
   color: var(--text);
-  font-size: 19px;
+  font: inherit;
+  font-size: 12px;
 }
 
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
+.listing-search:focus-within {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #7246db1c;
+}
+
+.listing-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
   font-size: 13px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .listing-count {
   display: flex;
+  flex: none;
   align-items: baseline;
   gap: 5px;
-  margin-left: auto;
   color: var(--muted);
   font-size: 13px;
   white-space: nowrap;
@@ -363,6 +485,10 @@ function deleteListing(listing: MarketplaceListing) {
 .listing-count strong {
   color: var(--text);
   font-size: 17px;
+}
+
+.create-listing-button {
+  flex: none;
 }
 
 .listing-grid {
@@ -455,17 +581,76 @@ function deleteListing(listing: MarketplaceListing) {
   }
 }
 
-@media (max-width: 760px) {
-  .listing-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .panel-heading {
+@media (max-width: 900px) {
+  .listings-toolbar {
     flex-wrap: wrap;
   }
 
-  .listing-count {
-    margin-left: auto;
+  .listing-search {
+    width: min(260px, 100%);
+    flex: 1 1 220px;
+  }
+
+  .listing-filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .listings-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .listing-filters label {
+    min-width: 0;
+  }
+
+  .listing-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .listings-toolbar {
+    align-items: stretch;
+  }
+
+  .listing-search {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .listings-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .create-listing-button {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .listings-toolbar > .listing-count {
+    width: calc(100% - 150px);
+  }
+
+  .listing-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .listings-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .create-listing-button {
+    width: 100%;
+    margin-left: 0;
   }
 }
 </style>

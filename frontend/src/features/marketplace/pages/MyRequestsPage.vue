@@ -4,6 +4,7 @@ import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 
@@ -15,12 +16,14 @@ import {
 
 import type {
   ListingRequest,
+  ListingRequestStatus,
   MarketplaceListing,
 } from "../types/marketplace";
 
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 
-const { data: requestsResponse, isLoading, isError, error } = useMyRequests();
+const statusFilter = ref<ListingRequestStatus | "">("");
+const { data: requestsResponse, isLoading, isError, error } = useMyRequests(statusFilter);
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
@@ -140,44 +143,52 @@ function handleConfirmRequest(requestId: number) {
 <template>
   <main class="my-requests-page">
     <PageHero
-      eyebrow="CAMPUS MARKETPLACE"
-      title="My requests"
+      title="Request History"
       title-id="my-marketplace-requests-title"
       description="Manage the requests you have sent to other students."
       :icon="ClipboardList"
     />
 
-    <!-- Table Toolbar -->
-    <div class="table-toolbar">
-      <div class="toolbar-right">
-        <!-- Search -->
-        <div class="search-wrapper">
-          <Search :size="18" class="search-icon" />
+    <!-- Request count and search, aligned like the marketplace toolbars -->
+    <BaseCard as="section" padded class="requests-toolbar-card" aria-label="Filter your requests">
+      <div class="table-toolbar">
+        <div class="toolbar-left">
+          <div class="total-count">
+            <ClipboardList :size="18" aria-hidden="true" />
+            <span>{{ filteredRequests.length }} {{ filteredRequests.length === 1 ? "request" : "requests" }}</span>
+          </div>
 
-          <input
-            v-model="searchQuery"
-            type="text"
-            class="search-input"
-            placeholder="Search requests..."
-          />
-
-          <button
-            v-if="searchQuery"
-            type="button"
-            class="clear-search"
-            @click="searchQuery = ''"
-          >
-            Clear
-          </button>
+          <label class="search-wrapper">
+            <Search :size="18" class="search-icon" aria-hidden="true" />
+            <span class="sr-only">Search requests</span>
+            <input
+              v-model="searchQuery"
+              type="search"
+              class="search-input"
+              placeholder="Search requests..."
+            />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="clear-search"
+              @click="searchQuery = ''"
+            >
+              Clear
+            </button>
+          </label>
         </div>
 
-        <!-- Total Requests -->
-        <div class="total-count">
-          <ClipboardList :size="18" />
-          <span>{{ requests.length }} requests</span>
-        </div>
+        <label class="request-status-filter">
+          <select v-model="statusFilter">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="rejected">Rejected</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </label>
       </div>
-    </div>
+    </BaseCard>
 
     <!-- Loading -->
     <div v-if="isLoading" class="state-message">
@@ -192,14 +203,22 @@ function handleConfirmRequest(requestId: number) {
     <!-- Empty -->
     <BaseEmptyState
       v-else-if="requests.length === 0"
-      title="No requests yet"
-      description="You haven't sent any listing requests yet. Explore the marketplace and find something you need."
+      :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
+      :description="statusFilter
+        ? 'No requests match this status. Choose another status to see more.'
+        : 'You have not sent any listing requests yet. Explore the marketplace and find something you need.'"
     >
       <template #icon>
         <ClipboardList :size="30" />
       </template>
 
-      <template #action>
+      <template v-if="statusFilter" #action>
+        <BaseButton variant="outline" @click="statusFilter = ''">
+          Show all requests
+        </BaseButton>
+      </template>
+
+      <template v-else #action>
         <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
           <BaseButton @click="navigate">
             Explore Marketplace
@@ -307,26 +326,28 @@ function handleConfirmRequest(requestId: number) {
                   v-if="request.status === 'pending' && !request.confirmation"
                   class="actions-cell"
                 >
-                  <button
-                    type="button"
-                    class="review-button"
-                    @click="openListingDetails(request.listing)"
-                  >
-                    Review Listing
-                  </button>
+                  <div class="action-button-group">
+                    <button
+                      type="button"
+                      class="review-button"
+                      @click="openListingDetails(request.listing)"
+                    >
+                      Review Listing
+                    </button>
 
-                  <button
-                    type="button"
-                    class="cancel-button"
-                    :disabled="cancelMutation.isPending.value"
-                    @click="cancelRequest(request)"
-                  >
-                    {{
-                      cancelMutation.isPending.value
-                        ? "Cancelling..."
-                        : "Cancel"
-                    }}
-                  </button>
+                    <button
+                      type="button"
+                      class="cancel-button"
+                      :disabled="cancelMutation.isPending.value"
+                      @click="cancelRequest(request)"
+                    >
+                      {{
+                        cancelMutation.isPending.value
+                          ? "Cancelling..."
+                          : "Cancel"
+                      }}
+                    </button>
+                  </div>
                 </td>
 
                 <!-- Actions after buyer confirmation -->
@@ -336,26 +357,28 @@ function handleConfirmRequest(requestId: number) {
                   "
                   class="actions-cell"
                 >
-                  <button
-                    type="button"
-                    class="view-button"
-                    @click="openListingDetails(request.listing)"
-                  >
-                    View Listing
-                  </button>
+                  <div class="action-button-group">
+                    <button
+                      type="button"
+                      class="view-button"
+                      @click="openListingDetails(request.listing)"
+                    >
+                      View Listing
+                    </button>
 
-                  <button
-                    type="button"
-                    class="cancel-button"
-                    :disabled="cancelMutation.isPending.value"
-                    @click="cancelRequest(request)"
-                  >
-                    {{
-                      cancelMutation.isPending.value
-                        ? "Cancelling..."
-                        : "Cancel"
-                    }}
-                  </button>
+                    <button
+                      type="button"
+                      class="cancel-button"
+                      :disabled="cancelMutation.isPending.value"
+                      @click="cancelRequest(request)"
+                    >
+                      {{
+                        cancelMutation.isPending.value
+                          ? "Cancelling..."
+                          : "Cancel"
+                      }}
+                    </button>
+                  </div>
                 </td>
 
                 <!-- Accepted Request: Seller Schedule Modal Button -->
@@ -604,7 +627,7 @@ function handleConfirmRequest(requestId: number) {
   display: grid;
   gap: 22px;
   width: 100%;
-  max-width: 1100px;
+  max-width: 1400px;
   margin: 0 auto;
 }
 
@@ -614,18 +637,48 @@ function handleConfirmRequest(requestId: number) {
 
 .table-toolbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
+  gap: 16px;
   width: 100%;
 }
 
-.toolbar-right {
+.toolbar-left {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 12px;
-  width: fit-content;
+  width: auto;
+  flex: 1 1 auto;
   max-width: 100%;
+}
+
+.request-status-filter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: #77778e;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.request-status-filter select {
+  min-width: 145px;
+  min-height: 38px;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: #101132;
+  font: inherit;
+  font-weight: 600;
+}
+
+.request-status-filter select:focus-visible {
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
 }
 
 .total-count {
@@ -647,11 +700,13 @@ function handleConfirmRequest(requestId: number) {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 320px;
+  width: min(360px, 100%);
+  min-height: 38px;
+  flex: 0 1 360px;
   max-width: 100%;
-  padding: 10px 13px;
-  border: 1px solid #e8e7f0;
-  border-radius: 10px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
   background: #fff;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -678,6 +733,15 @@ function handleConfirmRequest(requestId: number) {
 
 .search-input::placeholder {
   color: #a1a1b5;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .clear-search {
@@ -722,7 +786,7 @@ function handleConfirmRequest(requestId: number) {
 .requests-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 950px;
+  min-width: 1020px;
 }
 
 .requests-table thead {
@@ -884,23 +948,33 @@ function handleConfirmRequest(requestId: number) {
 ============================================ */
 
 .actions-cell {
-  min-width: 165px;
+  min-width: 250px;
   vertical-align: middle !important;
-  text-align: center;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .actions-cell button {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 145px;
-  min-width: 145px;
+  width: auto;
+  min-width: 0;
   box-sizing: border-box;
-  margin: 0 auto 10px;
+  margin: 0;
+  white-space: nowrap;
 }
 
-.actions-cell button:last-child {
-  margin-bottom: 0;
+.action-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.action-button-group button {
+  min-height: 34px;
+  padding: 7px 10px;
 }
 
 .actions-cell .no-action-text {
@@ -909,8 +983,8 @@ function handleConfirmRequest(requestId: number) {
 }
 
 .actions-heading {
-  min-width: 165px;
-  text-align: center !important;
+  min-width: 250px;
+  text-align: left !important;
 }
 
 /* Review Listing */
@@ -1544,22 +1618,29 @@ function handleConfirmRequest(requestId: number) {
   }
 
   .table-toolbar {
-    display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 12px;
     width: 100%;
   }
 
-  .toolbar-right {
+  .toolbar-left {
     display: flex;
-    align-items: center;
-    justify-content: flex-end;
+    align-items: flex-start;
+    justify-content: flex-start;
     gap: 10px;
     width: 100%;
     flex-wrap: wrap;
   }
 
+  .request-status-filter {
+    margin-left: auto;
+  }
+
   .search-wrapper {
-    width: min(100%, 320px);
+    width: min(100%, 360px);
+    flex-basis: 260px;
   }
 
   .total-count {

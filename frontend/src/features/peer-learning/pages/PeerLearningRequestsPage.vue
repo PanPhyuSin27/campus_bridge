@@ -251,7 +251,6 @@ function formatDate(value: string | null): string {
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
     <PageHero
-      eyebrow="LEARN TOGETHER"
       title="Peer Learning"
       title-id="peer-learning-title"
       description="Ask for help with a topic and connect with learners who can support your goals."

@@ -9,6 +9,7 @@ import type {
   ListingRequestForm,
   UpdateListingRequestStatusPayload,
   AcceptListingRequestPayload,
+  ListingRequestStatus,
 } from "../types/marketplace";
 
 // ============================================
@@ -26,10 +27,15 @@ export const marketplaceKeys = {
   listing: (id: number) => [...marketplaceKeys.all, "listing", id] as const,
 
   // Listing Requests
-  myRequests: () => [...marketplaceKeys.all, "my-requests"] as const,
+  myRequests: (status?: ListingRequestStatus) =>
+    status
+      ? [...marketplaceKeys.all, "my-requests", status] as const
+      : [...marketplaceKeys.all, "my-requests"] as const,
 
-  listingRequests: (id: number) =>
-    [...marketplaceKeys.all, "listing-requests", id] as const,
+  listingRequests: (id: number, status?: ListingRequestStatus) =>
+    status
+      ? [...marketplaceKeys.all, "listing-requests", id, status] as const
+      : [...marketplaceKeys.all, "listing-requests", id] as const,
 
   // Other
   categories: () => [...marketplaceKeys.all, "categories"] as const,
@@ -85,11 +91,19 @@ export function useMyListings() {
 // Buyer: My Requests
 // ============================================
 
-export function useMyRequests() {
+export function useMyRequests(
+  status?: MaybeRefOrGetter<ListingRequestStatus | "">,
+) {
   return useQuery({
-    queryKey: marketplaceKeys.myRequests(),
+    queryKey: computed(() =>
+      marketplaceKeys.myRequests(
+        status ? toValue(status) || undefined : undefined,
+      ),
+    ),
 
-    queryFn: () => marketplaceApi.getMyRequests(),
+    queryFn: () => marketplaceApi.getMyRequests(
+      status ? toValue(status) || undefined : undefined,
+    ),
 
     staleTime: 30_000,
   });
@@ -99,13 +113,22 @@ export function useMyRequests() {
 // Seller: Get Requests for a Listing
 // ============================================
 
-export function useListingRequests(listingId: MaybeRefOrGetter<number>) {
+export function useListingRequests(
+  listingId: MaybeRefOrGetter<number>,
+  status?: MaybeRefOrGetter<ListingRequestStatus | "">,
+) {
   return useQuery({
     queryKey: computed(() =>
-      marketplaceKeys.listingRequests(toValue(listingId)),
+      marketplaceKeys.listingRequests(
+        toValue(listingId),
+        status ? toValue(status) || undefined : undefined,
+      ),
     ),
 
-    queryFn: () => marketplaceApi.getListingRequests(toValue(listingId)),
+    queryFn: () => marketplaceApi.getListingRequests(
+      toValue(listingId),
+      status ? toValue(status) || undefined : undefined,
+    ),
 
     enabled: computed(() => toValue(listingId) > 0),
   });

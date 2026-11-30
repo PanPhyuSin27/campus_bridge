@@ -300,7 +300,9 @@ const navigationGroups = computed(() =>
   >
     <!-- BRAND -->
     <div class="brand">
-      <span class="brand-icon" aria-hidden="true">◆</span>
+      <span class="brand-icon" aria-hidden="true">
+        <component :is="GraduationCap" :size="24" />
+      </span>
       CampusBridge
     </div>
 

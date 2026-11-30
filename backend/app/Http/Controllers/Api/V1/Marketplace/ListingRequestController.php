@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Marketplace;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Marketplace\StoreListingRequestRequest;
+use App\Http\Requests\Marketplace\IndexListingRequestsRequest;
 use App\Http\Requests\Marketplace\UpdateListingRequestStatusRequest;
 use App\Http\Resources\Marketplace\ListingRequestResource;
 use App\Models\ListingRequest;
@@ -81,10 +82,13 @@ class ListingRequestController extends Controller
     /**
      * Buyer views their own requests.
      */
-    public function myRequests(): AnonymousResourceCollection
+    public function myRequests(
+        IndexListingRequestsRequest $request
+    ): AnonymousResourceCollection
     {
         $requests = $this->listingRequestService->getMyRequests(
-            request()->user()
+            $request->user(),
+            $request->validated('status'),
         );
 
         return ListingRequestResource::collection($requests);
@@ -94,11 +98,13 @@ class ListingRequestController extends Controller
      * Seller views requests for their listing.
      */
     public function index(
+        IndexListingRequestsRequest $request,
         MarketplaceListing $listing
     ): AnonymousResourceCollection {
         $requests = $this->listingRequestService->getListingRequests(
-            request()->user(),
-            $listing
+            $request->user(),
+            $listing,
+            $request->validated('status'),
         );
 
         return ListingRequestResource::collection($requests);

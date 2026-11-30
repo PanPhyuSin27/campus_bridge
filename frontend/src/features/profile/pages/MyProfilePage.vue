@@ -260,7 +260,6 @@ onMounted(() => {
 <template>
   <section class="profile-page" aria-labelledby="profile-page-title">
     <PageHero
-      eyebrow="MY ACCOUNT"
       title="My Profile"
       title-id="profile-page-title"
       description="View your account information and share a little about yourself."

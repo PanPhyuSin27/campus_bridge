@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Bell, Menu } from '@lucide/vue'
+import { Bell, GraduationCap, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
@@ -8,6 +8,7 @@ import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 withDefaults(
   defineProps<{
     sidebarOpen?: boolean
+    pageTitle: string
   }>(),
   {
     sidebarOpen: false,
@@ -44,6 +45,11 @@ onMounted(async () => {
       <Menu :size="18" aria-hidden="true" />
     </BaseButton>
 
+    <div class="brand-lockup" aria-label="Current page">
+      <GraduationCap :size="25" aria-hidden="true" />
+      <span>{{ pageTitle }}</span>
+    </div>
+
     <div class="userbar">
       <button class="bell" type="button" title="Open notifications" aria-label="Open notifications">
         <Bell :size="21" aria-hidden="true" />
@@ -65,22 +71,48 @@ onMounted(async () => {
   top: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 18px;
   height: var(--navbar-height);
   padding: var(--navbar-padding);
-  border-bottom: 1px solid var(--line);
-  background: #fff;
+  border-bottom: 1px solid rgb(229 227 245 / 58%);
+  background: rgb(247 247 253 / 86%);
+  box-shadow: none;
+  backdrop-filter: blur(14px);
 }
 
 .topbar .menu-button {
   display: none;
 }
 
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  margin-right: auto;
+  color: #202344;
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -.5px;
+  white-space: nowrap;
+}
+
+.brand-lockup span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brand-lockup svg {
+  flex: none;
+  color: #914df5;
+}
+
 .userbar {
   display: flex;
   align-items: center;
   gap: 13px;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -118,6 +150,12 @@ onMounted(async () => {
 
   .topbar .menu-button {
     display: inline-flex;
+  }
+
+  .brand-lockup {
+    flex: 1;
+    margin-right: 0;
+    font-size: 16px;
   }
 
   .userbar {

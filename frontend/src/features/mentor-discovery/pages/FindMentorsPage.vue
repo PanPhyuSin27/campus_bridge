@@ -151,7 +151,6 @@ function closeOnBackdrop(
 <template>
   <section class="find-mentors" aria-labelledby="find-mentors-title">
     <PageHero
-      eyebrow="LEARN WITH A PEER"
       title="Find Mentors"
       title-id="find-mentors-title"
       description="Discover experienced CampusBridge learners who are ready to guide you through subjects and topics you want to master."
