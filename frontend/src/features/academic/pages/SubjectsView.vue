@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import {
   Plus,
@@ -48,6 +49,18 @@ import type {
 } from '../interfaces/subjectOffering.interface'
 
 // ==========================================
+// ROUTER
+// ==========================================
+
+const router = useRouter()
+
+function goToSubjectOfferings() {
+  router.push({
+    name: 'admin-subject-offerings',
+  })
+}
+
+// ==========================================
 // GLOBAL TOAST
 // ==========================================
 
@@ -75,6 +88,14 @@ const subjectDraft = ref<SubjectFormData | null>(null)
 
 // null means the Subject has not been created yet.
 const existingSubjectId = ref<number | null>(null)
+
+// Year Level will be locked only after the first offering succeeds.
+const lockedYearLevelId = ref<number | null>(null)
+
+// Control Year Level Read Only state.
+const lockYearLevel = computed(
+  () => lockedYearLevelId.value !== null,
+)
 
 const offeringFormData = ref<SubjectOfferingFormData>(
   getEmptySubjectOfferingForm(),
@@ -273,6 +294,7 @@ function openCreateModal() {
 
   subjectDraft.value = null
   existingSubjectId.value = null
+  lockedYearLevelId.value = null
 
   showModal.value = true
 }
@@ -320,6 +342,7 @@ function openOfferingForNewSubject(
   }
 
   existingSubjectId.value = null
+  lockedYearLevelId.value = null
 
   offeringFormData.value = {
     ...getEmptySubjectOfferingForm(),
@@ -387,6 +410,9 @@ async function submitForm() {
 // ==========================================
 
 function handleAddOffering(subject: Subject) {
+  // Reset lock for the first offering of this workflow.
+  lockedYearLevelId.value = null
+
   subjectDraft.value = {
     subject_code: subject.subject_code,
     subject_name: subject.subject_name,
@@ -409,16 +435,66 @@ function handleAddOffering(subject: Subject) {
 // ==========================================
 
 function prepareAnotherOffering() {
+  console.log(
+    'SUBJECT ID BEFORE ADD ANOTHER:',
+    existingSubjectId.value,
+  )
+
+  console.log(
+    'LOCKED YEAR LEVEL BEFORE ADD ANOTHER:',
+    lockedYearLevelId.value,
+  )
+
+  if (
+    typeof existingSubjectId.value !== 'number' ||
+    existingSubjectId.value <= 0
+  ) {
+    console.error(
+      'Subject ID missing:',
+      existingSubjectId.value,
+    )
+
+    toast.error('Subject ID is missing.')
+    return
+  }
+
+  if (
+    typeof lockedYearLevelId.value !== 'number' ||
+    lockedYearLevelId.value <= 0
+  ) {
+    console.error(
+      'Year Level ID missing:',
+      lockedYearLevelId.value,
+    )
+
+    toast.error('Year Level is missing.')
+    return
+  }
+
+  const savedSubjectId = existingSubjectId.value
+  const savedYearLevelId = lockedYearLevelId.value
+  const savedAcademicYearId =
+    offeringFormData.value.academic_year_id
+
   offeringFormData.value = {
     ...getEmptySubjectOfferingForm(),
-
-    // Preserve the selected Academic Year.
-    academic_year_id:
-      offeringFormData.value.academic_year_id,
-
-    // Reuse the same Subject.
-    subject_id: existingSubjectId.value ?? 0,
+    academic_year_id: savedAcademicYearId,
+    year_level_id: savedYearLevelId,
+    subject_id: savedSubjectId,
   }
+
+  showConfirmDialog.value = false
+  showOfferingModal.value = true
+
+  console.log(
+    'SUBJECT ID AFTER PREPARING:',
+    existingSubjectId.value,
+  )
+
+  console.log(
+    'YEAR LEVEL AFTER PREPARING:',
+    offeringFormData.value.year_level_id,
+  )
 }
 
 // ==========================================
@@ -427,16 +503,14 @@ function prepareAnotherOffering() {
 
 function finishOfferingWorkflow() {
   showOfferingModal.value = false
-  showModal.value = false
+  showConfirmDialog.value = false
 
   subjectDraft.value = null
   existingSubjectId.value = null
+  lockedYearLevelId.value = null
+  selectedSubject.value = null
 
-  formData.value = getEmptySubjectForm()
   offeringFormData.value = getEmptySubjectOfferingForm()
-
-  editingId.value = null
-  currentPage.value = 1
 }
 
 // ==========================================
@@ -446,7 +520,12 @@ function finishOfferingWorkflow() {
 function openAnotherOfferingDialog() {
   confirmDialogType.value = 'another'
   selectedSubject.value = null
+
+  // Open the confirmation dialog first.
   showConfirmDialog.value = true
+
+  // Hide the offering modal without triggering cancelOffering().
+  showOfferingModal.value = false
 }
 
 function openDeleteDialog(subject: Subject) {
@@ -464,31 +543,58 @@ function closeConfirmDialog() {
   confirmDialogType.value = null
   selectedSubject.value = null
 
-  // If the user chooses No after creating an offering,
-  // finish the offering workflow.
+  // No, Finish
   if (currentType === 'another') {
     finishOfferingWorkflow()
   }
 }
 
-async function confirmDialogAction() {
+function confirmDialogAction() {
   if (confirmDialogType.value === 'another') {
+    console.log(
+      'SUBJECT ID WHEN CONFIRM CLICKED:',
+      existingSubjectId.value,
+    )
+
+    console.log(
+      'YEAR LEVEL WHEN CONFIRM CLICKED:',
+      lockedYearLevelId.value,
+    )
+
+    if (
+      typeof existingSubjectId.value !== 'number' ||
+      existingSubjectId.value <= 0
+    ) {
+      console.error(
+        'Subject ID missing:',
+        existingSubjectId.value,
+      )
+
+      toast.error('Subject ID is missing.')
+      return
+    }
+
+    if (
+      typeof lockedYearLevelId.value !== 'number' ||
+      lockedYearLevelId.value <= 0
+    ) {
+      console.error(
+        'Year Level missing:',
+        lockedYearLevelId.value,
+      )
+
+      toast.error('Year Level is missing.')
+      return
+    }
+
     showConfirmDialog.value = false
-    confirmDialogType.value = null
 
-    // Keep the same Subject and reset offering fields.
     prepareAnotherOffering()
-
-    showOfferingModal.value = true
-
     return
   }
 
-  if (
-    confirmDialogType.value === 'delete' &&
-    selectedSubject.value
-  ) {
-    await confirmDeleteSubject()
+  if (confirmDialogType.value === 'delete') {
+    confirmDeleteSubject()
   }
 }
 
@@ -497,14 +603,6 @@ async function confirmDialogAction() {
 // ==========================================
 
 async function submitOfferingForm() {
-  if (
-    existingSubjectId.value === null &&
-    !subjectDraft.value
-  ) {
-    toast.error('Subject information is missing.')
-    return
-  }
-
   const {
     academic_year_id,
     year_level_id,
@@ -512,6 +610,7 @@ async function submitOfferingForm() {
     semester_id,
   } = offeringFormData.value
 
+  // Validate offering fields.
   if (
     !academic_year_id ||
     !year_level_id ||
@@ -522,9 +621,24 @@ async function submitOfferingForm() {
     return
   }
 
+  // Validate Subject draft when creating a new Subject.
+  if (
+    existingSubjectId.value === null &&
+    !subjectDraft.value
+  ) {
+    toast.error('Subject information is missing.')
+    return
+  }
+
+  // When Year Level is locked, use the saved Year Level ID.
+  const finalYearLevelId =
+    lockedYearLevelId.value !== null
+      ? lockedYearLevelId.value
+      : year_level_id
+
   const offeringData = {
     academic_year_id,
-    year_level_id,
+    year_level_id: finalYearLevelId,
     major_id,
     semester_id,
   }
@@ -532,42 +646,118 @@ async function submitOfferingForm() {
   try {
     // CASE 1: CREATE NEW SUBJECT + FIRST OFFERING
     if (existingSubjectId.value === null) {
-      if (!subjectDraft.value) return
+      const draft = subjectDraft.value
 
-      const createdOffering =
+      if (!draft) return
+
+      const response =
         await createSubjectWithOffering.mutateAsync({
           subject: {
-            subject_code: subjectDraft.value.subject_code,
-            subject_name: subjectDraft.value.subject_name,
-            description: subjectDraft.value.description,
+            subject_code: draft.subject_code,
+            subject_name: draft.subject_name,
+            description: draft.description,
           },
           offering: offeringData,
         })
 
-      // Save the created Subject ID.
-      // All additional offerings will reuse this ID.
-      existingSubjectId.value = createdOffering.subject.id
+      console.log(
+        'CREATE SUBJECT WITH OFFERING RESPONSE:',
+        response,
+      )
+
+      const subjectId = response?.subject?.id
+
+      console.log('SUBJECT ID FROM RESPONSE:', subjectId)
+
+      if (
+        typeof subjectId !== 'number' ||
+        subjectId <= 0
+      ) {
+        console.error(
+          'Invalid Subject ID:',
+          response,
+        )
+
+        toast.error(
+          'Subject ID was not returned. Check the API response.',
+        )
+
+        return
+      }
+
+      // Save Subject ID after successful creation.
+      existingSubjectId.value = subjectId
+
+      // Save Year Level only after first offering succeeds.
+      lockedYearLevelId.value = offeringData.year_level_id
+
+      console.log(
+        'SAVED EXISTING SUBJECT ID:',
+        existingSubjectId.value,
+      )
+
+      console.log(
+        'SAVED YEAR LEVEL ID:',
+        lockedYearLevelId.value,
+      )
 
       toast.success(
         'Subject and first offering created successfully.',
       )
     }
 
-    // CASE 2: CREATE ANOTHER OFFERING FOR THE SAME SUBJECT
+    // CASE 2: CREATE ANOTHER OFFERING
     else {
+      const subjectId = existingSubjectId.value
+
+      if (
+        typeof subjectId !== 'number' ||
+        subjectId <= 0
+      ) {
+        console.error(
+          'Missing Subject ID:',
+          subjectId,
+        )
+
+        toast.error('Subject ID is missing.')
+        return
+      }
+
+      console.log(
+        'SUBJECT ID FOR ADDITIONAL OFFERING:',
+        subjectId,
+      )
+
       await createSubjectOffering.mutateAsync({
         ...offeringData,
-        subject_id: existingSubjectId.value,
+        subject_id: subjectId,
       })
 
-      toast.success('Subject offering created successfully.')
+      // If this is the first offering for an existing subject,
+      // save its Year Level for the next offering.
+      if (lockedYearLevelId.value === null) {
+        lockedYearLevelId.value =
+          offeringData.year_level_id
+      }
+
+      console.log(
+        'SAVED YEAR LEVEL FOR NEXT OFFERING:',
+        lockedYearLevelId.value,
+      )
+
+      toast.success(
+        'Subject offering created successfully.',
+      )
     }
 
-    // Show custom confirmation dialog instead of window.confirm().
+    // Ask whether to add another offering.
     openAnotherOfferingDialog()
 
   } catch (error: unknown) {
-    console.error('Failed to create subject offering:', error)
+    console.error(
+      'Failed to create subject offering:',
+      error,
+    )
 
     toast.error(
       error instanceof Error
@@ -584,6 +774,10 @@ async function submitOfferingForm() {
 function cancelOffering() {
   if (saving.value) return
 
+  // Prevent accidental reset while the confirmation
+  // dialog is asking whether to add another offering.
+  if (showConfirmDialog.value) return
+
   showOfferingModal.value = false
 
   // If this is a new Subject that has not been saved,
@@ -598,6 +792,7 @@ function cancelOffering() {
       description: subjectDraft.value.description,
     }
 
+    lockedYearLevelId.value = null
     showModal.value = true
 
     return
@@ -606,6 +801,7 @@ function cancelOffering() {
   // Existing Subject or already-created Subject.
   subjectDraft.value = null
   existingSubjectId.value = null
+  lockedYearLevelId.value = null
 
   offeringFormData.value = getEmptySubjectOfferingForm()
 }
@@ -724,14 +920,31 @@ function handlePageChange(page: number) {
           <p>View and manage all subjects.</p>
         </div>
 
-        <BaseButton
-          type="button"
-          class="add-academic-button"
-          @click="openCreateModal"
-        >
-          <Plus :size="18" />
-          Add Subject
-        </BaseButton>
+        <!-- ACTION BUTTONS -->
+        <div class="list-header-actions">
+
+          <!-- SUBJECT OFFERINGS NAVIGATION -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            class="offering-navigation-button"
+            @click="goToSubjectOfferings"
+          >
+            <Layers :size="18" />
+            Subject Offerings
+          </BaseButton>
+
+          <!-- ADD SUBJECT -->
+          <BaseButton
+            type="button"
+            class="add-academic-button"
+            @click="openCreateModal"
+          >
+            <Plus :size="18" />
+            Add Subject
+          </BaseButton>
+
+        </div>
       </div>
 
       <!-- SEARCH -->
@@ -784,6 +997,7 @@ function handlePageChange(page: number) {
         v-model="offeringFormData"
         :loading="saving || academicYearsLoading"
         :locked-subject="lockedSubject"
+        :lock-year-level="lockYearLevel"
         :submit-label="
           existingSubjectId === null
             ? 'Create Subject and Offering'
@@ -944,9 +1158,53 @@ function handlePageChange(page: number) {
   font-size: 12px;
 }
 
+/* LIST HEADER ACTIONS */
+
+.list-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .add-academic-button {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.offering-navigation-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  height: 40px;
+  padding: 0 16px;
+
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  transition: all 0.2s ease;
+}
+
+.offering-navigation-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.offering-navigation-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
 }
 
 /* SEARCH */
@@ -1018,7 +1276,17 @@ function handlePageChange(page: number) {
     flex-wrap: wrap;
   }
 
+  .list-header-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .add-academic-button {
+    width: 100%;
+  }
+
+  .offering-navigation-button {
     width: 100%;
   }
 

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Search,
   RotateCcw,
+  BookOpen,
 } from '@lucide/vue'
 
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -60,6 +61,16 @@ type LockedSubject = Pick<
 
 const route = useRoute()
 const router = useRouter()
+
+// ==========================================
+// NAVIGATE TO SUBJECTS PAGE
+// ==========================================
+
+function goToSubjects() {
+  router.push({
+    name: 'admin-subjects',
+  })
+}
 
 // ==========================================
 // GLOBAL TOAST
@@ -772,10 +783,24 @@ function handlePageChange(page: number) {
         </div>
 
         <div class="list-header-actions">
+
+          <!-- NAVIGATE TO SUBJECTS PAGE -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            class="subjects-navigation-button"
+            @click="goToSubjects"
+          >
+            <BookOpen :size="18" />
+            Subjects
+          </BaseButton>
+
+          <!-- TOTAL OFFERINGS -->
           <div class="total-count">
             <span>Total Offerings</span>
             <strong>{{ totalSubjectOfferings }}</strong>
           </div>
+
         </div>
       </div>
 
@@ -991,6 +1016,41 @@ function handlePageChange(page: number) {
   gap: 16px;
 }
 
+.subjects-navigation-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  height: 40px;
+  padding: 0 16px;
+
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  transition: all 0.2s ease;
+}
+
+.subjects-navigation-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.subjects-navigation-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
 .total-count {
   display: flex;
   align-items: center;
@@ -1187,6 +1247,10 @@ function handlePageChange(page: number) {
     width: 100%;
     justify-content: space-between;
     flex-wrap: wrap;
+  }
+
+  .subjects-navigation-button {
+    flex: 1;
   }
 
   .add-academic-button {
