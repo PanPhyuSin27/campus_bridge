@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import {
   BookOpen,
@@ -43,6 +43,7 @@ const currentUserQuery = useQuery({
   queryFn: authApi.me,
 })
 const requestMessage = ref('')
+const requestSent = ref(false)
 
 const sendRequestMutation = useMutation({
   mutationFn: () => {
@@ -64,20 +65,27 @@ const sendRequestMutation = useMutation({
     })
   },
   onSuccess: async () => {
-    await queryClient.invalidateQueries({
-      queryKey: peerLearningQueryKeys.requestLists(),
-    })
+    requestSent.value = true
+    requestMessage.value = ''
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() }),
+      // The post's remaining capacity is derived from accepted matches, and the
+      // learner's own active match blocks duplicates, so the card must refresh.
+      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
+      queryClient.invalidateQueries({
+        queryKey: mentorDiscoveryQueryKeys.post(post.value?.id ?? null),
+      }),
+    ])
     // Also invalidate recommendation queries if in recommendation context
     if (recommendationRequestId.value) {
       await queryClient.invalidateQueries({
         queryKey: mentorDiscoveryQueryKeys.recommendations(recommendationRequestId.value, 6),
       })
     }
-    requestMessage.value = ''
-    toast.success('Mentor request sent successfully!', { duration: 3000 })
+    toast.success('Mentor request sent successfully!', { duration: 4000 })
   },
   onError: (error) => {
-    toast.error(getMentorDiscoveryApiError(error, 'send this mentor request'), { duration: 3000 })
+    toast.error(getMentorDiscoveryApiError(error, 'send this mentor request'), { duration: 4000 })
   },
 })
 const {
@@ -87,6 +95,16 @@ const {
   error,
   refetch,
 } = usePublicMentorPost(postId)
+
+watch(
+  () => postId.value,
+  () => {
+    // A different post is a different request attempt.
+    requestSent.value = false
+    requestMessage.value = ''
+    sendRequestMutation.reset()
+  },
+)
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, 'load this mentor post'),
@@ -274,6 +292,15 @@ function sendRequest(): void {
       <p v-if="isSelfPost" class="post-note" role="status">
         You cannot request mentoring from your own post.
       </p>
+
+      <div v-else-if="requestSent" class="request-success" role="status">
+        <strong>Request sent.</strong>
+        <p>
+          Your mentor will review it. You can follow the outcome under
+          <RouterLink :to="{ name: 'matched-mentors' }">Matched Mentors</RouterLink>.
+        </p>
+        <BaseButton variant="outline" size="sm" @click="emit('close')">Close</BaseButton>
+      </div>
 
       <div v-else-if="canRequest" class="request-modal">
         <form
@@ -700,5 +727,27 @@ function sendRequest(): void {
 .post-actions {
   display: flex;
   justify-content: flex-end;
+}
+
+.request-success {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px 16px;
+  border: 1px solid #c8ecdd;
+  border-radius: 13px;
+  background: #f3fcf8;
+  color: #17664f;
+}
+
+.request-success p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.request-success a {
+  color: #12765a;
+  font-weight: 700;
 }
 </style>

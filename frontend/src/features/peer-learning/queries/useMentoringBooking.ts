@@ -10,10 +10,27 @@ import {
   cancelBooking,
   completeBooking,
   fetchAvailableMatches,
+  fetchLearnerMatches,
+  fetchMentorAcceptedMatches,
 } from '../api/mentoringBooking.api'
 import { mentoringBookingQueryKeys } from './mentoringBookingQueryKeys'
 import { peerLearningQueryKeys } from './peerLearningQueryKeys'
+import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
+import type { QueryClient } from '@tanstack/vue-query'
+
+/**
+ * Every booking mutation changes both sides: the learner's and mentor's
+ * booking lists, both match surfaces, booking details and the scheduling
+ * candidates. Invalidating the whole booking namespace plus the match surfaces
+ * keeps all of them consistent without per-hook guesswork.
+ */
+async function invalidateBookingSurfaces(queryClient: QueryClient): Promise<void> {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: mentoringBookingQueryKeys.all }),
+    queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
+  ])
+}
 
 export function useLearnerBookings() {
   return useQuery({
@@ -53,6 +70,20 @@ export function useAvailableMatches(
   })
 }
 
+export function useLearnerMatches() {
+  return useQuery({
+    queryKey: mentoringBookingQueryKeys.learnerMatches(),
+    queryFn: fetchLearnerMatches,
+  })
+}
+
+export function useMentorAcceptedMatches() {
+  return useQuery({
+    queryKey: mentoringBookingQueryKeys.mentorAcceptedMatches(),
+    queryFn: fetchMentorAcceptedMatches,
+  })
+}
+
 export function useProposeMentoringSession() {
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -66,16 +97,12 @@ export function useProposeMentoringSession() {
       payload: Parameters<typeof proposeMentoringSession>[1]
     }) => proposeMentoringSession(matchId, payload),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.mentor(),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: peerLearningQueryKeys.requestLists(),
-      })
+      await invalidateBookingSurfaces(queryClient)
+      await queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() })
       toast.success('Session proposed successfully!')
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to propose session.')
+      toast.error(getPeerLearningApiErrorMessage(error, 'propose the session'))
     },
   })
 }
@@ -87,16 +114,11 @@ export function useConfirmBooking() {
   return useMutation({
     mutationFn: (bookingId: number) => confirmBooking(bookingId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.learner(),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.mentor(),
-      })
+      await invalidateBookingSurfaces(queryClient)
       toast.success('Booking confirmed!')
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to confirm booking.')
+      toast.error(getPeerLearningApiErrorMessage(error, 'confirm the booking'))
     },
   })
 }
@@ -108,16 +130,11 @@ export function useRejectBooking() {
   return useMutation({
     mutationFn: (bookingId: number) => rejectBooking(bookingId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.learner(),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.mentor(),
-      })
+      await invalidateBookingSurfaces(queryClient)
       toast.success('Booking declined.')
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to decline booking.')
+      toast.error(getPeerLearningApiErrorMessage(error, 'decline the booking'))
     },
   })
 }
@@ -129,16 +146,11 @@ export function useCancelBooking() {
   return useMutation({
     mutationFn: (bookingId: number) => cancelBooking(bookingId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.learner(),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.mentor(),
-      })
+      await invalidateBookingSurfaces(queryClient)
       toast.success('Booking cancelled.')
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to cancel booking.')
+      toast.error(getPeerLearningApiErrorMessage(error, 'cancel the booking'))
     },
   })
 }
@@ -150,16 +162,13 @@ export function useCompleteBooking() {
   return useMutation({
     mutationFn: (bookingId: number) => completeBooking(bookingId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: mentoringBookingQueryKeys.mentor(),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: peerLearningQueryKeys.requestLists(),
-      })
+      await invalidateBookingSurfaces(queryClient)
+      // Completing also closes the match, so the learner's request list changes.
+      await queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() })
       toast.success('Booking marked as completed.')
     },
     onError: (error: Error) => {
-      toast.error(error.message || 'Failed to complete booking.')
+      toast.error(getPeerLearningApiErrorMessage(error, 'complete the booking'))
     },
   })
 }

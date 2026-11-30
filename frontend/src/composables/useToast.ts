@@ -42,6 +42,22 @@ function show(type: ToastType, message: string, options: ToastOptions = {}): num
     : DEFAULT_TOAST_DURATION
   const id = ++nextToastId
 
+  // Vue Query calls each hook's onSuccess once per hook instance. Several
+  // components create the same mutation hook, so one action can report success
+  // several times. Collapse identical active toasts into one and restart its
+  // timer instead of stacking duplicates on screen.
+  const duplicate = toasts.value.find(
+    (toast) => toast.type === type && toast.message === message,
+  )
+
+  if (duplicate !== undefined) {
+    const existingTimer = timers.get(duplicate.id)
+    if (existingTimer !== undefined) clearTimeout(existingTimer)
+    timers.set(duplicate.id, setTimeout(() => dismiss(duplicate.id), duration))
+
+    return duplicate.id
+  }
+
   toasts.value = [...toasts.value, { id, type, message, duration }]
   timers.set(
     id,

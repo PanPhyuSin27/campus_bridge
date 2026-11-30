@@ -215,6 +215,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Sparkles,
         label: 'Matched Mentors',
+        routeName: 'matched-mentors',
       },
       {
         icon: GraduationCap,

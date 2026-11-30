@@ -66,11 +66,13 @@ const displayPosts = computed(() => {
     (r) => r.mentor.mentor_profile_id === props.mentorId,
   )
 
-  if (!ranked) return []
-
-  const compatibleIds = new Set(ranked.compatible_posts.map((p) => p.id))
-
-  return (mentor.value?.posts ?? []).filter((post) => compatibleIds.has(post.id))
+  // The mentor appears in the recommendation result but none of their posts
+  // are compatible: show nothing rather than unrelated posts.
+  return ranked
+    ? (mentor.value?.posts ?? []).filter(
+        (post) => new Set(ranked.compatible_posts.map((p) => p.id)).has(post.id),
+      )
+    : []
 })
 
 watch(

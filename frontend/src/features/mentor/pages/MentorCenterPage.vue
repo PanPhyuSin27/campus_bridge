@@ -19,8 +19,10 @@ import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
+import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
+import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
 // import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
@@ -87,7 +89,42 @@ const postDialogMode = ref<'create' | 'edit'>('create')
 const activePost = ref<MentorPost | null>(null)
 const schedulePostId = ref<number | null>(null)
 const showScheduleDialog = ref(false)
-function openSchedule(post: MentorPost) { schedulePostId.value = post.id; showScheduleDialog.value = true }
+const scheduleNotice = ref('')
+const acceptedMatchesQuery = useMentorAcceptedMatches()
+const acceptedMatches = computed(() => acceptedMatchesQuery.data.value ?? [])
+
+/**
+ * Opens the scheduling dialog for one post. A post with no accepted learner
+ * who is still waiting for a session cannot be scheduled, so everything else
+ * gets an explicit, actionable notice instead of an empty dialog.
+ */
+function openSchedule(post: MentorPost) {
+  if (post.status !== 'published') {
+    scheduleNotice.value = 'Only published posts can be scheduled. Publish this post first.'
+    return
+  }
+
+  scheduleNotice.value = ''
+  const eligible = acceptedMatches.value.some((match) => match.mentor_post_id === post.id)
+  if (!eligible) {
+    scheduleNotice.value = 'No accepted learner is waiting for a session on this post yet. Accept a request first, then schedule the session.'
+    return
+  }
+
+  schedulePostId.value = post.id
+  showScheduleDialog.value = true
+}
+
+function openScheduleById(postId: number) {
+  const post = posts.value.find((item) => item.id === postId)
+  if (post) {
+    openSchedule(post)
+    return
+  }
+  schedulePostId.value = postId
+  showScheduleDialog.value = true
+}
+
 function closeSchedule() { showScheduleDialog.value = false; schedulePostId.value = null }
 
 const profileIntroduction = ref('')
@@ -612,7 +649,11 @@ function profileErrorMessage(): string {
 
     <IncomingMentorRequests />
 
-    <MentorBookingsSection />
+    <p v-if="scheduleNotice" class="schedule-notice" role="status">{{ scheduleNotice }}</p>
+
+    <AcceptedLearnersSection @schedule="openScheduleById" />
+
+    <MentorBookingsSection @reschedule="openScheduleById" />
 
     <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
 
@@ -1459,6 +1500,16 @@ function profileErrorMessage(): string {
         .error-message,
         .error-state {
           margin: 0;
+        }
+        .schedule-notice {
+          margin: 0;
+          padding: 10px 13px;
+          border: 1px solid #ffe1b3;
+          border-radius: 11px;
+          background: #fff9ef;
+          color: #8a5a00;
+          font-size: 13px;
+          font-weight: 650;
         }
 
         .success-message {

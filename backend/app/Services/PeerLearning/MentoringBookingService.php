@@ -292,7 +292,7 @@ class MentoringBookingService
      */
     public function getLearnerBookings(int $learnerUserId): array
     {
-        return $this->repository->activeBookingsForLearner($learnerUserId)
+        return $this->repository->learnerBookingList($learnerUserId)
             ->map(fn ($b) => $this->loadForResponse($b))
             ->all();
     }
@@ -304,7 +304,7 @@ class MentoringBookingService
      */
     public function getMentorBookings(int $mentorUserId): array
     {
-        return $this->repository->activeBookingsForMentor($mentorUserId)
+        return $this->repository->mentorBookingList($mentorUserId)
             ->map(fn ($b) => $this->loadForResponse($b))
             ->all();
     }
@@ -353,6 +353,33 @@ class MentoringBookingService
 
         return $this->repository->acceptedMatchesWithoutActiveBooking($mentorPostId)
             ->map(fn ($m) => $this->loadMatchForResponse($m))
+            ->all();
+    }
+
+    /**
+     * The post's still-usable availability windows, in the shape the scheduling
+     * dialog uses to offer valid start times.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAvailabilitySlotsForPost(int $mentorUserId, int $mentorPostId): array
+    {
+        $post = MentorPost::query()
+            ->with(['mentorProfile', 'availabilities'])
+            ->findOrFail($mentorPostId);
+
+        $this->assertMentorOwnsPost($post, $mentorUserId);
+
+        $now = AvailabilityWindow::now();
+
+        return collect($this->rules->usableSlots($post->availabilities, $now))
+            ->map(fn ($slot): array => [
+                'start_date' => AvailabilityWindow::dateValue($slot->start_date),
+                'end_date' => AvailabilityWindow::dateValue($slot->end_date),
+                'start_time' => AvailabilityWindow::timeValue($slot->start_time),
+                'end_time' => AvailabilityWindow::timeValue($slot->end_time),
+            ])
+            ->values()
             ->all();
     }
 

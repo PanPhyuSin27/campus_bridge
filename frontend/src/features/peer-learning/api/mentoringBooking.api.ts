@@ -4,6 +4,7 @@ import type {
   MentoringBooking,
   ProposeSessionPayload,
   AvailableMatch,
+  LearnerMatch,
 } from '../interfaces/mentoringBooking.interface'
 
 export async function proposeMentoringSession(
@@ -74,11 +75,37 @@ export async function completeBooking(bookingId: number): Promise<MentoringBooki
   return response.data.data
 }
 
+export interface AvailableMatchesMeta {
+  mentor_post_id: number
+  availability_slots: Array<{
+    start_date: string | null
+    end_date: string | null
+    start_time: string | null
+    end_time: string | null
+  }>
+}
+
 export async function fetchAvailableMatches(
   mentorPostId: number,
-): Promise<AvailableMatch[]> {
-  const response = await http.get<{ data: AvailableMatch[] }>(
+): Promise<{ matches: AvailableMatch[]; meta: AvailableMatchesMeta | null }> {
+  const response = await http.get<{ data: AvailableMatch[]; meta?: AvailableMatchesMeta }>(
     `/peer-learning/posts/${mentorPostId}/available-matches`,
+  )
+
+  return { matches: response.data.data, meta: response.data.meta ?? null }
+}
+
+export async function fetchLearnerMatches(): Promise<LearnerMatch[]> {
+  const response = await http.get<{ data: LearnerMatch[] }>(
+    '/peer-learning/my-matches',
+  )
+
+  return response.data.data
+}
+
+export async function fetchMentorAcceptedMatches(): Promise<AvailableMatch[]> {
+  const response = await http.get<{ data: AvailableMatch[] }>(
+    '/peer-learning/mentor/accepted-matches',
   )
 
   return response.data.data

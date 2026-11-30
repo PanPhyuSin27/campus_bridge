@@ -401,6 +401,14 @@ Route::prefix('v1')->group(function () {
                 PeerLearningMatchController::class,
                 'incoming',
             ]);
+            Route::get('my-matches', [
+                PeerLearningMatchController::class,
+                'learnerMatches',
+            ]);
+            Route::get('mentor/accepted-matches', [
+                PeerLearningMatchController::class,
+                'mentorAcceptedMatches',
+            ]);
             Route::post('matches/{match}/accept', [
                 PeerLearningMatchController::class,
                 'accept',

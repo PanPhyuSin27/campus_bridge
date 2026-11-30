@@ -69,15 +69,26 @@
             :disabled="isPending"
             @click="onCancel(booking.id)"
           >
-            Cancel
+            {{ booking.status === 'pending' ? 'Withdraw' : 'Cancel' }}
           </BaseButton>
           <BaseButton
             v-if="booking.status === 'confirmed'"
             size="sm"
-            :disabled="isPending"
-            @click="onComplete(booking.id)"
+            :disabled="isPending || !canComplete(booking)"
+            :title="completeTitle(booking)"
+            @click="onComplete(booking)"
           >
             Complete
+          </BaseButton>
+          <BaseButton
+            v-if="canReschedule(booking)"
+            size="sm"
+            variant="outline"
+            :disabled="isPending"
+            @click="onReschedule(booking)"
+          >
+            <CalendarPlus :size="15" aria-hidden="true" />
+            Reschedule
           </BaseButton>
 
           <a
@@ -98,16 +109,22 @@
             {{ booking.location_or_link }}
           </span>
         </div>
+
+        <p v-if="booking.status === 'confirmed'" class="completion-hint">
+          <Clock3 :size="13" aria-hidden="true" />
+          {{ completionHint(booking) }}
+        </p>
       </li>
     </ul>
   </BaseCard>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   CalendarCheck,
   CalendarDays,
+  CalendarPlus,
   Clock3,
   MapPin,
   RotateCcw,
@@ -120,13 +137,37 @@ import {
   useMentorBookings,
   useCancelBooking,
   useCompleteBooking,
+  useMentorAcceptedMatches,
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
 
+const emit = defineEmits<{ (e: 'reschedule', mentorPostId: number): void }>()
+
 const query = useMentorBookings()
 const cancel = useCancelBooking()
 const complete = useCompleteBooking()
+
+/**
+ * Completing a booking also closes the match. Subscribing to that query here
+ * refreshes the accepted learners list (and the match surface on this page)
+ * as soon as the completion succeeds.
+ */
+useMentorAcceptedMatches()
+
+/**
+ * A cancelled or declined proposal is reschedulable: the accepted match no
+ * longer blocks scheduling, so the mentor can propose a new time for it.
+ */
+function canReschedule(booking: MentoringBooking): boolean {
+  return (booking.status === 'cancelled' || booking.status === 'rejected')
+    && booking.mentor_post !== null
+}
+
+function onReschedule(booking: MentoringBooking) {
+  if (booking.mentor_post === null) return
+  emit('reschedule', booking.mentor_post.id)
+}
 
 const pendingId = ref<number | null>(null)
 
@@ -158,11 +199,74 @@ function formatMode(mode: string): string {
   return mode === 'in_person' ? 'In person' : 'Online'
 }
 
-function runMutation(id: number, action: 'cancel' | 'complete') {
+/**
+ * The instant a session is over: its UTC start plus its duration. API
+ * timestamps carry an explicit offset; a bare value is treated as UTC, which
+ * is what the backend stores. This must stay identical to the backend rule in
+ * MentoringBookingService::completeBooking(), which compares the session end
+ * in Asia/Yangon against now.
+ */
+function sessionEnd(booking: MentoringBooking): Date | null {
+  const raw = booking.scheduled_at.trim()
+  if (!raw) return null
+
+  // API timestamps carry an explicit offset; a bare value is treated as UTC,
+  // which is what the backend stores in scheduled_at.
+  const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(raw)
+  const start = new Date(hasOffset ? raw : `${raw.replace(' ', 'T')}Z`).getTime()
+  if (Number.isNaN(start)) return null
+
+  return new Date(start + booking.duration_minutes * 60_000)
+}
+
+/**
+ * Ticks every 15 seconds so a confirmed booking's Complete button becomes
+ * usable the moment its session ends, without a full page reload.
+ */
+const currentTime = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    currentTime.value = Date.now()
+  }, 15_000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer !== null) clearInterval(clockTimer)
+  clockTimer = null
+})
+
+function canComplete(booking: MentoringBooking): boolean {
+  const end = sessionEnd(booking)
+  return end !== null && end.getTime() <= currentTime.value
+}
+
+function completionHint(booking: MentoringBooking): string {
+  const end = sessionEnd(booking)
+  if (end === null) return 'Completion opens once the scheduled session ends.'
+
+  if (canComplete(booking)) return 'The session has ended. You can mark it as completed.'
+
+  return `Completion opens after the session ends at ${formatDateTime(end.toISOString())} (Asia/Yangon).`
+}
+
+function completeTitle(booking: MentoringBooking): string {
+  return canComplete(booking)
+    ? 'Mark this session as completed'
+    : completionHint(booking)
+}
+
+function runMutation(
+  id: number,
+  action: 'cancel' | 'complete',
+  options: { onSuccess?: () => void } = {},
+) {
   if (pendingId.value !== null) return
   pendingId.value = id
   const mutation = action === 'cancel' ? cancel : complete
   mutation.mutate(id, {
+    onSuccess: options.onSuccess,
     onSettled: () => {
       pendingId.value = null
     },
@@ -173,8 +277,16 @@ function onCancel(id: number) {
   runMutation(id, 'cancel')
 }
 
-function onComplete(id: number) {
-  runMutation(id, 'complete')
+function onComplete(booking: MentoringBooking) {
+  if (!canComplete(booking)) return
+
+  runMutation(booking.id, 'complete', {
+    onSuccess: () => {
+      // The mutation hook already invalidates the booking namespace; refetch
+      // explicitly so this section shows the new status immediately.
+      void query.refetch()
+    },
+  })
 }
 </script>
 
@@ -347,6 +459,15 @@ function onComplete(id: number) {
   margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid #f0ecfa;
+}
+
+.completion-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .join-link {

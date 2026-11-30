@@ -96,6 +96,31 @@ class MentoringBookingController extends Controller
     }
 
     /**
+     * Reveal the private meeting link / place for a booking.
+     *
+     * The mentor always sees it. The learner only sees it once the booking is
+     * confirmed. Cancelled and rejected proposals never expose it. This is the
+     * only entry point that emits the link, so the list endpoints cannot leak
+     * it by accident.
+     */
+    public function meetingLink(Request $request, MentoringBooking $booking): JsonResponse
+    {
+        $userId = (int) $request->user()->getAuthIdentifier();
+
+        $booking = $this->service->getMeetingLink($userId, $booking->id);
+
+        return response()->json([
+            'data' => [
+                'booking_id' => (int) $booking->id,
+                'status' => $booking->status,
+                'mode' => $booking->mode,
+                'location_or_link' => $booking->location_or_link,
+                'notes' => $booking->notes,
+            ],
+        ]);
+    }
+
+    /**
      * Learner confirms their pending booking.
      */
     public function confirm(Request $request, MentoringBooking $booking): JsonResponse
@@ -162,6 +187,13 @@ class MentoringBookingController extends Controller
 
         return response()->json([
             'data' => $matches,
+            'meta' => [
+                'mentor_post_id' => $mentorPostId,
+                'availability_slots' => $this->service->getAvailabilitySlotsForPost(
+                    $mentorUserId,
+                    $mentorPostId
+                ),
+            ],
         ]);
     }
 }

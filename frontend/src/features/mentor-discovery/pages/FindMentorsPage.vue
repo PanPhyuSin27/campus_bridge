@@ -189,6 +189,14 @@ function closePost(): void {
   postDialog.value?.close()
 }
 
+/**
+ * Recommendation context only applies to posts actually offered as compatible
+ * for the learner's request. A post opened from an ordinary profile browse
+ * still uses the recommendation context, so the request is anchored to the
+ * learning request; everything else goes through the direct-request path.
+ */
+const postRecommendationRequestId = computed(() => recommendationRequestId.value)
+
 function closeOnBackdrop(
   event: MouseEvent,
   dialog: HTMLDialogElement | null,
@@ -413,7 +421,7 @@ function closeOnBackdrop(
         >
           <PublicMentorPostDetails
             :post-id="selectedPostId"
-            :recommendation-request-id="recommendationRequestId"
+            :recommendation-request-id="postRecommendationRequestId"
             @close="closePost"
           />
         </div>

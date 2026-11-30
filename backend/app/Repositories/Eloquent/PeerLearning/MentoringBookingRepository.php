@@ -72,6 +72,66 @@ class MentoringBookingRepository implements MentoringBookingRepositoryInterface
             ->get();
     }
 
+    /**
+     * Bookings the learner should see in their list: everything still open plus
+     * the most recent closed ones. Without the closed rows a cancelled or
+     * declined session silently disappears and the learner cannot tell what
+     * happened to it, nor reschedule through their Matched Mentors page.
+     */
+    public function learnerBookingList(int $learnerId, int $closedLimit = 20): Collection
+    {
+        $open = $this->activeBookingsForLearner($learnerId);
+
+        $closed = $this->model
+            ->newQuery()
+            ->whereIn('status', ['cancelled', 'rejected', 'completed', 'no_show'])
+            ->whereHas(
+                'peerLearningMatch.peerLearningRequest',
+                fn ($query) => $query->where('learner_id', $learnerId)
+            )
+            ->with([
+                'peerLearningMatch.peerLearningRequest.learner',
+                'peerLearningMatch.mentorPost',
+                'peerLearningMatch.mentorProfile.user',
+            ])
+            ->latest('scheduled_at')
+            ->limit($closedLimit)
+            ->get();
+
+        // Collection::concat() re-indexes by the models' string keys and would
+        // let one booking overwrite another. merge() appends instead.
+        return $closed->merge($open)->values();
+    }
+
+    /**
+     * Mentor-facing list: open bookings plus the most recent closed ones, so a
+     * declined or completed session stays visible as history.
+     */
+    public function mentorBookingList(int $mentorUserId, int $closedLimit = 20): Collection
+    {
+        $open = $this->activeBookingsForMentor($mentorUserId);
+
+        $closed = $this->model
+            ->newQuery()
+            ->whereIn('status', ['cancelled', 'rejected', 'completed', 'no_show'])
+            ->whereHas(
+                'peerLearningMatch.mentorProfile',
+                fn ($query) => $query->where('user_id', $mentorUserId)
+            )
+            ->with([
+                'peerLearningMatch.peerLearningRequest.learner',
+                'peerLearningMatch.mentorPost',
+                'peerLearningMatch.mentorProfile.user',
+            ])
+            ->latest('scheduled_at')
+            ->limit($closedLimit)
+            ->get();
+
+        // Collection::concat() re-indexes by the models' string keys and would
+        // let one booking overwrite another. merge() appends instead.
+        return $closed->merge($open)->values();
+    }
+
     public function activeBookingsForMentor(int $mentorUserId): Collection
     {
         return $this->model

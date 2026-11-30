@@ -77,7 +77,7 @@
                 :disabled="isPending"
                 @click="onConfirm(booking.id)"
               >
-                Confirm
+                {{ pendingId === booking.id ? 'Confirming...' : 'Confirm' }}
               </BaseButton>
               <BaseButton
                 size="sm"
@@ -117,6 +117,10 @@
               <MapPin :size="15" aria-hidden="true" />
               {{ booking.location_or_link }}
             </span>
+
+            <p v-if="closedHint(booking.status)" class="closed-hint">
+              {{ closedHint(booking.status) }}
+            </p>
           </div>
         </li>
       </ul>
@@ -144,7 +148,7 @@ import {
   useCancelBooking,
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
-import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
+import type { BookingStatus, MentoringBooking } from '../interfaces/mentoringBooking.interface'
 
 const query = useLearnerBookings()
 const confirm = useConfirmBooking()
@@ -179,6 +183,22 @@ function formatDateTime(value: string): string {
 
 function formatMode(mode: string): string {
   return mode === 'in_person' ? 'In person' : 'Online'
+}
+
+/** Explains why a closed booking shows no actions. */
+function closedHint(status: BookingStatus): string {
+  switch (status) {
+    case 'rejected':
+      return 'This proposal was declined. Your mentor can propose a new time from Matched Mentors.'
+    case 'cancelled':
+      return 'This session was cancelled. Your mentor can propose a new time from Matched Mentors.'
+    case 'completed':
+      return 'This session is complete.'
+    case 'no_show':
+      return 'This session was marked as a no-show.'
+    default:
+      return ''
+  }
 }
 
 function runMutation(
@@ -409,6 +429,13 @@ function onCancel(id: number) {
   color: var(--text);
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+
+.closed-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 @media (max-width: 760px) {

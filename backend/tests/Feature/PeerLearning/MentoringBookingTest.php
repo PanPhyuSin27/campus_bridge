@@ -770,6 +770,103 @@ class MentoringBookingTest extends TestCase
         $this->assertNotContains($bookedMatch->id, $returnedIds);
     }
 
+    public function test_accepted_learners_surface_returns_a_single_data_wrapper(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 3]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student(['name' => 'Accepted Learner']);
+        $match = $this->acceptedMatch($post, $learner);
+
+        $response = $this->actingAs($mentor)
+            ->getJson('/api/v1/peer-learning/mentor/accepted-matches')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $match->id)
+            ->assertJsonPath('data.0.mentor_post_id', $post->id)
+            ->assertJsonPath('data.0.mentor_post.title', $post->title)
+            ->assertJsonPath('data.0.peer_learning_request.learner.name', 'Accepted Learner');
+
+        // A resource collection would produce data.data and break the client.
+        $this->assertArrayNotHasKey('data', $response->json('data.0'));
+    }
+
+    public function test_available_matches_exposes_the_post_availability_windows(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 3]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $this->acceptedMatch($post, $this->student());
+
+        $this->actingAs($mentor)
+            ->getJson("/api/v1/peer-learning/posts/{$post->id}/available-matches")
+            ->assertOk()
+            ->assertJsonPath('meta.mentor_post_id', $post->id)
+            ->assertJsonCount(1, 'meta.availability_slots')
+            ->assertJsonPath('meta.availability_slots.0.start_date', $this->date(10));
+    }
+
+    public function test_closed_learner_bookings_remain_visible_as_history(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $match = $this->acceptedMatch($post, $learner);
+
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertStatus(201);
+
+        $booking = MentoringBooking::query()->firstOrFail();
+        $this->actingAs($learner)
+            ->postJson("/api/v1/peer-learning/bookings/{$booking->id}/reject")
+            ->assertOk();
+
+        // A declined proposal must not silently disappear from the learner's page.
+        $this->actingAs($learner)
+            ->getJson('/api/v1/peer-learning/my-bookings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'rejected');
+
+        // The match is free again, so the mentor can see it as schedulable.
+        $this->actingAs($mentor)
+            ->getJson("/api/v1/peer-learning/posts/{$post->id}/available-matches")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_closed_bookings_and_open_bookings_are_both_returned(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 3]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+
+        foreach ([['status' => 'cancelled'], ['status' => 'pending']] as $state) {
+            $match = $this->acceptedMatch($post, $learner);
+            MentoringBooking::query()->create([
+                'peer_learning_match_id' => $match->id,
+                'scheduled_at' => $this->date(10).' 04:10:00',
+                'duration_minutes' => 45,
+                'mode' => 'online',
+                'location_or_link' => 'https://meet.google.com/example',
+                'status' => $state['status'],
+            ]);
+        }
+
+        // A closed booking must not swallow the open one (or vice versa) through
+        // a key collision when the two lists are combined.
+        $this->actingAs($learner)
+            ->getJson('/api/v1/peer-learning/my-bookings')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    }
+
     public function test_pending_learner_booking_list_hides_meeting_link(): void
     {
         [$mentor, $profile] = $this->mentor();
