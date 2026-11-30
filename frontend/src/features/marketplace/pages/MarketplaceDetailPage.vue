@@ -393,9 +393,11 @@ async function deleteListing() {
 }
 
 .main-image img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: center;
 }
 
 .image-placeholder {
@@ -413,8 +415,10 @@ async function deleteListing() {
 }
 
 .thumbnail-button {
+  display: grid;
   width: 75px;
   height: 75px;
+  place-items: center;
   overflow: hidden;
   padding: 3px;
   border: 2px solid transparent;
@@ -428,10 +432,12 @@ async function deleteListing() {
 }
 
 .thumbnail-button img {
+  display: block;
   width: 100%;
   height: 100%;
   border-radius: 5px;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 /* Listing Information */

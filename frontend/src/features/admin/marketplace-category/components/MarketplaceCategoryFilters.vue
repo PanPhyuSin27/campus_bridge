@@ -7,19 +7,11 @@ defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  search: []
 }>()
-
-function handleSearch() {
-  emit('search')
-}
 </script>
 
 <template>
-  <form
-    class="search-form"
-    @submit.prevent="handleSearch"
-  >
+  <div class="search-form">
     <div class="search-input-wrapper">
       <Search :size="17" />
 
@@ -30,14 +22,7 @@ function handleSearch() {
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       />
     </div>
-
-    <button
-      type="submit"
-      class="search-button"
-    >
-      Search
-    </button>
-  </form>
+  </div>
 </template>
 
 <style scoped>
@@ -82,25 +67,6 @@ function handleSearch() {
   color: #aaa3b8;
 }
 
-.search-button {
-  flex-shrink: 0;
-  height: 39px;
-  padding: 0 18px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fff;
-  color: #7138e5;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.search-button:hover {
-  border-color: #8233f4;
-  background: #f8f5ff;
-}
-
 @media (max-width: 640px) {
   .search-form {
     width: 100%;
@@ -109,10 +75,6 @@ function handleSearch() {
   .search-input-wrapper {
     width: auto;
     flex: 1;
-  }
-
-  .search-button {
-    padding: 0 14px;
   }
 }
 </style>

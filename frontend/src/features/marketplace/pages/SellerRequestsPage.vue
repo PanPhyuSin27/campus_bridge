@@ -389,7 +389,14 @@ function deleteListing(listing: MarketplaceListing) {
 
 .seller-panel {
   display: grid;
-  gap: 20px;
+  gap: 14px;
+}
+
+.seller-panel.base-card--padded {
+  padding: 16px;
+  border-color: #e7e5ed;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgb(25 20 45 / 5%);
 }
 
 .listings-toolbar {
@@ -493,9 +500,9 @@ function deleteListing(listing: MarketplaceListing) {
 
 .listing-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
-  gap: 20px;
+  gap: 12px;
 }
 
 .listing-view-dropdown {
@@ -575,7 +582,13 @@ function deleteListing(listing: MarketplaceListing) {
   padding: 0;
 }
 
-@media (max-width: 1050px) {
+@media (max-width: 1100px) {
+  .listing-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
   .listing-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -608,9 +621,6 @@ function deleteListing(listing: MarketplaceListing) {
     min-width: 0;
   }
 
-  .listing-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 760px) {

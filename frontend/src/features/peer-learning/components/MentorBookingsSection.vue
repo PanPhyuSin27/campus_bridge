@@ -140,6 +140,7 @@ import {
   useMentorAcceptedMatches,
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import { sortBookingsByLatestActivity } from '../utils/sortBookingsByLatestActivity'
 import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
 
 const emit = defineEmits<{ (e: 'reschedule', mentorPostId: number): void }>()
@@ -171,7 +172,9 @@ function onReschedule(booking: MentoringBooking) {
 
 const pendingId = ref<number | null>(null)
 
-const bookings = computed<MentoringBooking[]>(() => query.data.value ?? [])
+const bookings = computed<MentoringBooking[]>(() =>
+  sortBookingsByLatestActivity(query.data.value ?? []),
+)
 const loading = computed(() => query.isPending.value)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)

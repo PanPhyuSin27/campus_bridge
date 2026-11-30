@@ -377,8 +377,7 @@ watch(
 
 .main-image {
   display: grid;
-  min-height: 250px;
-  max-height: 390px;
+  height: 360px;
   place-items: center;
   overflow: hidden;
   padding: 12px;
@@ -390,8 +389,9 @@ watch(
 .main-image img {
   display: block;
   width: 100%;
-  max-height: 360px;
+  height: 100%;
   object-fit: contain;
+  object-position: center;
 }
 
 .image-placeholder {
@@ -489,9 +489,11 @@ watch(
 }
 
 .thumbnail-list img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: center;
 }
 
 .details-copy {
@@ -628,12 +630,11 @@ watch(
   }
 
   .main-image {
-    min-height: 190px;
-    max-height: 280px;
+    height: 250px;
   }
 
   .main-image img {
-    max-height: 250px;
+    height: 100%;
   }
 
   .details-actions {

@@ -9,12 +9,12 @@ import {
   ListOrdered,
 } from '@lucide/vue'
 
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
-import { usePageMessage } from '@/composables/usePageMessage'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+
+import { useToast } from '@/composables/useToast'
 
 import YearLevelForm from '../components/year-levels/YearLevelForm.vue'
 import YearLevelTable from '../components/year-levels/YearLevelTable.vue'
@@ -37,6 +37,12 @@ import type {
 } from '../interfaces/yearLevel.interface'
 
 // ==========================================
+// TOAST
+// ==========================================
+
+const toast = useToast()
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -49,16 +55,17 @@ const editingId = ref<number | null>(null)
 // Keep the original record to identify an existing Final Year.
 const editingYearLevel = ref<YearLevel | null>(null)
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<YearLevelFormData>(
   getEmptyYearLevelForm(),
 )
+
+// ==========================================
+// DELETE CONFIRMATION DIALOG
+// ==========================================
+
+const showDeleteDialog = ref(false)
+
+const selectedYearLevel = ref<YearLevel | null>(null)
 
 // ==========================================
 // TANSTACK QUERY
@@ -96,7 +103,7 @@ const loading = computed(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load year levels.',
@@ -116,6 +123,10 @@ const saving = computed(
   () =>
     createYearLevel.isPending.value ||
     updateYearLevel.isPending.value,
+)
+
+const deleting = computed(
+  () => deleteYearLevelMutation.isPending.value,
 )
 
 // ==========================================
@@ -162,8 +173,6 @@ function openCreateModal() {
 
   formData.value = getEmptyYearLevelForm()
 
-  clearMessages()
-
   showModal.value = true
 }
 
@@ -179,8 +188,6 @@ function openEditModal(yearLevel: YearLevel) {
     name: yearLevel.name,
     sort_order: yearLevel.sort_order,
   }
-
-  clearMessages()
 
   showModal.value = true
 }
@@ -204,12 +211,10 @@ function closeModal() {
 // ==========================================
 
 async function submitForm() {
-  clearError()
-
   const name = formData.value.name.trim()
 
   if (!name) {
-    showError('Please enter a year level name.')
+    toast.warning('Please enter a year level name.')
     return
   }
 
@@ -240,11 +245,11 @@ async function submitForm() {
         data: payload,
       })
 
-      showSuccess('Year level updated successfully.')
+      toast.success('Year level updated successfully.')
     } else {
       await createYearLevel.mutateAsync(payload)
 
-      showSuccess('Year level created successfully.')
+      toast.success('Year level created successfully.')
     }
 
     showModal.value = false
@@ -257,7 +262,7 @@ async function submitForm() {
   } catch (error: unknown) {
     console.error('Failed to save year level:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save year level. Please try again.',
@@ -266,26 +271,47 @@ async function submitForm() {
 }
 
 // ==========================================
-// DELETE
+// OPEN DELETE CONFIRMATION
 // ==========================================
 
-async function handleDelete(yearLevel: YearLevel) {
-  const confirmed = window.confirm(
-    `Are you sure you want to delete "${yearLevel.name}"?`,
-  )
+function openDeleteDialog(yearLevel: YearLevel) {
+  selectedYearLevel.value = yearLevel
+  showDeleteDialog.value = true
+}
 
-  if (!confirmed) return
+// ==========================================
+// CANCEL DELETE
+// ==========================================
 
-  clearMessages()
+function cancelDelete() {
+  if (deleting.value) return
+
+  showDeleteDialog.value = false
+  selectedYearLevel.value = null
+}
+
+// ==========================================
+// CONFIRM DELETE
+// ==========================================
+
+async function confirmDelete() {
+  if (!selectedYearLevel.value || deleting.value) return
+
+  const yearLevel = selectedYearLevel.value
 
   const wasLastItem =
     yearLevels.value.length === 1 &&
     currentPage.value > 1
 
   try {
-    await deleteYearLevelMutation.mutateAsync(yearLevel.id)
+    await deleteYearLevelMutation.mutateAsync(
+      yearLevel.id,
+    )
 
-    showSuccess('Year level deleted successfully.')
+    toast.success('Year level deleted successfully.')
+
+    showDeleteDialog.value = false
+    selectedYearLevel.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -293,7 +319,7 @@ async function handleDelete(yearLevel: YearLevel) {
   } catch (error: unknown) {
     console.error('Failed to delete year level:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete year level.',
@@ -305,10 +331,10 @@ async function handleDelete(yearLevel: YearLevel) {
 // SEARCH
 // ==========================================
 
-function handleSearch() {
-  clearError()
+// Automatically reset pagination when search changes.
+watch(search, () => {
   currentPage.value = 1
-}
+})
 
 // ==========================================
 // PAGINATION
@@ -328,12 +354,7 @@ function handlePageChange(page: number) {
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Year Levels</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- GLOBAL PAGE MESSAGE -->
-    <BasePageMessage />
 
     <!-- STATISTICS -->
     <section class="stats-grid">
@@ -403,10 +424,7 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -416,15 +434,7 @@ function handlePageChange(page: number) {
             placeholder="Search year level..."
           />
         </div>
-
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <!-- TABLE -->
       <YearLevelTable
@@ -432,7 +442,7 @@ function handlePageChange(page: number) {
         :loading="loading"
         :pagination="pagination"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteDialog"
         @page="handlePageChange"
       />
 
@@ -454,6 +464,21 @@ function handlePageChange(page: number) {
         @cancel="closeModal"
       />
     </BaseModal>
+
+    <!-- DELETE CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showDeleteDialog"
+      title="Delete Year Level"
+      :message="
+        `Are you sure you want to delete '${selectedYearLevel?.name ?? 'this year level'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Year Level"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="confirmDelete"
+      @cancel="cancelDelete"
+    />
 
   </section>
 </template>
@@ -630,10 +655,6 @@ function handlePageChange(page: number) {
 
 .search-input-wrapper input::placeholder {
   color: #aaa3b8;
-}
-
-.search-button {
-  flex-shrink: 0;
 }
 
 /* RESPONSIVE */

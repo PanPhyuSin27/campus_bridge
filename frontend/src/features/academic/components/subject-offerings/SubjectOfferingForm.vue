@@ -39,11 +39,13 @@ const props = withDefaults(
     loading?: boolean
     submitLabel?: string
     lockedSubject?: SubjectDraftDisplay | null
+    lockYearLevel?: boolean
   }>(),
   {
     loading: false,
     submitLabel: 'Save Subject Offering',
     lockedSubject: null,
+    lockYearLevel: false,
   },
 )
 
@@ -194,6 +196,7 @@ function handleSubmit() {
   console.log('1. Submit button clicked')
   console.log('Form Data:', formData.value)
   console.log('Locked Subject:', props.lockedSubject)
+  console.log('Locked Year Level:', props.lockYearLevel)
 
   if (!formData.value.academic_year_id) {
     alert('Please select an Academic Year.')
@@ -265,7 +268,25 @@ function handleSubmit() {
         Year Level <span class="required">*</span>
       </label>
 
+      <!-- READONLY YEAR LEVEL (SECOND OFFERING ONWARD) -->
+      <input
+        v-if="props.lockYearLevel"
+        id="subject-offering-year-level"
+        :value="
+          yearLevels.find(
+            (yearLevel) =>
+              yearLevel.id === formData.year_level_id,
+          )?.name ?? 'Selected Year Level'
+        "
+        class="form-input readonly-input"
+        type="text"
+        readonly
+        required
+      />
+
+      <!-- NORMAL YEAR LEVEL DROPDOWN (FIRST OFFERING) -->
       <select
+        v-else
         id="subject-offering-year-level"
         v-model.number="formData.year_level_id"
         class="form-input"

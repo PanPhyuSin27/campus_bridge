@@ -9,14 +9,12 @@ import {
   Code,
 } from '@lucide/vue'
 
-// import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseBackButton from '@/components/ui/BaseBackButton.vue'
-import BaseButton from '../../../components/ui/BaseButton.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePageMessage from '@/components/ui/BasePageMessage.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
-import { usePageMessage } from '@/composables/usePageMessage'
+import { useToast } from '@/composables/useToast'
 
 import MajorForm from '../components/majors/MajorForm.vue'
 import MajorTable from '../components/majors/MajorTable.vue'
@@ -38,6 +36,12 @@ import type {
 } from '../interfaces/major.interface'
 
 // ==========================================
+// TOAST
+// ==========================================
+
+const toast = useToast()
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -47,16 +51,25 @@ const currentPage = ref(1)
 const showModal = ref(false)
 const editingId = ref<number | null>(null)
 
-const {
-  showSuccess,
-  showError,
-  clearError,
-  clearMessages,
-} = usePageMessage()
-
 const formData = ref<MajorFormData>(
   getEmptyMajorForm(),
 )
+
+// ==========================================
+// DELETE CONFIRMATION DIALOG
+// ==========================================
+
+const showDeleteDialog = ref(false)
+
+const selectedMajor = ref<Major | null>(null)
+
+// ==========================================
+// SEARCH WATCHER
+// ==========================================
+
+watch(search, () => {
+  currentPage.value = 1
+})
 
 // ==========================================
 // TANSTACK QUERY
@@ -99,7 +112,7 @@ const loading = computed(
 
 watch(error, (queryError) => {
   if (queryError) {
-    showError(
+    toast.error(
       queryError instanceof Error
         ? queryError.message
         : 'Unable to load majors.',
@@ -121,6 +134,10 @@ const saving = computed(
     updateMajor.isPending.value,
 )
 
+const deleting = computed(
+  () => deleteMajor.isPending.value,
+)
+
 // ==========================================
 // COMPUTED
 // ==========================================
@@ -139,8 +156,6 @@ function openCreateModal() {
   editingId.value = null
   formData.value = getEmptyMajorForm()
 
-  clearMessages()
-
   showModal.value = true
 }
 
@@ -155,8 +170,6 @@ function openEditModal(major: Major) {
     code: major.code,
     name: major.name,
   }
-
-  clearMessages()
 
   showModal.value = true
 }
@@ -178,25 +191,23 @@ function closeModal() {
 // ==========================================
 
 async function submitForm(data: MajorFormData) {
-  clearError()
-
   const code = data.code.trim()
   const name = data.name.trim()
 
   if (!code || !name) {
-    showError('Please complete all required fields.')
+    toast.warning('Please complete all required fields.')
     return
   }
 
   if (code.length > 10) {
-    showError(
+    toast.warning(
       'Major code cannot exceed 10 characters.',
     )
     return
   }
 
   if (name.length > 100) {
-    showError(
+    toast.warning(
       'Major name cannot exceed 100 characters.',
     )
     return
@@ -214,11 +225,11 @@ async function submitForm(data: MajorFormData) {
         data: payload,
       })
 
-      showSuccess('Major updated successfully.')
+      toast.success('Major updated successfully.')
     } else {
       await createMajor.mutateAsync(payload)
 
-      showSuccess('Major created successfully.')
+      toast.success('Major created successfully.')
     }
 
     showModal.value = false
@@ -229,7 +240,7 @@ async function submitForm(data: MajorFormData) {
   } catch (error: unknown) {
     console.error('Failed to save major:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to save major. Please try again.',
@@ -238,17 +249,33 @@ async function submitForm(data: MajorFormData) {
 }
 
 // ==========================================
-// DELETE
+// OPEN DELETE CONFIRMATION
 // ==========================================
 
-async function handleDelete(major: Major) {
-  const confirmed = window.confirm(
-    `Are you sure you want to delete "${major.name}"?`,
-  )
+function openDeleteDialog(major: Major) {
+  selectedMajor.value = major
+  showDeleteDialog.value = true
+}
 
-  if (!confirmed) return
+// ==========================================
+// CANCEL DELETE
+// ==========================================
 
-  clearMessages()
+function cancelDelete() {
+  if (deleting.value) return
+
+  showDeleteDialog.value = false
+  selectedMajor.value = null
+}
+
+// ==========================================
+// CONFIRM DELETE
+// ==========================================
+
+async function confirmDelete() {
+  if (!selectedMajor.value || deleting.value) return
+
+  const major = selectedMajor.value
 
   const wasLastItem =
     majors.value.length === 1 &&
@@ -257,7 +284,10 @@ async function handleDelete(major: Major) {
   try {
     await deleteMajor.mutateAsync(major.id)
 
-    showSuccess('Major deleted successfully.')
+    toast.success('Major deleted successfully.')
+
+    showDeleteDialog.value = false
+    selectedMajor.value = null
 
     if (wasLastItem) {
       currentPage.value -= 1
@@ -265,21 +295,12 @@ async function handleDelete(major: Major) {
   } catch (error: unknown) {
     console.error('Failed to delete major:', error)
 
-    showError(
+    toast.error(
       error instanceof Error
         ? error.message
         : 'Unable to delete major.',
     )
   }
-}
-
-// ==========================================
-// SEARCH
-// ==========================================
-
-function handleSearch() {
-  clearError()
-  currentPage.value = 1
 }
 
 // ==========================================
@@ -300,12 +321,7 @@ function handlePageChange(page: number) {
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
         <h1>Majors</h1>
       </div>
-
-      <BaseBackButton to="/admin/academics" />
     </header>
-
-    <!-- GLOBAL SUCCESS / ERROR MESSAGE -->
-    <BasePageMessage />
 
     <!-- STATISTICS -->
     <section class="stats-grid">
@@ -379,10 +395,8 @@ function handlePageChange(page: number) {
       </div>
 
       <!-- SEARCH -->
-      <form
-        class="search-form"
-        @submit.prevent="handleSearch"
-      >
+      <div class="search-form">
+
         <div class="search-input-wrapper">
           <Search :size="17" />
 
@@ -393,14 +407,7 @@ function handlePageChange(page: number) {
           />
         </div>
 
-        <BaseButton
-          type="submit"
-          variant="outline"
-          class="search-button"
-        >
-          Search
-        </BaseButton>
-      </form>
+      </div>
 
       <!-- TABLE -->
       <MajorTable
@@ -408,7 +415,7 @@ function handlePageChange(page: number) {
         :loading="loading"
         :pagination="pagination"
         @edit="openEditModal"
-        @delete="handleDelete"
+        @delete="openDeleteDialog"
         @page="handlePageChange"
       />
 
@@ -428,6 +435,21 @@ function handlePageChange(page: number) {
       />
     </BaseModal>
 
+    <!-- DELETE CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showDeleteDialog"
+      title="Delete Major"
+      :message="
+        `Are you sure you want to delete '${selectedMajor?.name ?? 'this major'}'? This action cannot be undone.`
+      "
+      confirm-label="Delete Major"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="deleting"
+      @confirm="confirmDelete"
+      @cancel="cancelDelete"
+    />
+
   </section>
 </template>
 
@@ -438,7 +460,7 @@ function handlePageChange(page: number) {
   color: #302744;
 }
 
-/* PAGE HEADER - SAME AS ADMIN STUDENT VIEW */
+/* PAGE HEADER */
 
 .page-header {
   display: flex;
@@ -605,10 +627,6 @@ function handlePageChange(page: number) {
   color: #aaa3b8;
 }
 
-.search-button {
-  flex-shrink: 0;
-}
-
 /* RESPONSIVE */
 
 @media (max-width: 900px) {
@@ -619,8 +637,8 @@ function handlePageChange(page: number) {
 
 @media (max-width: 640px) {
   .page-header {
-  flex-wrap: wrap;
-}
+    flex-wrap: wrap;
+  }
 
   .stats-grid {
     grid-template-columns: 1fr;

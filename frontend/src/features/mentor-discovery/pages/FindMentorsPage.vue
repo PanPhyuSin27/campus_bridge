@@ -177,6 +177,7 @@ function closeProfile(): void {
 }
 
 async function openPost(postId: number): Promise<void> {
+  closeProfile()
   selectedPostId.value = postId
   await nextTick()
 
