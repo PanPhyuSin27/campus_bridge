@@ -24,6 +24,23 @@ class AuthUserResource extends JsonResource
                 'studentProfile',
                 fn () => $this->studentProfile?->bio,
             ),
+            'academic_information' => $this->whenLoaded(
+                'academicEnrollments',
+                function () {
+                    $enrollment = $this->academicEnrollments->first();
+
+                    if (! $enrollment) {
+                        return null;
+                    }
+
+                    return [
+                        'academic_year' => $enrollment->academicYear?->name,
+                        'year_level' => $enrollment->yearLevel?->name,
+                        'semester' => $enrollment->semester?->name,
+                        'major' => $enrollment->major?->name,
+                    ];
+                },
+            ),
         ];
     }
 }

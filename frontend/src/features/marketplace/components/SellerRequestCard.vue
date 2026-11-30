@@ -30,7 +30,7 @@ const {
 
 const activeLocations = computed(() =>
   (campusResponse.value?.data ?? []).filter(
-    (location) => location.is_active === true || location.is_active === 1,
+    (location) => location.is_active,
   ),
 );
 
@@ -479,7 +479,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 
 .schedule-section p {
   margin: 8px 0;
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -549,20 +549,20 @@ const isSold = computed(() => props.request.listing.status === "sold");
 
 .modal-header h2 {
   margin: 0 0 6px;
-  color: #1e293b;
+  color: var(--text);
   font-size: 21px;
 }
 
 .modal-header p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .close-button {
   border: none;
   background: transparent;
-  color: #64748b;
+  color: var(--muted);
   font-size: 28px;
   cursor: pointer;
 }
@@ -580,7 +580,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 }
 
 .form-group label {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -594,7 +594,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   background: white;
-  color: #1e293b;
+  color: var(--text);
   font: inherit;
   font-size: 13px;
 }
@@ -603,8 +603,8 @@ const isSold = computed(() => props.request.listing.status === "sold");
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px #6366f11a;
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px var(--purple)1a;
 }
 
 .form-group textarea {
@@ -635,7 +635,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 
 .cancel-modal-button {
   background: #f1f5f9;
-  color: #334155;
+  color: var(--text);
 }
 
 .submit-schedule-button {
@@ -659,7 +659,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 }
 .seller-request-card {
   padding: 20px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 14px;
   background: #ffffff;
   transition: box-shadow 0.2s ease;
@@ -691,21 +691,21 @@ const isSold = computed(() => props.request.listing.status === "sold");
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: #eef2ff;
-  color: #4f46e5;
+  background: #f2eeff;
+  color: var(--purple);
   font-size: 16px;
   font-weight: 700;
 }
 
 .request-user h3 {
   margin: 0 0 4px;
-  color: #1e293b;
+  color: var(--text);
   font-size: 14px;
 }
 
 .listing-title {
   margin: 0;
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -753,7 +753,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   padding: 13px;
   border-radius: 9px;
   background: #f8fafc;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -795,7 +795,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 
 .status-description {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 .requests-header {
@@ -812,15 +812,15 @@ const isSold = computed(() => props.request.listing.status === "sold");
 
 .requests-header p {
   margin: 0;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
 .request-count {
   padding: 7px 12px;
   border-radius: 20px;
-  background: #eef2ff;
-  color: #4f46e5;
+  background: #f2eeff;
+  color: var(--purple);
   font-size: 12px;
   font-weight: 700;
 }

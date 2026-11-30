@@ -1,3 +1,4 @@
+
 @import './base.css';
 @import './variables.css';
 
@@ -75,12 +76,6 @@ a {
   padding: var(--content-padding);
 }
 
-.breadcrumb {
-  margin-bottom: 14px;
-  color: #817d9b;
-  font-size: 12px;
-}
-
 @media (max-width: 760px) {
   .shell {
     margin-left: 0;
@@ -89,4 +84,68 @@ a {
   .content {
     padding: var(--mobile-content-padding);
   }
+}
+
+/* ==========================================
+   HIDE OUTSIDE PAGE SCROLLBARS
+========================================== */
+
+html,
+body,
+#app {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#app::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ==========================================
+   PREVENT BACKGROUND SCROLLING
+   WHEN MODAL IS OPEN
+========================================== */
+
+html.modal-open,
+body.modal-open {
+  overflow: hidden !important;
+}
+
+/* ==========================================
+   HIDE MODAL SCROLLBARS
+   KEEP CONTENT SCROLLABLE
+========================================== */
+
+.modal-overlay,
+.modal-container,
+.modal-body {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.modal-overlay::-webkit-scrollbar,
+.modal-container::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ==========================================
+   HIDE SUBJECT LIST SCROLLBAR
+========================================== */
+
+.subject-list {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.subject-list::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }

@@ -15,6 +15,12 @@ export interface AuthUser {
 
   avatar_url?: string | null;
   bio?: string | null;
+  academic_information?: {
+    academic_year: string | null;
+    year_level: string | null;
+    semester: string | null;
+    major: string | null;
+  } | null;
 }
 
 export interface LoginResponse {

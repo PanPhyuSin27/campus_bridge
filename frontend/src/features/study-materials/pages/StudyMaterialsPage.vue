@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, Download, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -25,6 +26,7 @@ import { getStudyMaterialApiErrorMessage } from '../utils/apiErrorMessage'
 import { useDebouncedSearch } from '../utils/useDebouncedSearch'
 
 const uploadDialog = ref<HTMLDialogElement | null>(null)
+const toast = useToast()
 const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
 const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
@@ -129,7 +131,7 @@ function handleUploadSubmit(payload: CreateStudyMaterialPayload): void {
   materialNotice.value = ''
   uploadMaterial(payload, {
     onSuccess: () => {
-      materialNotice.value = 'Study material uploaded successfully.'
+      toast.success('Study material uploaded successfully.')
       uploadFormKey.value += 1
       closeUploadDialog()
     },
@@ -143,12 +145,10 @@ function toggleBookmark(material: StudyMaterial): void {
   const options = {
     onSuccess: () => {
       material.is_bookmarked = !wasBookmarked
-      materialNotice.value = wasBookmarked
-        ? 'Material removed from bookmarks.'
-        : 'Material saved to bookmarks.'
+      toast.success(wasBookmarked ? 'Material removed from bookmarks.' : 'Material saved to bookmarks.')
     },
     onError: () => {
-      materialNotice.value = 'Bookmark could not be updated. Please try again.'
+      toast.error('Bookmark could not be updated. Please try again.')
     },
     onSettled: () => {
       bookmarkPendingId.value = null
@@ -180,34 +180,43 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
 function openPreview(material: StudyMaterial): void {
   void previewDialog.value?.open(material)
 }
+
+watch(
+  () => [route.query.preview, materialPage.value?.data] as const,
+  async ([previewId, materials]) => {
+    if (typeof previewId !== 'string' || !materials) return
+
+    const selectedMaterial = materials.find(
+      (material) => String(material.id) === previewId,
+    )
+    if (!selectedMaterial) return
+
+    await nextTick()
+    openPreview(selectedMaterial)
+
+    const query = { ...route.query }
+    delete query.preview
+    void router.replace({ query })
+  },
+  { immediate: true, flush: 'post' },
+)
 </script>
 
 <template>
   <section class="study-materials-page" aria-labelledby="study-materials-title">
     <PageHero
-      eyebrow="SHARE WHAT YOU KNOW"
       title="Study Materials"
       title-id="study-materials-title"
       description="Browse course resources shared by your campus community."
       :icon="BookOpen"
     />
 
-    <BaseCard as="section" padded class="materials-panel" aria-labelledby="browse-heading">
-      <div class="panel-heading">
-        <div class="heading-icon" aria-hidden="true">
-          <BookOpen :size="20" />
-        </div>
-        <div class="heading-copy">
-          <h2 id="browse-heading">Browse Materials</h2>
-          <p>Find notes, slides, and documents for your courses.</p>
-        </div>
-        <BaseButton class="upload-button" @click="openUploadDialog">
-          <Upload :size="15" aria-hidden="true" />
-          Upload Material
-        </BaseButton>
-      </div>
-
+    <BaseCard as="section" padded class="materials-panel" aria-label="Browse study materials">
       <div class="materials-toolbar" role="search" aria-label="Filter study materials">
+        <span class="materials-count">
+          <strong>{{ materialPage?.meta.total ?? materialPage?.data.length ?? 0 }}</strong>
+          {{ (materialPage?.meta.total ?? materialPage?.data.length ?? 0) === 1 ? 'material' : 'materials' }}
+        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search materials</span>
@@ -217,7 +226,8 @@ function openPreview(material: StudyMaterial): void {
             placeholder="Search titles and filenames..."
           />
         </label>
-        <div class="material-filters">
+        <div class="materials-toolbar-actions">
+          <div class="material-filters">
           <label class="filter-field">
             <span class="sr-only">Material type</span>
             <select v-model="materialType">
@@ -250,7 +260,12 @@ function openPreview(material: StudyMaterial): void {
               </option>
             </select>
           </label>
-          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          </div>
+          <BaseButton class="upload-button" @click="openUploadDialog">
+            <Upload :size="15" aria-hidden="true" />
+            Upload Material
+          </BaseButton>
         </div>
       </div>
 
@@ -375,56 +390,45 @@ function openPreview(material: StudyMaterial): void {
   font-weight: 650;
 }
 
-.panel-heading {
+.materials-toolbar {
   display: flex;
+  width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 13px;
-  min-width: 0;
-}
-
-.heading-icon {
-  display: grid;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: #7039dd;
-}
-
-.heading-copy {
-  min-width: 0;
-}
-
-.heading-copy h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 19px;
-}
-
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 13px;
+  gap: 10px;
 }
 
 .upload-button {
-  margin-left: auto;
   flex: none;
 }
 
-.materials-toolbar {
+.materials-count {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.materials-count strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.materials-toolbar-actions {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .material-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: none;
   align-items: center;
   justify-content: flex-end;
@@ -467,9 +471,10 @@ function openPreview(material: StudyMaterial): void {
 
 .search-field {
   display: flex;
-  width: min(320px, 100%);
-  min-width: 0;
-  min-height: 36px;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
+  min-height: 38px;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
@@ -574,28 +579,47 @@ function openPreview(material: StudyMaterial): void {
   font-size: 13px;
 }
 
-@media (max-width: 560px) {
-  .panel-heading {
+@media (max-width: 1000px) {
+  .materials-toolbar {
     flex-wrap: wrap;
   }
 
-  .heading-copy {
-    flex: 1;
-  }
-
-  .upload-button {
-    width: 100%;
-    margin: 4px 0 0;
-  }
-
   .search-field {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
+  }
+
+  .materials-toolbar-actions {
     width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
   }
 
   .material-filters {
-    justify-content: flex-start;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 480px) {
+  .materials-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
+  .material-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .materials-toolbar-actions > :deep(button) {
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
   .dialog-heading {
     min-height: 78px;
     padding: 14px 16px;

@@ -1,0 +1,2100 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import axios from 'axios'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  Archive,
+  Calendar,
+  Eye,
+  GraduationCap,
+  Pencil,
+  Plus,
+  Power,
+  X,
+} from '@lucide/vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
+import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
+import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
+import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
+import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
+import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
+import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
+// import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
+import {
+  useCampusLocations,
+  useMentorPost,
+  useMentorPosts,
+  useMentorProfile,
+  useMentorProfileStatus,
+  useSaveMentorPost,
+  useSaveMentorProfile,
+  useTransitionMentorPost,
+} from '../queries/useMentor'
+import type {
+  MentorAvailabilitySlot,
+  MentorPost,
+  MentorPostPayload,
+  MentorProfile,
+  MentorProfilePayload,
+  MentorTopic,
+  TeachingMode,
+} from '../interfaces/mentor.interface'
+import { useMentorPostValidation } from '../composables/useMentorPostValidation'
+import { buildDefaultAvailabilitySlot } from '../utils/availabilityDefaults'
+import {
+  getMentorApiError,
+  getMentorValidationErrors,
+} from '../utils/apiErrorMessage'
+import {
+  MENTOR_MEETING_PLATFORMS,
+  mentorPostFocusId,
+  type MentorPostValidationState,
+} from '../utils/mentorPostValidation'
+import { normalizeMaximumParticipantsInput } from '../utils/maximumParticipants'
+
+const toast = useToast()
+const route = useRoute()
+const router = useRouter()
+
+const profileQuery = useMentorProfile()
+const profile = computed(() => profileQuery.data.value ?? null)
+const profileMissing = computed(() =>
+  axios.isAxiosError(profileQuery.error.value)
+  && profileQuery.error.value.response?.status === 404,
+)
+const profileAvailable = computed(() => Boolean(profile.value))
+const hasProfileQueryError = computed(() =>
+  profileQuery.isError.value && !profileMissing.value,
+)
+const postsQuery = useMentorPosts(computed(() => profileAvailable.value))
+const viewingPostId = ref<number | null>(null)
+const postDetailsQuery = useMentorPost(viewingPostId)
+const locationsQuery = useCampusLocations()
+
+const profileSave = useSaveMentorProfile()
+const profileStatus = useMentorProfileStatus()
+const postSave = useSaveMentorPost()
+const postTransition = useTransitionMentorPost()
+
+const pageNotice = ref('')
+const profileDialog = ref<HTMLDialogElement | null>(null)
+const postDialog = ref<HTMLDialogElement | null>(null)
+const postDetailsDialog = ref<HTMLDialogElement | null>(null)
+const profileDialogMode = ref<'create' | 'edit'>('create')
+const postDialogMode = ref<'create' | 'edit'>('create')
+const activePost = ref<MentorPost | null>(null)
+const schedulePostId = ref<number | null>(null)
+const showScheduleDialog = ref(false)
+const scheduleNotice = ref('')
+const acceptedMatchesQuery = useMentorAcceptedMatches()
+const acceptedMatches = computed(() => acceptedMatchesQuery.data.value ?? [])
+
+/**
+ * Opens the scheduling dialog for one post. A post with no accepted learner
+ * who is still waiting for a session cannot be scheduled, so everything else
+ * gets an explicit, actionable notice instead of an empty dialog.
+ */
+function openSchedule(post: MentorPost) {
+  if (post.status !== 'published') {
+    scheduleNotice.value = 'Only published posts can be scheduled. Publish this post first.'
+    return
+  }
+
+  scheduleNotice.value = ''
+  const eligible = acceptedMatches.value.some((match) => match.mentor_post_id === post.id)
+  if (!eligible) {
+    scheduleNotice.value = 'No accepted learner is waiting for a session on this post yet. Accept a request first, then schedule the session.'
+    return
+  }
+
+  schedulePostId.value = post.id
+  showScheduleDialog.value = true
+}
+
+function openScheduleById(postId: number) {
+  const post = posts.value.find((item) => item.id === postId)
+  if (post) {
+    openSchedule(post)
+    return
+  }
+  schedulePostId.value = postId
+  showScheduleDialog.value = true
+}
+
+function closeSchedule() { showScheduleDialog.value = false; schedulePostId.value = null }
+
+const profileIntroduction = ref('')
+const profileExperience = ref('')
+
+const postTitle = ref('')
+const postDescription = ref('')
+const topicSource = ref<'subject_offering' | 'custom_topic'>('subject_offering')
+const subjectOfferingId = ref<number | null>(null)
+const customTopicIds = ref<number[]>([])
+const teachingMode = ref<TeachingMode>('online')
+const meetingPlatform = ref('')
+const meetingUrl = ref('')
+const campusLocationId = ref<number | null>(null)
+const maxParticipantsInput = ref('1')
+const maxParticipantsMessage = ref('')
+const maxParticipantsMessageType = ref<'warning' | 'error' | null>(null)
+const availabilitySlots = ref<MentorAvailabilitySlot[]>([])
+const formError = ref('')
+const validationAnnouncement = ref('')
+
+function getPostValidationState(): MentorPostValidationState {
+  return {
+    title: postTitle.value,
+    description: postDescription.value,
+    topicSource: topicSource.value,
+    subjectOfferingId: subjectOfferingId.value,
+    customTopicIds: customTopicIds.value,
+    teachingMode: teachingMode.value,
+    meetingPlatform: meetingPlatform.value,
+    meetingUrl: meetingUrl.value,
+    campusLocationId: campusLocationId.value,
+    maxParticipantsInput: maxParticipantsInput.value,
+    availabilitySlots: availabilitySlots.value,
+  }
+}
+
+const {
+  errors: postErrors,
+  markTouched: markPostFieldTouched,
+  validateAll: validatePostForm,
+  applyServerErrors: applyPostServerErrors,
+  reset: resetPostValidation,
+} = useMentorPostValidation(getPostValidationState)
+
+const maxParticipantsDescribedBy = computed(() => {
+  const ids = ['max-participants-hint']
+  if (maxParticipantsMessage.value) ids.push('max-participants-message')
+  if (postErrors.value.max_participants) ids.push('post-max-participants-error')
+  return ids.join(' ')
+})
+
+function slotFieldError(
+  index: number,
+  field: 'start_date' | 'end_date' | 'start_time' | 'end_time',
+): string | undefined {
+  return postErrors.value[`availability_slots.${index}.${field}`]
+}
+
+const campusLocations = computed(() => locationsQuery.data.value ?? [])
+const posts = computed(() => postsQuery.data.value ?? [])
+const postDetails = computed(() => {
+  const post = postDetailsQuery.data.value
+  return post?.id === viewingPostId.value ? post : null
+})
+const isBusy = computed(() =>
+  profileSave.isPending.value
+  || profileStatus.isPending.value
+  || postSave.isPending.value
+  || postTransition.isPending.value,
+)
+
+const profileLoading = computed(() => profileQuery.isPending.value)
+
+const postsLoading = computed(() => postsQuery.isPending.value)
+const postsHasError = computed(() => postsQuery.isError.value)
+
+watch(profile, (value) => {
+  if (!value) return
+  profileIntroduction.value = value.introduction ?? ''
+  profileExperience.value = value.experience ?? ''
+})
+
+function openProfileDialog(): void {
+  if (profile.value) {
+    profileDialogMode.value = 'edit'
+  } else {
+    profileDialogMode.value = 'create'
+    profileIntroduction.value = ''
+    profileExperience.value = ''
+  }
+  formError.value = ''
+  profileDialog.value?.showModal()
+}
+
+watch(
+  () => [
+    route.query.create_profile,
+    profileQuery.isPending.value,
+    hasProfileQueryError.value,
+  ] as const,
+  async ([createProfile, isLoadingProfile, hasError]) => {
+    if (createProfile !== '1' || isLoadingProfile || hasError) return
+
+    await nextTick()
+    openProfileDialog()
+
+    const query = { ...route.query }
+    delete query.create_profile
+    void router.replace({ query })
+  },
+  { immediate: true, flush: 'post' },
+)
+
+function closeProfileDialog(): void {
+  profileDialog.value?.close()
+}
+
+function saveProfile(): void {
+  if (profileSave.isPending.value) return
+  formError.value = ''
+  const payload: MentorProfilePayload = {
+    introduction: profileIntroduction.value.trim() || null,
+    experience: profileExperience.value.trim() || null,
+  }
+  profileSave.mutate(
+    { id: profile.value?.id, payload },
+    {
+      onSuccess: () => {
+        pageNotice.value = profileDialogMode.value === 'edit'
+          ? 'Your mentor profile was updated.'
+          : 'Your mentor profile was created.'
+        closeProfileDialog()
+      },
+      onError: (error) => {
+        formError.value = getMentorApiError(error, 'save the mentor profile')
+      },
+    },
+  )
+}
+
+function setProfileStatus(active: boolean): void {
+  profileStatus.mutate(active, {
+    onSuccess: () => {
+      pageNotice.value = active
+        ? 'Your mentor profile was reactivated.'
+        : 'Your mentor profile was deactivated.'
+    },
+    onError: (error) => {
+      pageNotice.value = ''
+      formError.value = getMentorApiError(error, 'change the mentor profile status')
+    },
+  })
+}
+
+function emptySlot(): MentorAvailabilitySlot {
+  return buildDefaultAvailabilitySlot()
+}
+
+function handleMaximumParticipantsInput(event: Event): void {
+  const input = event.currentTarget
+  if (!(input instanceof HTMLInputElement)) return
+
+  if (input.value === '-') {
+    maxParticipantsInput.value = input.value
+    return
+  }
+
+  const normalized = normalizeMaximumParticipantsInput(input.value)
+  maxParticipantsInput.value = normalized.value
+  maxParticipantsMessage.value = normalized.message
+  maxParticipantsMessageType.value = normalized.messageType
+  if (input.value !== '') input.value = normalized.value
+}
+
+function resolveMaximumParticipants(): number | null {
+  const trimmedValue = maxParticipantsInput.value.trim()
+  if (!trimmedValue) return null
+
+  const value = Number(trimmedValue)
+  if (Number.isNaN(value)) return null
+
+  if (Number.isInteger(value) && value >= 1 && value <= 30) return value
+
+  const normalized = normalizeMaximumParticipantsInput(trimmedValue)
+  maxParticipantsInput.value = normalized.value
+  maxParticipantsMessage.value = normalized.message
+  maxParticipantsMessageType.value = normalized.messageType
+
+  const adjustedValue = Number(normalized.value)
+  return Number.isInteger(adjustedValue) && adjustedValue >= 1 && adjustedValue <= 30
+    ? adjustedValue
+    : null
+}
+
+function handleMaximumParticipantsBlur(): void {
+  markPostFieldTouched('max_participants')
+}
+
+function resetPostForm(post: MentorPost | null = null): void {
+  activePost.value = post
+  postDialogMode.value = post ? 'edit' : 'create'
+  postTitle.value = post?.title ?? ''
+  postDescription.value = post?.description ?? ''
+  const savedCustomTopicIds = post?.custom_topics?.map((topic) => topic.id)
+    ?? (post?.custom_topic_id ? [post.custom_topic_id] : [])
+  topicSource.value = savedCustomTopicIds.length ? 'custom_topic' : 'subject_offering'
+  subjectOfferingId.value = post?.subject_offering_id ?? null
+  customTopicIds.value = savedCustomTopicIds
+  teachingMode.value = post?.teaching_mode ?? 'online'
+  meetingPlatform.value = post?.meeting_platform ?? ''
+  meetingUrl.value = post?.meeting_url ?? ''
+  campusLocationId.value = post?.campus_location_id ?? null
+  maxParticipantsInput.value = String(post?.max_participants ?? 1)
+  maxParticipantsMessage.value = ''
+  maxParticipantsMessageType.value = null
+  const slots = (post?.availability_slots ?? []).map((slot) => ({ ...slot }))
+  availabilitySlots.value = slots.length ? slots : [emptySlot()]
+  formError.value = ''
+  validationAnnouncement.value = ''
+  resetPostValidation()
+}
+
+function openPostDialog(post: MentorPost | null = null): void {
+  if (post?.status === 'archived') return
+  resetPostForm(post)
+  postDialog.value?.showModal()
+}
+
+function closePostDialog(): void {
+  postDialog.value?.close()
+}
+
+function openPostDetails(post: MentorPost): void {
+  viewingPostId.value = post.id
+  if (postDetailsDialog.value && !postDetailsDialog.value.open) {
+    postDetailsDialog.value.showModal()
+  }
+}
+
+function closePostDetails(): void {
+  postDetailsDialog.value?.close()
+  viewingPostId.value = null
+}
+
+function handlePostDetailsClose(): void {
+  viewingPostId.value = null
+}
+
+function editViewedPost(): void {
+  const post = postDetails.value
+  if (!post || post.status === 'archived') return
+
+  closePostDetails()
+  openPostDialog(post)
+}
+
+function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
+  if (source === topicSource.value) return
+
+  topicSource.value = source
+
+  // Switching modes is not an interaction with the newly active fields. Keep
+  // every entered value, but hide validation feedback until the user blurs a
+  // field or submits the active form again.
+  formError.value = ''
+  validationAnnouncement.value = ''
+  resetPostValidation()
+}
+
+function addSlot(): void {
+  availabilitySlots.value.push(emptySlot())
+}
+
+function removeSlot(index: number): void {
+  availabilitySlots.value.splice(index, 1)
+  markPostFieldTouched('availability_slots')
+}
+
+function announceValidationFailure(errorCount: number): void {
+  const count = Math.max(errorCount, 1)
+  validationAnnouncement.value = count === 1
+    ? 'Mentor post was not saved. 1 field needs attention.'
+    : `Mentor post was not saved. ${count} fields need attention.`
+}
+
+function isFocusableElement(element: HTMLElement): boolean {
+  if (element instanceof HTMLButtonElement
+    || element instanceof HTMLInputElement
+    || element instanceof HTMLSelectElement
+    || element instanceof HTMLTextAreaElement) {
+    return !element.disabled
+  }
+
+  return element.tabIndex >= 0
+}
+
+function focusIdCandidates(path: string): string[] {
+  const primaryId = mentorPostFocusId(path)
+  const candidates = primaryId ? [primaryId] : []
+
+  if (path === 'subject_offering_id') {
+    candidates.push(
+      'mentor-academic-year',
+      'mentor-year-level',
+      'mentor-major',
+      'mentor-semester',
+    )
+  }
+
+  return candidates
+}
+
+async function focusFirstInvalid(path: string | null): Promise<void> {
+  await nextTick()
+  if (!path) return
+
+  let scrollTarget: HTMLElement | null = null
+
+  for (const focusId of focusIdCandidates(path)) {
+    const element = document.getElementById(focusId)
+    if (!(element instanceof HTMLElement)) continue
+    if (!scrollTarget) scrollTarget = element
+    if (!isFocusableElement(element)) continue
+
+    element.focus({ preventScroll: true })
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
+
+  scrollTarget?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
+async function handlePostSaveError(error: unknown): Promise<void> {
+  const laravelErrors = getMentorValidationErrors(error)
+  if (laravelErrors) {
+    const result = applyPostServerErrors(laravelErrors)
+    const errorCount = Object.keys(result.errors).length
+    if (errorCount) {
+      announceValidationFailure(errorCount)
+      await focusFirstInvalid(result.firstInvalid)
+      return
+    }
+  }
+
+  const message = getMentorApiError(error, 'save the mentor post')
+  formError.value = message
+  toast.error(message)
+}
+
+async function savePost(): Promise<void> {
+  if (postSave.isPending.value) return
+  formError.value = ''
+  validationAnnouncement.value = ''
+
+  const capacity = resolveMaximumParticipants()
+  const validationResult = validatePostForm()
+
+  if (!validationResult.valid || capacity === null) {
+    const firstInvalid = validationResult.firstInvalid
+      ?? (capacity === null ? 'max_participants' : null)
+    announceValidationFailure(Object.keys(validationResult.errors).length)
+    await focusFirstInvalid(firstInvalid)
+    return
+  }
+
+  const selectedCustomTopicIds = Array.from(new Set(customTopicIds.value))
+  const payload: Partial<MentorPostPayload> = {
+    title: postTitle.value.trim(),
+    description: postDescription.value.trim(),
+    subject_offering_id: topicSource.value === 'subject_offering'
+      ? subjectOfferingId.value
+      : null,
+    custom_topic_id: topicSource.value === 'custom_topic'
+      ? (selectedCustomTopicIds[0] ?? null)
+      : null,
+    custom_topic_ids: topicSource.value === 'custom_topic'
+      ? selectedCustomTopicIds
+      : [],
+    teaching_mode: teachingMode.value,
+    max_participants: capacity,
+    availability_slots: availabilitySlots.value,
+  }
+
+  if (teachingMode.value === 'online' || teachingMode.value === 'both') {
+    payload.meeting_platform = meetingPlatform.value
+    payload.meeting_url = meetingUrl.value
+  } else {
+    payload.meeting_platform = null
+    payload.meeting_url = null
+  }
+  if (teachingMode.value === 'in_person' || teachingMode.value === 'both') {
+    payload.campus_location_id = campusLocationId.value
+  } else {
+    payload.campus_location_id = null
+  }
+
+  postSave.mutate(
+    {
+      id: activePost.value?.id,
+      payload: postDialogMode.value === 'create'
+        ? payload as MentorPostPayload
+        : payload,
+    },
+    {
+      onSuccess: () => {
+        toast.success(
+          postDialogMode.value === 'edit'
+            ? 'Mentor post updated successfully.'
+            : 'Mentor post created successfully.',
+        )
+        validationAnnouncement.value = ''
+        closePostDialog()
+      },
+      onError: (error) => {
+        void handlePostSaveError(error)
+      },
+    },
+  )
+}
+
+function transitionPost(post: MentorPost, action: 'publish' | 'pause' | 'resume' | 'archive'): void {
+  if (action === 'archive' && !window.confirm(
+    `Archive "${post.title}" permanently? Archived posts cannot be edited or restored.`,
+  )) return
+
+  postTransition.mutate(
+    { id: post.id, action },
+    {
+      onSuccess: () => {
+        const successMessage = action === 'publish'
+          ? 'Mentor post published successfully.'
+          : action === 'pause'
+            ? 'Mentor post paused successfully.'
+            : action === 'resume'
+              ? 'Mentor post resumed successfully.'
+              : 'Mentor post archived successfully.'
+        toast.success(successMessage)
+      },
+      onError: (error) => {
+        toast.error(getMentorApiError(error, `${action} the mentor post`))
+      },
+    },
+  )
+}
+
+function formatSlot(slot: MentorAvailabilitySlot): string {
+  if (!slot.start_date || !slot.start_time) return 'No availability'
+  const date = slot.start_date === slot.end_date
+    ? slot.start_date
+    : `${slot.start_date} to ${slot.end_date}`
+  return `${date} · ${slot.start_time}–${slot.end_time}`
+}
+
+function topicChipsFor(post: MentorPost): MentorTopic[] {
+  if (post.custom_topics?.length) return post.custom_topics
+  if (post.selected_topic) {
+    return [{
+      id: post.selected_topic.id,
+      title: post.selected_topic.title,
+      subtitle: post.selected_topic.subtitle ?? null,
+    }]
+  }
+  if (post.subject_offering_id !== null) {
+    return [{
+      id: post.subject_offering_id,
+      title: `Subject offering #${post.subject_offering_id}`,
+      subtitle: null,
+    }]
+  }
+  if (post.custom_topic_id !== null) {
+    return [{
+      id: post.custom_topic_id,
+      title: `Topic #${post.custom_topic_id}`,
+      subtitle: null,
+    }]
+  }
+  return []
+}
+
+function formatCreatedAt(value: string | null): string {
+  if (!value) return 'Not available'
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Not available'
+
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+function formatCampusLocation(post: MentorPost): string {
+  if (!post.campus_location) {
+    return post.campus_location_id
+      ? `Campus location #${post.campus_location_id}`
+      : 'Not specified'
+  }
+
+  return post.campus_location.building
+    ? `${post.campus_location.name} — ${post.campus_location.building}`
+    : post.campus_location.name
+}
+
+function profileErrorMessage(): string {
+  if (profileQuery.error.value) {
+    return getMentorApiError(profileQuery.error.value, 'load your mentor profile')
+  }
+  return 'Your mentor profile could not be loaded.'
+}
+</script>
+
+<template>
+  <section class="mentor-center" aria-labelledby="mentor-center-title">
+    <PageHero
+      title="Mentor Center"
+      title-id="mentor-center-title"
+      description="Create your mentor profile and manage the subjects, teaching modes, and availability you offer."
+      :icon="GraduationCap"
+    />
+
+    <IncomingMentorRequests />
+
+    <p v-if="scheduleNotice" class="schedule-notice" role="status">{{ scheduleNotice }}</p>
+
+    <AcceptedLearnersSection @schedule="openScheduleById" />
+
+    <MentorBookingsSection @reschedule="openScheduleById" />
+
+    <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
+
+    <p v-if="pageNotice" class="success-message" role="status">{{ pageNotice }}</p>
+
+    <BaseCard as="section" padded class="panel" aria-labelledby="profile-heading">
+      <div class="panel-heading">
+        <span class="heading-icon" aria-hidden="true"><GraduationCap :size="20" /></span>
+        <div>
+          <h2 id="profile-heading">My mentor profile</h2>
+          <p>Your mentoring identity and account status.</p>
+        </div>
+      </div>
+
+      <BaseEmptyState
+        v-if="profileLoading"
+        title="Loading mentor profile..."
+        description="Checking whether you have a mentor profile."
+      />
+
+      <div v-else-if="hasProfileQueryError" class="error-state" role="alert">
+        <strong>Mentor profile could not be loaded.</strong>
+        <p>{{ profileErrorMessage() }}</p>
+      </div>
+
+      <BaseEmptyState
+        v-else-if="profileMissing || !profile"
+        title="Become a mentor"
+        description="Create a mentor profile before adding teaching posts."
+      >
+        <template #icon><GraduationCap :size="38" /></template>
+        <template #action>
+          <BaseButton @click="openProfileDialog">
+            <Plus :size="17" aria-hidden="true" />
+            Become a Mentor
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
+      <div v-else class="profile-summary">
+        <div class="profile-copy">
+          <div class="profile-status-row">
+            <span class="status-badge" :class="{ inactive: !profile.is_active }">
+              {{ profile.is_active ? 'Active' : 'Inactive' }}
+            </span>
+          </div>
+          <h3>{{ profile.introduction || 'Mentor introduction not provided' }}</h3>
+          <p v-if="profile.experience">{{ profile.experience }}</p>
+        </div>
+        <div class="profile-actions">
+          <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openProfileDialog">
+            <Pencil :size="15" aria-hidden="true" />
+            Edit Profile
+          </BaseButton>
+          <BaseButton
+            :variant="profile.is_active ? 'danger' : 'green'"
+            size="sm"
+            :disabled="isBusy"
+            @click="setProfileStatus(!profile.is_active)"
+          >
+            <Power :size="15" aria-hidden="true" />
+            {{ profile.is_active ? 'Deactivate' : 'Reactivate' }}
+          </BaseButton>
+        </div>
+      </div>
+    </BaseCard>
+
+    <BaseCard
+      v-if="profileAvailable"
+      as="section"
+      padded
+      class="panel"
+      aria-labelledby="posts-heading"
+    >
+      <div class="posts-toolbar">
+        <div class="panel-heading">
+          <span class="heading-icon" aria-hidden="true"><Calendar :size="20" /></span>
+          <div>
+            <h2 id="posts-heading">My mentor posts</h2>
+            <p>Posts you have created for the campus community.</p>
+          </div>
+          <span v-if="posts.length" class="total-count">{{ posts.length }} total</span>
+        </div>
+        <BaseButton :disabled="isBusy" @click="openPostDialog()">
+          <Plus :size="17" aria-hidden="true" />
+          Create Mentor Post
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-if="postsLoading"
+        title="Loading mentor posts..."
+        description="Your mentor posts will appear here shortly."
+      />
+      <div v-else-if="postsHasError" class="error-state" role="alert">
+        <strong>Mentor posts could not be loaded.</strong>
+        <p>{{ getMentorApiError(postsQuery.error.value, 'load your mentor posts') }}</p>
+      </div>
+      <BaseEmptyState
+        v-else-if="posts.length === 0"
+        title="No mentor posts yet"
+        description="Create a draft post, add availability, and publish it when you are ready."
+      >
+        <template #icon><Calendar :size="38" /></template>
+        <template #action>
+          <BaseButton size="sm" @click="openPostDialog()">Create a post</BaseButton>
+        </template>
+      </BaseEmptyState>
+
+      <ul v-else class="post-list">
+        <li v-for="post in posts" :key="post.id">
+          <div class="post-card-top">
+            <div class="post-topic-chips">
+              <template v-if="topicChipsFor(post).length">
+                <span
+                  v-for="topic in topicChipsFor(post)"
+                  :key="topic.id"
+                  class="topic-chip"
+                >
+                  {{ topic.title }}
+                </span>
+              </template>
+              <span v-else class="topic-chip">Topic not selected</span>
+            </div>
+            <span class="post-status" :class="`post-status--${post.status}`">
+              {{ post.status }}
+            </span>
+          </div>
+          <div class="post-copy">
+            <h3>{{ post.title }}</h3>
+            <p>{{ post.description }}</p>
+          </div>
+          <div class="post-details">
+            <span class="post-mode">{{ post.teaching_mode.replace('_', ' ') }}</span>
+            <span class="post-capacity">Up to {{ post.max_participants }} student{{ post.max_participants === 1 ? '' : 's' }}</span>
+            <span v-if="post.availability_slots.length" class="availability-summary">
+              {{ post.availability_slots[0] ? formatSlot(post.availability_slots[0]) : 'No availability' }}
+              <template v-if="post.availability_slots.length > 1">
+                · +{{ post.availability_slots.length - 1 }} more
+              </template>
+            </span>
+            <span v-else class="availability-summary">No availability slots</span>
+          </div>
+          <div
+            v-if="post.availability_expired"
+            class="availability-warning"
+            role="status"
+          >
+            <strong>Availability expired</strong>
+            <span v-if="post.status === 'draft'">
+              Your availability has expired. Please update your availability before publishing this post.
+            </span>
+            <span v-else>
+              Your availability has expired. Please update your availability before resuming this post.
+            </span>
+          </div>
+          <div class="post-card-actions">
+            <BaseButton variant="outline" size="sm" @click="openPostDetails(post)">
+              <Eye :size="15" aria-hidden="true" />
+              View
+            </BaseButton>
+            <BaseButton size="sm" @click="openSchedule(post)">Schedule Session</BaseButton>
+            <template v-if="post.status !== 'archived'">
+            <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
+              <Pencil :size="15" aria-hidden="true" />
+              {{ post.availability_expired ? 'Edit Availability' : 'Edit' }}
+            </BaseButton>
+            <BaseButton
+              v-if="post.status === 'draft'"
+              size="sm"
+              :disabled="isBusy"
+              @click="transitionPost(post, 'publish')"
+            >
+              Publish
+            </BaseButton>
+            <BaseButton
+              v-if="post.status === 'published'"
+              variant="outline"
+              size="sm"
+              :disabled="isBusy"
+              @click="transitionPost(post, 'pause')"
+            >
+              Pause
+            </BaseButton>
+            <BaseButton
+              v-if="post.status === 'paused'"
+              size="sm"
+              :disabled="isBusy"
+              @click="transitionPost(post, 'resume')"
+            >
+              Resume
+            </BaseButton>
+            <BaseButton
+              variant="danger"
+              size="sm"
+              :disabled="isBusy"
+              @click="transitionPost(post, 'archive')"
+            >
+              <Archive :size="15" aria-hidden="true" />
+              Archive
+            </BaseButton>
+            </template>
+            <span v-else class="read-only-label">View only · Archived</span>
+          </div>
+        </li>
+      </ul>
+    </BaseCard>
+
+    <dialog
+      ref="profileDialog"
+      class="mentor-dialog"
+      aria-labelledby="mentor-profile-dialog-title"
+    >
+      <section class="dialog-shell" aria-labelledby="mentor-profile-dialog-title">
+        <header class="dialog-heading">
+          <div>
+            <p class="dialog-eyebrow">MENTOR CENTER · PROFILE</p>
+            <h2 id="mentor-profile-dialog-title">
+              {{ profileDialogMode === 'edit' ? 'Edit Mentor Profile' : 'Become a Mentor' }}
+            </h2>
+          </div>
+          <BaseButton variant="ghost" aria-label="Close form" :disabled="isBusy" @click="closeProfileDialog">
+            <X :size="20" aria-hidden="true" />
+          </BaseButton>
+        </header>
+        <form class="dialog-content" @submit.prevent="saveProfile">
+          <p v-if="formError" class="error-message" role="alert">{{ formError }}</p>
+          <div class="form-grid">
+            <div class="form-field form-field--wide">
+              <label class="field-label" for="mentor-introduction">Mentor introduction</label>
+              <textarea
+                id="mentor-introduction"
+                v-model="profileIntroduction"
+                class="field-control"
+                rows="4"
+                :disabled="isBusy"
+              />
+            </div>
+            <div class="form-field form-field--wide">
+              <label class="field-label" for="mentor-experience">Experience / supported skills</label>
+              <textarea
+                id="mentor-experience"
+                v-model="profileExperience"
+                class="field-control"
+                rows="4"
+                :disabled="isBusy"
+              />
+            </div>
+          </div>
+          <div class="dialog-actions">
+            <BaseButton variant="outline" :disabled="isBusy" @click="closeProfileDialog">Cancel</BaseButton>
+            <BaseButton type="submit" :disabled="isBusy">
+              {{ isBusy ? 'Saving...' : 'Save Profile' }}
+            </BaseButton>
+          </div>
+        </form>
+  </section>
+    </dialog>
+
+    <dialog
+      ref="postDialog"
+      class="mentor-dialog"
+      aria-labelledby="mentor-post-dialog-title"
+    >
+      <section class="dialog-shell" aria-labelledby="mentor-post-dialog-title">
+        <header class="dialog-heading">
+          <div>
+            <p class="dialog-eyebrow">MENTOR CENTER · POST</p>
+            <h2 id="mentor-post-dialog-title">
+              {{ postDialogMode === 'edit' ? 'Edit Mentor Post' : 'Create Mentor Post' }}
+            </h2>
+          </div>
+          <BaseButton variant="ghost" aria-label="Close form" :disabled="isBusy" @click="closePostDialog">
+            <X :size="20" aria-hidden="true" />
+          </BaseButton>
+        </header>
+        <form class="dialog-content" novalidate @submit.prevent="savePost">
+          <p v-if="formError || postErrors._form" class="error-message" role="alert">
+            {{ formError || postErrors._form }}
+          </p>
+          <p class="sr-only" aria-live="assertive">{{ validationAnnouncement }}</p>
+
+          <section class="form-section" aria-labelledby="post-topic-heading">
+            <div class="section-heading">
+              <span class="step-number">1</span>
+              <h3 id="post-topic-heading">Topic and post details</h3>
+            </div>
+            <div class="topic-source-toggle" role="group" aria-label="Topic source">
+              <button
+                type="button"
+                :class="{ active: topicSource === 'subject_offering' }"
+                :disabled="isBusy"
+                @click="selectTopicSource('subject_offering')"
+              >
+                Official Subject
+              </button>
+              <button
+                type="button"
+                :class="{ active: topicSource === 'custom_topic' }"
+                :disabled="isBusy"
+                @click="selectTopicSource('custom_topic')"
+              >
+                Custom Topic
+              </button>
+            </div>
+
+            <KeepAlive>
+              <OfficialSubjectPicker
+                v-if="topicSource === 'subject_offering'"
+                v-model="subjectOfferingId"
+                :initial-offering-id="activePost?.subject_offering_id ?? null"
+                :disabled="isBusy"
+                :error="postErrors.subject_offering_id"
+                error-id="post-subject-offering-error"
+                @blur="markPostFieldTouched('subject_offering_id')"
+              />
+              <MentorTopicMultiPicker
+                v-else
+                v-model="customTopicIds"
+                :initial-topics="activePost?.custom_topics ?? []"
+                :disabled="isBusy"
+                :error="postErrors.custom_topic_ids"
+                error-id="post-custom-topic-error"
+                @blur="markPostFieldTouched('custom_topic_ids')"
+              />
+            </KeepAlive>
+
+            <div class="form-grid">
+              <div class="form-field form-field--wide">
+                <label class="field-label" for="post-title">Post title *</label>
+                <input
+                  id="post-title"
+                  v-model="postTitle"
+                  class="field-control"
+                  maxlength="200"
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.title)"
+                  :aria-describedby="postErrors.title ? 'post-title-error' : undefined"
+                  @blur="markPostFieldTouched('title')"
+                />
+                <p
+                  v-if="postErrors.title"
+                  id="post-title-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.title }}
+                </p>
+              </div>
+              <div class="form-field form-field--wide">
+                <label class="field-label" for="post-description">Description *</label>
+                <textarea
+                  id="post-description"
+                  v-model="postDescription"
+                  class="field-control"
+                  rows="4"
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.description)"
+                  :aria-describedby="postErrors.description ? 'post-description-error' : undefined"
+                  @blur="markPostFieldTouched('description')"
+                />
+                <p
+                  v-if="postErrors.description"
+                  id="post-description-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.description }}
+                </p>
+              </div>
+              <div class="form-field form-field--wide">
+                <label class="field-label" for="teaching-mode">Teaching mode *</label>
+                <select
+                  id="teaching-mode"
+                  v-model="teachingMode"
+                  class="field-control"
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.teaching_mode)"
+                  :aria-describedby="postErrors.teaching_mode ? 'post-teaching-mode-error' : undefined"
+                  @blur="markPostFieldTouched('teaching_mode')"
+                >
+                  <option value="online">Online</option>
+                  <option value="in_person">In person</option>
+                  <option value="both">Both</option>
+                </select>
+                <p
+                  v-if="postErrors.teaching_mode"
+                  id="post-teaching-mode-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.teaching_mode }}
+                </p>
+              </div>
+              <div class="form-field form-field--wide">
+                <label class="field-label" for="max-participants">Maximum Participants *</label>
+                <input
+                  id="max-participants"
+                  :value="maxParticipantsInput"
+                  class="field-control"
+                  type="text"
+                  inputmode="decimal"
+                  :aria-describedby="maxParticipantsDescribedBy"
+                  :aria-invalid="Boolean(postErrors.max_participants)"
+                  @input="handleMaximumParticipantsInput"
+                  @blur="handleMaximumParticipantsBlur"
+                  :disabled="isBusy"
+                />
+                <small id="max-participants-hint" class="field-hint">Between 1 and 30 students per post.</small>
+                <p
+                  v-if="postErrors.max_participants"
+                  id="post-max-participants-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.max_participants }}
+                </p>
+                <small
+                  id="max-participants-message"
+                  class="field-message"
+                  :class="{
+                    'field-message--warning': maxParticipantsMessageType === 'warning',
+                    'field-message--error': maxParticipantsMessageType === 'error',
+                  }"
+                  :role="maxParticipantsMessageType === 'error' ? 'alert' : 'status'"
+                  aria-live="polite"
+                >{{ maxParticipantsMessage }}</small>
+              </div>
+            </div>
+  </section>
+
+          <section class="form-section" aria-labelledby="post-meeting-heading">
+            <div class="section-heading">
+              <span class="step-number">2</span>
+              <h3 id="post-meeting-heading">Meeting details</h3>
+            </div>
+            <div v-if="teachingMode === 'online' || teachingMode === 'both'" class="form-grid">
+              <div class="form-field">
+                <label class="field-label" for="meeting-platform">Meeting platform *</label>
+                <select
+                  id="meeting-platform"
+                  v-model="meetingPlatform"
+                  class="field-control"
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.meeting_platform)"
+                  :aria-describedby="postErrors.meeting_platform ? 'post-meeting-platform-error' : undefined"
+                  @blur="markPostFieldTouched('meeting_platform')"
+                >
+                  <option value="">Select platform</option>
+                  <option v-for="platform in MENTOR_MEETING_PLATFORMS" :key="platform">
+                    {{ platform }}
+                  </option>
+                </select>
+                <p
+                  v-if="postErrors.meeting_platform"
+                  id="post-meeting-platform-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.meeting_platform }}
+                </p>
+              </div>
+              <div class="form-field">
+                <label class="field-label" for="meeting-url">HTTPS meeting URL *</label>
+                <input
+                  id="meeting-url"
+                  v-model="meetingUrl"
+                  class="field-control"
+                  type="url"
+                  placeholder="https://..."
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.meeting_url)"
+                  :aria-describedby="postErrors.meeting_url ? 'post-meeting-url-error' : undefined"
+                  @blur="markPostFieldTouched('meeting_url')"
+                />
+                <p
+                  v-if="postErrors.meeting_url"
+                  id="post-meeting-url-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.meeting_url }}
+                </p>
+              </div>
+            </div>
+            <div v-if="teachingMode === 'in_person' || teachingMode === 'both'" class="form-grid">
+              <div class="form-field form-field--wide">
+                <label class="field-label" for="post-location">Approved campus location *</label>
+                <select
+                  id="post-location"
+                  v-model="campusLocationId"
+                  class="field-control"
+                  :disabled="isBusy"
+                  :aria-invalid="Boolean(postErrors.campus_location_id)"
+                  :aria-describedby="postErrors.campus_location_id ? 'post-campus-location-error' : undefined"
+                  @blur="markPostFieldTouched('campus_location_id')"
+                >
+                  <option :value="null">Select a campus location</option>
+                  <option v-for="location in campusLocations" :key="location.id" :value="location.id">
+                    {{ location.display_name || `${location.name} - ${location.building}` }}
+                  </option>
+                </select>
+                <p
+                  v-if="postErrors.campus_location_id"
+                  id="post-campus-location-error"
+                  class="field-error"
+                  role="alert"
+                >
+                  {{ postErrors.campus_location_id }}
+                </p>
+              </div>
+            </div>
+  </section>
+
+          <section class="form-section" aria-labelledby="post-slots-heading">
+            <div class="section-heading">
+              <span class="step-number">3</span>
+              <h3 id="post-slots-heading">Availability slots *</h3>
+            </div>
+            <p
+              v-if="postErrors.availability_slots"
+              id="availability-slots-error"
+              class="field-error"
+              role="alert"
+            >
+              {{ postErrors.availability_slots }}
+            </p>
+            <div v-if="availabilitySlots.length" class="slot-list">
+              <div v-for="(slot, index) in availabilitySlots" :key="slot.id ?? `new-${index}`" class="slot-row">
+                <div class="form-field">
+                  <label class="field-label" :for="`slot-start-date-${index}`">Start date</label>
+                  <input
+                    :id="`slot-start-date-${index}`"
+                    v-model="slot.start_date"
+                    class="field-control"
+                    type="date"
+                    :disabled="isBusy"
+                    :aria-invalid="Boolean(slotFieldError(index, 'start_date'))"
+                    :aria-describedby="slotFieldError(index, 'start_date')
+                      ? `slot-${index}-start-date-error`
+                      : undefined"
+                    @blur="markPostFieldTouched(`availability_slots.${index}.start_date`)"
+                  />
+                  <p
+                    v-if="slotFieldError(index, 'start_date')"
+                    :id="`slot-${index}-start-date-error`"
+                    class="field-error"
+                    role="alert"
+                  >
+                    {{ slotFieldError(index, 'start_date') }}
+                  </p>
+                </div>
+                <div class="form-field">
+                  <label class="field-label" :for="`slot-end-date-${index}`">End date</label>
+                  <input
+                    :id="`slot-end-date-${index}`"
+                    v-model="slot.end_date"
+                    class="field-control"
+                    type="date"
+                    :min="slot.start_date || undefined"
+                    :disabled="isBusy"
+                    :aria-invalid="Boolean(slotFieldError(index, 'end_date'))"
+                    :aria-describedby="slotFieldError(index, 'end_date')
+                      ? `slot-${index}-end-date-error`
+                      : undefined"
+                    @blur="markPostFieldTouched(`availability_slots.${index}.end_date`)"
+                  />
+                  <p
+                    v-if="slotFieldError(index, 'end_date')"
+                    :id="`slot-${index}-end-date-error`"
+                    class="field-error"
+                    role="alert"
+                  >
+                    {{ slotFieldError(index, 'end_date') }}
+                  </p>
+                </div>
+                <div class="form-field">
+                  <label class="field-label" :for="`slot-start-time-${index}`">Start time</label>
+                  <input
+                    :id="`slot-start-time-${index}`"
+                    v-model="slot.start_time"
+                    class="field-control"
+                    type="time"
+                    :disabled="isBusy"
+                    :aria-invalid="Boolean(slotFieldError(index, 'start_time'))"
+                    :aria-describedby="slotFieldError(index, 'start_time')
+                      ? `slot-${index}-start-time-error`
+                      : undefined"
+                    @blur="markPostFieldTouched(`availability_slots.${index}.start_time`)"
+                  />
+                  <p
+                    v-if="slotFieldError(index, 'start_time')"
+                    :id="`slot-${index}-start-time-error`"
+                    class="field-error"
+                    role="alert"
+                  >
+                    {{ slotFieldError(index, 'start_time') }}
+                  </p>
+                </div>
+                <div class="form-field">
+                  <label class="field-label" :for="`slot-end-time-${index}`">End time</label>
+                  <input
+                    :id="`slot-end-time-${index}`"
+                    v-model="slot.end_time"
+                    class="field-control"
+                    type="time"
+                    :min="slot.start_time || undefined"
+                    :disabled="isBusy"
+                    :aria-invalid="Boolean(slotFieldError(index, 'end_time'))"
+                    :aria-describedby="slotFieldError(index, 'end_time')
+                      ? `slot-${index}-end-time-error`
+                      : undefined"
+                    @blur="markPostFieldTouched(`availability_slots.${index}.end_time`)"
+                  />
+                  <p
+                    v-if="slotFieldError(index, 'end_time')"
+                    :id="`slot-${index}-end-time-error`"
+                    class="field-error"
+                    role="alert"
+                  >
+                    {{ slotFieldError(index, 'end_time') }}
+                  </p>
+                </div>
+                <BaseButton
+                  variant="danger"
+                  size="sm"
+                  :disabled="isBusy"
+                  :aria-label="`Remove availability slot ${index + 1}`"
+                  @click="removeSlot(index)"
+                >
+                  <X :size="15" aria-hidden="true" />
+                </BaseButton>
+              </div>
+            </div>
+            <BaseButton id="add-slot-button" variant="outline" :disabled="isBusy" @click="addSlot">
+              <Plus :size="15" aria-hidden="true" />
+              Add Time Slot
+            </BaseButton>
+  </section>
+
+          <div class="dialog-actions">
+            <BaseButton variant="outline" :disabled="isBusy" @click="closePostDialog">Cancel</BaseButton>
+            <BaseButton type="submit" :disabled="isBusy">
+              {{ isBusy ? 'Saving...' : postDialogMode === 'edit' ? 'Save Changes' : 'Create Draft' }}
+            </BaseButton>
+          </div>
+        </form>
+  </section>
+    </dialog>
+
+    <dialog
+      ref="postDetailsDialog"
+      class="mentor-dialog"
+      aria-labelledby="mentor-post-details-title"
+      @close="handlePostDetailsClose"
+    >
+      <section class="dialog-shell" aria-labelledby="mentor-post-details-title">
+        <header class="dialog-heading">
+          <div>
+            <p class="dialog-eyebrow">MENTOR CENTER · POST DETAILS</p>
+            <h2 id="mentor-post-details-title">
+              {{ postDetails?.title ?? 'Mentor Post Details' }}
+            </h2>
+          </div>
+          <BaseButton
+            variant="ghost"
+            aria-label="Close mentor post details"
+            autofocus
+            @click="closePostDetails"
+          >
+            <X :size="20" aria-hidden="true" />
+          </BaseButton>
+        </header>
+        <div class="dialog-content post-detail-content" aria-live="polite">
+          <div v-if="postDetailsQuery.isPending.value" class="detail-state" role="status">
+            Loading mentor post details...
+          </div>
+          <div v-else-if="postDetailsQuery.isError.value" class="error-state" role="alert">
+            <strong>Mentor post details could not be loaded.</strong>
+            <p>{{ getMentorApiError(postDetailsQuery.error.value, 'load this mentor post') }}</p>
+            <BaseButton variant="outline" size="sm" @click="postDetailsQuery.refetch()">
+              Try again
+            </BaseButton>
+          </div>
+          <div v-else-if="postDetails" class="post-detail">
+            <div class="post-detail-heading">
+              <span class="post-status" :class="`post-status--${postDetails.status}`">
+                {{ postDetails.status }}
+              </span>
+              <p class="post-detail-description">{{ postDetails.description }}</p>
+            </div>
+            <dl class="post-detail-grid">
+              <div class="post-detail-field">
+                <dt>{{ postDetails.custom_topics?.length ? 'Custom Topics' : 'Subject / Topic' }}</dt>
+                <dd>
+                  <ul v-if="topicChipsFor(postDetails).length" class="post-detail-topics">
+                    <li v-for="topic in topicChipsFor(postDetails)" :key="topic.id">
+                      {{ topic.title }}
+                      <span v-if="topic.subtitle"> — {{ topic.subtitle }}</span>
+                    </li>
+                  </ul>
+                  <span v-else>Not specified</span>
+                </dd>
+              </div>
+              <div class="post-detail-field">
+                <dt>Teaching Mode</dt>
+                <dd>{{ postDetails.teaching_mode.replace('_', ' ') }}</dd>
+              </div>
+              <div
+                v-if="postDetails.teaching_mode === 'online' || postDetails.teaching_mode === 'both'"
+                class="post-detail-field"
+              >
+                <dt>Meeting Platform</dt>
+                <dd>{{ postDetails.meeting_platform || 'Not specified' }}</dd>
+              </div>
+              <div
+                v-if="postDetails.meeting_url"
+                class="post-detail-field post-detail-field--wide"
+              >
+                <dt>Meeting Link <span class="owner-only-label">Owner only</span></dt>
+                <dd>
+                  <a :href="postDetails.meeting_url" target="_blank" rel="noopener noreferrer">
+                    {{ postDetails.meeting_url }}
+                  </a>
+                </dd>
+              </div>
+              <div
+                v-if="postDetails.teaching_mode === 'in_person' || postDetails.teaching_mode === 'both'"
+                class="post-detail-field"
+              >
+                <dt>Campus Location</dt>
+                <dd>{{ formatCampusLocation(postDetails) }}</dd>
+              </div>
+              <div class="post-detail-field">
+                <dt>Maximum Participants</dt>
+                <dd>{{ postDetails.max_participants }}</dd>
+              </div>
+              <div class="post-detail-field post-detail-field--wide">
+                <dt>Availability Slots</dt>
+                <dd>
+                  <ul v-if="postDetails.availability_slots.length" class="post-detail-slots">
+                    <li
+                      v-for="(slot, index) in postDetails.availability_slots"
+                      :key="slot.id ?? `${slot.start_date}-${slot.start_time}-${index}`"
+                    >
+                      <span class="slot-detail-label">Slot {{ index + 1 }}</span>
+                      {{ formatSlot(slot) }}
+                    </li>
+                  </ul>
+                  <span v-else>No availability slots</span>
+                </dd>
+              </div>
+              <div class="post-detail-field">
+                <dt>Created</dt>
+                <dd>{{ formatCreatedAt(postDetails.created_at) }}</dd>
+              </div>
+            </dl>
+          </div>
+          <div v-else class="detail-state" role="status">
+            Select a mentor post to view its details.
+          </div>
+          <div class="dialog-actions">
+            <BaseButton variant="outline" @click="closePostDetails">Close</BaseButton>
+            <BaseButton
+              v-if="postDetails && postDetails.status !== 'archived'"
+              @click="editViewedPost"
+            >
+              <Pencil :size="15" aria-hidden="true" />
+              Edit Post
+            </BaseButton>
+          </div>
+        </div>
+  </section>
+    </dialog>
+  </section>
+</template>
+<style scoped>
+        .mentor-center {
+          display: grid;
+          gap: 18px;
+          color: var(--text);
+        }
+
+        .panel {
+          min-width: 0;
+        }
+
+        .panel-heading,
+        .posts-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+        }
+
+        .panel-heading {
+          margin-bottom: 17px;
+        }
+
+        .posts-toolbar {
+          justify-content: space-between;
+          margin-bottom: 17px;
+        }
+
+        .posts-toolbar .panel-heading {
+          min-width: 0;
+          margin-bottom: 0;
+          margin-right: auto;
+        }
+
+        .panel-heading h2 {
+          margin: 0;
+          font-size: 18px;
+        }
+
+        .panel-heading p {
+          margin: 3px 0 0;
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .heading-icon {
+          display: grid;
+          flex: none;
+          width: 40px;
+          height: 40px;
+          place-items: center;
+          border-radius: 12px;
+          background: #f3edff;
+          color: var(--purple);
+        }
+
+        .total-count {
+          margin-left: auto;
+          padding: 4px 9px;
+          border-radius: 999px;
+          background: #f6f3ff;
+          color: #6541bb;
+          font-size: 11px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .success-message,
+        .error-message,
+        .error-state {
+          margin: 0;
+        }
+        .schedule-notice {
+          margin: 0;
+          padding: 10px 13px;
+          border: 1px solid #ffe1b3;
+          border-radius: 11px;
+          background: #fff9ef;
+          color: #8a5a00;
+          font-size: 13px;
+          font-weight: 650;
+        }
+
+        .success-message {
+          color: var(--success);
+          font-weight: 650;
+        }
+
+        .error-state,
+        .error-message {
+          color: var(--danger);
+        }
+
+        .error-state p {
+          margin: 5px 0 0;
+        }
+
+        .profile-summary {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 18px;
+          padding: 18px;
+          border: 1px solid #e9e3f7;
+          border-radius: 15px;
+          background: linear-gradient(160deg, #fff, #fcfaff);
+        }
+
+        .profile-copy {
+          min-width: 0;
+        }
+
+        .profile-copy h3 {
+          margin: 10px 0 4px;
+          font-size: 16px;
+          overflow-wrap: anywhere;
+        }
+
+        .profile-copy p {
+          margin: 5px 0 0;
+          color: var(--muted);
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
+        .profile-availability {
+          color: #716b88 !important;
+          font-size: 12px;
+        }
+
+        .profile-status-row,
+        .profile-actions,
+        .post-card-actions,
+        .dialog-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .profile-actions,
+        .post-card-actions,
+        .dialog-actions {
+          flex-wrap: wrap;
+          justify-content: flex-end;
+        }
+
+        .status-badge,
+        .post-status,
+        .read-only-label {
+          padding: 4px 9px;
+          border-radius: 999px;
+          background: #e9f7f1;
+          color: #197b5d;
+          font-size: 11px;
+          font-weight: 750;
+          text-transform: capitalize;
+        }
+
+        .status-badge.inactive {
+          background: #fff1f3;
+          color: #b43a52;
+        }
+
+        .post-list {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 15px;
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+
+        .post-list li {
+          display: flex;
+          flex-direction: column;
+          gap: 13px;
+          min-width: 0;
+          height: 100%;
+          padding: 18px;
+          border: 1px solid #e9e3f7;
+          border-radius: 15px;
+          background: linear-gradient(160deg, #fff, #fcfaff);
+          box-shadow: 0 7px 20px #2617480a;
+        }
+
+        .post-card-top,
+        .post-details {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+
+        .post-topic-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          min-width: 0;
+        }
+
+        .topic-chip {
+          min-width: 0;
+          max-width: 100%;
+          padding: 5px 10px;
+          overflow-wrap: anywhere;
+          border-radius: 999px;
+          background: #f1eaff;
+          color: #6335c5;
+          font-size: 11px;
+          font-weight: 750;
+          white-space: normal;
+        }
+
+        .availability-warning {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 5px 10px;
+          padding: 9px 11px;
+          border: 1px solid #e8c66d;
+          border-radius: 10px;
+          background: #fff9e9;
+          color: #75570d;
+          font-size: 12px;
+        }
+
+        .availability-warning span {
+          color: #7c6a37;
+        }
+
+        .post-status {
+          background: #f3edff;
+          color: #6541bb;
+        }
+
+        .post-status--published {
+          background: #e9f7f1;
+          color: #197b5d;
+        }
+
+        .post-status--paused {
+          background: #fff6df;
+          color: #9a7112;
+        }
+
+        .post-status--archived {
+          background: #f0eff5;
+          color: #77718f;
+        }
+
+        .post-copy {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .post-copy h3 {
+          margin: 0;
+          font-size: 14px;
+        }
+
+        .post-copy p {
+          display: -webkit-box;
+          margin: 6px 0 0;
+          overflow: hidden;
+          color: var(--muted);
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 3;
+          line-height: 1.55;
+        }
+
+        .post-details {
+          align-items: flex-start;
+          flex-wrap: wrap;
+          margin-top: auto;
+          padding-top: 11px;
+          border-top: 1px solid #f0ecfa;
+          color: #716b88;
+          font-size: 11px;
+          text-transform: capitalize;
+        }
+
+        .availability-summary {
+          max-width: 65%;
+          overflow-wrap: anywhere;
+          text-align: right;
+          text-transform: none;
+        }
+
+        .post-capacity {
+          white-space: nowrap;
+        }
+
+        .post-card-actions {
+          margin-top: auto;
+          border-top: 1px solid #f0ecfa;
+          padding-top: 11px;
+        }
+
+        .read-only-label {
+          background: #f0eff5;
+          color: #77718f;
+        }
+
+        .mentor-dialog {
+          position: fixed;
+          inset: 0;
+          width: min(1120px, calc(100vw - 28px));
+          max-width: none;
+          max-height: calc(100dvh - 24px);
+          margin: auto;
+          padding: 0;
+          overflow: visible;
+          border: 0;
+          background: transparent;
+        }
+
+        .mentor-dialog::backdrop {
+          background: rgb(16 17 50 / 42%);
+          backdrop-filter: blur(8px);
+        }
+
+        .dialog-shell {
+          display: grid;
+          grid-template-rows: auto minmax(0, 1fr);
+          height: min(860px, calc(100dvh - 24px));
+          max-height: calc(100dvh - 24px);
+          overflow: hidden;
+          border: 1px solid #e7e0f5;
+          border-radius: 22px;
+          background: #fff;
+          box-shadow: 0 24px 80px #21134230;
+        }
+
+        .dialog-heading {
+          display: flex;
+          min-height: 100px;
+          align-items: center;
+          justify-content: space-between;
+          margin: 0;
+          padding: 20px 26px;
+          background: linear-gradient(105deg, #f3edff, #e6ddff);
+        }
+
+        .dialog-heading h2 {
+          margin: 0;
+          font-size: 23px;
+        }
+
+        .dialog-eyebrow {
+          margin: 0 0 5px;
+          color: #6939d2;
+          font-size: 11px;
+          font-weight: 850;
+          letter-spacing: 0.13em;
+        }
+
+        .dialog-content {
+          min-height: 0;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          padding: 18px 26px 20px;
+        }
+
+        .dialog-actions {
+          margin-top: 18px;
+          padding-top: 16px;
+          border-top: 1px solid #f0ecf7;
+        }
+
+        .form-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+        }
+
+        .form-field {
+          display: grid;
+          align-content: start;
+          gap: 6px;
+          min-width: 0;
+        }
+
+        .form-field--wide {
+          grid-column: 1 / -1;
+        }
+
+        .field-label {
+          color: var(--text);
+          font-size: 13px;
+          font-weight: 750;
+        }
+
+        .field-control {
+          width: 100%;
+          min-height: 42px;
+          box-sizing: border-box;
+          padding: 9px 11px;
+          border: 1px solid #dcd8ef;
+          border-radius: 9px;
+          background: #fff;
+          color: var(--text);
+          font: inherit;
+          outline: none;
+        }
+
+        .field-control:focus {
+          border-color: #9271ea;
+          box-shadow: 0 0 0 3px #9271ea1f;
+        }
+
+        textarea.field-control {
+          resize: vertical;
+        }
+
+        .field-hint,
+        .field-message {
+          color: var(--muted);
+          font-size: 12px;
+        }
+
+        .field-message:empty {
+          display: none;
+        }
+
+        .field-message--error,
+        .field-message--warning {
+          color: var(--danger);
+        }
+
+        .field-error {
+          margin: 0;
+          color: var(--danger);
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 1.45;
+        }
+
+        .field-control[aria-invalid="true"] {
+          border-color: var(--danger);
+        }
+
+        .field-control[aria-invalid="true"]:focus {
+          border-color: var(--danger);
+          box-shadow: 0 0 0 3px #d9405524;
+        }
+
+        .post-detail-content {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .post-detail {
+          display: grid;
+          gap: 20px;
+        }
+
+        .post-detail-heading {
+          display: grid;
+          justify-items: start;
+          gap: 12px;
+        }
+
+        .post-detail-description {
+          margin: 0;
+          color: var(--text);
+          line-height: 1.65;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+        }
+
+        .post-detail-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+          margin: 0;
+        }
+
+        .post-detail-field {
+          min-width: 0;
+          padding: 13px;
+          border: 1px solid #ece7f6;
+          border-radius: 12px;
+          background: #fdfcff;
+        }
+
+        .post-detail-field--wide {
+          grid-column: 1 / -1;
+        }
+
+        .post-detail-field dt {
+          margin-bottom: 7px;
+          color: var(--muted);
+          font-size: 11px;
+          font-weight: 750;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+        }
+
+        .post-detail-field dd {
+          margin: 0;
+          overflow-wrap: anywhere;
+          line-height: 1.5;
+        }
+
+        .post-detail-field a {
+          color: #6335c5;
+          overflow-wrap: anywhere;
+        }
+
+        .post-detail-topics,
+        .post-detail-slots {
+          display: grid;
+          gap: 7px;
+          margin: 0;
+          padding-left: 18px;
+        }
+
+        .slot-detail-label {
+          margin-right: 5px;
+          color: var(--muted);
+          font-weight: 700;
+        }
+
+        .owner-only-label {
+          margin-left: 5px;
+          padding: 2px 6px;
+          border-radius: 999px;
+          background: #f3edff;
+          color: #6541bb;
+          font-size: 9px;
+          white-space: nowrap;
+        }
+
+        .detail-state {
+          padding: 22px 4px;
+          color: var(--muted);
+          text-align: center;
+        }
+
+        .error-state .BaseButton {
+          margin-top: 10px;
+        }
+
+        .form-section {
+          display: grid;
+          gap: 14px;
+          margin-bottom: 18px;
+          padding: 18px;
+          border: 1px solid #ece7f6;
+          border-radius: 15px;
+          background: #fdfcff;
+        }
+
+        .section-heading {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+        }
+
+        .section-heading h3 {
+          font-size: 15px;
+        }
+
+        .section-heading h3 span {
+          color: var(--muted);
+          font-weight: 500;
+        }
+
+        .step-number {
+          display: grid;
+          width: 29px;
+          height: 29px;
+          place-items: center;
+          border-radius: 50%;
+          background: #eee7ff;
+          color: #6335c5;
+          font-size: 12px;
+          font-weight: 800;
+        }
+
+        .topic-source-toggle {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          max-width: 520px;
+        }
+
+        .topic-source-toggle button {
+          min-height: 40px;
+          border: 1px solid #ded7ef;
+          border-radius: 9px;
+          background: #fff;
+          color: #716b88;
+          font: inherit;
+          font-weight: 750;
+        }
+
+        .topic-source-toggle button.active {
+          border-color: #a88af2;
+          background: #f3edff;
+          color: #6335c5;
+        }
+
+        .slot-list {
+          display: grid;
+          gap: 10px;
+        }
+
+        .slot-row {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(110px, 1fr)) auto;
+          align-items: start;
+          gap: 9px;
+          padding: 12px;
+          border: 1px solid #ece7f6;
+          border-radius: 12px;
+          background: #fff;
+        }
+
+        .slot-row > :last-child {
+          align-self: end;
+        }
+
+        @media (max-width: 760px) {
+          .posts-toolbar,
+          .profile-summary {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .post-list {
+            grid-template-columns: 1fr;
+          }
+
+          .profile-actions {
+            width: 100%;
+          }
+
+          .dialog-heading {
+            min-height: 84px;
+            padding: 16px;
+          }
+
+          .dialog-heading h2 {
+            font-size: 20px;
+          }
+
+          .dialog-content {
+            padding: 18px 16px 16px;
+          }
+
+          .form-grid,
+          .post-detail-grid,
+          .slot-row {
+            grid-template-columns: 1fr;
+          }
+
+          .form-field--wide {
+            grid-column: auto;
+          }
+
+          .post-detail-field--wide {
+            grid-column: auto;
+          }
+
+          .availability-summary {
+            max-width: 100%;
+          }
+        }
+        </style>

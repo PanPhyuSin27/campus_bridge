@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Bookmark, BookOpen, Inbox, Search, X } from '@lucide/vue'
+import { Bookmark, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import { useToast } from '@/composables/useToast'
 import PageHero from '@/components/layout/PageHero.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
@@ -62,6 +64,7 @@ const hasActiveFilters = computed(() =>
 const { data: bookmarkPage, isPending: isBookmarksPending } =
   useBookmarkedStudyMaterials(filters)
 const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
+const toast = useToast()
 
 watch(materialType, (type) => {
   if (type !== 'official') {
@@ -98,8 +101,9 @@ function openPreview(material: BookmarkedStudyMaterial): void {
 function removeBookmark(material: BookmarkedStudyMaterial): void {
   removeBookmarkMutation(material.id, {
     onSuccess: () => {
-      notice.value = 'Material removed from bookmarks.'
+      toast.success('Material removed from bookmarks.')
     },
+    onError: () => toast.error('Material could not be removed from bookmarks.'),
   })
 }
 
@@ -131,7 +135,6 @@ function formatFileSize(size: number): string {
 <template>
   <section class="bookmarked-page" aria-labelledby="bookmarked-title">
     <PageHero
-      eyebrow="STUDY MATERIALS"
       title="Bookmarked Materials"
       title-id="bookmarked-title"
       description="Keep useful class notes and resources close at hand."
@@ -142,25 +145,19 @@ function formatFileSize(size: number): string {
       Your saved study materials appear here.
     </p>
 
-    <BaseCard as="section" padded class="bookmarks-panel" aria-labelledby="bookmarks-list-title">
-      <div class="panel-heading">
-        <div class="heading-icon" aria-hidden="true"><BookOpen :size="20" /></div>
-        <div class="heading-copy">
-          <h2 id="bookmarks-list-title">Saved resources</h2>
-          <p>{{ bookmarkPage?.meta.total ?? 0 }} bookmarks</p>
-        </div>
-        <RouterLink class="browse-link" :to="{ name: 'study-materials' }">
-          Browse Materials
-        </RouterLink>
-      </div>
-
+    <BaseCard as="section" padded class="bookmarks-panel" aria-label="Browse bookmarked study materials">
       <div class="bookmarks-toolbar">
+        <span class="result-count">
+          <strong>{{ bookmarkPage?.meta.total ?? 0 }}</strong>
+          {{ bookmarkPage?.meta.total === 1 ? 'bookmark' : 'bookmarks' }}
+        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search bookmarked materials</span>
           <input v-model="searchInput" type="search" placeholder="Search titles or filenames..." />
         </label>
-        <div class="material-filters">
+        <div class="bookmarks-toolbar-actions">
+          <div class="material-filters">
           <label class="filter-field">
             <span class="sr-only">Material type</span>
             <select v-model="materialType">
@@ -193,9 +190,12 @@ function formatFileSize(size: number): string {
               </option>
             </select>
           </label>
-          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          </div>
+          <RouterLink :to="{ name: 'study-materials' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Browse Materials</BaseButton>
+          </RouterLink>
         </div>
-        <span class="result-count">{{ bookmarkPage?.data.length ?? 0 }} shown</span>
       </div>
 
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
@@ -276,12 +276,6 @@ function formatFileSize(size: number): string {
   color: var(--text);
 }
 
-.heading-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-}
-
 .preview-notice,
 .action-notice {
   margin: 0;
@@ -299,44 +293,12 @@ function formatFileSize(size: number): string {
   gap: 20px;
 }
 
-.panel-heading {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  min-width: 0;
-}
-
-.heading-icon {
-  width: 45px;
-  height: 45px;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: #7039dd;
-}
-
-.heading-copy {
-  min-width: 0;
-}
-
-.heading-copy h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 18px;
-}
-
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.browse-link,
 .empty-browse-link {
   display: inline-flex;
   min-height: 40px;
   align-items: center;
   justify-content: center;
-  margin-left: auto;
+  margin: 15px auto 0;
   padding: 0 14px;
   border: 1px solid #a68af9;
   border-radius: 10px;
@@ -348,16 +310,10 @@ function formatFileSize(size: number): string {
   white-space: nowrap;
 }
 
-.empty-browse-link {
-  margin: 15px auto 0;
-}
-
-.browse-link:hover,
 .empty-browse-link:hover {
   background: #f8f5ff;
 }
 
-.browse-link:focus-visible,
 .empty-browse-link:focus-visible,
 .close-button:focus-visible {
   outline: 2px solid #6c2dea;
@@ -366,17 +322,42 @@ function formatFileSize(size: number): string {
 
 .bookmarks-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: flex-start;
   gap: 10px;
+}
+
+.result-count {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.result-count strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.bookmarks-toolbar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .material-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: none;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -409,9 +390,10 @@ function formatFileSize(size: number): string {
 
 .search-field {
   display: flex;
-  width: min(280px, 100%);
-  min-width: 0;
-  min-height: 36px;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
+  min-height: 38px;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
@@ -435,13 +417,6 @@ function formatFileSize(size: number): string {
   color: var(--text);
   font: inherit;
   font-size: 13px;
-}
-
-.result-count {
-  flex: none;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .bookmarks-grid {
@@ -554,35 +529,43 @@ function formatFileSize(size: number): string {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 560px) {
-  .panel-heading {
+@media (max-width: 1000px) {
+  .bookmarks-toolbar {
     flex-wrap: wrap;
   }
 
-  .heading-copy {
-    flex: 1;
-  }
-
-  .browse-link {
-    width: 100%;
-    margin: 4px 0 0;
-  }
-
-  .bookmarks-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .search-field {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
+  }
+
+  .bookmarks-toolbar-actions {
     width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
   }
 
   .material-filters {
-    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 480px) {
+  .bookmarks-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
-  .result-count {
-    margin-left: 0;
+  .material-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bookmarks-toolbar-actions > :deep(button) {
+    width: 100%;
+    grid-column: 1 / -1;
   }
 }
 </style>

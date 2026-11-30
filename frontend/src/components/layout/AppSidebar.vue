@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Component } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import {
   Bell,
@@ -62,6 +62,29 @@ const emit = defineEmits<{
 // ==========================================
 
 const route = useRoute()
+const router = useRouter()
+
+// ==========================================
+// ROUTE VALIDATION
+// ==========================================
+
+function isRouteAvailable(routeName: string): boolean {
+  try {
+    router.resolve({
+      name: routeName,
+    })
+
+    return true
+  } catch (error) {
+    console.error(
+      'SIDEBAR ROUTE ERROR:',
+      routeName,
+      error,
+    )
+
+    return false
+  }
+}
 
 // ==========================================
 // AUTHENTICATION — LOGOUT
@@ -121,7 +144,6 @@ const studentGroups: NavigationGroup[] = [
       },
     ],
   },
-
   {
     label: 'MARKETPLACE',
     items: [
@@ -133,7 +155,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Package,
         label: 'My Listings',
-        routeName: 'seller-requests',
+        routeName: 'seller-requests-list',
       },
       {
         icon: Inbox,
@@ -142,12 +164,11 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: Heart,
-        label: 'Wishlist (Demo)',
+        label: 'Wishlist',
         routeName: 'saved-listings',
       },
     ],
   },
-
   {
     label: 'STUDY MATERIALS',
     items: [
@@ -168,18 +189,23 @@ const studentGroups: NavigationGroup[] = [
       },
     ],
   },
-
   {
     label: 'PEER LEARNING',
     items: [
       {
         icon: Handshake,
         label: 'Find Mentors',
+        routeName: 'find-mentors',
       },
       {
         icon: FileText,
         label: 'My Learning Requests',
         routeName: 'peer-learning-requests',
+      },
+      {
+        icon: Calendar,
+        label: 'My Mentoring Bookings',
+        routeName: 'peer-learning-bookings',
       },
       {
         icon: Search,
@@ -189,18 +215,15 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Sparkles,
         label: 'Matched Mentors',
+        routeName: 'matched-mentors',
       },
       {
         icon: GraduationCap,
         label: 'Become / Manage Mentor',
-      },
-      {
-        icon: Calendar,
-        label: 'My Bookings',
+        routeName: 'mentor-center',
       },
     ],
   },
-
   {
     label: 'MY ACCOUNT',
     items: [
@@ -210,10 +233,8 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: UserRound,
-
-        label: "My Profile",
-        routeName: "profile",
-
+        label: 'My Profile',
+        routeName: 'profile',
       },
     ],
   },
@@ -281,14 +302,14 @@ const navigationGroups = computed(() =>
   >
     <!-- BRAND -->
     <div class="brand">
-      <span class="brand-icon" aria-hidden="true">◆</span>
-
+      <span class="brand-icon" aria-hidden="true">
+        <component :is="GraduationCap" :size="24" />
+      </span>
       CampusBridge
     </div>
 
     <!-- NAVIGATION -->
     <nav class="sidebar-nav">
-
       <!-- SCROLLABLE NAVIGATION CONTENT -->
       <div class="navigation-content">
         <section
@@ -305,7 +326,7 @@ const navigationGroups = computed(() =>
           >
             <!-- ACTIVE NAVIGATION LINK -->
             <RouterLink
-              v-if="item.routeName"
+              v-if="item.routeName && isRouteAvailable(item.routeName)"
               class="side-nav"
               :class="{
                 active: route.name === item.routeName,
@@ -365,7 +386,6 @@ const navigationGroups = computed(() =>
 
       <!-- LOGOUT SECTION -->
       <div class="sidebar-footer">
-
         <button
           type="button"
           class="side-nav logout-button"
@@ -391,7 +411,6 @@ const navigationGroups = computed(() =>
         >
           Could not sign out. Please try again.
         </p>
-
       </div>
     </nav>
   </aside>
@@ -476,7 +495,6 @@ const navigationGroups = computed(() =>
   padding: var(--sidebar-label-padding);
 
   color: #a99ccc;
-
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -580,22 +598,22 @@ const navigationGroups = computed(() =>
   font-size: 12px;
 }
 
+
 /* ==========================================
-   SCROLLBAR
+   HIDE SIDEBAR SCROLLBAR
 ========================================== */
 
+.navigation-content {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
 .navigation-content::-webkit-scrollbar {
-  width: 4px;
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
-.navigation-content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.navigation-content::-webkit-scrollbar-thumb {
-  border-radius: 10px;
-  background: rgb(255 255 255 / 25%);
-}
 
 /* ==========================================
    RESPONSIVE SIDEBAR

@@ -1,3 +1,4 @@
+
 export type EnrollmentStatus =
   | 'active'
   | 'completed'
@@ -34,6 +35,10 @@ export interface StudentEnrollment {
   }
 
   status: EnrollmentStatus
+
+  // Added for Student Enrollment View Detail
+  subjects?: StudentEnrollmentSubject[] | null
+
   created_at: string | null
   updated_at: string | null
 }
@@ -63,6 +68,17 @@ export interface PaginationMeta {
   last_page: number
   per_page: number
   total: number
+}
+
+export interface StudentEnrollmentSubject {
+  subject_offering_id: number
+
+  subject: {
+    id: number | null
+    subject_code: string | null
+    subject_name: string | null
+    description: string | null
+  }
 }
 
 export interface ApiCollection<T> {

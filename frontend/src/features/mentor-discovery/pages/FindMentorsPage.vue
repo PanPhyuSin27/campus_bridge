@@ -1,0 +1,562 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  ChevronLeft,
+  ChevronRight,
+  GraduationCap,
+  Sparkles,
+  UsersRound,
+} from '@lucide/vue'
+import PageHero from '@/components/layout/PageHero.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import MentorCard from '../components/MentorCard.vue'
+import MentorFilters from '../components/MentorFilters.vue'
+import MentorProfileDetails from '../components/MentorProfileDetails.vue'
+import PublicMentorPostDetails from '../components/PublicMentorPostDetails.vue'
+import RecommendedMentorCard from '../components/RecommendedMentorCard.vue'
+import type {
+  MentorDiscoveryFilters,
+  MentorTeachingMode,
+} from '../interfaces/mentorDiscovery.interface'
+import {
+  useMentorDiscovery,
+  useMentorFilterOptions,
+  useMentorRecommendations,
+} from '../queries/useMentorDiscovery'
+import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
+
+const route = useRoute()
+const router = useRouter()
+
+/**
+ * Recommendation context: set when arriving from "View Recommended Mentors"
+ * on a Learning Request. Absent for the normal discovery experience.
+ */
+const recommendationRequestId = computed<number | null>(() => {
+  const raw = route.query.learningRequest
+  const parsed = typeof raw === 'string' ? Number.parseInt(raw, 10) : NaN
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+})
+const isRecommendationMode = computed(() => recommendationRequestId.value !== null)
+
+const search = ref('')
+const searchTerm = ref('')
+const subjectOfferingId = ref<number | null>(null)
+const customTopicId = ref<number | null>(null)
+const teachingMode = ref<MentorTeachingMode | ''>('')
+const campusLocationId = ref<number | null>(null)
+const availabilityDate = ref('')
+const currentPage = ref(1)
+
+const profileDialog = ref<HTMLDialogElement | null>(null)
+const postDialog = ref<HTMLDialogElement | null>(null)
+const selectedMentorId = ref<number | null>(null)
+const selectedPostId = ref<number | null>(null)
+
+let searchDebounce: ReturnType<typeof setTimeout> | undefined
+
+const filters = computed<MentorDiscoveryFilters>(() => ({
+  search: searchTerm.value || undefined,
+  subject_offering_id: subjectOfferingId.value ?? undefined,
+  custom_topic_id: customTopicId.value ?? undefined,
+  teaching_mode: teachingMode.value || undefined,
+  campus_location_id: campusLocationId.value ?? undefined,
+  availability_date: availabilityDate.value || undefined,
+  per_page: 12,
+  page: currentPage.value,
+}))
+
+const {
+  data: mentorPage,
+  isPending,
+  isError,
+  error,
+} = useMentorDiscovery(filters)
+
+const {
+  data: filterOptions,
+  isPending: filtersPending,
+  isError: filtersError,
+  error: filterOptionsError,
+  refetch: refetchFilterOptions,
+} = useMentorFilterOptions()
+
+const {
+  data: recommendationResult,
+  isPending: recommendationsPending,
+  isError: recommendationsError,
+  error: recommendationsErrorValue,
+  refetch: refetchRecommendations,
+} = useMentorRecommendations(recommendationRequestId)
+
+const recommendationsErrorMessage = computed(() =>
+  getMentorDiscoveryApiError(
+    recommendationsErrorValue.value,
+    'load recommended mentors',
+  ),
+)
+
+/** Topic shown above the ranked cards in recommendation mode. */
+const recommendationTopic = computed(() => {
+  const firstPost = recommendationResult.value?.data[0]?.compatible_posts[0]
+
+  return firstPost?.topics[0]?.title ?? null
+})
+
+function exitRecommendationMode(): void {
+  void router.replace({ name: 'find-mentors' })
+}
+
+const errorMessage = computed(() =>
+  getMentorDiscoveryApiError(error.value, 'load mentors'),
+)
+const filterOptionsErrorMessage = computed(() =>
+  getMentorDiscoveryApiError(filterOptionsError.value, 'load mentor filters'),
+)
+const hasActiveFilters = computed(() =>
+  Boolean(
+    searchTerm.value
+      || subjectOfferingId.value
+      || customTopicId.value
+      || teachingMode.value
+      || campusLocationId.value
+      || availabilityDate.value,
+  ),
+)
+
+watch(search, () => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    searchTerm.value = search.value.trim()
+    currentPage.value = 1
+  }, 250)
+})
+
+watch(
+  [subjectOfferingId, customTopicId, teachingMode, campusLocationId, availabilityDate],
+  () => {
+    currentPage.value = 1
+  },
+)
+
+onBeforeUnmount(() => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+})
+
+function clearFilters(): void {
+  search.value = ''
+  searchTerm.value = ''
+  subjectOfferingId.value = null
+  customTopicId.value = null
+  teachingMode.value = ''
+  campusLocationId.value = null
+  availabilityDate.value = ''
+  currentPage.value = 1
+}
+
+async function openProfile(mentorId: number): Promise<void> {
+  selectedMentorId.value = mentorId
+  await nextTick()
+
+  if (profileDialog.value && !profileDialog.value.open) {
+    profileDialog.value.showModal()
+  }
+}
+
+/** Pass the recommendation request ID when in recommendation mode. */
+const profileRecommendationRequestId = computed(() =>
+  isRecommendationMode.value ? recommendationRequestId.value : null,
+)
+
+function closeProfile(): void {
+  profileDialog.value?.close()
+}
+
+async function openPost(postId: number): Promise<void> {
+  selectedPostId.value = postId
+  await nextTick()
+
+  if (postDialog.value && !postDialog.value.open) {
+    postDialog.value.showModal()
+  }
+}
+
+function closePost(): void {
+  postDialog.value?.close()
+}
+
+/**
+ * Recommendation context only applies to posts actually offered as compatible
+ * for the learner's request. A post opened from an ordinary profile browse
+ * still uses the recommendation context, so the request is anchored to the
+ * learning request; everything else goes through the direct-request path.
+ */
+const postRecommendationRequestId = computed(() => recommendationRequestId.value)
+
+function closeOnBackdrop(
+  event: MouseEvent,
+  dialog: HTMLDialogElement | null,
+  close: () => void,
+): void {
+  if (event.target === dialog) close()
+}
+</script>
+
+<template>
+  <section class="find-mentors" aria-labelledby="find-mentors-title">
+    <PageHero
+      title="Find Mentors"
+      title-id="find-mentors-title"
+      description="Discover experienced CampusBridge learners who are ready to guide you through subjects and topics you want to master."
+      :icon="GraduationCap"
+    />
+
+    <BaseCard
+      v-if="isRecommendationMode"
+      as="section"
+      padded
+      class="find-mentors__panel"
+      aria-labelledby="recommended-mentors-title"
+    >
+      <div class="mentor-toolbar">
+        <div>
+          <h2 id="recommended-mentors-title">
+            <Sparkles :size="17" aria-hidden="true" />
+            Recommended mentors
+          </h2>
+          <p v-if="recommendationTopic">
+            Ranked for your learning request: {{ recommendationTopic }}
+          </p>
+          <p v-else>Ranked mentors for your selected learning request.</p>
+        </div>
+        <BaseButton variant="outline" size="sm" @click="exitRecommendationMode">
+          Browse all mentors
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-if="recommendationsPending"
+        title="Finding mentors for you..."
+        description="We're ranking mentors who fit your learning request."
+      >
+        <template #icon><Sparkles :size="38" /></template>
+      </BaseEmptyState>
+
+      <div v-else-if="recommendationsError" class="mentor-error" role="alert">
+        <strong>Recommended mentors could not be loaded.</strong>
+        <p>{{ recommendationsErrorMessage }}</p>
+        <BaseButton variant="outline" size="sm" @click="refetchRecommendations()">
+          Try again
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-else-if="!recommendationResult?.data.length"
+        title="No mentors match this request yet"
+        description="Try browsing all mentors, or check back later as more posts are published."
+      >
+        <template #icon><UsersRound :size="38" /></template>
+      </BaseEmptyState>
+
+      <ul v-else class="mentor-list">
+        <li
+          v-for="item in recommendationResult.data"
+          :key="item.mentor.mentor_profile_id"
+        >
+          <RecommendedMentorCard
+            :recommendation="item"
+            @view="openProfile"
+          />
+        </li>
+      </ul>
+    </BaseCard>
+
+    <BaseCard
+      v-else
+      as="section"
+      padded
+      class="find-mentors__panel"
+      aria-labelledby="mentor-list-title"
+    >
+      <div class="mentor-toolbar">
+        <div>
+          <h2 id="mentor-list-title">Available mentors</h2>
+          <p>One card per mentor, with every topic they currently teach.</p>
+        </div>
+      </div>
+
+      <MentorFilters
+        v-model:search="search"
+        v-model:subject-offering-id="subjectOfferingId"
+        v-model:custom-topic-id="customTopicId"
+        v-model:teaching-mode="teachingMode"
+        v-model:campus-location-id="campusLocationId"
+        v-model:availability-date="availabilityDate"
+        :options="filterOptions ?? null"
+        :loading="filtersPending"
+        @clear="clearFilters"
+      />
+
+      <div v-if="filtersError" class="mentor-error" role="alert">
+        <strong>Mentor filters could not be loaded.</strong>
+        <p>{{ filterOptionsErrorMessage }}</p>
+        <BaseButton
+          variant="outline"
+          size="sm"
+          @click="refetchFilterOptions()"
+        >
+          Try again
+        </BaseButton>
+      </div>
+
+      <BaseEmptyState
+        v-if="isPending"
+        title="Loading mentors..."
+        description="Mentor profiles will appear here shortly."
+      >
+        <template #icon><UsersRound :size="38" /></template>
+      </BaseEmptyState>
+
+      <div v-else-if="isError" class="mentor-error" role="alert">
+        <strong>Mentors could not be loaded.</strong>
+        <p>{{ errorMessage }}</p>
+      </div>
+
+      <BaseEmptyState
+        v-else-if="mentorPage?.data.length === 0"
+        :title="hasActiveFilters ? 'No mentors match these filters' : 'No mentors are available yet'"
+        :description="hasActiveFilters
+          ? 'Try a different topic, mode, or date, or clear the filters.'
+          : 'Check back later as more learners publish mentor posts.'"
+      >
+        <template #icon><UsersRound :size="38" /></template>
+      </BaseEmptyState>
+
+      <template v-else-if="mentorPage">
+        <ul class="mentor-list">
+          <li v-for="mentor in mentorPage.data" :key="mentor.id">
+            <MentorCard :mentor="mentor" @view="openProfile(mentor.id)" />
+          </li>
+        </ul>
+
+        <nav
+          v-if="mentorPage.meta.last_page > 1"
+          class="pagination"
+          aria-label="Mentor pages"
+        >
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :disabled="currentPage <= 1 || isPending"
+            @click="currentPage--"
+          >
+            <ChevronLeft :size="16" aria-hidden="true" />
+            Previous
+          </BaseButton>
+          <span>
+            Page {{ mentorPage.meta.current_page }} of
+            {{ mentorPage.meta.last_page }} · {{ mentorPage.meta.total }} mentor{{
+              mentorPage.meta.total === 1 ? '' : 's'
+            }}
+          </span>
+          <BaseButton
+            variant="outline"
+            size="sm"
+            :disabled="currentPage >= mentorPage.meta.last_page || isPending"
+            @click="currentPage++"
+          >
+            Next
+            <ChevronRight :size="16" aria-hidden="true" />
+          </BaseButton>
+        </nav>
+      </template>
+    </BaseCard>
+
+    <dialog
+      ref="profileDialog"
+      class="mentor-dialog mentor-dialog--profile"
+      aria-labelledby="mentor-profile-details-title"
+      @close="selectedMentorId = null"
+      @click="closeOnBackdrop($event, profileDialog, closeProfile)"
+    >
+      <section
+        v-if="selectedMentorId"
+        class="mentor-dialog__shell mentor-dialog__shell--profile"
+      >
+        <div
+          class="mentor-dialog__body"
+          tabindex="0"
+          aria-label="Mentor profile details"
+        >
+          <MentorProfileDetails
+            :mentor-id="selectedMentorId"
+            :recommendation-request-id="profileRecommendationRequestId"
+            @close="closeProfile"
+            @view-post="openPost"
+          />
+        </div>
+      </section>
+    </dialog>
+
+    <dialog
+      ref="postDialog"
+      class="mentor-dialog mentor-dialog--post"
+      aria-labelledby="mentor-post-details-title"
+      @close="selectedPostId = null"
+      @click="closeOnBackdrop($event, postDialog, closePost)"
+    >
+      <section
+        v-if="selectedPostId"
+        class="mentor-dialog__shell mentor-dialog__shell--post"
+      >
+        <div
+          class="mentor-dialog__body"
+          tabindex="0"
+          aria-label="Mentor post details"
+        >
+          <PublicMentorPostDetails
+            :post-id="selectedPostId"
+            :recommendation-request-id="postRecommendationRequestId"
+            @close="closePost"
+          />
+        </div>
+      </section>
+    </dialog>
+  </section>
+</template>
+
+<style scoped>
+.find-mentors {
+  display: grid;
+  gap: 18px;
+  color: var(--text);
+}
+
+.find-mentors__panel {
+  display: grid;
+  gap: 16px;
+}
+
+.mentor-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.mentor-toolbar h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.mentor-toolbar p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mentor-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mentor-list li {
+  min-width: 0;
+}
+
+.mentor-error {
+  padding: 15px;
+  border: 1px solid #ffd4dc;
+  border-radius: 12px;
+  background: #fff7f8;
+  color: #b4233a;
+}
+
+.mentor-error p {
+  margin: 5px 0 0;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.mentor-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(760px, calc(100vw - 28px));
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: 19px;
+  background: transparent;
+}
+
+.mentor-dialog--post {
+  width: min(680px, calc(100vw - 28px));
+}
+
+.mentor-dialog__shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid #e7e0f5;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 24px 80px #21134230;
+}
+
+.mentor-dialog::backdrop {
+  background: #17112b75;
+  backdrop-filter: blur(7px);
+}
+
+.mentor-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - 76px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 22px;
+}
+
+.mentor-dialog__body:focus-visible {
+  outline: 2px solid #7a55d1;
+  outline-offset: -3px;
+}
+
+:global(body:has(dialog.mentor-dialog[open])) {
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .mentor-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

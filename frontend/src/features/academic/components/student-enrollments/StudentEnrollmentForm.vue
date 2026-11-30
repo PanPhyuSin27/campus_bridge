@@ -237,6 +237,19 @@ const semesters = computed(
 )
 
 // ==========================================
+// ACADEMIC SETUP VALIDATION
+// ==========================================
+
+const academicSetupReady = computed(() => {
+  return (
+    !!academicYearToDisplay.value &&
+    yearLevels.value.length > 0 &&
+    majors.value.length > 0 &&
+    semesters.value.length > 0
+  )
+})
+
+// ==========================================
 // SUBJECT OFFERINGS
 // ==========================================
 
@@ -334,9 +347,15 @@ const subjectLoading = computed(
 // ==========================================
 
 function handleSubmit() {
-  // Student name and email are required in both workflows.
+  // Student name and email are required.
   if (!props.student?.name || !props.student?.email) {
     console.error('Student information is missing:', props.student)
+    return
+  }
+
+  // Academic setup must be complete.
+  if (!academicSetupReady.value) {
+    console.error('Academic management setup is incomplete.')
     return
   }
 
@@ -346,32 +365,48 @@ function handleSubmit() {
     return
   }
 
-  // In the normal enrollment page, the student must already exist.
-  // In the dashboard's combined workflow, the backend creates the student
-  // and enrollment together, so an ID is not available yet.
+  // All enrollment selections are required.
+  if (
+    !formData.value.year_level_id ||
+    !formData.value.major_id ||
+    !formData.value.semester_id
+  ) {
+    console.error('Enrollment fields are incomplete.')
+    return
+  }
+
+  // Subject offerings must have loaded successfully.
+  if (
+    !canLoadSubjects.value ||
+    subjectsLoading.value ||
+    subjectsError.value ||
+    subjects.value.length === 0
+  ) {
+    console.error(
+      'Enrollment cannot be created without available subjects.',
+    )
+    return
+  }
+
+  // Student ID is required in the normal enrollment workflow.
   if (!props.deferStudentCreation && !props.student?.id) {
     console.error('Student ID is missing:', props.student)
     return
   }
 
-  // Assign active academic year ID.
-  formData.value.academic_year_id = effectiveAcademicYearId.value
+  // Assign academic year.
+  formData.value.academic_year_id =
+    effectiveAcademicYearId.value
 
-  // Only assign an ID when the student already exists.
-  if (props.student?.id) {
-    formData.value.user_id = Number(props.student.id)
-  } else {
-    formData.value.user_id = 0
-  }
+  // Assign student ID.
+  formData.value.user_id = props.student?.id
+    ? Number(props.student.id)
+    : 0
 
-  // Set default status when creating enrollment.
+  // Default status for new enrollment.
   if (!props.isEditing) {
     formData.value.status = 'active'
   }
-
-  console.log('Enrollment form data:', {
-    ...formData.value,
-  })
 
   emit('submit')
 }
@@ -410,6 +445,16 @@ function handleSubmit() {
         type="email"
         readonly
       />
+    </div>
+
+    <!-- ACADEMIC SETUP WARNING -->
+    <div
+      v-if="!optionsLoading && !academicSetupReady"
+      class="subject-message error-message"
+    >
+      Academic Management setup is incomplete.
+      Please configure the Academic Year, Year Levels,
+      Majors and Semesters before creating student enrollment.
     </div>
 
     <!-- ACADEMIC YEAR -->
@@ -578,7 +623,10 @@ function handleSubmit() {
         v-else
         class="subject-message empty-subjects"
       >
-        No subjects available for the selected academic information.
+        Enrollment cannot be created because no subject offerings
+        are available for the selected academic year, year level,
+        major and semester. Please set up Subject Offerings
+        before enrolling this student.
       </div>
     </div>
 
@@ -629,6 +677,7 @@ function handleSubmit() {
           props.loading ||
           optionsLoading ||
           subjectLoading ||
+          !academicSetupReady ||
           !academicYearToDisplay ||
           !formData.year_level_id ||
           !formData.major_id ||
@@ -636,7 +685,11 @@ function handleSubmit() {
           !props.student?.name ||
           !props.student?.email ||
           (!props.deferStudentCreation && !props.student?.id) ||
-          (props.isEditing && !props.student?.id)
+          (props.isEditing && !props.student?.id) ||
+          !canLoadSubjects ||
+          subjectsLoading ||
+          subjectsError ||
+          subjects.length === 0
         "
       >
         {{ props.loading ? 'Saving...' : props.submitLabel }}
@@ -646,12 +699,46 @@ function handleSubmit() {
 </template>
 
 <style scoped>
+
 .student-enrollment-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
   width: 100%;
+
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
 }
+
+.student-enrollment-form::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+
+  padding: 10px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fcfbff;
+}
+
+.subject-list::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
 
 .form-group {
   display: flex;
@@ -723,26 +810,7 @@ function handleSubmit() {
   margin-top: 2px;
 }
 
-.subject-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 220px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding: 10px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fcfbff;
-}
 
-.subject-list::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
 
 .subject-item {
   display: flex;
@@ -839,6 +907,7 @@ function handleSubmit() {
   border-top: 1px solid #eae6f2;
 }
 
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -854,4 +923,6 @@ function handleSubmit() {
     width: 100%;
   }
 }
+
 </style>
+

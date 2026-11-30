@@ -12,9 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'user_id',
     'introduction',
     'experience',
-    'availability',
     'is_active',
-    'campus_location_id',
 ])]
 class MentorProfile extends Model
 {
@@ -55,8 +53,8 @@ class MentorProfile extends Model
         return $this->hasMany(Availability::class, 'mentor_profile_id');
     }
 
-    public function campusLocation(): BelongsTo
+    public function mentorPosts(): HasMany
     {
-        return $this->belongsTo(CampusLocation::class, 'campus_location_id');
+        return $this->hasMany(MentorPost::class, 'mentor_profile_id');
     }
 }

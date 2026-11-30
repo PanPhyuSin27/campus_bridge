@@ -6,9 +6,13 @@ namespace App\Providers;
 use App\Models\AcademicYear;
 use App\Models\CampusLocation;
 use App\Models\CustomTopic;
+use App\Models\MentorPost;
+use App\Models\MentorProfile;
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
+use App\Models\MentoringBooking;
+use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\Semester;
 use App\Models\StudentAcademicEnrollment;
@@ -26,9 +30,13 @@ use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\SubjectPolicy;
 use App\Policies\Academic\YearLevelPolicy;
 use App\Policies\CampusLocationPolicy;
+use App\Policies\Mentor\MentorPostPolicy;
+use App\Policies\Mentor\MentorProfilePolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
 use App\Policies\PeerLearning\CustomTopicPolicy;
+use App\Policies\PeerLearning\MentoringBookingPolicy;
+use App\Policies\PeerLearning\PeerLearningMatchPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
 
@@ -41,10 +49,17 @@ use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
+use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
+use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorRecommendationRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
 
@@ -57,10 +72,15 @@ use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\YearLevelRepository;
 use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
+use App\Repositories\Eloquent\Mentor\MentorPostRepository;
+use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
+use App\Repositories\Eloquent\Mentor\MentorRecommendationRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
 use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 
@@ -139,6 +159,11 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
+            PeerLearningMatchRepositoryInterface::class,
+            PeerLearningMatchRepository::class
+        );
+
+        $this->app->bind(
             CustomTopicRepositoryInterface::class,
             CustomTopicRepository::class
         );
@@ -147,6 +172,31 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             StudyMaterialRepositoryInterface::class,
             StudyMaterialRepository::class
+        );
+
+        $this->app->bind(
+            MentorProfileRepositoryInterface::class,
+            MentorProfileRepository::class
+        );
+
+        $this->app->bind(
+            MentorPostRepositoryInterface::class,
+            MentorPostRepository::class
+        );
+
+        $this->app->bind(
+            MentoringBookingRepositoryInterface::class,
+            MentoringBookingRepository::class
+        );
+
+        $this->app->bind(
+            MentorDiscoveryRepositoryInterface::class,
+            MentorDiscoveryRepository::class
+        );
+
+        $this->app->bind(
+            MentorRecommendationRepositoryInterface::class,
+            MentorRecommendationRepository::class
         );
     }
 
@@ -219,10 +269,30 @@ class AppServiceProvider extends ServiceProvider
             PeerLearningRequestPolicy::class
         );
 
+        Gate::policy(
+            PeerLearningMatch::class,
+            PeerLearningMatchPolicy::class
+        );
+
+        Gate::policy(
+            MentoringBooking::class,
+            MentoringBookingPolicy::class
+        );
+
         // Study Material Policy
         Gate::policy(
             StudyMaterial::class,
             StudyMaterialPolicy::class
+        );
+
+        Gate::policy(
+            MentorProfile::class,
+            MentorProfilePolicy::class
+        );
+
+        Gate::policy(
+            MentorPost::class,
+            MentorPostPolicy::class
         );
     }
 }

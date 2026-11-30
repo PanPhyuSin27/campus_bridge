@@ -20,9 +20,15 @@ interface ListingRequestRepositoryInterface
         array $data
     ): ListingRequest;
 
-    public function getMyRequests(int $requesterId): Collection;
+    public function getMyRequests(
+        int $requesterId,
+        ?string $status = null
+    ): Collection;
 
-    public function getListingRequests(int $listingId): Collection;
+    public function getListingRequests(
+        int $listingId,
+        ?string $status = null
+    ): Collection;
 
     public function findById(int $id): ?ListingRequest;
 }

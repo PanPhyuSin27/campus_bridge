@@ -22,6 +22,7 @@ defineProps<{
 const emit = defineEmits<{
   edit: [enrollment: StudentEnrollment]
   delete: [enrollment: StudentEnrollment]
+  viewDetail: [enrollment: StudentEnrollment]
   page: [page: number]
 }>()
 
@@ -129,6 +130,18 @@ function getStatusClass(status: string) {
                 <!-- ACTIONS -->
                 <td>
                   <div class="action-buttons">
+
+                    <!-- VIEW DETAIL -->
+                    <BaseButton
+                      variant="ghost"
+                      size="sm"
+                      @click="emit('viewDetail', enrollment)"
+                    >
+                      <ClipboardList :size="15" />
+                      View Detail
+                    </BaseButton>
+
+                    <!-- EDIT -->
                     <BaseButton
                       variant="ghost"
                       size="sm"
@@ -138,6 +151,7 @@ function getStatusClass(status: string) {
                       Edit
                     </BaseButton>
 
+                    <!-- DELETE -->
                     <BaseButton
                       variant="danger"
                       size="sm"
@@ -146,6 +160,7 @@ function getStatusClass(status: string) {
                       <Trash2 :size="15" />
                       Delete
                     </BaseButton>
+
                   </div>
                 </td>
               </tr>
@@ -203,7 +218,6 @@ function getStatusClass(status: string) {
 .table-wrapper::-webkit-scrollbar {
   display: none;
 }
-
 
 table {
   width: 100%;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Bell, Menu, Search } from '@lucide/vue'
+import { Bell, GraduationCap, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
@@ -8,6 +8,7 @@ import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 withDefaults(
   defineProps<{
     sidebarOpen?: boolean
+    pageTitle: string
   }>(),
   {
     sidebarOpen: false,
@@ -44,15 +45,10 @@ onMounted(async () => {
       <Menu :size="18" aria-hidden="true" />
     </BaseButton>
 
-    <label class="globalsearch">
-      <Search :size="16" aria-hidden="true" />
-      <input
-        type="search"
-        placeholder="Search marketplace, materials, topics or mentors…"
-        autocomplete="off"
-        aria-label="Search marketplace, materials, topics or mentors"
-      />
-    </label>
+    <div class="brand-lockup" aria-label="Current page">
+      <GraduationCap :size="25" aria-hidden="true" />
+      <span>{{ pageTitle }}</span>
+    </div>
 
     <div class="userbar">
       <button class="bell" type="button" title="Open notifications" aria-label="Open notifications">
@@ -62,6 +58,7 @@ onMounted(async () => {
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
+        :role="currentUser?.role"
       />
     </div>
   </header>
@@ -74,43 +71,48 @@ onMounted(async () => {
   top: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 18px;
   height: var(--navbar-height);
   padding: var(--navbar-padding);
-  border-bottom: 1px solid var(--line);
-  background: #fff;
+  border-bottom: 1px solid rgb(229 227 245 / 58%);
+  background: rgb(247 247 253 / 86%);
+  box-shadow: none;
+  backdrop-filter: blur(14px);
 }
 
 .topbar .menu-button {
   display: none;
 }
 
-.globalsearch {
+.brand-lockup {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  max-width: 560px;
-  padding: var(--navbar-search-padding);
-  border: 1px solid #e0dbf3;
-  border-radius: var(--navbar-search-radius);
-  background: #fbfaff;
-  color: #74718d;
+  gap: 9px;
+  min-width: 0;
+  margin-right: auto;
+  color: #202344;
+  font-size: 18px;
+  font-weight: 850;
+  letter-spacing: -.5px;
+  white-space: nowrap;
 }
 
-.globalsearch input {
-  flex: 1;
-  min-width: 50px;
-  border: 0;
-  outline: 0;
-  background: transparent;
+.brand-lockup span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brand-lockup svg {
+  flex: none;
+  color: #914df5;
 }
 
 .userbar {
   display: flex;
   align-items: center;
   gap: 13px;
+  margin-left: auto;
   white-space: nowrap;
 }
 
@@ -150,8 +152,10 @@ onMounted(async () => {
     display: inline-flex;
   }
 
-  .globalsearch {
-    display: none;
+  .brand-lockup {
+    flex: 1;
+    margin-right: 0;
+    font-size: 16px;
   }
 
   .userbar {

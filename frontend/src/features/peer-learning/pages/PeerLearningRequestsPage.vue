@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
   Clock3,
@@ -9,6 +10,7 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
   X,
 } from '@lucide/vue'
@@ -17,6 +19,7 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { useToast } from '@/composables/useToast'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
 import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearningRequest'
 import type {
@@ -30,8 +33,23 @@ import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearning
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const academicYearId = ref<number | null>(null)
+const toast = useToast()
+const route = useRoute()
+const router = useRouter()
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
+
+/** Only public feed requests that are still open can show recommendations. */
+function canRecommend(request: PeerLearningRequest): boolean {
+  return request.source === 'feed' && request.status === 'open'
+}
+
+function viewRecommendations(request: PeerLearningRequest): void {
+  void router.push({
+    name: 'find-mentors',
+    query: { learningRequest: String(request.id) },
+  })
+}
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
@@ -114,7 +132,6 @@ const activeSubjectOffering = computed(() => {
     (offering) => offering.id === subjectOfferingId,
   ) ?? null
 })
-const pageNotice = ref('')
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
 const requestsErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(requestsError.value, 'load your learning requests'),
@@ -131,6 +148,10 @@ const deleteErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
 )
 
+onMounted(() => {
+  if (route.query.create === '1') openCreateDialog()
+})
+
 watch(topicType, (type) => {
   if (type !== 'official') {
     academicYearId.value = null
@@ -145,19 +166,19 @@ watch(academicYearId, () => {
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
-  pageNotice.value = 'Your learning request was created.'
+  toast.success('Learning request created successfully.')
   closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
-  pageNotice.value = 'Your learning request was updated.'
+  toast.success('Learning request updated successfully.')
   closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
-  if (success) pageNotice.value = 'Your learning request was deleted.'
+  if (success) toast.success('Learning request deleted successfully.')
 })
 
 function resetMutations(): void {
@@ -167,7 +188,6 @@ function resetMutations(): void {
 }
 
 function showDialog(mode: 'create' | 'edit' | 'details', request?: PeerLearningRequest): void {
-  pageNotice.value = ''
   resetMutations()
   dialogMode.value = mode
   activeRequest.value = request ?? null
@@ -198,6 +218,12 @@ function clearFilters(): void {
 
 function closeCreateDialog(): void {
   createDialog.value?.close()
+
+  if (route.query.create === '1') {
+    const query = { ...route.query }
+    delete query.create
+    void router.replace({ path: route.path, query, hash: route.hash })
+  }
 }
 
 function handleDialogClose(): void {
@@ -222,7 +248,6 @@ function handleDelete(request: PeerLearningRequest): void {
   )
 
   if (shouldDelete) {
-    pageNotice.value = ''
     resetDeleteMutation()
     deleteRequest(request.id)
   }
@@ -239,16 +264,12 @@ function formatDate(value: string | null): string {
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
     <PageHero
-      eyebrow="LEARN TOGETHER"
       title="Peer Learning"
       title-id="peer-learning-title"
       description="Ask for help with a topic and connect with learners who can support your goals."
       :icon="Handshake"
     />
 
-    <p v-if="pageNotice" class="success-message" role="status">
-      {{ pageNotice }}
-    </p>
     <p v-if="isDeleteError" class="error-message page-error" role="alert">
       {{ deleteErrorMessage }}
     </p>
@@ -303,7 +324,7 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <ClearFiltersButton
-            :disabled="!hasActiveFilters"
+            v-if="hasActiveFilters"
             @clear="clearFilters"
           />
         </div>
@@ -391,6 +412,16 @@ function formatDate(value: string | null): string {
               </span>
             </div>
             <div class="request-card-actions">
+              <BaseButton
+                v-if="canRecommend(request)"
+                variant="outline"
+                size="sm"
+                title="View recommended mentors for this request"
+                @click="viewRecommendations(request)"
+              >
+                <Sparkles :size="15" aria-hidden="true" />
+                Recommended Mentors
+              </BaseButton>
               <BaseButton
                 variant="outline"
                 size="sm"
@@ -830,12 +861,6 @@ function formatDate(value: string | null): string {
   flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 7px;
-}
-
-.success-message {
-  margin: 0;
-  color: var(--success);
-  font-weight: 650;
 }
 
 .error-state,

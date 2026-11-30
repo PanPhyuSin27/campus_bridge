@@ -7,6 +7,7 @@ import type {
   ListingRequestForm,
   ListingRequestResponse,
   ListingRequestsResponse,
+  ListingRequestStatus,
   UpdateListingRequestStatusPayload,
 } from "../types/marketplace";
 import type {
@@ -68,9 +69,11 @@ export const marketplaceApi = {
 
   async getListingRequests(
     listingId: number,
+    status?: ListingRequestStatus,
   ): Promise<ListingRequestsResponse> {
     const response = await http.get<ListingRequestsResponse>(
       `/marketplace/listings/${listingId}/requests`,
+      { params: status ? { status } : undefined },
     );
 
     return response.data;
@@ -112,9 +115,12 @@ export const marketplaceApi = {
   // GET /marketplace/my-requests
   // ============================================
 
-  async getMyRequests(): Promise<ListingRequestsResponse> {
+  async getMyRequests(
+    status?: ListingRequestStatus,
+  ): Promise<ListingRequestsResponse> {
     const response = await http.get<ListingRequestsResponse>(
       "/marketplace/my-requests",
+      { params: status ? { status } : undefined },
     );
 
     return response.data;
@@ -241,16 +247,17 @@ export const marketplaceApi = {
   // ============================================
 
   async updateListing(listingId: number, formData: FormData) {
+    formData.append("_method", "PUT");
+
     const response = await http.post(
       `/marketplace/listings/${listingId}`,
       formData,
-      {
-        params: {
-          _method: "PUT",
-        },
-      },
     );
 
     return response.data;
+  },
+
+  async deleteListing(listingId: number): Promise<void> {
+    await http.delete("/marketplace/listings/" + listingId);
   },
 };

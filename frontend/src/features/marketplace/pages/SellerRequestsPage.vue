@@ -1,297 +1,656 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
+import { useRouter } from "vue-router";
+import { useToast } from "@/composables/useToast";
+
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import BaseModal from "@/components/ui/BaseModal.vue";
+
+import ListingCard from "../components/ListingCard.vue";
+import ListingDetailsModal from "../components/ListingDetailsModal.vue";
+import CreateListingView from "./CreateListingView.vue";
+import EditListingPage from "./EditListingPage.vue";
 
 import {
+  useDeleteListing,
   useMyListings,
-  useListingRequests,
 } from "../composables/useMarketplace";
-
-import SellerRequestCard from "../components/SellerRequestCard.vue";
 
 import type { MarketplaceListing } from "../types/marketplace";
 
-// Get seller's own listings
-const { data, isLoading, isError, error } = useMyListings();
+const router = useRouter();
+const toast = useToast();
 
-// Selected listing
-const selectedListing = ref<number | null>(null);
-
-// Convert null to 0 when no listing is selected
-const selectedListingId = computed(() => selectedListing.value ?? 0);
-
-// Get incoming requests for selected listing
 const {
-  data: requests,
-  isLoading: isRequestsLoading,
-  isError: isRequestsError,
-  error: requestsError,
-} = useListingRequests(selectedListingId);
+  data,
+  isLoading,
+  isError,
+  error,
+  refetch,
+} = useMyListings();
 
-function selectListing(listing: MarketplaceListing) {
-  selectedListing.value = listing.id;
+const deleteListingMutation = useDeleteListing();
+
+const isCreateModalOpen = ref(false);
+const isEditModalOpen = ref(false);
+const isDetailsModalOpen = ref(false);
+const searchQuery = ref("");
+const selectedCategory = ref("");
+const selectedType = ref("");
+const selectedStatus = ref("");
+const editingListingId = ref<number | null>(null);
+const selectedListing = ref<MarketplaceListing | null>(null);
+
+const listings = computed(() => data.value?.data ?? []);
+const categories = computed(() => {
+  const uniqueCategories = new Map<number, string>();
+
+  for (const listing of listings.value) {
+    uniqueCategories.set(listing.category.id, listing.category.name);
+  }
+
+  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
+});
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+);
+const filteredListings = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+
+  return listings.value.filter((listing) => {
+    const matchesSearch = !query ||
+      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
+    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
+    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
+
+    return matchesSearch && matchesCategory && matchesType && matchesStatus;
+  });
+});
+
+function clearFilters() {
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+  selectedStatus.value = "";
 }
 
-function formatPrice(price: string | null) {
-  if (price === null) return "Free";
+function handleListingCreated() {
+  isCreateModalOpen.value = false;
+  void refetch();
+}
 
-  return Number(price).toLocaleString("en-US") + " MMK";
+function editListing(listing: MarketplaceListing) {
+  editingListingId.value = listing.id;
+  isEditModalOpen.value = true;
+}
+
+function closeEditModal() {
+  isEditModalOpen.value = false;
+}
+
+function handleListingUpdated() {
+  closeEditModal();
+  void refetch();
+}
+
+function viewListingDetails(listing: MarketplaceListing) {
+  selectedListing.value = listing;
+  isDetailsModalOpen.value = true;
+}
+
+function closeListingViewMenu(event: MouseEvent) {
+  (event.currentTarget as HTMLElement)
+    .closest("details")
+    ?.removeAttribute("open");
+}
+
+function showListingDetailsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+  closeListingViewMenu(event);
+  viewListingDetails(listing);
+}
+
+function showListingRequestsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+  closeListingViewMenu(event);
+  viewRequests(listing);
+}
+
+function viewRequests(listing: MarketplaceListing) {
+  void router.push({
+    name: "seller-requests",
+    params: { id: listing.id },
+  });
+}
+
+function deleteListing(listing: MarketplaceListing) {
+  if (["reserved", "sold"].includes(listing.status)) {
+    return;
+  }
+
+  if (
+    !window.confirm(
+      'Delete "' + listing.title + '"? This action cannot be undone.',
+    )
+  ) {
+    return;
+  }
+
+  deleteListingMutation.mutate(listing.id, {
+    onSuccess: () => {
+      toast.success("Marketplace listing deleted successfully.");
+      void refetch();
+    },
+    onError: (mutationError) => {
+      toast.error(
+        mutationError instanceof Error
+          ? mutationError.message
+          : "The listing could not be deleted. Please try again.",
+      );
+    },
+  });
 }
 </script>
 
 <template>
   <main class="seller-page">
-    <section class="listings-section">
-      <div class="section-header">
-        <h2>My Listings</h2>
+    <PageHero
+      title="Manage Listings"
+      title-id="seller-requests-title"
+      description="Track each post, check its status, and manage interest from other students."
+      :icon="Store"
+    />
 
+    <BaseCard
+      as="section"
+      padded
+      class="seller-panel"
+      aria-label="Your marketplace listings"
+    >
+      <div class="listings-toolbar" role="search" aria-label="Search your listings">
         <span class="listing-count">
-          {{ data?.data.length ?? 0 }} Listings
+          <strong>{{ filteredListings.length }}</strong>
+          {{ filteredListings.length === 1 ? "listing" : "listings" }}
         </span>
+
+        <label class="listing-search">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search your listings</span>
+          <input
+            v-model="searchQuery"
+            type="search"
+            placeholder="Search listings..."
+          />
+        </label>
+        <div class="listings-toolbar-actions">
+          <div class="listing-filters">
+            <label>
+              <span class="sr-only">Listing category</span>
+              <select v-model="selectedCategory">
+                <option value="">All Categories</option>
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                  {{ category.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Listing type</span>
+              <select v-model="selectedType">
+                <option value="">All Types</option>
+                <option value="sale">For Sale</option>
+                <option value="donation">Donation</option>
+                <option value="wanted">Wanted</option>
+              </select>
+            </label>
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+              Clear Filters
+            </BaseButton>
+          </div>
+
+          <BaseButton
+            type="button"
+            class="create-listing-button"
+            @click="isCreateModalOpen = true"
+          >
+            <Plus :size="17" aria-hidden="true" />
+            Create Listing
+          </BaseButton>
+        </div>
       </div>
 
-      <div v-if="isLoading" class="state-message">Loading your listings...</div>
+      <BaseEmptyState
+        v-if="isLoading"
+        title="Loading your listings..."
+        description="Your marketplace listings will appear here."
+      >
+        <template #icon>
+          <Store :size="34" />
+        </template>
+      </BaseEmptyState>
 
-      <div v-else-if="isError" class="state-message error">
-        {{ error?.message || "Failed to load listings." }}
-      </div>
+      <BaseEmptyState
+        v-else-if="isError"
+        title="Your listings could not be loaded"
+        :description="error?.message || 'Please try again in a moment.'"
+      >
+        <template #icon>
+          <Store :size="34" />
+        </template>
 
-      <div v-else-if="!data?.data.length" class="state-message">
-        You haven't created any listings yet.
-      </div>
+        <template #action>
+          <BaseButton size="sm" @click="refetch()">
+            Try Again
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
+      <BaseEmptyState
+        v-else-if="!listings.length"
+        title="No listings yet"
+        description="Create a marketplace listing to receive requests from other students."
+      >
+        <template #icon>
+          <Store :size="34" />
+        </template>
+
+        <template #action>
+          <BaseButton
+            type="button"
+            @click="isCreateModalOpen = true"
+          >
+            <Plus :size="17" aria-hidden="true" />
+            Create Listing
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
+      <BaseEmptyState
+        v-else-if="!filteredListings.length"
+        title="No matching listings"
+        description="Try changing your search or filters, or clear them to see all your listings."
+      >
+        <template #icon><Search :size="34" /></template>
+        <template #action>
+          <BaseButton type="button" variant="outline" @click="clearFilters">
+            Clear Filters
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
 
       <div v-else class="listing-grid">
-        <article
-          v-for="listing in data.data"
+        <ListingCard
+          v-for="listing in filteredListings"
           :key="listing.id"
-          class="listing-card"
-          :class="{
-            selected: selectedListing === listing.id,
-          }"
-          @click="selectListing(listing)"
+          :listing="listing"
+          :show-save="false"
+          badge-mode="status"
         >
-          <img
-            v-if="listing.images.length"
-            :src="listing.images[0].url"
-            :alt="listing.title"
-            class="listing-image"
-          />
+          <template #primary-action>
+            <details class="listing-view-dropdown" @click.stop>
+              <summary class="listing-view-trigger">
+                View
+                <ChevronDown :size="15" aria-hidden="true" />
+              </summary>
+              <div class="listing-view-menu">
+                <button
+                  type="button"
+                  @click.stop="showListingDetailsFromMenu($event, listing)"
+                >
+                  View Details
+                </button>
+                <button
+                  type="button"
+                  @click.stop="showListingRequestsFromMenu($event, listing)"
+                >
+                  View Requests
+                </button>
+              </div>
+            </details>
+          </template>
 
-          <div v-else class="image-placeholder">No Image</div>
-
-          <div class="listing-content">
-            <span class="listing-status">
-              {{ listing.status }}
-            </span>
-
-            <h3>{{ listing.title }}</h3>
-
-            <p class="category">
-              {{ listing.category.name }}
-            </p>
-
-            <p class="price">
-              {{ formatPrice(listing.price) }}
-            </p>
-
-            <button
+          <template #management-actions="{ listing: cardListing }">
+            <BaseButton
               type="button"
-              class="view-button"
-              @click.stop="selectListing(listing)"
+              variant="ghost"
+              size="sm"
+              class="icon-only-action"
+              :aria-label="'Edit ' + cardListing.title"
+              :title="'Edit ' + cardListing.title"
+              @click.stop="editListing(cardListing)"
             >
-              View Requests
-            </button>
-          </div>
-        </article>
+              <Pencil :size="16" aria-hidden="true" />
+            </BaseButton>
+
+            <BaseButton
+              type="button"
+              variant="danger"
+              size="sm"
+              class="icon-only-action"
+              :aria-label="'Delete ' + cardListing.title"
+              :title="'Delete ' + cardListing.title"
+              :disabled="
+                deleteListingMutation.isPending.value ||
+                ['reserved', 'sold'].includes(cardListing.status)
+              "
+              @click.stop="deleteListing(cardListing)"
+            >
+              <Trash2 :size="16" aria-hidden="true" />
+            </BaseButton>
+          </template>
+        </ListingCard>
       </div>
-    </section>
+    </BaseCard>
 
-    <section v-if="selectedListing !== null" class="requests-section">
-      <div class="requests-header">
-        <div>
-          <h2>Incoming Requests</h2>
+    <BaseModal
+      v-model="isCreateModalOpen"
+      title="Create marketplace listing"
+      subtitle="Share an item with your campus community."
+    >
+      <CreateListingView
+        embedded
+        @close="isCreateModalOpen = false"
+        @created="handleListingCreated"
+      />
+    </BaseModal>
 
-          <p>Requests for listing #{{ selectedListing }}</p>
-        </div>
+    <BaseModal
+      v-model="isEditModalOpen"
+      title="Edit marketplace listing"
+      subtitle="Update your item information and photos."
+    >
+      <EditListingPage
+        v-if="isEditModalOpen && editingListingId !== null"
+        embedded
+        :listing-id="editingListingId"
+        @close="closeEditModal"
+        @updated="handleListingUpdated"
+      />
+    </BaseModal>
 
-        <span class="request-count">
-          {{ requests?.data.length ?? 0 }} Requests
-        </span>
-      </div>
-
-      <!-- Loading -->
-      <div v-if="isRequestsLoading" class="state-message">
-        Loading incoming requests...
-      </div>
-
-      <!-- Error -->
-      <div v-else-if="isRequestsError" class="state-message error">
-        {{ requestsError?.message || "Failed to load requests." }}
-      </div>
-
-      <!-- Empty -->
-      <div v-else-if="!requests?.data.length" class="state-message">
-        No requests for this listing yet.
-      </div>
-
-      <!-- Request List -->
-      <div v-else class="request-list">
-        <SellerRequestCard
-          v-for="request in requests.data"
-          :key="request.id"
-          :request="request"
-        />
-      </div>
-    </section>
+    <ListingDetailsModal
+      v-model="isDetailsModalOpen"
+      :listing="selectedListing"
+    />
   </main>
 </template>
 
 <style scoped>
 .seller-page {
-  max-width: 1200px;
+  display: grid;
+  max-width: 1400px;
+  gap: 18px;
   margin: 0 auto;
-  padding: 32px 24px;
 }
 
-.page-header {
-  margin-bottom: 32px;
+.seller-panel {
+  display: grid;
+  gap: 20px;
 }
 
-.page-header h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 28px;
-}
-
-.page-header p {
-  margin: 0;
-  color: #64748b;
-}
-
-.section-header {
+.listings-toolbar {
   display: flex;
+  width: 100%;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
+  gap: 10px;
 }
 
-.section-header h2,
-.requests-section h2 {
-  color: #1e293b;
-  font-size: 20px;
+.listing-search {
+  display: flex;
+  width: min(205px, 21vw);
+  min-width: 145px;
+  flex: 0 1 205px;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.listing-filters {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.listings-toolbar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.listing-filters label {
+  min-width: 115px;
+  flex: 0 1 145px;
+}
+
+.listing-filters select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.listing-search:focus-within {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #7246db1c;
+}
+
+.listing-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .listing-count {
-  color: #64748b;
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
   font-size: 13px;
+  white-space: nowrap;
+}
+
+.listing-count strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.create-listing-button {
+  flex: none;
 }
 
 .listing-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 20px;
 }
 
-.listing-card {
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  background: white;
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+.listing-view-dropdown {
+  position: relative;
+  flex: none;
 }
 
-.listing-card:hover,
-.listing-card.selected {
-  border-color: #6366f1;
-  box-shadow: 0 5px 18px #6366f11a;
-}
-
-.listing-image,
-.image-placeholder {
-  width: 100%;
-  height: 180px;
-  object-fit: cover;
-}
-
-.image-placeholder {
+.listing-view-trigger {
   display: flex;
+  min-height: 34px;
   align-items: center;
-  justify-content: center;
-  background: #f1f5f9;
-  color: #94a3b8;
-}
-
-.listing-content {
-  padding: 17px;
-}
-
-.listing-status {
-  color: #d97706;
-  font-size: 11px;
-  text-transform: capitalize;
-}
-
-.listing-content h3 {
-  margin: 8px 0;
-  color: #1e293b;
-  font-size: 17px;
-}
-
-.category {
-  color: #64748b;
-  font-size: 12px;
-}
-
-.price {
-  color: #4f46e5;
-  font-weight: 700;
-}
-
-.view-button {
-  width: 100%;
-  margin-top: 10px;
-  padding: 11px;
-  border: none;
-  border-radius: 8px;
-  background: #4f46e5;
-  color: white;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--purple);
   cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  list-style: none;
 }
 
-.view-button:hover {
-  background: #4338ca;
+.listing-view-trigger::-webkit-details-marker {
+  display: none;
 }
 
-.state-message {
-  padding: 30px;
-  text-align: center;
-  color: #64748b;
+.listing-view-trigger:hover,
+.listing-view-dropdown[open] .listing-view-trigger {
+  border-color: #c9b8f3;
+  background: #f8f5ff;
 }
 
-.error {
-  color: #dc2626;
+.listing-view-trigger:focus-visible,
+.listing-view-menu button:focus-visible {
+  outline: 3px solid #a98af0;
+  outline-offset: 2px;
 }
 
-.requests-section {
-  margin-top: 40px;
-  padding: 24px;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+.listing-view-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  z-index: 10;
+  display: grid;
+  min-width: 145px;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(26 18 54 / 14%);
 }
 
-.request-placeholder {
-  color: #64748b;
+.listing-view-menu button {
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
 }
 
-@media (max-width: 600px) {
-  .seller-page {
-    padding: 20px 14px;
+.listing-view-menu button:hover {
+  background: #f5f0ff;
+  color: var(--purple);
+}
+
+.listing-grid :deep(.icon-only-action) {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+@media (max-width: 1050px) {
+  .listing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .listings-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .listing-search {
+    width: min(260px, 100%);
+    flex: 1 1 220px;
+  }
+
+  .listing-filters {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .listings-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .listing-filters label {
+    min-width: 0;
   }
 
   .listing-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .listings-toolbar {
+    align-items: stretch;
+  }
+
+  .listing-search {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .listings-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .create-listing-button {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .listings-toolbar > .listing-count {
+    width: calc(100% - 150px);
+  }
+
+  .listing-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .listings-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .create-listing-button {
+    width: 100%;
+    margin-left: 0;
   }
 }
 </style>

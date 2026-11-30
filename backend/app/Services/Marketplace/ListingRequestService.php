@@ -81,15 +81,29 @@ class ListingRequestService
         ]);
     }
 
+    
     /**
      * Get requests submitted by the authenticated buyer.
      */
-    public function getMyRequests(User $requester): Collection
+    public function getMyRequests(
+        User $requester,
+        ?string $status = null
+    ): Collection
     {
-        return $this->listingRequestRepository
-            ->getMyRequests($requester->id);
-    }
+        $requests = $this->listingRequestRepository
+            ->getMyRequests($requester->id, $status);
 
+        // Load complete listing information and related data.
+        $requests->load([
+            'listing.user',
+            'listing.category',
+            'listing.images',
+            'requester',
+            'campusLocation',
+        ]);
+
+        return $requests;
+    }
 
     public function releaseSchedule(
         User $seller,
@@ -263,7 +277,8 @@ class ListingRequestService
      */
     public function getListingRequests(
         User $seller,
-        MarketplaceListing $listing
+        MarketplaceListing $listing,
+        ?string $status = null,
     ): Collection {
         if ($listing->user_id !== $seller->id) {
             throw ValidationException::withMessages([
@@ -272,7 +287,7 @@ class ListingRequestService
         }
 
         return $this->listingRequestRepository
-            ->getListingRequests($listing->id);
+            ->getListingRequests($listing->id, $status);
     }
 
     /**

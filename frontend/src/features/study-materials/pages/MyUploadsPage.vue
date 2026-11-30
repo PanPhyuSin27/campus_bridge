@@ -2,7 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { Inbox, Search, Upload, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
+import { useToast } from '@/composables/useToast'
 import PageHero from '@/components/layout/PageHero.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
@@ -20,7 +22,7 @@ const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
-const notice = ref('')
+const toast = useToast()
 const selectedMaterial = ref<StudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 const editDialog = ref<HTMLDialogElement | null>(null)
@@ -112,10 +114,10 @@ function submitEdit(payload: Parameters<typeof updateMaterial>[0]): void {
   updateMaterial(payload, {
     onSuccess: () => {
       closeEdit()
-      notice.value = 'Study material updated successfully.'
+      toast.success('Study material updated successfully.')
     },
     onError: () => {
-      notice.value = 'Study material could not be updated. Please try again.'
+      toast.error('Study material could not be updated. Please try again.')
     },
   })
 }
@@ -125,10 +127,10 @@ function deleteUpload(material: StudyMaterial): void {
 
   deleteMaterial(material.id, {
     onSuccess: () => {
-      notice.value = 'Study material deleted successfully.'
+      toast.success('Study material deleted successfully.')
     },
     onError: () => {
-      notice.value = 'Study material could not be deleted. Please try again.'
+      toast.error('Study material could not be deleted. Please try again.')
     },
   })
 }
@@ -147,36 +149,25 @@ function formatFileSize(size: number): string {
 <template>
   <section class="my-uploads-page" aria-labelledby="my-uploads-title">
     <PageHero
-      eyebrow="STUDY MATERIALS"
       title="My Study Uploads"
       title-id="my-uploads-title"
       description="Manage the learning resources you have shared with your campus community."
       :icon="Upload"
     />
 
-    <BaseCard as="section" padded class="uploads-panel" aria-labelledby="uploads-list-title">
-      <div class="panel-heading">
-        <div class="heading-icon" aria-hidden="true"><Upload :size="20" /></div>
-        <div class="heading-copy">
-          <h2 id="uploads-list-title">My uploads</h2>
-          <p>{{ uploadPage?.meta.total ?? 0 }} resources</p>
-        </div>
-        <RouterLink
-          class="upload-link"
-          :to="{ name: 'study-materials', query: { upload: '1' } }"
-        >
-          <Upload :size="16" aria-hidden="true" />
-          Upload Material
-        </RouterLink>
-      </div>
-
+    <BaseCard as="section" padded class="uploads-panel" aria-label="Manage your study uploads">
       <div class="uploads-toolbar">
+        <span class="result-count">
+          <strong>{{ uploadPage?.meta.total ?? 0 }}</strong>
+          {{ uploadPage?.meta.total === 1 ? 'upload' : 'uploads' }}
+        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search your uploads</span>
           <input v-model="searchInput" type="search" placeholder="Search titles or filenames..." />
         </label>
-        <div class="material-filters">
+        <div class="uploads-toolbar-actions">
+          <div class="material-filters">
           <label class="filter-field">
             <span class="sr-only">Material type</span>
             <select v-model="materialType">
@@ -209,12 +200,16 @@ function formatFileSize(size: number): string {
               </option>
             </select>
           </label>
-          <ClearFiltersButton :disabled="!hasActiveFilters" @clear="clearFilters" />
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          </div>
+          <RouterLink :to="{ name: 'study-materials', query: { upload: '1' } }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">
+              <Upload :size="16" aria-hidden="true" />
+              Upload Material
+            </BaseButton>
+          </RouterLink>
         </div>
-        <span class="result-count">{{ uploadPage?.data.length ?? 0 }} shown</span>
       </div>
-
-      <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
         v-if="isUploadsPending || !uploadPage?.data.length"
@@ -328,62 +323,6 @@ function formatFileSize(size: number): string {
   gap: 20px;
 }
 
-.panel-heading {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  min-width: 0;
-}
-
-.heading-icon {
-  display: grid;
-  width: 45px;
-  height: 45px;
-  flex: none;
-  place-items: center;
-  border-radius: 13px;
-  background: #f1eaff;
-  color: #7039dd;
-}
-
-.heading-copy {
-  min-width: 0;
-}
-
-.heading-copy h2 {
-  margin: 0;
-  color: var(--text);
-  font-size: 18px;
-}
-
-.heading-copy p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.upload-link {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-left: auto;
-  padding: 0 14px;
-  border-radius: 10px;
-  background: linear-gradient(115deg, #8233f4, #5727ce);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 750;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.upload-link:hover {
-  filter: brightness(1.07);
-}
-
-.upload-link:focus-visible,
 .close-button:focus-visible {
   outline: 2px solid #6c2dea;
   outline-offset: 2px;
@@ -391,17 +330,42 @@ function formatFileSize(size: number): string {
 
 .uploads-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  width: 100%;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: flex-start;
   gap: 10px;
+}
+
+.result-count {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.result-count strong {
+  color: var(--text);
+  font-size: 17px;
+}
+
+.uploads-toolbar-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .material-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: none;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -434,9 +398,10 @@ function formatFileSize(size: number): string {
 
 .search-field {
   display: flex;
-  width: min(280px, 100%);
-  min-width: 0;
-  min-height: 36px;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
+  min-height: 38px;
   align-items: center;
   gap: 9px;
   padding: 0 12px;
@@ -460,13 +425,6 @@ function formatFileSize(size: number): string {
   color: var(--text);
   font: inherit;
   font-size: 13px;
-}
-
-.result-count {
-  flex: none;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .uploads-grid {
@@ -584,35 +542,43 @@ function formatFileSize(size: number): string {
   text-transform: capitalize;
 }
 
-@media (max-width: 560px) {
-  .panel-heading {
+@media (max-width: 1000px) {
+  .uploads-toolbar {
     flex-wrap: wrap;
   }
 
-  .heading-copy {
-    flex: 1;
-  }
-
-  .upload-link {
-    width: 100%;
-    margin: 4px 0 0;
-  }
-
-  .uploads-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
   .search-field {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
+  }
+
+  .uploads-toolbar-actions {
     width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
   }
 
   .material-filters {
-    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 480px) {
+  .uploads-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
   }
 
-  .result-count {
-    margin-left: 0;
+  .material-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .uploads-toolbar-actions > :deep(button) {
+    width: 100%;
+    grid-column: 1 / -1;
   }
 }
 </style>

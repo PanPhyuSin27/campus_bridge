@@ -72,12 +72,50 @@ const router = createRouter({
           },
         },
         {
+          path: 'peer-learning/bookings',
+          name: 'peer-learning-bookings',
+          component: () =>
+            import('../features/peer-learning/pages/MyMentoringBookingsPage.vue'),
+          meta: {
+            title: 'My Mentoring Bookings',
+          },
+        },
+        {
+          path: 'peer-learning/matched-mentors',
+          name: 'matched-mentors',
+          component: () =>
+            import('../features/peer-learning/pages/MatchedMentorsPage.vue'),
+          meta: {
+            title: 'Matched Mentors',
+          },
+        },
+        {
           path: 'peer-learning/feed',
           name: 'learning-needs-feed',
           component: () =>
             import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
           meta: {
             title: 'Learning Needs Feed',
+          },
+        },
+        {
+          path: 'peer-learning/mentors',
+          name: 'find-mentors',
+          component: () =>
+            import(
+              '../features/mentor-discovery/pages/FindMentorsPage.vue'
+            ),
+          meta: {
+            title: 'Find Mentors',
+          },
+        },
+        {
+          path: 'peer-learning/mentor',
+          name: 'mentor-center',
+          component: () =>
+            import('../features/mentor/pages/MentorCenterPage.vue'),
+          meta: {
+            title: 'Mentor Center',
           },
         },
 
@@ -131,15 +169,29 @@ const router = createRouter({
             requiresAuth: true,
           },
         },
-        {
-          path: 'seller/requests',
-          name: 'seller-requests',
-          component: () =>
-            import('../features/marketplace/pages/SellerRequestsPage.vue'),
-          meta: {
-            title: 'Seller Requests',
-          },
-        },
+        // MY LISTINGS PAGE
+{
+  path: 'seller/requests',
+  name: 'seller-requests-list',
+  component: () =>
+    import('../features/marketplace/pages/SellerRequestsPage.vue'),
+  meta: {
+    title: 'My Listings',
+    requiresAuth: true,
+  },
+},
+
+// INCOMING REQUESTS PAGE
+{
+  path: 'marketplace/my-listings/:id/requests',
+  name: 'seller-requests',
+  component: () =>
+    import('../features/marketplace/pages/SellerRequestsView.vue'),
+  meta: {
+    title: 'Seller Requests',
+    requiresAuth: true,
+  },
+},
         {
           path: 'my-requests',
           name: 'my-requests',
@@ -194,6 +246,15 @@ const router = createRouter({
         {
           path: '',
           redirect: { name: 'admin-dashboard' },
+        },
+        {
+          path: 'profile',
+          name: 'admin-profile',
+          component: () =>
+            import('../features/profile/pages/MyProfilePage.vue'),
+          meta: {
+            title: 'My Profile',
+          },
         },
         {
           path: 'dashboard',

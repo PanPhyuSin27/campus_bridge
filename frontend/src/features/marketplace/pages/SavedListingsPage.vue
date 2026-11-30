@@ -1,151 +1,341 @@
 <script setup lang="ts">
+import { computed, ref } from "vue";
+import { Heart, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import ListingCard from "../components/ListingCard.vue";
+import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
+import type { MarketplaceListing } from "../types/marketplace";
 
 const { data, isLoading, isError, refetch } = useSavedListings();
+const selectedListing = ref<MarketplaceListing | null>(null);
+const isDetailsModalOpen = ref(false);
+const searchQuery = ref("");
+const selectedCategory = ref("");
+const selectedType = ref("");
+
+const savedListings = computed(() => data.value?.data ?? []);
+const categories = computed(() => {
+  const uniqueCategories = new Map<number, string>();
+
+  for (const listing of savedListings.value) {
+    if (listing.category) uniqueCategories.set(listing.category.id, listing.category.name);
+  }
+
+  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
+});
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
+);
+const filteredListings = computed(() => {
+  const keyword = searchQuery.value.trim().toLowerCase();
+
+  return savedListings.value.filter((listing) => {
+    const matchesSearch = !keyword ||
+      listing.title.toLowerCase().includes(keyword) ||
+      (listing.description ?? "").toLowerCase().includes(keyword) ||
+      (listing.user?.name ?? "").toLowerCase().includes(keyword);
+    const matchesCategory = !selectedCategory.value ||
+      String(listing.category?.id ?? "") === selectedCategory.value;
+    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
+
+    return matchesSearch && matchesCategory && matchesType;
+  });
+});
+
+function clearFilters() {
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+}
+
+function openListingDetails(listing: MarketplaceListing) {
+  selectedListing.value = listing;
+  isDetailsModalOpen.value = true;
+}
 </script>
 
 <template>
-  <section class="saved-listings-page">
-    <div class="page-header">
-      <div>
-        <h1>Saved Listings</h1>
-        <p>Your bookmarked marketplace listings.</p>
+  <main class="saved-listings-page">
+    <PageHero
+      title="Wishlist"
+      title-id="saved-listings-title"
+      description="Marketplace listings you have saved for later."
+      :icon="Heart"
+    />
+
+    <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse saved listings">
+      <div class="wishlist-toolbar" role="search" aria-label="Search and filter saved listings">
+        <span class="saved-count">
+          <strong>{{ filteredListings.length }}</strong>
+          {{ filteredListings.length === 1 ? "saved item" : "saved items" }}
+        </span>
+
+        <label class="wishlist-search">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search saved listings</span>
+          <input v-model="searchQuery" type="search" placeholder="Search saved listings..." />
+        </label>
+
+        <div class="wishlist-toolbar-actions">
+          <div class="wishlist-filters">
+            <label>
+              <span class="sr-only">Listing category</span>
+              <select v-model="selectedCategory">
+                <option value="">All Categories</option>
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                  {{ category.name }}
+                </option>
+              </select>
+            </label>
+            <label>
+              <span class="sr-only">Listing type</span>
+              <select v-model="selectedType">
+                <option value="">All Types</option>
+                <option value="sale">For Sale</option>
+                <option value="donation">Donation</option>
+                <option value="wanted">Wanted</option>
+              </select>
+            </label>
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+              Clear Filters
+            </BaseButton>
+          </div>
+
+          <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Browse Marketplace</BaseButton>
+          </RouterLink>
+        </div>
       </div>
 
-      <RouterLink :to="{ name: 'marketplace' }" class="back-link">
-        Browse Marketplace
-      </RouterLink>
-    </div>
+      <BaseEmptyState
+        v-if="isLoading"
+        title="Loading wishlist..."
+        description="Your saved marketplace listings will appear here."
+      >
+        <template #icon><Heart :size="34" /></template>
+      </BaseEmptyState>
 
-    <div v-if="isLoading" class="state-message">Loading saved listings...</div>
+      <BaseEmptyState
+        v-else-if="isError"
+        title="Wishlist could not be loaded"
+        description="Please try again in a moment."
+      >
+        <template #icon><Heart :size="34" /></template>
+        <template #action>
+          <BaseButton size="sm" @click="refetch()">Try Again</BaseButton>
+        </template>
+      </BaseEmptyState>
 
-    <div v-else-if="isError" class="state-message error">
-      Failed to load saved listings.
+      <BaseEmptyState
+        v-else-if="!savedListings.length"
+        title="Your wishlist is empty"
+        description="Save listings from Browse Marketplace and they’ll be collected here."
+      >
+        <template #icon><Heart :size="34" /></template>
+        <template #action>
+          <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Explore Marketplace</BaseButton>
+          </RouterLink>
+        </template>
+      </BaseEmptyState>
 
-      <button @click="refetch()">Try Again</button>
-    </div>
+      <BaseEmptyState
+        v-else-if="!filteredListings.length"
+        title="No saved listings found"
+        description="Try changing your search or filters, or clear them to see your saved listings."
+      >
+        <template #icon><Search :size="34" /></template>
+        <template #action>
+          <BaseButton type="button" variant="outline" @click="clearFilters">
+            Clear Filters
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
 
-    <div v-else-if="!data?.data.length" class="empty-state">
-      <div class="empty-icon">☆</div>
-      <h2>No Saved Listings Yet</h2>
-      <p>Save listings that interest you and find them here later.</p>
-
-      <RouterLink :to="{ name: 'marketplace' }" class="browse-button">
-        Explore Marketplace
-      </RouterLink>
-    </div>
-
-    <div v-else>
-      <p class="result-count">{{ data.meta.total }} saved listing(s)</p>
-
-      <div class="listings-grid">
+      <div v-else class="wishlist-grid">
         <ListingCard
-          v-for="listing in data.data"
+          v-for="listing in filteredListings"
           :key="listing.id"
           :listing="listing"
+          @view-details="openListingDetails"
         />
       </div>
-    </div>
-  </section>
+    </BaseCard>
+
+    <ListingDetailsModal v-model="isDetailsModalOpen" :listing="selectedListing" />
+  </main>
 </template>
 
 <style scoped>
 .saved-listings-page {
-  padding: 28px;
-}
-
-.page-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 28px;
-}
-
-.page-header h1 {
-  margin: 0 0 8px;
-  color: #1e293b;
-  font-size: 26px;
-}
-
-.page-header p {
-  margin: 0;
-  color: #64748b;
-  font-size: 14px;
-}
-
-.back-link,
-.browse-button {
-  display: inline-block;
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: #4f46e5;
-  color: white;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.result-count {
-  margin-bottom: 18px;
-  color: #64748b;
-  font-size: 13px;
-}
-
-.listings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 22px;
+  width: 100%;
+  max-width: 1400px;
+  gap: 18px;
+  margin: 0 auto;
 }
 
-.state-message {
-  padding: 40px 20px;
-  color: #64748b;
-  text-align: center;
+.wishlist-panel {
+  display: grid;
+  gap: 20px;
 }
 
-.error {
-  color: #dc2626;
+.wishlist-toolbar {
+  display: flex;
+  width: 100%;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
 }
 
-.error button {
-  display: block;
-  margin: 12px auto;
-  padding: 8px 14px;
-  cursor: pointer;
+.saved-count {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.empty-state {
-  padding: 70px 20px;
-  text-align: center;
+.saved-count strong {
+  color: var(--text);
+  font-size: 17px;
 }
 
-.empty-icon {
-  color: #6366f1;
-  font-size: 54px;
+.wishlist-search {
+  display: flex;
+  width: min(225px, 21vw);
+  min-width: 150px;
+  flex: 0 1 225px;
+  min-height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
 }
 
-.empty-state h2 {
-  color: #1e293b;
+.wishlist-search:focus-within {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 3px #7246db1c;
 }
 
-.empty-state p {
-  margin-bottom: 22px;
-  color: #64748b;
-  font-size: 14px;
+.wishlist-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
 }
 
-@media (max-width: 600px) {
-  .saved-listings-page {
-    padding: 18px;
+.wishlist-toolbar-actions,
+.wishlist-filters {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wishlist-toolbar-actions {
+  margin-left: auto;
+}
+
+.wishlist-filters label {
+  min-width: 125px;
+}
+
+.wishlist-filters select {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.wishlist-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 20px;
+}
+
+@media (max-width: 1050px) {
+  .wishlist-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1000px) {
+  .wishlist-toolbar {
+    flex-wrap: wrap;
   }
 
-  .page-header {
-    align-items: flex-start;
-    flex-direction: column;
+  .wishlist-search {
+    width: min(280px, calc(100% - 100px));
+    flex: 1 1 220px;
+  }
+
+  .wishlist-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .wishlist-filters label {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .wishlist-panel {
+    padding: 16px;
+  }
+
+  .wishlist-toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .wishlist-filters {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .wishlist-toolbar-actions > :deep(button) {
+    width: 100%;
+  }
+}
+
+@media (max-width: 650px) {
+  .wishlist-grid {
+    grid-template-columns: 1fr;
   }
 }
 </style>

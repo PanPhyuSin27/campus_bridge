@@ -22,6 +22,8 @@ export interface PeerLearningRequest {
   custom_topic: { id: number; title: string } | null
   topic_title?: string | null
   status: PeerLearningRequestStatus
+  /** Server-controlled: 'feed' public requests, 'direct' internal anchors. */
+  source?: 'feed' | 'direct'
   matches_count?: number
   created_at: string
   updated_at: string

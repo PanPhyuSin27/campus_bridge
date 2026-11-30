@@ -1,0 +1,1174 @@
+<?php
+
+namespace Tests\Feature\Mentor;
+
+use App\Models\Availability;
+use App\Models\MentorPost;
+use App\Models\MentorProfile;
+use App\Models\User;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class MentorPostTest extends TestCase
+{
+    private const ENDPOINT = '/api/v1/mentor/posts';
+
+    private int $subjectOfferingId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->createTestSchema();
+        $this->subjectOfferingId = $this->createSubjectOffering();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        CarbonImmutable::setTestNow();
+
+        parent::tearDown();
+    }
+
+    public function test_unauthenticated_non_student_and_inactive_accounts_are_denied(): void
+    {
+        $this->postJson(self::ENDPOINT, $this->validPayload())->assertUnauthorized();
+
+        $admin = $this->student(['role' => 'admin']);
+        $this->actingAs($admin, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload())
+            ->assertForbidden();
+
+        $inactive = $this->student(['status' => 'inactive']);
+        $this->actingAs($inactive, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload())
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('mentor_posts', 0);
+    }
+
+    public function test_active_student_without_mentor_profile_cannot_create_a_post(): void
+    {
+        $student = $this->student();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload())
+            ->assertNotFound();
+    }
+
+    public function test_student_can_create_list_view_and_update_owned_draft_posts(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $created = $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [$this->slot(10), $this->slot(12)],
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.meeting_url', 'https://meet.google.com/example')
+            ->assertJsonCount(2, 'data.availability_slots')
+            ->assertJsonMissingPath('data.mentor_profile_id');
+
+        $postId = $created->json('data.id');
+        $otherStudent = $this->student();
+        $otherProfile = $this->profileFor($otherStudent);
+        $otherPost = $otherProfile->mentorPosts()->create($this->postAttributes());
+
+        $listResponse = $this->getJson(self::ENDPOINT)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $postId);
+        $this->assertSame(
+            [$postId],
+            collect($listResponse->json('data'))->pluck('id')->all()
+        );
+        $this->assertNotSame($postId, $otherPost->id);
+
+        $this->getJson(self::ENDPOINT.'/'.$postId)
+            ->assertOk()
+            ->assertJsonPath('data.id', $postId)
+            // meeting_url is hidden at the model level, but the owner resource
+            // must still expose it to the owning mentor.
+            ->assertJsonPath('data.meeting_url', 'https://meet.google.com/example');
+
+        $this->patchJson(self::ENDPOINT.'/'.$postId, [
+            'title' => 'Updated title',
+        ])->assertOk()
+            ->assertJsonPath('data.title', 'Updated title');
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $postId,
+            'mentor_profile_id' => $student->mentorProfile->id,
+            'title' => 'Updated title',
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_user_cannot_modify_another_mentors_post_or_slots(): void
+    {
+        $owner = $this->student();
+        $ownerProfile = $this->profileFor($owner);
+        $ownerPost = $this->createPost($owner, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $foreignSlotId = $ownerPost->availabilities()->firstOrFail()->id;
+
+        $intruder = $this->student();
+        $this->profileFor($intruder);
+
+        $this->actingAs($intruder, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$ownerPost->id, [
+                'title' => 'Unauthorized',
+            ])
+            ->assertForbidden();
+
+        $ownPost = $this->createPost($intruder);
+        $this->patchJson(self::ENDPOINT.'/'.$ownPost->id, [
+            'availability_slots' => [
+                array_merge(['id' => $foreignSlotId], $this->slot(10)),
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.id']);
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $ownerPost->id,
+            'mentor_profile_id' => $ownerProfile->id,
+        ]);
+    }
+
+    public function test_protected_fields_cannot_be_set_by_clients(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, array_merge($this->validPayload(), [
+                'mentor_profile_id' => 999,
+                'status' => 'published',
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['mentor_profile_id', 'status']);
+    }
+
+    public function test_exactly_one_existing_topic_is_required(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $customTopicId = $this->createCustomTopic($student);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload())
+            ->assertCreated()
+            ->assertJsonPath('data.selected_topic.type', 'subject_offering');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_id' => $customTopicId,
+        ]))->assertCreated()
+            ->assertJsonPath('data.selected_topic.type', 'custom');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'custom_topic_id' => $customTopicId,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['subject_offering_id']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_id' => null,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => 9999,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['subject_offering_id']);
+    }
+
+    public function test_patch_validates_topic_selection_against_merged_state(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $customTopicId = $this->createCustomTopic($student);
+        $post = $this->createPost($student, [
+            'subject_offering_id' => null,
+            'custom_topic_id' => $customTopicId,
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'subject_offering_id' => $this->subjectOfferingId,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['subject_offering_id']);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'subject_offering_id' => $this->subjectOfferingId,
+            'custom_topic_id' => null,
+        ])->assertOk()
+            ->assertJsonPath('data.subject_offering_id', $this->subjectOfferingId)
+            ->assertJsonPath('data.custom_topic_id', null);
+    }
+
+    public function test_online_in_person_and_both_meeting_configurations_are_validated(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $locationId = $this->createCampusLocation();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload())
+            ->assertCreated();
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'teaching_mode' => 'in_person',
+            'meeting_platform' => null,
+            'meeting_url' => null,
+            'campus_location_id' => $locationId,
+        ]))->assertCreated()
+            ->assertJsonPath('data.teaching_mode', 'in_person');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'teaching_mode' => 'both',
+            'campus_location_id' => $locationId,
+        ]))->assertCreated()
+            ->assertJsonPath('data.teaching_mode', 'both');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'meeting_url' => 'http://example.test/meeting',
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['meeting_url']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'meeting_platform' => null,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['meeting_platform']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'teaching_mode' => 'in_person',
+            'meeting_platform' => null,
+            'meeting_url' => null,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['campus_location_id']);
+
+        $inactiveLocationId = $this->createCampusLocation(false);
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'teaching_mode' => 'in_person',
+            'meeting_platform' => null,
+            'meeting_url' => null,
+            'campus_location_id' => $inactiveLocationId,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['campus_location_id']);
+    }
+
+    public function test_availability_dates_times_overlap_and_touching_boundaries(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [$this->slot(10), $this->slot(10, '15:30', '16:30')],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.1.start_time']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [$this->slot(10, '15:00', '16:00'), $this->slot(10, '16:00', '17:00')],
+        ]))->assertCreated()
+            ->assertJsonCount(2, 'data.availability_slots');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [array_merge($this->slot(12), [
+                'end_date' => now('Asia/Yangon')->addDays(11)->toDateString(),
+            ])],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.end_date']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [$this->slot(12, '16:00', '16:00')],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.end_time']);
+    }
+
+    public function test_availability_slots_synchronize_without_touching_legacy_rows(): void
+    {
+        $student = $this->student();
+        $profile = $this->profileFor($student);
+        $legacy = Availability::query()->create(array_merge(
+            $this->slot($profile->id),
+            ['mentor_profile_id' => $profile->id]
+        ));
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10), $this->slot(12)],
+        ]);
+        $first = $post->availabilities()->orderBy('id')->firstOrFail();
+        $second = $post->availabilities()->orderByDesc('id')->firstOrFail();
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $first->id], $this->slot(10, '14:00', '15:00')),
+                    $this->slot(14),
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(2, 'data.availability_slots');
+
+        $this->assertDatabaseHas('availability', [
+            'id' => $legacy->id,
+            'mentor_profile_id' => $profile->id,
+            'mentor_post_id' => null,
+        ]);
+        $this->assertDatabaseHas('availability', [
+            'id' => $first->id,
+            'mentor_post_id' => $post->id,
+        ]);
+        $this->assertSame(
+            '14:00',
+            substr((string) DB::table('availability')->where('id', $first->id)->value('start_time'), 0, 5)
+        );
+        $this->assertDatabaseMissing('availability', ['id' => $second->id]);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'title' => 'Leave schedule intact',
+        ])->assertOk();
+        $this->assertDatabaseCount('availability', 3);
+    }
+
+    public function test_failed_slot_synchronization_rolls_back_post_and_slot_changes(): void
+    {
+        $owner = $this->student();
+        $this->profileFor($owner);
+        $post = $this->createPost($owner, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $existing = $post->availabilities()->firstOrFail();
+
+        $otherOwner = $this->student();
+        $this->profileFor($otherOwner);
+        $otherPost = $this->createPost($otherOwner, [
+            'availability_slots' => [$this->slot(11)],
+        ]);
+        $foreignSlot = $otherPost->availabilities()->firstOrFail();
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'title' => 'Must roll back',
+                'availability_slots' => [
+                    array_merge(['id' => $existing->id], $this->slot(10, '14:00', '15:00')),
+                    array_merge(['id' => $foreignSlot->id], $this->slot(12)),
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.1.id']);
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+        ]);
+        $this->assertSame(
+            '15:00',
+            substr((string) DB::table('availability')->where('id', $existing->id)->value('start_time'), 0, 5)
+        );
+    }
+
+    public function test_referenced_availability_slots_cannot_be_changed_or_removed(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        DB::table('peer_learning_requests')->insert([
+            'learner_id' => $student->id,
+            'availability_id' => $slot->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertUnprocessable();
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'availability_slots' => [],
+        ])->assertUnprocessable();
+    }
+
+    public function test_status_transitions_and_archived_terminal_state(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$post->id.'/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->postJson(self::ENDPOINT.'/'.$post->id.'/pause')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'paused');
+
+        $this->postJson(self::ENDPOINT.'/'.$post->id.'/resume')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->postJson(self::ENDPOINT.'/'.$post->id.'/archive')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'archived');
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'title' => 'No edits after archive',
+        ])->assertConflict();
+
+        $this->postJson(self::ENDPOINT.'/'.$post->id.'/resume')
+            ->assertConflict();
+    }
+
+    public function test_publishing_requires_active_profile_and_future_availability(): void
+    {
+        $student = $this->student();
+        $profile = $this->profileFor($student);
+        $postWithoutSlots = $profile->mentorPosts()->create($this->postAttributes());
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$postWithoutSlots->id.'/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $postWithSlot = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $profile->is_active = false;
+        $profile->save();
+
+        $this->postJson(self::ENDPOINT.'/'.$postWithSlot->id.'/publish')
+            ->assertConflict();
+    }
+
+    public function test_expiration_command_pauses_only_published_posts_with_no_usable_availability(): void
+    {
+        $now = CarbonImmutable::parse('2026-03-10 12:00:00', 'Asia/Yangon');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
+
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $expiredPost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/publish')->assertOk();
+        $this->setAvailability($expiredPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
+
+        $rangePost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$rangePost->id.'/publish')->assertOk();
+        $this->setAvailability($rangePost, '2026-03-09', '2026-03-11', '08:00', '09:00');
+
+        $todayExpiredPost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$todayExpiredPost->id.'/publish')->assertOk();
+        $this->setAvailability($todayExpiredPost, '2026-03-10', '2026-03-10', '08:00', '11:59');
+
+        $invalidWindowPost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$invalidWindowPost->id.'/publish')->assertOk();
+        $this->setAvailability($invalidWindowPost, '2026-03-11', '2026-03-12', '17:00', '16:00');
+
+        $pausedPost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$pausedPost->id.'/publish')->assertOk();
+        $this->postJson(self::ENDPOINT.'/'.$pausedPost->id.'/pause')->assertOk();
+        $this->setAvailability($pausedPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
+
+        $archivedPost = $this->createPost($student);
+        $this->postJson(self::ENDPOINT.'/'.$archivedPost->id.'/publish')->assertOk();
+        $this->postJson(self::ENDPOINT.'/'.$archivedPost->id.'/archive')->assertOk();
+        $this->setAvailability($archivedPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
+
+        $draftPost = $this->createPost($student);
+        $this->setAvailability($draftPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
+
+        $validDraftPost = $this->createPost($student);
+
+        $mixedDraftPost = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10), $this->slot(12)],
+        ]);
+        $expiredMixedSlot = $mixedDraftPost->availabilities()->orderBy('id')->firstOrFail();
+        DB::table('availability')
+            ->where('id', $expiredMixedSlot->id)
+            ->update([
+                'start_date' => '2026-03-01',
+                'end_date' => '2026-03-09',
+                'start_time' => '13:00',
+                'end_time' => '14:00',
+            ]);
+
+        $incompleteDraftPost = $student->mentorProfile->mentorPosts()->create(
+            $this->postAttributes()
+        );
+        $incompleteDraftPost->availabilities()->create([
+            'mentor_profile_id' => $student->mentorProfile->id,
+            'is_default' => false,
+            'day_of_week' => null,
+        ]);
+
+        $this->artisan('mentor-posts:pause-expired')
+            ->expectsOutput('Paused 3 mentor posts with expired availability.')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $expiredPost->id,
+            'status' => 'paused',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $rangePost->id,
+            'status' => 'published',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $todayExpiredPost->id,
+            'status' => 'paused',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $invalidWindowPost->id,
+            'status' => 'paused',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $pausedPost->id,
+            'status' => 'paused',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $archivedPost->id,
+            'status' => 'archived',
+        ]);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $draftPost->id,
+            'status' => 'draft',
+        ]);
+
+        $ownerPosts = $this->getJson(self::ENDPOINT)
+            ->assertOk()
+            ->json('data');
+        $expiredOwnerPost = collect($ownerPosts)->firstWhere('id', $expiredPost->id);
+        $rangeOwnerPost = collect($ownerPosts)->firstWhere('id', $rangePost->id);
+        $this->assertTrue($expiredOwnerPost['availability_expired']);
+        $this->assertFalse($rangeOwnerPost['availability_expired']);
+        $this->assertTrue(
+            collect($ownerPosts)->firstWhere('id', $draftPost->id)['availability_expired']
+        );
+        $this->assertFalse(
+            collect($ownerPosts)->firstWhere('id', $validDraftPost->id)['availability_expired']
+        );
+        $this->assertFalse(
+            collect($ownerPosts)->firstWhere('id', $mixedDraftPost->id)['availability_expired']
+        );
+        $this->assertFalse(
+            collect($ownerPosts)->firstWhere('id', $incompleteDraftPost->id)['availability_expired']
+        );
+        $this->assertTrue(
+            collect($ownerPosts)->firstWhere('id', $pausedPost->id)['availability_expired']
+        );
+        $this->assertFalse(
+            collect($ownerPosts)->firstWhere('id', $archivedPost->id)['availability_expired']
+        );
+
+        $this->postJson(self::ENDPOINT.'/'.$draftPost->id.'/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $draftPost->id,
+            'status' => 'draft',
+        ]);
+
+        $this->patchJson(self::ENDPOINT.'/'.$draftPost->id, [
+            'availability_slots' => [$this->slot(10)],
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.availability_expired', false);
+        $this->postJson(self::ENDPOINT.'/'.$draftPost->id.'/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/resume')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->patchJson(self::ENDPOINT.'/'.$expiredPost->id, [
+            'availability_slots' => [$this->slot(10)],
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'paused')
+            ->assertJsonPath('data.availability_expired', false);
+
+        $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/resume')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->artisan('mentor-posts:pause-expired')
+            ->expectsOutput('Paused 0 mentor posts with expired availability.')
+            ->assertExitCode(0);
+    }
+
+    public function test_published_post_cannot_be_updated_to_have_no_slots(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$post->id.'/publish')
+            ->assertOk();
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'availability_slots' => [],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->assertDatabaseCount('availability', 1);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_availability_is_required_when_creating_a_post(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $payload = $this->validPayload();
+        unset($payload['availability_slots']);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->assertDatabaseCount('mentor_posts', 0);
+    }
+
+    public function test_maximum_participants_is_required_bounded_and_updatable(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+
+        $payloadWithoutCapacity = $this->validPayload();
+        unset($payloadWithoutCapacity['max_participants']);
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $payloadWithoutCapacity)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['max_participants']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'max_participants' => 1,
+        ]))->assertCreated()
+            ->assertJsonPath('data.max_participants', 1);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'max_participants' => 30,
+        ]))->assertCreated()
+            ->assertJsonPath('data.max_participants', 30);
+
+        foreach ([0, 31, 'two', 2.5] as $invalidCapacity) {
+            $this->postJson(self::ENDPOINT, $this->validPayload([
+                'max_participants' => $invalidCapacity,
+            ]))->assertUnprocessable()
+                ->assertJsonValidationErrors(['max_participants']);
+        }
+
+        $post = $this->createPost($student, ['max_participants' => 5]);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'max_participants' => 0,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['max_participants']);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'max_participants' => 30,
+        ])->assertOk()
+            ->assertJsonPath('data.max_participants', 30);
+    }
+
+    public function test_custom_topics_support_one_two_and_three_selections(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $first = $this->createCustomTopic($student, 'MySQL');
+        $second = $this->createCustomTopic($student, 'Flutter');
+        $third = $this->createCustomTopic($student, 'Laravel');
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'subject_offering_id' => null,
+                'custom_topic_ids' => [$first],
+            ]))
+            ->assertCreated()
+            ->assertJsonCount(1, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topics.0.id', $first)
+            ->assertJsonPath('data.custom_topic_id', $first);
+
+        $twoTopics = $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$first, $second],
+        ]))->assertCreated()
+            ->assertJsonCount(2, 'data.custom_topics');
+
+        $twoTopicPostId = $twoTopics->json('data.id');
+        $this->assertDatabaseCount('mentor_post_topics', 3);
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $twoTopicPostId,
+            'custom_topic_id' => $first,
+        ]);
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $twoTopicPostId,
+            'custom_topic_id' => $second,
+        ]);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$first, $second, $third],
+        ]))->assertCreated()
+            ->assertJsonCount(3, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topic_ids', [$first, $second, $third]);
+    }
+
+    public function test_custom_topic_selection_rejects_empty_duplicate_and_unknown_ids(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $topicId = $this->createCustomTopic($student);
+
+        $this->actingAs($student, 'sanctum');
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$topicId, $topicId],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids.1']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [999999],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids.0']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$topicId, 'not-an-id'],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_ids.1']);
+
+        $this->assertDatabaseCount('mentor_posts', 0);
+        $this->assertDatabaseCount('mentor_post_topics', 0);
+    }
+
+    public function test_legacy_custom_topic_alias_creates_pivot_and_stays_consistent(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $first = $this->createCustomTopic($student, 'MySQL');
+        $second = $this->createCustomTopic($student, 'Flutter');
+        $third = $this->createCustomTopic($student, 'Laravel');
+
+        $legacy = $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'subject_offering_id' => null,
+                'custom_topic_id' => $first,
+            ]))
+            ->assertCreated()
+            ->assertJsonCount(1, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topic_id', $first);
+
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $legacy->json('data.id'),
+            'custom_topic_id' => $first,
+        ]);
+
+        $both = $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_id' => $first,
+            'custom_topic_ids' => [$first, $second],
+        ]))->assertCreated()
+            ->assertJsonCount(2, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topic_id', $first);
+
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $both->json('data.id'),
+            'custom_topic_id' => $second,
+        ]);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'subject_offering_id' => null,
+            'custom_topic_id' => $third,
+            'custom_topic_ids' => [$first, $second],
+        ]))->assertUnprocessable()
+            ->assertJsonValidationErrors(['custom_topic_id']);
+    }
+
+    public function test_update_adds_removes_and_replaces_custom_topics(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $first = $this->createCustomTopic($student, 'MySQL');
+        $second = $this->createCustomTopic($student, 'Flutter');
+        $third = $this->createCustomTopic($student, 'Laravel');
+        $post = $this->createPost($student, [
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$first, $second],
+        ]);
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'custom_topic_ids' => [$first, $second, $third],
+            ])
+            ->assertOk()
+            ->assertJsonCount(3, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topic_id', $first);
+
+        $this->assertDatabaseCount('mentor_post_topics', 3);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'custom_topic_ids' => [$third],
+        ])->assertOk()
+            ->assertJsonCount(1, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topics.0.id', $third)
+            ->assertJsonPath('data.custom_topic_id', $third);
+
+        $this->assertDatabaseCount('mentor_post_topics', 1);
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $post->id,
+            'custom_topic_id' => $third,
+        ]);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'title' => 'Topics stay when omitted',
+        ])->assertOk()
+            ->assertJsonCount(1, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topics.0.id', $third);
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'subject_offering_id' => $this->subjectOfferingId,
+            'custom_topic_ids' => [],
+        ])->assertOk()
+            ->assertJsonCount(0, 'data.custom_topics')
+            ->assertJsonPath('data.custom_topic_id', null)
+            ->assertJsonPath('data.subject_offering_id', $this->subjectOfferingId);
+
+        $this->assertDatabaseCount('mentor_post_topics', 0);
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'custom_topic_id' => null,
+            'subject_offering_id' => $this->subjectOfferingId,
+        ]);
+    }
+
+    public function test_failed_update_rolls_back_custom_topic_changes(): void
+    {
+        $owner = $this->student();
+        $this->profileFor($owner);
+        $first = $this->createCustomTopic($owner, 'MySQL');
+        $second = $this->createCustomTopic($owner, 'Flutter');
+        $post = $this->createPost($owner, [
+            'subject_offering_id' => null,
+            'custom_topic_ids' => [$first],
+        ]);
+
+        $otherOwner = $this->student();
+        $this->profileFor($otherOwner);
+        $otherPost = $this->createPost($otherOwner);
+        $foreignSlot = $otherPost->availabilities()->firstOrFail();
+
+        $this->actingAs($owner, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'title' => 'Must roll back',
+                'custom_topic_ids' => [$second],
+                'availability_slots' => [
+                    array_merge(['id' => $foreignSlot->id], $this->slot(12)),
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.id']);
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+            'custom_topic_id' => $first,
+        ]);
+        $this->assertDatabaseHas('mentor_post_topics', [
+            'mentor_post_id' => $post->id,
+            'custom_topic_id' => $first,
+        ]);
+        $this->assertDatabaseMissing('mentor_post_topics', [
+            'mentor_post_id' => $post->id,
+            'custom_topic_id' => $second,
+        ]);
+    }
+
+    private function student(array $attributes = []): User
+    {
+        return User::factory()->create(array_merge([
+            'role' => 'student',
+            'status' => 'active',
+        ], $attributes));
+    }
+
+    private function profileFor(User $user, bool $isActive = true): MentorProfile
+    {
+        return MentorProfile::query()->create([
+            'user_id' => $user->id,
+            'is_active' => $isActive,
+        ]);
+    }
+
+    private function createPost(User $user, array $overrides = []): MentorPost
+    {
+        if (! $user->mentorProfile) {
+            $this->profileFor($user);
+        }
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload($overrides));
+
+        $response->assertCreated();
+
+        return MentorPost::query()->findOrFail($response->json('data.id'));
+    }
+
+    private function validPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'subject_offering_id' => $this->subjectOfferingId,
+            'title' => 'Mentor session',
+            'description' => 'A practical learning session.',
+            'teaching_mode' => 'online',
+            'meeting_platform' => 'Google Meet',
+            'meeting_url' => 'https://meet.google.com/example',
+            'campus_location_id' => null,
+            'max_participants' => 1,
+            'availability_slots' => [$this->slot(10)],
+        ], $overrides);
+    }
+
+    private function postAttributes(array $overrides = []): array
+    {
+        return array_merge([
+            'subject_offering_id' => $this->subjectOfferingId,
+            'title' => 'Mentor session',
+            'description' => 'A practical learning session.',
+            'teaching_mode' => 'online',
+            'meeting_platform' => 'Google Meet',
+            'meeting_url' => 'https://meet.google.com/example',
+        ], $overrides);
+    }
+
+    private function slot(
+        int $startDays = 10,
+        string $startTime = '15:00',
+        string $endTime = '16:00',
+        int $endDays = 1,
+        int $startDaysAdjustment = 0
+    ): array {
+        $startDate = now('Asia/Yangon')
+            ->addDays($startDays + $startDaysAdjustment)
+            ->toDateString();
+
+        return [
+            'start_date' => $startDate,
+            'end_date' => now('Asia/Yangon')
+                ->addDays($startDays + $startDaysAdjustment + $endDays)
+                ->toDateString(),
+            'start_time' => $startTime,
+            'end_time' => $endTime,
+        ];
+    }
+
+    private function setAvailability(
+        MentorPost $post,
+        string $startDate,
+        string $endDate,
+        string $startTime,
+        string $endTime
+    ): void {
+        DB::table('availability')
+            ->where('mentor_post_id', $post->id)
+            ->update([
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+                'start_time' => $startTime,
+                'end_time' => $endTime,
+            ]);
+    }
+
+    private function createSubjectOffering(): int
+    {
+        $subjectId = DB::table('subjects')->insertGetId([
+            'subject_name' => 'Mathematics',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return DB::table('subject_offerings')->insertGetId([
+            'subject_id' => $subjectId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function createCustomTopic(User $user, string $title = 'Custom algebra'): int
+    {
+        return DB::table('custom_topics')->insertGetId([
+            'user_id' => $user->id,
+            'title' => $title,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function createCampusLocation(bool $isActive = true): int
+    {
+        return DB::table('campus_locations')->insertGetId([
+            'name' => 'Main Library',
+            'is_active' => $isActive,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function createTestSchema(): void
+    {
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->string('role')->default('student');
+            $table->string('status')->default('active');
+            $table->timestamp('email_verified_at')->nullable();
+            $table->rememberToken();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('campus_locations', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('building')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('mentor_profiles', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->unique()->constrained()->restrictOnDelete();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('subjects', function (Blueprint $table): void {
+            $table->id();
+            $table->string('subject_name');
+            $table->timestamps();
+        });
+
+        Schema::create('subject_offerings', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('subject_id')->nullable()->constrained();
+            $table->timestamps();
+        });
+
+        Schema::create('custom_topics', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
+            $table->string('title');
+            $table->string('subtitle')->nullable();
+            $table->text('description')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('availability', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('mentor_profile_id')
+                ->constrained('mentor_profiles')
+                ->cascadeOnDelete();
+            $table->date('start_date')->nullable();
+            $table->date('end_date')->nullable();
+            $table->time('start_time')->nullable();
+            $table->time('end_time')->nullable();
+            $table->boolean('is_default')->default(false);
+            $table->string('day_of_week')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('peer_learning_requests', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('learner_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('availability_id')
+                ->nullable()
+                ->constrained('availability')
+                ->nullOnDelete();
+            $table->timestamps();
+        });
+
+        // Capacity enforcement reads peers' matches, so this fixture must model
+        // the real schema instead of relying on a missing-table fallback.
+        Schema::create('peer_learning_matches', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('peer_learning_request_id')
+                ->constrained('peer_learning_requests')
+                ->cascadeOnDelete();
+            $table->unsignedBigInteger('mentor_profile_id');
+            $table->unsignedBigInteger('mentor_post_id')->nullable();
+            $table->text('message')->nullable();
+            $table->string('status')->default('pending');
+            $table->timestamps();
+        });
+
+        $createMentorPosts = require database_path(
+            'migrations/2026_11_17_000001_create_mentor_posts_table.php'
+        );
+        $createMentorPosts->up();
+        $addMentorPostReference = require database_path(
+            'migrations/2026_11_17_000002_add_mentor_post_id_to_availability_table.php'
+        );
+        $addMentorPostReference->up();
+        $addMaxParticipants = require database_path(
+            'migrations/2026_11_18_000001_add_max_participants_to_mentor_posts_table.php'
+        );
+        $addMaxParticipants->up();
+
+        $createMentorPostTopics = require database_path(
+            'migrations/2026_11_18_000002_create_mentor_post_topics_table.php'
+        );
+        $createMentorPostTopics->up();
+    }
+}

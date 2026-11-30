@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Pencil } from "@lucide/vue";
+import { useToast } from "@/composables/useToast";
+import PageHero from "@/components/layout/PageHero.vue";
+import BaseButton from "@/components/ui/BaseButton.vue";
 
 import {
   useMarketplaceCategories,
@@ -15,8 +19,20 @@ import type {
 
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
+const props = withDefaults(
+  defineProps<{
+    embedded?: boolean;
+    listingId?: number;
+  }>(),
+  { embedded: false },
+);
+const emit = defineEmits<{
+  close: [];
+  updated: [];
+}>();
 
-const listingId = Number(route.params.id);
+const listingId = computed(() => props.listingId ?? Number(route.params.id));
 
 const {
   data: listing,
@@ -47,7 +63,6 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
-const successMessage = ref("");
 
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
@@ -75,7 +90,8 @@ function handleImageChange(event: Event) {
   const files = Array.from(target.files ?? []);
 
   errorMessage.value = "";
-  const totalImages = existingImages.value.length + files.length;
+  const totalImages =
+    existingImages.value.length + selectedImages.value.length + files.length;
 
   if (totalImages > 5) {
     errorMessage.value = "You can have a maximum of 5 images.";
@@ -99,11 +115,8 @@ function handleImageChange(event: Event) {
     }
   }
 
-  // Release previous temporary previews
-  imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
-
-  selectedImages.value = files;
-  imagePreviews.value = files.map((file) => URL.createObjectURL(file));
+  selectedImages.value.push(...files);
+  imagePreviews.value.push(...files.map((file) => URL.createObjectURL(file)));
 
   target.value = "";
 }
@@ -133,10 +146,18 @@ function handleListingTypeChange() {
   }
 }
 
+function cancelForm() {
+  if (props.embedded) {
+    emit("close");
+    return;
+  }
+
+  router.back();
+}
+
 // Submit update
 function submitListing() {
   errorMessage.value = "";
-  successMessage.value = "";
 
   if (!categoryId.value) {
     errorMessage.value = "Please select a category.";
@@ -186,16 +207,20 @@ function submitListing() {
 
   updateMutation.mutate(
     {
-      listingId,
+          listingId: listingId.value,
       formData,
     },
     {
       onSuccess: () => {
-        successMessage.value = "Listing updated successfully!";
+        toast.success("Marketplace listing updated successfully.");
 
         imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 
-        router.push("/marketplace");
+        if (props.embedded) {
+          emit("updated");
+        } else {
+          void router.push({ name: "seller-requests" });
+        }
       },
       onError: (error: any) => {
         const errors = error.response?.data?.errors;
@@ -218,14 +243,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="create-listing-page">
-    <header class="page-header">
-      <div>
-        <span class="eyebrow">CAMPUS BRIDGE</span>
-        <h1>Edit Listing</h1>
-        <p>Update your item information.</p>
-      </div>
-    </header>
+  <main class="create-listing-page" :class="{ 'create-listing-page--embedded': embedded }">
+    <PageHero
+      v-if="!embedded"
+      title="Edit listing"
+      title-id="edit-listing-title"
+      description="Update your item information."
+      :icon="Pencil"
+    />
 
     <div v-if="listingLoading" class="alert">Loading listing...</div>
 
@@ -236,10 +261,6 @@ onBeforeUnmount(() => {
     <form v-else class="listing-form" @submit.prevent="submitListing">
       <div v-if="errorMessage" class="alert error-alert">
         {{ errorMessage }}
-      </div>
-
-      <div v-if="successMessage" class="alert success-alert">
-        {{ successMessage }}
       </div>
 
       <!-- Title -->
@@ -341,11 +362,11 @@ onBeforeUnmount(() => {
         </select>
       </div>
 
-      <!-- Existing Images -->
+      <!-- Existing and newly selected images -->
       <div class="form-group">
-        <label>Current Images</label>
+        <label>Listing Images</label>
 
-        <div v-if="existingImages.length" class="image-grid">
+        <div v-if="existingImages.length || imagePreviews.length" class="image-grid">
           <div
             v-for="image in existingImages"
             :key="image.id"
@@ -362,20 +383,31 @@ onBeforeUnmount(() => {
               ×
             </button>
           </div>
+          <div
+            v-for="(preview, index) in imagePreviews"
+            :key="preview"
+            class="image-preview"
+          >
+            <img :src="preview" alt="New selected image" />
+
+            <button
+              type="button"
+              class="remove-image"
+              aria-label="Remove newly selected image"
+              @click="removeNewImage(index)"
+            >
+              ×
+            </button>
+          </div>
         </div>
 
-        <small v-else>No current images.</small>
-      </div>
-
-      <!-- New Images -->
-      <div class="form-group">
-        <label for="images">Replace Images (Optional)</label>
+        <small v-else>No images added yet.</small>
 
         <label class="upload-area" for="images">
-          <span class="upload-icon">＋</span>
-          <strong>Click to upload new images</strong>
-          <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
-          <span> Uploading new images will replace all current images. </span>
+          <span class="upload-icon">+</span>
+          <strong>Add photos</strong>
+          <span>JPG, PNG, WEBP · Maximum 5 images · 5 MB each</span>
+          <span>New photos are added alongside current images.</span>
         </label>
 
         <input
@@ -387,41 +419,19 @@ onBeforeUnmount(() => {
           @change="handleImageChange"
         />
 
-        <div v-if="imagePreviews.length" class="image-grid">
-          <div
-            v-for="(preview, index) in imagePreviews"
-            :key="preview"
-            class="image-preview"
-          >
-            <img :src="preview" alt="New selected image" />
-
-            <button
-              type="button"
-              class="remove-image"
-              aria-label="Remove image"
-              @click="removeNewImage(index)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <small> {{ selectedImages.length }} / 5 new images selected </small>
+        <small>{{ existingImages.length + selectedImages.length }} / 5 total images</small>
       </div>
 
       <!-- Actions -->
       <div class="form-actions">
-        <button type="button" class="cancel-button" @click="router.back()">
-          Cancel
-        </button>
+        <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
 
-        <button
+        <BaseButton
           type="submit"
-          class="submit-button"
           :disabled="isSubmitting || categoriesLoading || !categoryId"
         >
           {{ isSubmitting ? "Updating..." : "Save Changes" }}
-        </button>
+        </BaseButton>
       </div>
     </form>
   </main>
@@ -434,12 +444,24 @@ onBeforeUnmount(() => {
   padding: 30px;
 }
 
+.create-listing-page--embedded {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.create-listing-page--embedded .listing-form {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
 .page-header {
   margin-bottom: 25px;
 }
 
 .eyebrow {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
@@ -447,13 +469,13 @@ onBeforeUnmount(() => {
 
 .page-header h1 {
   margin: 9px 0;
-  color: #1e293b;
+  color: var(--text);
   font-size: 28px;
   font-weight: 800;
 }
 
 .page-header p {
-  color: #64748b;
+  color: var(--muted);
   font-size: 14px;
 }
 
@@ -462,7 +484,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 20px;
   padding: 28px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
 }
@@ -474,7 +496,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group > label:not(.upload-area) {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -485,18 +507,18 @@ onBeforeUnmount(() => {
   width: 100%;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-radius: 9px;
   outline: none;
   background: #f8fafc;
-  color: #1e293b;
+  color: var(--text);
   font-size: 13px;
 }
 
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
-  border-color: #818cf8;
+  border-color: var(--purple);
   background: #fff;
 }
 
@@ -518,22 +540,22 @@ onBeforeUnmount(() => {
 }
 
 .upload-area:hover {
-  border-color: #818cf8;
-  background: #eef2ff;
+  border-color: var(--purple);
+  background: #f2eeff;
 }
 
 .upload-icon {
-  color: #6366f1;
+  color: var(--purple);
   font-size: 30px;
 }
 
 .upload-area strong {
-  color: #334155;
+  color: var(--text);
   font-size: 13px;
 }
 
 .upload-area span:last-child {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -574,7 +596,7 @@ onBeforeUnmount(() => {
 }
 
 .form-group small {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -603,7 +625,7 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--line);
 }
 
 .cancel-button,
@@ -616,14 +638,14 @@ onBeforeUnmount(() => {
 }
 
 .cancel-button {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   background: #fff;
-  color: #64748b;
+  color: var(--muted);
 }
 
 .submit-button {
   border: none;
-  background: #4f46e5;
+  background: var(--purple);
   color: #fff;
 }
 
@@ -633,10 +655,6 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 600px) {
-  .create-listing-page {
-    padding: 18px;
-  }
-
   .listing-form {
     padding: 18px;
   }

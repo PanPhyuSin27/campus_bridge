@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
@@ -7,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 // AUTH CONTROLLERS
 // ==================================================
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\PeerLearning\MentoringBookingController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -51,8 +51,17 @@ use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
 // PEER LEARNING CONTROLLERS
 // ==================================================
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningMatchController;
+use App\Http\Controllers\Api\V1\PeerLearning\MentorRecommendationController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 
+// ==================================================
+// MENTOR CONTROLLERS
+// ==================================================
+use App\Http\Controllers\Api\V1\Mentor\MentorDiscoveryController;
+use App\Http\Controllers\Api\V1\Mentor\MentorPostRequestController;
+use App\Http\Controllers\Api\V1\Mentor\MentorProfileController;
+use App\Http\Controllers\Api\V1\Mentor\MentorPostController;
 
 // ==================================================
 // API V1
@@ -379,6 +388,74 @@ Route::prefix('v1')->group(function () {
                 'requests' => 'peerLearningRequest',
             ]);
 
+            // Peer Learning Match Requests
+            Route::post('requests/{peerLearningRequest}/matches', [
+                PeerLearningMatchController::class,
+                'store',
+            ]);
+            Route::get('requests/{peerLearningRequest}/mentor-recommendations', [
+                MentorRecommendationController::class,
+                'index',
+            ]);
+            Route::get('incoming-requests', [
+                PeerLearningMatchController::class,
+                'incoming',
+            ]);
+            Route::get('my-matches', [
+                PeerLearningMatchController::class,
+                'learnerMatches',
+            ]);
+            Route::get('mentor/accepted-matches', [
+                PeerLearningMatchController::class,
+                'mentorAcceptedMatches',
+            ]);
+            Route::post('matches/{match}/accept', [
+                PeerLearningMatchController::class,
+                'accept',
+            ]);
+            Route::post('matches/{match}/reject', [
+                PeerLearningMatchController::class,
+                'reject',
+            ]);
+
+            // Mentoring Bookings
+            Route::post('matches/{match}/bookings/propose', [
+                MentoringBookingController::class,
+                'propose',
+            ]);
+            Route::get('my-bookings', [
+                MentoringBookingController::class,
+                'learnerBookings',
+            ]);
+            Route::get('mentor-bookings', [
+                MentoringBookingController::class,
+                'mentorBookings',
+            ]);
+            Route::get('bookings/{booking}', [
+                MentoringBookingController::class,
+                'show',
+            ]);
+            Route::post('bookings/{booking}/confirm', [
+                MentoringBookingController::class,
+                'confirm',
+            ]);
+            Route::post('bookings/{booking}/reject', [
+                MentoringBookingController::class,
+                'reject',
+            ]);
+            Route::post('bookings/{booking}/cancel', [
+                MentoringBookingController::class,
+                'cancel',
+            ]);
+            Route::post('bookings/{booking}/complete', [
+                MentoringBookingController::class,
+                'complete',
+            ]);
+            Route::get('posts/{mentorPost}/available-matches', [
+                MentoringBookingController::class,
+                'availableMatches',
+            ]);
+
             // Recent Custom Topics
             Route::get('/custom-topics/recent', [
                 CustomTopicController::class,
@@ -411,6 +488,17 @@ Route::prefix('v1/profile')
             ProfileController::class,
             'updateBio',
         ])->name('api.v1.profile.bio.update');
+
+        Route::put('/password', [
+            ProfileController::class,
+            'changePassword',
+        ])->name('api.v1.profile.password.update');
+
+        Route::post('/password/verify', [
+            ProfileController::class,
+            'verifyCurrentPassword',
+        ])->middleware('throttle:5,1')
+            ->name('api.v1.profile.password.verify');
 
         Route::post('/avatar', [
             ProfileController::class,
@@ -538,3 +626,64 @@ Route::prefix('v1/auth')->group(function () {
         [ForgotPasswordController::class, 'sendOtp']
     )->name('api.v1.auth.forgot-password');
 });
+//Mentor
+// Mentor Profile Management
+Route::prefix('v1/mentor')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+
+        Route::post('/profile', [
+            MentorProfileController::class,
+            'store',
+        ]);
+
+        Route::get('/profile', [
+            MentorProfileController::class,
+            'show',
+        ]);
+
+        Route::patch('/profile', [
+            MentorProfileController::class,
+            'update',
+        ]);
+
+        Route::post('/profile/deactivate', [
+            MentorProfileController::class,
+            'deactivate',
+        ]);
+
+        Route::post('/profile/reactivate', [
+            MentorProfileController::class,
+            'reactivate',
+        ]);
+
+        Route::post('/posts', [MentorPostController::class, 'store']);
+        Route::get('/posts', [MentorPostController::class, 'index']);
+        Route::get('/posts/{post}', [MentorPostController::class, 'show']);
+        Route::patch('/posts/{post}', [MentorPostController::class, 'update']);
+        Route::post('/posts/{post}/publish', [MentorPostController::class, 'publish']);
+        Route::post('/posts/{post}/pause', [MentorPostController::class, 'pause']);
+        Route::post('/posts/{post}/resume', [MentorPostController::class, 'resume']);
+        Route::post('/posts/{post}/archive', [MentorPostController::class, 'archive']);
+    });
+
+// Mentor Discovery (learner-facing, read-only)
+Route::prefix('v1/mentors')
+    ->middleware(['auth:sanctum', 'active'])
+    ->group(function () {
+        Route::get('/', [MentorDiscoveryController::class, 'index']);
+
+        // Static routes must be registered before /{mentorProfile}.
+        Route::get('/filters', [MentorDiscoveryController::class, 'filters']);
+        Route::get('/posts/{post}', [MentorDiscoveryController::class, 'post'])
+            ->whereNumber('post');
+
+        // Direct Mentor Request: request this post without a Learning Request.
+        Route::post('/posts/{mentorPost}/requests', [
+            MentorPostRequestController::class,
+            'store',
+        ])->whereNumber('mentorPost');
+
+        Route::get('/{mentorProfile}', [MentorDiscoveryController::class, 'show'])
+            ->whereNumber('mentorProfile');
+    });

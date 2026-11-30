@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" fill="none">
+  <defs>
+    <linearGradient id="building" x1="495" y1="42" x2="495" y2="278" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A78BEF"/>
+      <stop offset="1" stop-color="#775BCF"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#F9F7FF"/>
+      <stop offset="1" stop-color="#D9CEFF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft sky and distant campus hills -->
+  <g fill="#FFF" opacity=".48">
+    <path d="M83 86c0-12 10-21 22-21 7 0 13 3 17 9 4-11 15-19 27-19 17 0 30 13 30 31H83Z"/>
+    <path d="M707 68c0-9 7-16 16-16 5 0 10 3 13 7 3-9 12-14 21-14 13 0 23 10 23 23H707Z"/>
+    <path d="M803 111c0-7 6-13 13-13 4 0 8 2 10 5 3-7 9-10 16-10 10 0 18 8 18 18h-57Z" opacity=".7"/>
+  </g>
+  <!-- Symmetrical university facade -->
+  <g fill="url(#building)">
+    <!-- Side wings -->
+    <path d="M295 150h117v126H295zM578 150h117v126H578z"/>
+    <path d="m284 150 69-37 69 37v10H284v-10ZM566 150l70-37 70 37v10H566v-10Z"/>
+    <!-- Main hall -->
+    <path d="M398 106h194v170H398z"/>
+    <path d="m382 107 113-57 113 57v11H382v-11Z"/>
+    <!-- Center clock tower -->
+    <path d="M459 47V29l36-22 36 22v18h-72Z"/>
+    <path d="M470 28h50v20h-50z"/>
+    <path d="M487 8h16V0h-16z"/>
+  </g>
+
+  <!-- Roof ledges and architectural trim -->
+  <g fill="#6F53C7" opacity=".58">
+    <path d="M278 157h148v7H278zM560 157h148v7H560zM379 113h232v8H379z"/>
+    <path d="M452 46h86v6h-86z"/>
+    <path d="M295 270h400v7H295z"/>
+  </g>
+
+  <!-- Tower medallion with graduation cap -->
+  <circle cx="495" cy="34" r="11" fill="#F3EEFF"/>
+  <path d="m485 32 10-5 10 5-10 5-10-5Z" fill="#7659CC"/>
+  <path d="M489 34v4c3 2 9 2 12 0v-4" stroke="#7659CC" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M505 32v8" stroke="#7659CC" stroke-width="1.5" stroke-linecap="round"/>
+  <circle cx="505" cy="41" r="1.5" fill="#7659CC"/>
+
+  <!-- Consistent aligned windows across both wings -->
+  <g fill="url(#glass)">
+    <path d="M308 177h25v30h-25zM352 177h25v30h-25zM397 177h12v30h-12z"/>
+    <path d="M581 177h12v30h-12zM606 177h25v30h-25zM650 177h25v30h-25z"/>
+    <path d="M308 222h25v30h-25zM352 222h25v30h-25zM397 222h12v30h-12z"/>
+    <path d="M581 222h12v30h-12zM606 222h25v30h-25zM650 222h25v30h-25z"/>
+    <!-- Main hall windows -->
+    <path d="M421 139h27v34h-27zM466 139h27v34h-27zM511 139h27v34h-27zM556 139h27v34h-27z"/>
+    <path d="M421 190h27v34h-27zM556 190h27v34h-27z"/>
+    <!-- Tower windows -->
+    <path d="M484 62h22v25h-22z"/>
+  </g>
+  <g fill="#8B73D7" opacity=".6">
+    <path d="M320 177h2v30h-2zM364 177h2v30h-2zM320 222h2v30h-2zM364 222h2v30h-2z"/>
+    <path d="M618 177h2v30h-2zM662 177h2v30h-2zM618 222h2v30h-2zM662 222h2v30h-2z"/>
+    <path d="M433 139h2v34h-2zM478 139h2v34h-2zM523 139h2v34h-2zM568 139h2v34h-2z"/>
+  </g>
+
+  <!-- Tall arched entrance and front steps -->
+  <path d="M470 276v-45c0-14 11-25 25-25s25 11 25 25v45h-50Z" fill="#6047B5"/>
+  <path d="M480 276v-43c0-8 7-15 15-15s15 7 15 15v43h-30Z" fill="url(#glass)" opacity=".88"/>
+  <path d="M464 276h62v5h-62zM455 281h80v5h-80z" fill="#7055C5" opacity=".82"/>
+  <path d="M495 224v52" stroke="#8B73D7" stroke-width="2" opacity=".7"/>
+
+  <!-- Framing trees -->
+  <g fill="#7565C7">
+    <path d="M208 216c-20 0-31-14-31-32 0-16 8-29 22-34-4-17 5-32 19-32 15 0 24 15 20 32 14 6 21 18 21 34 0 18-12 32-31 32v59h-20v-59ZM739 218c-18 0-28-13-28-29 0-15 7-26 20-31-4-16 4-29 17-29 14 0 22 13 19 29 12 5 19 16 19 31 0 16-11 29-28 29v57h-19v-57ZM800 225c-14 0-22-10-22-24 0-12 6-21 16-25-3-13 4-24 14-24 11 0 17 11 15 24 10 4 15 13 15 25 0 14-8 24-22 24v50h-16v-50Z"/>
+  </g>
+  <g fill="#9788DA" opacity=".8">
+    <path d="M216 174h4v101h-4zM745 168h4v107h-4zM805 178h4v97h-4z"/>
+  </g>
+  <path d="M166 276h674" stroke="#806CCB" stroke-width="3" stroke-linecap="round" opacity=".5"/>
+</svg>

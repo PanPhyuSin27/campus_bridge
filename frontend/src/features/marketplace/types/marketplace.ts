@@ -27,6 +27,7 @@ export interface CampusLocation {
   is_active: boolean | number;
 }
 
+// Listing information included in a request
 export interface ListingRequestListing {
   id: number;
   title: string;
@@ -42,7 +43,10 @@ export interface ListingRequestRequester {
 
 export interface ListingRequest {
   id: number;
-  listing: ListingRequestListing;
+
+  // Changed to full MarketplaceListing
+  listing: MarketplaceListing;
+
   requester: ListingRequestRequester;
   message: string | null;
   status: ListingRequestStatus;

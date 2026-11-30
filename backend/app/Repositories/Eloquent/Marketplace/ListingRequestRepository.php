@@ -32,7 +32,10 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         return $listingRequest->refresh();
     }
 
-    public function getMyRequests(int $requesterId): Collection
+    public function getMyRequests(
+        int $requesterId,
+        ?string $status = null
+    ): Collection
     {
         return ListingRequest::query()
             ->with([
@@ -41,11 +44,15 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                 'requester',
             ])
             ->where('requester_id', $requesterId)
+            ->when($status, fn ($query) => $query->where('status', $status))
             ->latest()
             ->get();
     }
 
-    public function getListingRequests(int $listingId): Collection
+    public function getListingRequests(
+        int $listingId,
+        ?string $status = null
+    ): Collection
     {
         return ListingRequest::query()
             ->with([
@@ -53,6 +60,7 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                 'requester',
             ])
             ->where('listing_id', $listingId)
+            ->when($status, fn ($query) => $query->where('status', $status))
             ->latest()
             ->get();
     }

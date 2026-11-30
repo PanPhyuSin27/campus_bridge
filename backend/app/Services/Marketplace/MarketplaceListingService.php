@@ -39,7 +39,7 @@ class MarketplaceListingService
                 $userId,
                 &$uploadedPublicIds
             ) {
-                $images = $data['images'];
+                $images = $data['images'] ?? [];
 
                 unset($data['images']);
 
@@ -152,6 +152,17 @@ class MarketplaceListingService
                 $totalImageCount = $remainingImageCount
                     + count($newImages);
 
+                $listingType = $data['listing_type']
+                    ?? $lockedListing->listing_type;
+
+                if ($listingType !== 'wanted' && $totalImageCount === 0) {
+                    throw ValidationException::withMessages([
+                        'images' => [
+                            'At least one image is required for sale and donation listings.',
+                        ],
+                    ]);
+                }
+
                 if ($totalImageCount > 5) {
                     throw ValidationException::withMessages([
                         'images' => [
@@ -206,6 +217,10 @@ class MarketplaceListingService
                 }
 
                 // 10. Upload new images without deleting existing images.
+                // Sort order is unique per listing, so append after the
+                // highest remaining image instead of assigning every upload 1.
+                $nextSortOrder = (int) $lockedListing->images()->max('sort_order') + 1;
+
                 foreach ($newImages as $file) {
 
                     $uploaded = $this->cloudinaryService->uploadImage(
@@ -221,7 +236,7 @@ class MarketplaceListingService
                         'url' => $uploaded['secure_url'],
                         'cloudinary_resource_type' => $uploaded['resource_type'],
                         'cloudinary_delivery_type' => $uploaded['delivery_type'],
-                        'sort_order' => 1,
+                        'sort_order' => $nextSortOrder++,
                     ]);
                 }
 

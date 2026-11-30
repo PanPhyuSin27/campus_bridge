@@ -1,0 +1,543 @@
+<?php
+
+namespace App\Services\PeerLearning;
+
+use App\Exceptions\ApiException;
+use App\Models\MentorPost;
+use App\Models\PeerLearningMatch;
+use App\Models\PeerLearningRequest;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Services\Mentor\AvailabilityWindow;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+
+class PeerLearningMatchService
+{
+    public function __construct(
+        protected PeerLearningMatchRepositoryInterface $repository,
+        protected MentorMatchRules $rules,
+        protected PeerLearningRequestRepositoryInterface $requests
+    ) {}
+
+    /**
+     * @param  array{mentor_post_id: int|string, message?: string|null}  $data
+     */
+    public function createForLearner(
+        int $learnerId,
+        PeerLearningRequest $request,
+        array $data
+    ): PeerLearningMatch {
+        try {
+            return DB::transaction(function () use ($learnerId, $request, $data): PeerLearningMatch {
+                // Lock the learner before reading any active requests. This is
+                // the shared serialization point for request creation and must
+                // be reused by acceptance and booking workflows.
+                $this->repository->lockLearner($learnerId);
+
+                $lockedRequest = $this->repository->findRequestForUpdate(
+                    $learnerId,
+                    $request->id
+                );
+
+                $this->assertRequestIsOpen($lockedRequest);
+                $this->assertRequestIsPublic($lockedRequest);
+
+                $post = $this->repository->findPostWithRelations(
+                    (int) $data['mentor_post_id']
+                );
+
+                $this->assertPostIsRequestable($post, $learnerId);
+                $this->assertTopicMatches($lockedRequest, $post);
+                $this->assertModeMatches($lockedRequest, $post);
+
+                // Capacity is checked against current committed state while
+                // the post row is locked by findPostWithRelations().
+                $this->assertPostHasCapacity($post, forUpdate: true);
+
+                if ($this->repository->findDuplicate($lockedRequest->id, $post->id) !== null) {
+                    throw new ApiException(
+                        'You have already sent a mentor request for this post.',
+                        'duplicate_request'
+                    );
+                }
+
+                // A learner may already hold an active match on this post from a
+                // Direct Mentor Request (a different internal request), so the
+                // duplicate rule must be symmetric with the direct path.
+                if ($this->repository->learnerHasActiveMatchOnPost($learnerId, (int) $post->id)) {
+                    throw new ApiException(
+                        'You have already sent a mentor request for this post.',
+                        'duplicate_request'
+                    );
+                }
+
+                $now = AvailabilityWindow::now();
+                $candidateSlots = $this->usableSlots($post->availabilities, $now);
+
+                if ($candidateSlots === []) {
+                    throw $this->mentorPostUnavailable();
+                }
+
+                $this->assertNoAvailabilityConflict($learnerId, $candidateSlots, $now);
+                $this->assertNoBookingConflict($learnerId, $candidateSlots);
+
+                $match = $this->repository->create([
+                    'peer_learning_request_id' => $lockedRequest->id,
+                    'mentor_profile_id' => $post->mentor_profile_id,
+                    'mentor_post_id' => $post->id,
+                    'message' => $data['message'] ?? null,
+                    'status' => 'pending',
+                ]);
+
+                return $this->repository->loadForResponse($match);
+            });
+        } catch (QueryException $exception) {
+            if ($this->isUniqueViolation($exception)) {
+                throw new ApiException(
+                    'You have already sent a mentor request for this post.',
+                    'duplicate_request'
+                );
+            }
+
+            throw $exception;
+        }
+    }
+
+    public function acceptForMentor(
+        int $mentorUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return $this->respondToMatch($mentorUserId, $match, 'accepted');
+    }
+
+    public function rejectForMentor(
+        int $mentorUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return $this->respondToMatch($mentorUserId, $match, 'rejected');
+    }
+
+    private function respondToMatch(
+        int $mentorUserId,
+        PeerLearningMatch $match,
+        string $decision
+    ): PeerLearningMatch {
+        return DB::transaction(function () use ($mentorUserId, $match, $decision): PeerLearningMatch {
+            $learnerId = (int) $match->peerLearningRequest()->value('learner_id');
+
+            $this->repository->lockLearner($learnerId);
+            $request = $this->repository->findRequestForUpdate(
+                $learnerId,
+                (int) $match->peer_learning_request_id
+            );
+
+            // Lock ordering (shared with request creation, capacity updates and
+            // availability edits): learner row -> request row -> mentor post row
+            // -> sibling match rows. The mentor post is locked BEFORE the sibling
+            // matches so this path acquires the same pair of shared rows in the
+            // same order as a concurrent acceptance, which prevents the post
+            // lock from waiting behind another transaction's match locks.
+            $post = MentorPost::query()
+                ->whereKey((int) $match->mentor_post_id)
+                ->with('mentorProfile')
+                ->first();
+
+            $lockedPost = null;
+
+            if (
+                $post !== null
+                && (int) ($post->mentorProfile?->user_id) === $mentorUserId
+            ) {
+                // Acquire the shared synchronization point as early as the
+                // authorization check allows.
+                $lockedPost = $this->repository->lockMentorPost((int) $post->id);
+            }
+
+            $matches = PeerLearningMatch::query()
+                ->where('peer_learning_request_id', $request->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $lockedMatch = $matches->firstWhere('id', $match->id);
+
+            if ($lockedMatch === null) {
+                throw new ApiException('This mentor request could not be found.', 'match_not_found', 404);
+            }
+
+            if (
+                $post === null
+                || (int) ($post->mentorProfile?->user_id) !== $mentorUserId
+            ) {
+                throw new ApiException('You cannot respond to this mentor request.', 'forbidden', 403);
+            }
+
+            if ($lockedMatch->status !== 'pending') {
+                throw new ApiException(
+                    'This mentor request is no longer pending.',
+                    'match_not_pending'
+                );
+            }
+
+            if ($decision === 'accepted') {
+                // The learner lock serializes one learner's own requests. Two
+                // different learners can still race for the final seat, so the
+                // mentor post row (already locked above) is the shared
+                // synchronization point. The count uses a locking read so it
+                // cannot come from a stale REPEATABLE READ snapshot.
+                $this->assertPostHasCapacity(
+                    $lockedPost ?? $post,
+                    excludeMatchId: (int) $lockedMatch->id,
+                    forUpdate: true
+                );
+
+                if ($matches->contains(fn (PeerLearningMatch $other): bool => $other->status === 'accepted')) {
+                    throw new ApiException(
+                        'Another mentor request for this learning request has already been accepted.',
+                        'request_already_matched'
+                    );
+                }
+
+                // Counting distinct learners stops a learner from consuming two
+                // seats, but that would silently allow one learner to hold two
+                // accepted matches on the same post. Reject the duplicate
+                // outright so the mentor resubmits deliberately.
+                if ($this->learnerAlreadyAcceptedOnPost($learnerId, (int) $post->id, (int) $lockedMatch->id)) {
+                    throw new ApiException(
+                        'This learner is already accepted on this mentor post.',
+                        'learner_already_accepted',
+                        409
+                    );
+                }
+
+                $lockedMatch->status = 'accepted';
+                $lockedMatch->save();
+
+                PeerLearningMatch::query()
+                    ->where('peer_learning_request_id', $request->id)
+                    ->where('id', '!=', $lockedMatch->id)
+                    ->where('status', 'pending')
+                    ->update(['status' => 'cancelled']);
+
+                $request->status = 'matched';
+                $request->save();
+            } else {
+                $lockedMatch->status = 'rejected';
+                $lockedMatch->save();
+            }
+
+            return $this->repository->loadForResponse($lockedMatch);
+        });
+    }
+
+    /**
+     * Create a Direct Mentor Request: an internal, private Learning Request plus
+     * a pending Mentor Match, anchored to the selected post.
+     *
+     * The post is the authoritative topic context, so request-to-post topic
+     * matching is intentionally skipped here only. Every other eligibility rule
+     * is the shared one used by the request-based path.
+     */
+    public function createDirectForLearner(
+        int $learnerId,
+        int $postId,
+        ?string $message
+    ): PeerLearningMatch {
+        return DB::transaction(function () use ($learnerId, $postId, $message): PeerLearningMatch {
+            // Same ordering as every other capacity decision: learner -> post.
+            $this->repository->lockLearner($learnerId);
+
+            $post = $this->repository->findPostWithRelations($postId);
+
+            $this->assertPostIsRequestable($post, $learnerId);
+            $this->assertPostHasCapacity($post, forUpdate: true);
+            $this->assertNoActiveMatchOnPost($learnerId, $postId);
+
+            $now = AvailabilityWindow::now();
+            $candidateSlots = $this->usableSlots($post->availabilities, $now);
+
+            if ($candidateSlots === []) {
+                throw $this->mentorPostUnavailable();
+            }
+
+            $this->assertNoAvailabilityConflict($learnerId, $candidateSlots, $now);
+            $this->assertNoBookingConflict($learnerId, $candidateSlots);
+
+            $request = $this->requests->createDirectForLearner(
+                $learnerId,
+                $this->deriveDirectRequestAttributes($post)
+            );
+
+            // The optional message belongs to the match only.
+            $match = $this->repository->create([
+                'peer_learning_request_id' => $request->id,
+                'mentor_profile_id' => $post->mentor_profile_id,
+                'mentor_post_id' => $post->id,
+                'message' => $message,
+                'status' => 'pending',
+            ]);
+
+            return $this->repository->loadForResponse($match);
+        });
+    }
+
+    /**
+     * Fields derivable from the selected post. Nothing learner-specific is
+     * invented: description, learning_goal and every preferred date/time stay
+     * null, because the learner was never asked for them.
+     *
+     * @return array<string, mixed>
+     */
+    private function deriveDirectRequestAttributes(MentorPost $post): array
+    {
+        return [
+            'title' => mb_substr((string) $post->title, 0, 180),
+            'status' => 'open',
+            'subject_offering_id' => $post->subject_offering_id,
+            // Always null for direct requests. Picking one topic from a
+            // multi-topic post would be an arbitrary learner choice.
+            'custom_topic_id' => null,
+            'preferred_mode' => match ($post->teaching_mode) {
+                'online' => 'online',
+                'in_person' => 'in_person',
+                default => 'either',
+            },
+            'description' => null,
+            'learning_goal' => null,
+            'preferred_availability' => null,
+            'preferred_start_date' => null,
+            'preferred_end_date' => null,
+            'preferred_start_time' => null,
+            'preferred_end_time' => null,
+            'availability_id' => null,
+        ];
+    }
+
+    /**
+     * A second direct submission would create a brand new internal request, so
+     * the (request, post) unique index cannot catch it. Reject any active match
+     * this learner already holds on the post, whichever path created it.
+     */
+    private function assertNoActiveMatchOnPost(int $learnerId, int $postId): void
+    {
+        if ($this->repository->learnerHasActiveMatchOnPost($learnerId, $postId)) {
+            throw new ApiException(
+                'You have already sent a mentor request for this post.',
+                'duplicate_request'
+            );
+        }
+    }
+
+    /**
+     * Internal requests created by a Direct Mentor Request are private anchors
+     * for exactly one post. They must never be reused as a matching context for
+     * other mentor posts, so the request-based path refuses them outright.
+     */
+    private function assertRequestIsPublic(PeerLearningRequest $request): void
+    {
+        if ($request->source !== PeerLearningRequest::SOURCE_FEED) {
+            throw new ApiException(
+                'This learning request is private and cannot be used for mentor matching.',
+                'request_not_public',
+                403
+            );
+        }
+    }
+
+    private function assertRequestIsOpen(PeerLearningRequest $request): void
+    {
+        if ($request->status !== 'open') {
+            throw new ApiException(
+                'This learning request is no longer open for mentor requests.',
+                'request_not_open'
+            );
+        }
+    }
+
+    private function assertPostIsRequestable(MentorPost $post, int $learnerId): void
+    {
+        if (! $this->rules->postIsRequestable($post)) {
+            throw $this->mentorPostUnavailable();
+        }
+
+        if ($this->rules->isSelfRequest($post, $learnerId)) {
+            throw new ApiException(
+                'You cannot request mentoring from yourself.',
+                'self_request',
+                422,
+                ['mentor_post_id' => ['You cannot request mentoring from yourself.']]
+            );
+        }
+    }
+
+    /**
+     * Enforce Option B capacity using current database state. The caller must
+     * already hold the mentor post row lock so the count cannot be stale.
+     *
+     * @param  int|null  $excludeMatchId  skip a match being accepted right now
+     */
+    private function assertPostHasCapacity(
+        MentorPost $post,
+        ?int $excludeMatchId = null,
+        bool $forUpdate = false
+    ): void {
+        $occupied = $this->repository->occupiedParticipantCount(
+            (int) $post->id,
+            $forUpdate
+        );
+
+        if ($excludeMatchId !== null) {
+            $occupied -= $this->occupyingSeatOwnedByMatch($excludeMatchId, $post);
+        }
+
+        if ($this->rules->postIsFull($post, $occupied)) {
+            throw $this->rules->mentorPostFull();
+        }
+    }
+
+    /**
+     * A match being accepted is still pending, so it does not occupy a seat.
+     * This only guards against re-acceptance of an already occupying match.
+     */
+    private function occupyingSeatOwnedByMatch(int $matchId, MentorPost $post): int
+    {
+        return PeerLearningMatch::query()
+            ->whereKey($matchId)
+            ->where('mentor_post_id', $post->id)
+            ->whereIn('status', PeerLearningMatch::OCCUPYING_STATUSES)
+            ->lock('for share')
+            ->exists() ? 1 : 0;
+    }
+
+    /**
+     * A learner may occupy at most one accepted seat per post. Reads the
+     * latest committed state under a locking read for the same REPEATABLE READ
+     * reason as the capacity count.
+     */
+    private function learnerAlreadyAcceptedOnPost(
+        int $learnerId,
+        int $postId,
+        int $currentMatchId
+    ): bool {
+        return PeerLearningMatch::query()
+            ->where('peer_learning_matches.mentor_post_id', $postId)
+            ->where('peer_learning_matches.id', '!=', $currentMatchId)
+            ->whereIn('peer_learning_matches.status', PeerLearningMatch::OCCUPYING_STATUSES)
+            ->whereHas(
+                'peerLearningRequest',
+                fn ($query) => $query->where('learner_id', $learnerId)
+            )
+            ->lock('for share')
+            ->exists();
+    }
+
+    private function assertTopicMatches(
+        PeerLearningRequest $request,
+        MentorPost $post
+    ): void {
+        if (! $this->rules->topicMatches($request, $post)) {
+            throw $this->topicMismatch();
+        }
+    }
+
+    private function assertModeMatches(
+        PeerLearningRequest $request,
+        MentorPost $post
+    ): void {
+        if (! $this->rules->modeMatches($request, $post)) {
+            throw new ApiException(
+                'This mentor post does not support your preferred learning mode.',
+                'mode_mismatch',
+                422,
+                ['mentor_post_id' => ['This mentor post does not support your preferred learning mode.']]
+            );
+        }
+    }
+
+    /**
+     * Compare every usable candidate slot with every usable slot on each active
+     * match belonging to the learner, across all of the learner's requests.
+     *
+     * @param  array<int, \App\Models\Availability>  $candidateSlots
+     */
+    private function assertNoAvailabilityConflict(
+        int $learnerId,
+        array $candidateSlots,
+        CarbonImmutable $now
+    ): void {
+        $conflict = $this->rules->availabilityConflictCode(
+            $candidateSlots,
+            $this->repository->activeMatchesForLearner($learnerId),
+            $now
+        );
+
+        if ($conflict === 'accepted_request_conflict') {
+            throw new ApiException(
+                'You already have an accepted mentor request during this availability period.',
+                'accepted_request_conflict'
+            );
+        }
+
+        if ($conflict === 'pending_request_conflict') {
+            throw new ApiException(
+                'You already have a pending mentor request during this availability period.',
+                'pending_request_conflict'
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, \App\Models\Availability>  $candidateSlots
+     */
+    private function assertNoBookingConflict(
+        int $learnerId,
+        array $candidateSlots
+    ): void {
+        if ($this->rules->hasBookingConflict(
+            $candidateSlots,
+            $this->repository->activeBookingsForLearner($learnerId)
+        )) {
+            throw new ApiException(
+                'You already have a confirmed booking that overlaps this availability period.',
+                'booking_conflict'
+            );
+        }
+    }
+
+    /**
+     * @return array<int, \App\Models\Availability>
+     */
+    private function usableSlots(iterable $availabilities, CarbonImmutable $now): array
+    {
+        return $this->rules->usableSlots($availabilities, $now);
+    }
+
+    private function mentorPostUnavailable(): ApiException
+    {
+        return new ApiException(
+            'This mentor post is not currently available for new requests.',
+            'mentor_post_unavailable'
+        );
+    }
+
+    private function topicMismatch(): ApiException
+    {
+        return new ApiException(
+            'This mentor post does not cover the topic of your learning request.',
+            'topic_mismatch',
+            422,
+            ['mentor_post_id' => ['This mentor post does not cover the topic of your learning request.']]
+        );
+    }
+
+    private function isUniqueViolation(QueryException $exception): bool
+    {
+        $sqlState = $exception->errorInfo[0] ?? $exception->getCode();
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        return $sqlState === '23000'
+            || $driverCode === 1062
+            || str_contains(strtolower($exception->getMessage()), 'unique constraint failed');
+    }
+}
