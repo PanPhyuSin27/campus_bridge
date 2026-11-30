@@ -610,6 +610,123 @@ class DirectMentorRequestTest extends TestCase
         $this->assertSame(1, PeerLearningMatch::query()->count());
     }
 
+    /**
+     * Regression: the learner history must expose the fields the frontend uses
+     * to hide actions (source + matches_count), otherwise the UI cannot mirror
+     * the backend permission rules.
+     */
+    public function test_learner_history_exposes_source_and_matches_count_for_every_request(): void
+    {
+        [, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+
+        $learner = $this->student();
+        $this->createFeedRequest($learner, 'A public need');
+        $this->send($learner, $post)->assertCreated();
+
+        $history = $this->actingAs($learner, 'sanctum')
+            ->getJson('/api/v1/peer-learning/requests')
+            ->assertOk();
+
+        $data = $history->json('data');
+        $this->assertCount(2, $data);
+
+        foreach ($data as $item) {
+            $this->assertArrayHasKey('source', $item);
+            $this->assertContains($item['source'], ['feed', 'direct']);
+            $this->assertArrayHasKey('matches_count', $item);
+            $this->assertIsInt($item['matches_count']);
+        }
+    }
+
+    /**
+     * Regression: a feed request stays editable, which is the legitimate case
+     * the frontend must keep offering.
+     */
+    public function test_an_owner_can_edit_a_feed_learning_request(): void
+    {
+        $learner = $this->student();
+        $feedRequest = $this->createFeedRequest($learner, 'Editable need');
+
+        $this->actingAs($learner, 'sanctum')
+            ->patchJson('/api/v1/peer-learning/requests/'.$feedRequest->id, [
+                'title' => 'Updated need',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Updated need');
+
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $feedRequest->id,
+            'title' => 'Updated need',
+            'source' => 'feed',
+        ]);
+    }
+
+    /**
+     * Regression: another learner can never edit someone else's feed request.
+     */
+    public function test_a_learner_cannot_edit_another_learners_feed_request(): void
+    {
+        $owner = $this->student();
+        $feedRequest = $this->createFeedRequest($owner, 'Someone else need');
+
+        $stranger = $this->student();
+
+        $this->actingAs($stranger, 'sanctum')
+            ->patchJson('/api/v1/peer-learning/requests/'.$feedRequest->id, [
+                'title' => 'Hijacked',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $feedRequest->id,
+            'title' => 'Someone else need',
+        ]);
+    }
+
+    /**
+     * Regression: a request that already has matches cannot be deleted (409).
+     * The frontend mirrors this by hiding Delete when matches_count > 0.
+     */
+    public function test_a_learning_request_with_matches_cannot_be_deleted(): void
+    {
+        [, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+
+        $learner = $this->student();
+        $this->send($learner, $post)->assertCreated();
+
+        $directRequestId = PeerLearningRequest::query()->value('id');
+
+        $this->actingAs($learner, 'sanctum')
+            ->deleteJson('/api/v1/peer-learning/requests/'.$directRequestId)
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'This request has matches and cannot be deleted.');
+
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $directRequestId,
+        ]);
+    }
+
+    /**
+     * Regression: a feed request with no matches is still deletable by its owner.
+     */
+    public function test_an_owner_can_delete_a_feed_request_without_matches(): void
+    {
+        $learner = $this->student();
+        $feedRequest = $this->createFeedRequest($learner, 'Deletable need');
+
+        $this->actingAs($learner, 'sanctum')
+            ->deleteJson('/api/v1/peer-learning/requests/'.$feedRequest->id)
+            ->assertOk();
+
+        $this->assertDatabaseMissing('peer_learning_requests', [
+            'id' => $feedRequest->id,
+        ]);
+    }
+
     public function test_a_direct_request_record_cannot_edit_into_a_public_request(): void
     {
         [, $profile] = $this->mentor();
