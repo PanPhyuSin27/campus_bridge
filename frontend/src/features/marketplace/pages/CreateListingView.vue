@@ -506,14 +506,20 @@ onBeforeUnmount(() => {
 
 .image-preview {
   position: relative;
+  display: grid;
   aspect-ratio: 1;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #f3f3f5;
 }
 
 .image-preview img {
+  display: block;
   width: 100%;
   height: 100%;
-  border-radius: 9px;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 .remove-image {

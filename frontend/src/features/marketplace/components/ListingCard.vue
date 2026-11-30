@@ -25,6 +25,8 @@ const saveMutation = useSaveListing();
 const unsaveMutation = useUnsaveListing();
 
 const imageUrl = computed(() => props.listing.images?.[0]?.url || "");
+
+
 const isSaved = computed(() =>
   savedListings.value?.data.some((item) => item.id === props.listing.id) ?? false,
 );
@@ -61,10 +63,8 @@ async function toggleSave() {
         <strong>Campus community</strong>
         <span class="placeholder-caption">{{ listing.listing_type === "wanted" ? "Wanted by a student" : "Shared by a student" }}</span>
       </div>
-      <span
-        :class="['listing-type-badge', badgeMode === 'status' ? 'status-badge' : listing.listing_type]"
-      >
-        {{ badgeMode === "status" ? listing.status : listing.listing_type }}
+      <span :class="['listing-type-badge', listing.listing_type]">
+        {{ listing.listing_type }}
       </span>
       <button
         v-if="showSave"
@@ -81,7 +81,12 @@ async function toggleSave() {
     </div>
 
     <div class="listing-content">
-      <div class="listing-category">{{ listing.category?.name || "Uncategorized" }}</div>
+      <div class="listing-meta-row">
+        <span class="listing-category">{{ listing.category?.name || "Uncategorized" }}</span>
+        <span v-if="badgeMode === 'status'" class="listing-status-badge">
+          {{ listing.status }}
+        </span>
+      </div>
       <h2 class="listing-title">{{ listing.title }}</h2>
       <p class="listing-description">{{ listing.description || "No description available." }}</p>
       <div class="listing-condition">
@@ -107,36 +112,270 @@ async function toggleSave() {
 </template>
 
 <style scoped>
-.listing-card { display: flex; min-width: 0; height: 100%; flex-direction: column; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.listing-card:hover { transform: translateY(-2px); border-color: #c8b8f2; }
-.listing-card.selected { border-color: var(--purple); box-shadow: 0 0 0 2px #7246db1c; }
-.listing-image-wrapper { position: relative; display: grid; width: 100%; height: 180px; place-items: center; overflow: hidden; padding: 8px; background: #f6f6fd; }
-.listing-image { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; }
-.image-placeholder { position: relative; display: flex; width: 100%; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 7px; overflow: hidden; border: 1px dashed #d9cef4; border-radius: 12px; background: radial-gradient(ellipse at 50% 120%, #e9ddff 0, #f4efff 42%, #faf9ff 80%); color: var(--text); }
-.image-placeholder::before, .image-placeholder::after { position: absolute; width: 105px; height: 105px; border: 1px solid #e5dcf7; border-radius: 50%; content: ""; }
-.image-placeholder::before { top: -65px; left: -35px; }
-.image-placeholder::after { right: -38px; bottom: -72px; width: 140px; height: 140px; }
-.placeholder-icon { z-index: 1; display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid #e3d9f8; border-radius: 15px; background: #fff; color: var(--purple); box-shadow: 0 5px 15px #4c2c8e12; }
-.image-placeholder strong, .placeholder-caption { z-index: 1; }
-.image-placeholder strong { font-size: 12px; font-weight: 750; }
-.placeholder-caption { color: var(--muted); font-size: 10px; }
-.listing-type-badge { position: absolute; top: 12px; left: 12px; padding: 6px 11px; border-radius: 20px; background: #fff; color: var(--text); font-size: 11px; font-weight: 750; text-transform: capitalize; box-shadow: 0 2px 8px #0f172a14; }
+.listing-card.base-card {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #e7e5ef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(25 20 45 / 5%);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.listing-card:hover {
+  transform: translateY(-2px);
+  border-color: #cfc4e7;
+  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+}
+
+.listing-card.selected {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
+}
+
+.listing-image-wrapper {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 200px;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  padding: 10px;
+  background: #f4f4f6;
+}
+
+.listing-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.image-placeholder {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #f4f4f6;
+  color: #6d6878;
+}
+
+.placeholder-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  color: #7652c8;
+}
+
+.image-placeholder strong {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.placeholder-caption {
+  color: #817d89;
+  font-size: 10px;
+}
+
+.listing-type-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  padding: 4px 8px;
+  border: 1px solid #e7e4ed;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 96%);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: capitalize;
+}
+
 .listing-type-badge.sale { color: #047857; }
-.listing-type-badge.donation { color: var(--success); }
+.listing-type-badge.donation { color: #16734f; }
 .listing-type-badge.wanted { color: var(--purple); }
-.listing-type-badge.status-badge { color: var(--amber); }
-.save-button { position: absolute; top: 12px; right: 12px; z-index: 1; display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: #fff; color: var(--muted); cursor: pointer; box-shadow: 0 2px 8px #0f172a18; }
-.save-button:hover, .save-button.saved { color: var(--danger); }
-.save-button:disabled { opacity: .55; cursor: wait; }
-.listing-content { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 11px; padding: 17px; }
-.listing-category { color: var(--purple); font-size: 11px; font-weight: 750; text-transform: uppercase; }
-.listing-title { margin: 0; overflow-wrap: anywhere; color: var(--text); font-size: 15px; line-height: 1.35; }
-.listing-description { display: -webkit-box; min-height: 36px; margin: 0; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.listing-condition { display: flex; flex-wrap: wrap; gap: 5px; color: var(--muted); font-size: 12px; }
-.listing-condition strong { color: var(--text); font-weight: 650; text-transform: capitalize; }
-.listing-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--line); }
-.card-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 7px; }
-.listing-price { color: var(--purple); font-size: 16px; font-weight: 800; }
-.seller-name { margin-top: 4px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
-@media (max-width: 480px) { .listing-content { padding: 15px; } .listing-card-footer { align-items: flex-start; flex-direction: column; } }
+
+.save-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid #e4e1e9;
+  border-radius: 50%;
+  background: #fff;
+  color: #77717f;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.save-button:hover,
+.save-button.saved {
+  border-color: #e5c7d0;
+  background: #fff9fb;
+  color: #d33b62;
+}
+
+.save-button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.save-button:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.listing-content {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+}
+
+.listing-meta-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.listing-category {
+  overflow: hidden;
+  color: #7353b5;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.listing-status-badge {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid #e9e4f2;
+  border-radius: 5px;
+  background: #faf9fc;
+  color: #6e6878;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-transform: capitalize;
+}
+
+.listing-title {
+  display: -webkit-box;
+  min-height: 36px;
+  margin: 0;
+  overflow: hidden;
+  color: #211d2b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.listing-description {
+  display: -webkit-box;
+  min-height: 30px;
+  margin: 0;
+  overflow: hidden;
+  color: #77727e;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.listing-condition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: #77727e;
+  font-size: 11px;
+}
+
+.listing-condition strong {
+  color: #383342;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.listing-card-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 9px;
+  border-top: 1px solid #efedf2;
+}
+
+.listing-price {
+  color: #6338ba;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.seller-name {
+  margin-top: 3px;
+  color: #827d89;
+  font-size: 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.card-actions {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.card-actions :deep(button) {
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+
+@media (max-width: 700px) {
+  .listing-image-wrapper {
+    height: 126px;
+  }
+
+  .listing-card-footer {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .card-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
 </style>

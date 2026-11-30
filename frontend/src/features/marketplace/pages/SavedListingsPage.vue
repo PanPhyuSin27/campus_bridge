@@ -183,7 +183,14 @@ function openListingDetails(listing: MarketplaceListing) {
 
 .wishlist-panel {
   display: grid;
-  gap: 20px;
+  gap: 14px;
+}
+
+.wishlist-panel.base-card--padded {
+  padding: 16px;
+  border-color: #e7e5ed;
+  border-radius: 12px;
+  box-shadow: 0 1px 4px rgb(25 20 45 / 5%);
 }
 
 .wishlist-toolbar {
@@ -280,12 +287,18 @@ function openListingDetails(listing: MarketplaceListing) {
 
 .wishlist-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
-  gap: 20px;
+  gap: 12px;
 }
 
-@media (max-width: 1050px) {
+@media (max-width: 1100px) {
+  .wishlist-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
   .wishlist-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -333,9 +346,4 @@ function openListingDetails(listing: MarketplaceListing) {
   }
 }
 
-@media (max-width: 650px) {
-  .wishlist-grid {
-    grid-template-columns: 1fr;
-  }
-}
 </style>
