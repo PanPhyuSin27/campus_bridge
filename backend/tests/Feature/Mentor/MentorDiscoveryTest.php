@@ -460,6 +460,115 @@ class MentorDiscoveryTest extends TestCase
         $this->assertPrivateKeysAbsent($response->json('data'));
     }
 
+    public function test_public_post_details_report_remaining_capacity(): void
+    {
+        $learner = $this->user();
+        [$mentor] = $this->mentorWithProfile(['name' => 'Capacity Mentor']);
+        $slot = $this->slot(10);
+
+        $post = $this->createPost($mentor, [
+            'title' => 'Capacity post',
+            'max_participants' => 5,
+            'availability_slots' => [$slot],
+        ]);
+
+        // Empty post: every seat is free.
+        $this->actingAs($learner, 'sanctum')
+            ->getJson(self::ENDPOINT.'/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonPath('data.max_participants', 5)
+            ->assertJsonPath('data.occupied_participants_count', 0)
+            ->assertJsonPath('data.remaining_capacity', 5)
+            ->assertJsonPath('data.is_full', false);
+
+        // Two accepted learners occupy two seats.
+        foreach ([1, 2] as $index) {
+            $acceptedLearner = $this->user();
+            $requestId = DB::table('peer_learning_requests')->insertGetId([
+                'learner_id' => $acceptedLearner->id,
+                'title' => 'Accepted '.$index,
+                'status' => 'open',
+                'source' => 'feed',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            DB::table('peer_learning_matches')->insert([
+                'peer_learning_request_id' => $requestId,
+                'mentor_profile_id' => $mentor->mentorProfile->id,
+                'mentor_post_id' => $post->id,
+                'status' => 'accepted',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        // A pending request must not consume a seat (Option B).
+        $pendingLearner = $this->user();
+        $pendingRequestId = DB::table('peer_learning_requests')->insertGetId([
+            'learner_id' => $pendingLearner->id,
+            'title' => 'Pending',
+            'status' => 'open',
+            'source' => 'feed',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('peer_learning_matches')->insert([
+            'peer_learning_request_id' => $pendingRequestId,
+            'mentor_profile_id' => $mentor->mentorProfile->id,
+            'mentor_post_id' => $post->id,
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->getJson(self::ENDPOINT.'/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonPath('data.occupied_participants_count', 2)
+            ->assertJsonPath('data.remaining_capacity', 3)
+            ->assertJsonPath('data.is_full', false);
+
+        // Participant identities are never exposed.
+        $this->assertPrivateKeysAbsent($response->json('data'));
+    }
+
+    public function test_public_post_details_mark_a_full_post(): void
+    {
+        $learner = $this->user();
+        [$mentor] = $this->mentorWithProfile();
+        $slot = $this->slot(10);
+
+        $post = $this->createPost($mentor, [
+            'title' => 'Full post',
+            'max_participants' => 1,
+            'availability_slots' => [$slot],
+        ]);
+
+        $occupying = $this->user();
+        $requestId = DB::table('peer_learning_requests')->insertGetId([
+            'learner_id' => $occupying->id,
+            'title' => 'Occupying',
+            'status' => 'open',
+            'source' => 'feed',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('peer_learning_matches')->insert([
+            'peer_learning_request_id' => $requestId,
+            'mentor_profile_id' => $mentor->mentorProfile->id,
+            'mentor_post_id' => $post->id,
+            'status' => 'accepted',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($learner, 'sanctum')
+            ->getJson(self::ENDPOINT.'/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonPath('data.occupied_participants_count', 1)
+            ->assertJsonPath('data.remaining_capacity', 0)
+            ->assertJsonPath('data.is_full', true);
+    }
+
     public function test_public_post_details_are_safe_and_hidden_posts_return_404(): void
     {
         $learner = $this->user();
@@ -903,5 +1012,30 @@ class MentorDiscoveryTest extends TestCase
             'migrations/2026_11_18_000002_create_mentor_post_topics_table.php'
         );
         $createMentorPostTopics->up();
+
+        // The public post payload reports remaining capacity, so the fixture
+        // must model the peer learning tables it aggregates over.
+        Schema::create('peer_learning_requests', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('learner_id')->constrained('users')->restrictOnDelete();
+            $table->unsignedBigInteger('subject_offering_id')->nullable();
+            $table->unsignedBigInteger('custom_topic_id')->nullable();
+            $table->string('title', 180);
+            $table->string('status')->default('open');
+            $table->string('source')->default('feed');
+            $table->timestamps();
+        });
+
+        Schema::create('peer_learning_matches', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('peer_learning_request_id')
+                ->constrained('peer_learning_requests')
+                ->cascadeOnDelete();
+            $table->unsignedBigInteger('mentor_profile_id');
+            $table->unsignedBigInteger('mentor_post_id')->nullable();
+            $table->text('message')->nullable();
+            $table->string('status')->default('pending');
+            $table->timestamps();
+        });
     }
 }

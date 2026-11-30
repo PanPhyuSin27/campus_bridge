@@ -1,0 +1,112 @@
+import { http } from '@/services/http'
+import type { LaravelPaginatedResponse, LaravelResourceResponse } from '@/features/mentor-discovery/interfaces/apiResponse.interface'
+import type {
+  MentoringBooking,
+  ProposeSessionPayload,
+  AvailableMatch,
+  LearnerMatch,
+} from '../interfaces/mentoringBooking.interface'
+
+export async function proposeMentoringSession(
+  matchId: number,
+  payload: ProposeSessionPayload,
+): Promise<MentoringBooking[]> {
+  const response = await http.post<{ data: MentoringBooking[] }>(
+    `/peer-learning/matches/${matchId}/bookings/propose`,
+    payload,
+  )
+
+  return response.data.data
+}
+
+export async function fetchLearnerBookings(): Promise<MentoringBooking[]> {
+  const response = await http.get<{ data: MentoringBooking[] }>(
+    '/peer-learning/my-bookings',
+  )
+
+  return response.data.data
+}
+
+export async function fetchMentorBookings(): Promise<MentoringBooking[]> {
+  const response = await http.get<{ data: MentoringBooking[] }>(
+    '/peer-learning/mentor-bookings',
+  )
+
+  return response.data.data
+}
+
+export async function fetchBookingDetails(bookingId: number): Promise<MentoringBooking> {
+  const response = await http.get<LaravelResourceResponse<MentoringBooking>>(
+    `/peer-learning/bookings/${bookingId}`,
+  )
+
+  return response.data.data
+}
+
+export async function confirmBooking(bookingId: number): Promise<MentoringBooking> {
+  const response = await http.post<LaravelResourceResponse<MentoringBooking>>(
+    `/peer-learning/bookings/${bookingId}/confirm`,
+  )
+
+  return response.data.data
+}
+
+export async function rejectBooking(bookingId: number): Promise<MentoringBooking> {
+  const response = await http.post<LaravelResourceResponse<MentoringBooking>>(
+    `/peer-learning/bookings/${bookingId}/reject`,
+  )
+
+  return response.data.data
+}
+
+export async function cancelBooking(bookingId: number): Promise<MentoringBooking> {
+  const response = await http.post<LaravelResourceResponse<MentoringBooking>>(
+    `/peer-learning/bookings/${bookingId}/cancel`,
+  )
+
+  return response.data.data
+}
+
+export async function completeBooking(bookingId: number): Promise<MentoringBooking> {
+  const response = await http.post<LaravelResourceResponse<MentoringBooking>>(
+    `/peer-learning/bookings/${bookingId}/complete`,
+  )
+
+  return response.data.data
+}
+
+export interface AvailableMatchesMeta {
+  mentor_post_id: number
+  availability_slots: Array<{
+    start_date: string | null
+    end_date: string | null
+    start_time: string | null
+    end_time: string | null
+  }>
+}
+
+export async function fetchAvailableMatches(
+  mentorPostId: number,
+): Promise<{ matches: AvailableMatch[]; meta: AvailableMatchesMeta | null }> {
+  const response = await http.get<{ data: AvailableMatch[]; meta?: AvailableMatchesMeta }>(
+    `/peer-learning/posts/${mentorPostId}/available-matches`,
+  )
+
+  return { matches: response.data.data, meta: response.data.meta ?? null }
+}
+
+export async function fetchLearnerMatches(): Promise<LearnerMatch[]> {
+  const response = await http.get<{ data: LearnerMatch[] }>(
+    '/peer-learning/my-matches',
+  )
+
+  return response.data.data
+}
+
+export async function fetchMentorAcceptedMatches(): Promise<AvailableMatch[]> {
+  const response = await http.get<{ data: AvailableMatch[] }>(
+    '/peer-learning/mentor/accepted-matches',
+  )
+
+  return response.data.data
+}

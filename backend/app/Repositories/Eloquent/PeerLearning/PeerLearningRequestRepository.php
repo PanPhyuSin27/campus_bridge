@@ -65,6 +65,11 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
             ->newQuery()
             ->where('learner_id', '!=', $learnerId)
             ->where('status', 'open')
+            // Only public learning needs are discoverable. A direct request is
+            // created by, and only meaningful to, its own learner, so the feed
+            // must filter on the explicit server-controlled source instead of
+            // relying on learner_id, which merely excludes one's own rows.
+            ->where('source', PeerLearningRequest::SOURCE_FEED)
             ->whereHas('learner', function ($query) {
                 $query->where('role', 'student')
                     ->where('status', 'active');
@@ -122,6 +127,22 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         array $data
     ): PeerLearningRequest {
         $data['learner_id'] = $learnerId;
+
+        // Source is server-owned: the public creation path always produces a
+        // feed request, regardless of anything the client sent.
+        $data['source'] = PeerLearningRequest::SOURCE_FEED;
+
+        return $this->model
+            ->newQuery()
+            ->create($data);
+    }
+
+    public function createDirectForLearner(
+        int $learnerId,
+        array $data
+    ): PeerLearningRequest {
+        $data['learner_id'] = $learnerId;
+        $data['source'] = PeerLearningRequest::SOURCE_DIRECT;
 
         return $this->model
             ->newQuery()

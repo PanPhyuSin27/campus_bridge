@@ -1,0 +1,508 @@
+<template>
+  <BaseCard as="section" padded class="panel" aria-labelledby="mentor-bookings-heading">
+    <div class="panel-heading">
+      <span class="heading-icon" aria-hidden="true">
+        <CalendarCheck :size="20" />
+      </span>
+      <div>
+        <h2 id="mentor-bookings-heading">Mentor bookings</h2>
+        <p>Sessions you have proposed to your accepted learners.</p>
+      </div>
+      <span v-if="bookings.length" class="total-count">{{ bookings.length }} total</span>
+    </div>
+
+    <BaseEmptyState
+      v-if="loading"
+      title="Loading bookings..."
+      description="Your proposed sessions will appear here shortly."
+    />
+
+    <div v-else-if="error" class="error-state" role="alert">
+      <strong>Mentor bookings could not be loaded.</strong>
+      <p>{{ loadErrorMessage }}</p>
+      <BaseButton variant="outline" size="sm" @click="refetch">
+        <RotateCcw :size="15" aria-hidden="true" />
+        Try again
+      </BaseButton>
+    </div>
+
+    <BaseEmptyState
+      v-else-if="!bookings.length"
+      title="No bookings yet"
+      description="Propose a session to an accepted learner from the Mentor Center."
+    >
+      <template #icon><CalendarCheck :size="38" /></template>
+    </BaseEmptyState>
+
+    <ul v-else class="booking-list">
+      <li v-for="booking in bookings" :key="booking.id" class="booking-card">
+        <div class="booking-card-top">
+          <div class="booking-topic">
+            <span class="booking-topic-title">{{ booking.learner?.name ?? 'Learner' }}</span>
+            <span class="booking-mentor">{{ booking.mentor_post?.title ?? 'Mentoring session' }}</span>
+          </div>
+          <span class="status-badge" :class="`status-badge--${booking.status}`">
+            {{ booking.status }}
+          </span>
+        </div>
+
+        <dl class="booking-meta">
+          <div class="booking-meta-item">
+            <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
+            <dd>{{ formatDateTime(booking.scheduled_at) }}</dd>
+          </div>
+          <div class="booking-meta-item">
+            <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
+            <dd>{{ booking.duration_minutes }} minutes</dd>
+          </div>
+          <div class="booking-meta-item">
+            <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
+            <dd>{{ formatMode(booking.mode) }}</dd>
+          </div>
+        </dl>
+
+        <div class="booking-card-actions">
+          <BaseButton
+            v-if="booking.status === 'pending' || booking.status === 'confirmed'"
+            size="sm"
+            variant="danger"
+            :disabled="isPending"
+            @click="onCancel(booking.id)"
+          >
+            {{ booking.status === 'pending' ? 'Withdraw' : 'Cancel' }}
+          </BaseButton>
+          <BaseButton
+            v-if="booking.status === 'confirmed'"
+            size="sm"
+            :disabled="isPending || !canComplete(booking)"
+            :title="completeTitle(booking)"
+            @click="onComplete(booking)"
+          >
+            Complete
+          </BaseButton>
+          <BaseButton
+            v-if="canReschedule(booking)"
+            size="sm"
+            variant="outline"
+            :disabled="isPending"
+            @click="onReschedule(booking)"
+          >
+            <CalendarPlus :size="15" aria-hidden="true" />
+            Reschedule
+          </BaseButton>
+
+          <a
+            v-if="booking.status === 'confirmed' && booking.mode === 'online' && booking.location_or_link"
+            class="join-link"
+            :href="booking.location_or_link"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Video :size="15" aria-hidden="true" />
+            Meeting Link
+          </a>
+          <span
+            v-if="booking.status === 'confirmed' && booking.mode === 'in_person' && booking.location_or_link"
+            class="location-chip"
+          >
+            <MapPin :size="15" aria-hidden="true" />
+            {{ booking.location_or_link }}
+          </span>
+        </div>
+
+        <p v-if="booking.status === 'confirmed'" class="completion-hint">
+          <Clock3 :size="13" aria-hidden="true" />
+          {{ completionHint(booking) }}
+        </p>
+      </li>
+    </ul>
+  </BaseCard>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  CalendarCheck,
+  CalendarDays,
+  CalendarPlus,
+  Clock3,
+  MapPin,
+  RotateCcw,
+  Video,
+} from '@lucide/vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import {
+  useMentorBookings,
+  useCancelBooking,
+  useCompleteBooking,
+  useMentorAcceptedMatches,
+} from '../queries/useMentoringBooking'
+import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
+
+const emit = defineEmits<{ (e: 'reschedule', mentorPostId: number): void }>()
+
+const query = useMentorBookings()
+const cancel = useCancelBooking()
+const complete = useCompleteBooking()
+
+/**
+ * Completing a booking also closes the match. Subscribing to that query here
+ * refreshes the accepted learners list (and the match surface on this page)
+ * as soon as the completion succeeds.
+ */
+useMentorAcceptedMatches()
+
+/**
+ * A cancelled or declined proposal is reschedulable: the accepted match no
+ * longer blocks scheduling, so the mentor can propose a new time for it.
+ */
+function canReschedule(booking: MentoringBooking): boolean {
+  return (booking.status === 'cancelled' || booking.status === 'rejected')
+    && booking.mentor_post !== null
+}
+
+function onReschedule(booking: MentoringBooking) {
+  if (booking.mentor_post === null) return
+  emit('reschedule', booking.mentor_post.id)
+}
+
+const pendingId = ref<number | null>(null)
+
+const bookings = computed<MentoringBooking[]>(() => query.data.value ?? [])
+const loading = computed(() => query.isPending.value)
+const error = computed(() => query.isError.value)
+const isPending = computed(() => pendingId.value !== null)
+
+const loadErrorMessage = computed(() =>
+  getPeerLearningApiErrorMessage(query.error.value, 'load your mentor bookings'),
+)
+
+function refetch() {
+  void query.refetch()
+}
+
+function formatDateTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Not available'
+
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Yangon',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+function formatMode(mode: string): string {
+  return mode === 'in_person' ? 'In person' : 'Online'
+}
+
+/**
+ * The instant a session is over: its UTC start plus its duration. API
+ * timestamps carry an explicit offset; a bare value is treated as UTC, which
+ * is what the backend stores. This must stay identical to the backend rule in
+ * MentoringBookingService::completeBooking(), which compares the session end
+ * in Asia/Yangon against now.
+ */
+function sessionEnd(booking: MentoringBooking): Date | null {
+  const raw = booking.scheduled_at.trim()
+  if (!raw) return null
+
+  // API timestamps carry an explicit offset; a bare value is treated as UTC,
+  // which is what the backend stores in scheduled_at.
+  const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(raw)
+  const start = new Date(hasOffset ? raw : `${raw.replace(' ', 'T')}Z`).getTime()
+  if (Number.isNaN(start)) return null
+
+  return new Date(start + booking.duration_minutes * 60_000)
+}
+
+/**
+ * Ticks every 15 seconds so a confirmed booking's Complete button becomes
+ * usable the moment its session ends, without a full page reload.
+ */
+const currentTime = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    currentTime.value = Date.now()
+  }, 15_000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer !== null) clearInterval(clockTimer)
+  clockTimer = null
+})
+
+function canComplete(booking: MentoringBooking): boolean {
+  const end = sessionEnd(booking)
+  return end !== null && end.getTime() <= currentTime.value
+}
+
+function completionHint(booking: MentoringBooking): string {
+  const end = sessionEnd(booking)
+  if (end === null) return 'Completion opens once the scheduled session ends.'
+
+  if (canComplete(booking)) return 'The session has ended. You can mark it as completed.'
+
+  return `Completion opens after the session ends at ${formatDateTime(end.toISOString())} (Asia/Yangon).`
+}
+
+function completeTitle(booking: MentoringBooking): string {
+  return canComplete(booking)
+    ? 'Mark this session as completed'
+    : completionHint(booking)
+}
+
+function runMutation(
+  id: number,
+  action: 'cancel' | 'complete',
+  options: { onSuccess?: () => void } = {},
+) {
+  if (pendingId.value !== null) return
+  pendingId.value = id
+  const mutation = action === 'cancel' ? cancel : complete
+  mutation.mutate(id, {
+    onSuccess: options.onSuccess,
+    onSettled: () => {
+      pendingId.value = null
+    },
+  })
+}
+
+function onCancel(id: number) {
+  runMutation(id, 'cancel')
+}
+
+function onComplete(booking: MentoringBooking) {
+  if (!canComplete(booking)) return
+
+  runMutation(booking.id, 'complete', {
+    onSuccess: () => {
+      // The mutation hook already invalidates the booking namespace; refetch
+      // explicitly so this section shows the new status immediately.
+      void query.refetch()
+    },
+  })
+}
+</script>
+
+<style scoped>
+.panel {
+  min-width: 0;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 17px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.panel-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.heading-icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #f3edff;
+  color: var(--purple);
+}
+
+.total-count {
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f6f3ff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.error-state {
+  color: var(--danger);
+}
+
+.error-state p {
+  margin: 5px 0 10px;
+}
+
+.booking-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-card {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e9e3f7;
+  border-radius: 15px;
+  background: linear-gradient(160deg, #fff, #fcfaff);
+  box-shadow: 0 7px 20px #2617480a;
+}
+
+.booking-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.booking-topic {
+  min-width: 0;
+}
+
+.booking-topic-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.booking-mentor {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f3edff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.status-badge--confirmed {
+  background: #e9f7f1;
+  color: #197b5d;
+}
+
+.status-badge--completed {
+  background: #e7f0ff;
+  color: #1f5fbf;
+}
+
+.status-badge--rejected,
+.status-badge--cancelled {
+  background: #fff1f3;
+  color: #b43a52;
+}
+
+.status-badge--no_show {
+  background: #f0eff5;
+  color: #77718f;
+}
+
+.booking-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding-top: 11px;
+  border-top: 1px solid #f0ecfa;
+}
+
+.booking-meta-item {
+  min-width: 0;
+}
+
+.booking-meta-item dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.booking-meta-item dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.booking-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid #f0ecfa;
+}
+
+.completion-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.join-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: #197b5d;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.location-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  border: 1px solid #e9e3f7;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .booking-list {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-meta {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

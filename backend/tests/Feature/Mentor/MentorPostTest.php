@@ -93,7 +93,10 @@ class MentorPostTest extends TestCase
 
         $this->getJson(self::ENDPOINT.'/'.$postId)
             ->assertOk()
-            ->assertJsonPath('data.id', $postId);
+            ->assertJsonPath('data.id', $postId)
+            // meeting_url is hidden at the model level, but the owner resource
+            // must still expose it to the owning mentor.
+            ->assertJsonPath('data.meeting_url', 'https://meet.google.com/example');
 
         $this->patchJson(self::ENDPOINT.'/'.$postId, [
             'title' => 'Updated title',
@@ -1133,6 +1136,20 @@ class MentorPostTest extends TestCase
                 ->nullable()
                 ->constrained('availability')
                 ->nullOnDelete();
+            $table->timestamps();
+        });
+
+        // Capacity enforcement reads peers' matches, so this fixture must model
+        // the real schema instead of relying on a missing-table fallback.
+        Schema::create('peer_learning_matches', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('peer_learning_request_id')
+                ->constrained('peer_learning_requests')
+                ->cascadeOnDelete();
+            $table->unsignedBigInteger('mentor_profile_id');
+            $table->unsignedBigInteger('mentor_post_id')->nullable();
+            $table->text('message')->nullable();
+            $table->string('status')->default('pending');
             $table->timestamps();
         });
 

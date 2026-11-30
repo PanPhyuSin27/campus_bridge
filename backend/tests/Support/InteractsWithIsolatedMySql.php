@@ -293,6 +293,7 @@ trait InteractsWithIsolatedMySql
             $table->time('preferred_start_time')->nullable();
             $table->time('preferred_end_time')->nullable();
             $table->string('status')->default('open');
+            $table->string('source')->default('feed');
             $table->unsignedBigInteger('availability_id')->nullable();
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->timestamps();
@@ -421,9 +422,28 @@ trait InteractsWithIsolatedMySql
             'learning_goal' => 'Understand the topic.',
             'preferred_mode' => 'either',
             'status' => 'open',
+            // Concurrency fixtures model ordinary public learning requests.
+            'source' => 'feed',
             'created_at' => now(),
             'updated_at' => now(),
         ], $overrides));
+    }
+
+    protected function isolatedMatch(
+        int $requestId,
+        int $profileId,
+        ?int $postId,
+        string $status = 'pending'
+    ): int {
+        return (int) $this->isolatedDb()->table('peer_learning_matches')->insertGetId([
+            'peer_learning_request_id' => $requestId,
+            'mentor_profile_id' => $profileId,
+            'mentor_post_id' => $postId,
+            'message' => null,
+            'status' => $status,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     protected function isolatedToken(int $userId): string
@@ -518,6 +538,37 @@ trait InteractsWithIsolatedMySql
 
             usleep(1000);
         }
+    }
+
+    /**
+     * Wait until every file appears or the timeout expires. Returns the paths
+     * that were observed. Used when a correct implementation may serialize a
+     * worker before it reaches a test-only gate, so the parent cannot assume
+     * that every worker will signal.
+     *
+     * @param  array<int, string>  $paths
+     * @return array<int, string>
+     */
+    protected function waitForAnyFile(array $paths, float $timeoutSeconds = 2.0): array
+    {
+        $deadline = microtime(true) + $timeoutSeconds;
+        $seen = [];
+
+        while (microtime(true) < $deadline) {
+            foreach ($paths as $path) {
+                if (! array_key_exists($path, $seen) && file_exists($path)) {
+                    $seen[$path] = true;
+                }
+            }
+
+            if (count($seen) === count($paths)) {
+                break;
+            }
+
+            usleep(1000);
+        }
+
+        return array_keys($seen);
     }
 
     /**

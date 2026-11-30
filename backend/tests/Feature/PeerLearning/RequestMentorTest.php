@@ -834,6 +834,8 @@ class RequestMentorTest extends TestCase
             'learning_goal' => 'Understand derivatives.',
             'preferred_mode' => 'either',
             'status' => 'open',
+            // These fixtures model ordinary public learning requests.
+            'source' => 'feed',
         ], $overrides));
     }
 
@@ -1033,6 +1035,7 @@ class RequestMentorTest extends TestCase
             $table->time('preferred_start_time')->nullable();
             $table->time('preferred_end_time')->nullable();
             $table->string('status')->default('open');
+            $table->string('source')->default('feed');
             $table->unsignedBigInteger('availability_id')->nullable();
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->timestamps();

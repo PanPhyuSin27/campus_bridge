@@ -22,9 +22,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'status',
     'availability_id',
     'custom_topic_id',
+    'source',
 ])]
 class PeerLearningRequest extends Model
 {
+    /** A normal, publicly visible Learning Needs Feed request. */
+    public const SOURCE_FEED = 'feed';
+
+    /**
+     * An internal request created by a Direct Mentor Request. It exists only to
+     * anchor a mentor match and must never be treated as a public learning need.
+     */
+    public const SOURCE_DIRECT = 'direct';
+
     /**
      * The student who created the peer learning request.
      */

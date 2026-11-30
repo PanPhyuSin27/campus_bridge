@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -20,6 +21,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'notes',
     'status',
 ])]
+// location_or_link and notes are private to the learner and mentor. They stay
+// readable as attributes but are never emitted by array/JSON serialization.
+#[Hidden(['location_or_link', 'notes'])]
 class MentoringBooking extends Model
 {
     /**
