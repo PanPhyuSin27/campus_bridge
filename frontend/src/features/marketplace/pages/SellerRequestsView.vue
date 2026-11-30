@@ -7,6 +7,7 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import { useToast } from "@/composables/useToast";
 
 import {
   useListingRequests,
@@ -19,12 +20,15 @@ import {
 
 import type {
   ListingRequest,
+  ListingRequestStatus,
   AcceptListingRequestPayload,
 } from "../types/marketplace";
 
 const route = useRoute();
+const toast = useToast();
 
 const listingId = computed(() => Number(route.params.id));
+const statusFilter = ref<ListingRequestStatus | "">("");
 
 const {
   data: requests,
@@ -32,7 +36,7 @@ const {
   isError,
   error,
   refetch,
-} = useListingRequests(listingId);
+} = useListingRequests(listingId, statusFilter);
 
 const requestList = computed(() => requests.value?.data ?? []);
 
@@ -143,11 +147,11 @@ function rejectRequest(request: ListingRequest) {
     },
     {
       onSuccess: () => {
-        window.alert("Request rejected successfully.");
+        toast.success("Marketplace request rejected.");
         refetch();
       },
       onError: () => {
-        window.alert("Failed to reject request. Please try again.");
+        toast.error("The marketplace request could not be rejected.");
       },
     },
   );
@@ -196,7 +200,7 @@ function submitSchedule() {
     },
     {
       onSuccess: () => {
-        window.alert("Meeting scheduled successfully.");
+        toast.success("Request accepted and meeting scheduled.");
 
         showScheduleModal.value = false;
         selectedRequest.value = null;
@@ -204,9 +208,7 @@ function submitSchedule() {
         refetch();
       },
       onError: () => {
-        window.alert(
-          "Failed to schedule meeting. Please check the request and try again.",
-        );
+        toast.error("The request could not be accepted and scheduled.");
       },
     },
   );
@@ -255,7 +257,6 @@ function markAsDone(request: ListingRequest) {
   <main class="seller-requests-page">
     <!-- PAGE HEADER -->
     <PageHero
-      eyebrow="CAMPUS MARKETPLACE"
       title="Incoming Requests"
       title-id="seller-requests-heading"
       :description="`Review requests for listing #${listingId}.`"
@@ -304,10 +305,22 @@ function markAsDone(request: ListingRequest) {
           </p>
         </div>
 
-        <span class="request-count">
-          <strong>{{ requestList.length }}</strong>
-          {{ requestList.length === 1 ? "request" : "requests" }}
-        </span>
+        <div class="request-heading-actions">
+          <label class="status-filter">
+            <span>Status</span>
+            <select v-model="statusFilter">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="rejected">Rejected</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <span class="request-count">
+            <strong>{{ requestList.length }}</strong>
+            {{ requestList.length === 1 ? "request" : "requests" }}
+          </span>
+        </div>
       </header>
 
       <!-- LOADING -->
@@ -343,11 +356,18 @@ function markAsDone(request: ListingRequest) {
       <!-- EMPTY -->
       <BaseEmptyState
         v-else-if="!requestList.length"
-        title="No requests yet"
-        description="Requests from students for this listing will appear here."
+        :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
+        :description="statusFilter
+          ? 'No requests for this status were found. Choose another status to see more.'
+          : 'Requests from students for this listing will appear here.'"
       >
         <template #icon>
           <Inbox :size="34" />
+        </template>
+        <template v-if="statusFilter" #action>
+          <BaseButton variant="outline" size="sm" @click="statusFilter = ''">
+            Show all requests
+          </BaseButton>
         </template>
       </BaseEmptyState>
 
@@ -397,9 +417,9 @@ function markAsDone(request: ListingRequest) {
 
               <!-- ACTIONS -->
               <td class="action-cell">
-                <!-- Pending requests -->
+                <!-- Pending requests ready for seller action -->
                 <div
-                  v-if="request.status === 'pending'"
+                  v-if="request.status === 'pending' && request.confirmation"
                   class="action-buttons"
                 >
                   <button
@@ -407,7 +427,6 @@ function markAsDone(request: ListingRequest) {
                     class="accept-button"
                     :disabled="
                       isSubmitting ||
-                      !request.confirmation ||
                       request.listing.status === 'reserved' ||
                       request.listing.status === 'sold'
                     "
@@ -428,7 +447,7 @@ function markAsDone(request: ListingRequest) {
 
                 <!-- Waiting for buyer confirmation -->
                 <span
-                  v-if="request.status === 'pending' && !request.confirmation"
+                  v-else-if="request.status === 'pending'"
                   class="confirmation-hint"
                 >
                   Waiting for buyer confirmation
@@ -726,29 +745,59 @@ function markAsDone(request: ListingRequest) {
 
 
 .request-count {
-  display: flex !important;
-  flex: 0 0 80px !important;
-  width: 80px !important;
-  min-width: 80px !important;
-  max-width: 80px !important;
-  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  margin-left: auto;
-  padding: 6px 3px;
+  gap: 5px;
+  padding: 8px 12px;
   border: 1px solid #e8e5f2;
   border-radius: 7px;
   background: #f6f4fc;
   color: #77748b;
   font-size: 13px;
-  white-space: normal;
-  text-align: center;
+  white-space: nowrap;
 }
 
 .request-count strong {
   color: #6c2dea;
   font-size: 15px;
+}
+
+.request-heading-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.status-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #77748b;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.status-filter select {
+  min-width: 140px;
+  min-height: 38px;
+  padding: 7px 30px 7px 10px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  background: #fff;
+  color: #101132;
+  font: inherit;
+  font-weight: 600;
+}
+
+.status-filter select:focus-visible {
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
 }
 
 
@@ -768,7 +817,7 @@ function markAsDone(request: ListingRequest) {
 
 .requests-table {
   width: 100%;
-  min-width: 900px;
+  min-width: 960px;
   border-collapse: collapse;
   text-align: left;
 }
@@ -899,18 +948,17 @@ function markAsDone(request: ListingRequest) {
 ============================================ */
 
 .action-cell {
-  min-width: 220px;
-  width: 220px;
+  min-width: 250px;
+  width: 250px;
   white-space: nowrap;
 }
 
 .action-buttons {
   display: flex;
-  flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 5px;
+  gap: 7px;
   white-space: nowrap;
 }
 
@@ -919,8 +967,8 @@ function markAsDone(request: ListingRequest) {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  min-height: 35px;
-  padding: 8px 12px;
+  min-height: 32px;
+  padding: 6px 9px;
   border: 1px solid transparent;
   border-radius: 8px;
   font-family: inherit;
@@ -933,10 +981,6 @@ function markAsDone(request: ListingRequest) {
     border-color 0.2s ease,
     color 0.2s ease,
     transform 0.2s ease;
-}
-
-.action-buttons button:hover:not(:disabled) {
-  transform: translateY(-1px);
 }
 
 .action-buttons button:disabled {
@@ -964,23 +1008,6 @@ function markAsDone(request: ListingRequest) {
 .reject-button:hover:not(:disabled) {
   border-color: #dc2626;
   background: #fff1f2;
-}
-
-/* Keep action buttons compact */
-.action-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
-.action-buttons button {
-  min-height: 30px;
-  padding: 6px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 6px;
-  white-space: nowrap;
 }
 
 /* Reject should look like a real button */
@@ -1252,8 +1279,10 @@ function markAsDone(request: ListingRequest) {
     flex-wrap: wrap;
   }
 
-  .request-count {
-    margin-left: auto;
+  .request-heading-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
   }
 
   .requests-table th,
@@ -1342,7 +1371,7 @@ function markAsDone(request: ListingRequest) {
 
 @media (max-width: 768px) {
   .schedule-actions {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 }
 </style>

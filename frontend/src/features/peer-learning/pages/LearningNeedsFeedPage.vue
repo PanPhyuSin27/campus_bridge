@@ -144,7 +144,6 @@ function formatDate(value: string | null): string {
 <template>
   <section class="learning-feed" aria-labelledby="feed-title">
     <PageHero
-      eyebrow="LEARN TOGETHER"
       title="Learning Needs Feed"
       title-id="feed-title"
       description="Find learners who are looking to study the same topics as you."
@@ -203,7 +202,7 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <ClearFiltersButton
-            :disabled="!hasActiveFilters"
+            v-if="hasActiveFilters"
             @clear="clearFilters"
           />
         </div>

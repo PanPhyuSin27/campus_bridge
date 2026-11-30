@@ -1,7 +1,6 @@
 <template>
   <section class="matched-mentors" aria-labelledby="matched-mentors-title">
     <PageHero
-      eyebrow="PEER LEARNING"
       title="Matched Mentors"
       title-id="matched-mentors-title"
       description="Mentors you have been matched with, your session status, and whether a session has been scheduled yet."

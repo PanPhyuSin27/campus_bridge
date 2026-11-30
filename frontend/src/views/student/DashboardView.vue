@@ -10,14 +10,13 @@ import {
   Inbox,
   MapPin,
   PackagePlus,
-  School,
   Sparkles,
   Upload,
 } from "@lucide/vue";
+import campusHeroArt from "../../assets/campus-hero.svg";
 import BaseButton from "../../components/ui/BaseButton.vue";
 import BaseCard from "../../components/ui/BaseCard.vue";
 import BaseEmptyState from "../../components/ui/BaseEmptyState.vue";
-import PageHero from "../../components/layout/PageHero.vue";
 import {
   useCampusLocations,
   useMyListings,
@@ -114,14 +113,20 @@ const quickActions: {
 
 <template>
   <section class="dashboard" aria-labelledby="dashboard-title">
-    <PageHero
-      class="dashboard-hero"
-      eyebrow="UCS PYAY · CAMPUSBRIDGE"
-      title="Welcome to CampusBridge!"
-      title-id="dashboard-title"
-      description="Exchange resources, learn from peers, and collaborate safely at UCS Pyay."
-      :icon="School"
-    />
+    <header class="dashboard-hero" aria-labelledby="dashboard-title">
+      <div class="dashboard-hero__copy">
+        <p class="dashboard-hero__eyebrow"><span aria-hidden="true"></span> UCS PYAY · CAMPUSBRIDGE</p>
+        <h1 id="dashboard-title">Welcome to <span>CampusBridge</span></h1>
+        <p class="dashboard-hero__description">
+          Exchange resources, learn from peers, and make the most of your campus community.
+        </p>
+
+      </div>
+
+      <div class="dashboard-hero__art" aria-hidden="true">
+        <img :src="campusHeroArt" alt="" />
+      </div>
+    </header>
 
     <section class="grid4" aria-label="Dashboard statistics">
       <BaseCard
@@ -146,7 +151,6 @@ const quickActions: {
 
     <div class="bar">
       <h2>Quick actions</h2>
-      <span class="fine">Shortcuts to your campus activities</span>
     </div>
 
     <section class="grid4" aria-label="Quick actions">
@@ -325,7 +329,103 @@ const quickActions: {
 }
 
 .dashboard-hero {
+  position: relative;
+  display: flex;
+  min-height: 190px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  isolation: isolate;
+  overflow: hidden;
   margin-bottom: 22px;
+  padding: 30px 36px;
+  border: 1px solid #e1d8ff;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 79% 18%, rgb(255 255 255 / 56%), transparent 32%),
+    linear-gradient(112deg, #f6f0ff 0%, #eee7ff 46%, #dcd4ff 100%);
+  box-shadow: 0 12px 32px rgb(57 36 107 / 7%);
+}
+
+.dashboard-hero__copy {
+  position: relative;
+  z-index: 1;
+  max-width: 690px;
+}
+
+.dashboard-hero__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 10px;
+  color: #6840c4;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: .16em;
+}
+
+.dashboard-hero__eyebrow span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #7d42e8;
+  box-shadow: 0 0 0 4px rgb(125 66 232 / 12%);
+}
+
+.dashboard-hero h1 {
+  margin: 0;
+  color: #1a2144;
+  font-size: clamp(28px, 3vw, 37px);
+  font-weight: 820;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+
+.dashboard-hero h1 span {
+  color: #6f35dc;
+}
+
+.dashboard-hero__description {
+  max-width: 590px;
+  margin: 12px 0 0;
+  color: #5f5b79;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.dashboard-hero__signature {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 19px;
+  color: #5a468b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dashboard-hero__signature svg {
+  color: #7140d5;
+}
+
+.dashboard-hero__art {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  width: 64%;
+  height: 100%;
+  opacity: .94;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 27%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 27%);
+}
+
+.dashboard-hero__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
 }
 
 .grid4 {
@@ -483,6 +583,35 @@ const quickActions: {
 
   .layout2 {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .dashboard-hero {
+    min-height: 0;
+    padding: 25px 22px;
+  }
+
+  .dashboard-hero__art {
+    width: 59%;
+    opacity: .75;
+  }
+}
+
+@media (max-width: 520px) {
+  .dashboard-hero {
+    padding: 24px 20px;
+  }
+
+  .dashboard-hero__art {
+    width: 56%;
+    opacity: .35;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 46%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 46%);
+  }
+
+  .dashboard-hero__description {
+    font-size: 13px;
   }
 }
 </style>

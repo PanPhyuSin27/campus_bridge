@@ -85,10 +85,13 @@ class ListingRequestService
     /**
      * Get requests submitted by the authenticated buyer.
      */
-    public function getMyRequests(User $requester): Collection
+    public function getMyRequests(
+        User $requester,
+        ?string $status = null
+    ): Collection
     {
         $requests = $this->listingRequestRepository
-            ->getMyRequests($requester->id);
+            ->getMyRequests($requester->id, $status);
 
         // Load complete listing information and related data.
         $requests->load([
@@ -274,7 +277,8 @@ class ListingRequestService
      */
     public function getListingRequests(
         User $seller,
-        MarketplaceListing $listing
+        MarketplaceListing $listing,
+        ?string $status = null,
     ): Collection {
         if ($listing->user_id !== $seller->id) {
             throw ValidationException::withMessages([
@@ -283,7 +287,7 @@ class ListingRequestService
         }
 
         return $this->listingRequestRepository
-            ->getListingRequests($listing->id);
+            ->getListingRequests($listing->id, $status);
     }
 
     /**

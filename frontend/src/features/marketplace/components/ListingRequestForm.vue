@@ -17,7 +17,7 @@ function submitRequest() {
   mutate(
     { message: message.value.trim() },
     {
-      onSuccess: () => toast.success("Marketplace request sent successfully."),
+      onError: () => toast.error("The marketplace request could not be sent."),
     },
   );
 }

@@ -6,9 +6,15 @@ import AppSidebar from '../components/layout/AppSidebar.vue'
 
 const route = useRoute()
 const mobileBreakpoint = '(max-width: 760px)'
-const breadcrumbTitle = computed(() =>
-  typeof route.meta.title === 'string' ? route.meta.title : '',
-)
+const pageTitle = computed(() => {
+  if (typeof route.meta.title === 'string') return route.meta.title
+  if (route.name === 'marketplace-edit') return 'Edit Listing'
+
+  return String(route.name ?? 'CampusBridge')
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+})
 
 withDefaults(
   defineProps<{
@@ -52,10 +58,10 @@ onBeforeUnmount(() => {
   <div class="shell">
     <AppNavbar
       :sidebar-open="sidebarOpen"
+      :page-title="pageTitle"
       @toggle-sidebar="sidebarOpen = !sidebarOpen"
     />
     <main class="content">
-      <div class="breadcrumb">CampusBridge / <span>{{ breadcrumbTitle }}</span></div>
       <RouterView />
     </main>
   </div>

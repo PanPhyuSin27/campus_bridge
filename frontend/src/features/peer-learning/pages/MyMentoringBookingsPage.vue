@@ -1,7 +1,6 @@
 <template>
   <section class="my-bookings" aria-labelledby="my-bookings-title">
     <PageHero
-      eyebrow="PEER LEARNING"
       title="My Mentoring Bookings"
       title-id="my-bookings-title"
       description="Review the mentoring sessions you have been invited to, confirm your place, and join your meetings."

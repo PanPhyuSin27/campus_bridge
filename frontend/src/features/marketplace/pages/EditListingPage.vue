@@ -246,7 +246,6 @@ onBeforeUnmount(() => {
   <main class="create-listing-page" :class="{ 'create-listing-page--embedded': embedded }">
     <PageHero
       v-if="!embedded"
-      eyebrow="CAMPUS MARKETPLACE"
       title="Edit listing"
       title-id="edit-listing-title"
       description="Update your item information."

@@ -76,12 +76,6 @@ a {
   padding: var(--content-padding);
 }
 
-.breadcrumb {
-  margin-bottom: 14px;
-  color: #817d9b;
-  font-size: 12px;
-}
-
 @media (max-width: 760px) {
   .shell {
     margin-left: 0;

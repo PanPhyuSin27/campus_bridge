@@ -2,7 +2,6 @@
 import type { Component } from 'vue'
 
 defineProps<{
-  eyebrow: string
   title: string
   titleId: string
   description: string
@@ -13,7 +12,6 @@ defineProps<{
 <template>
   <header class="page-hero">
     <div class="page-hero__copy">
-      <p class="page-hero__eyebrow">{{ eyebrow }}</p>
       <h1 :id="titleId">{{ title }}</h1>
       <p class="page-hero__description">{{ description }}</p>
     </div>
@@ -39,15 +37,6 @@ defineProps<{
 
 .page-hero__copy {
   min-width: 0;
-}
-
-.page-hero__eyebrow {
-  margin: 0 0 7px;
-  color: #6a43cc;
-  font-size: 11px;
-  font-weight: 850;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
 }
 
 .page-hero h1 {

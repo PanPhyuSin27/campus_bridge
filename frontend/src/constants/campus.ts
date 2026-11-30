@@ -9,4 +9,4 @@ export const UNIVERSITY_EMAIL_DOMAIN = "@ucspyay.edu.mm";
 export const ROLL_NUMBER_PREFIX = "YKPT";
 
 /** Default password assigned to newly created students. */
-export const DEFAULT_STUDENT_PASSWORD = "UCSPYAY@2026";
+export const DEFAULT_STUDENT_PASSWORD = "student123";

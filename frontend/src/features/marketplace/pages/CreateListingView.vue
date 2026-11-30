@@ -197,7 +197,6 @@ onBeforeUnmount(() => {
   <main class="create-listing-page" :class="{ 'create-listing-page--modal': embedded }">
     <PageHero
       v-if="!embedded"
-      eyebrow="CAMPUS MARKETPLACE"
       title="Create a listing"
       title-id="create-listing-title"
       description="Share your items with other students on campus."
