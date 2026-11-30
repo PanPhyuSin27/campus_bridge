@@ -7,10 +7,11 @@ import {
   Calendar,
   Eye,
   GraduationCap,
+  Inbox,
   Pencil,
   Plus,
-  Power,
   X,
+  UsersRound,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -29,9 +30,7 @@ import {
   useMentorPost,
   useMentorPosts,
   useMentorProfile,
-  useMentorProfileStatus,
   useSaveMentorPost,
-  useSaveMentorProfile,
   useTransitionMentorPost,
 } from '../queries/useMentor'
 import type {
@@ -39,7 +38,6 @@ import type {
   MentorPost,
   MentorPostPayload,
   MentorProfile,
-  MentorProfilePayload,
   MentorTopic,
   TeachingMode,
 } from '../interfaces/mentor.interface'
@@ -75,16 +73,11 @@ const viewingPostId = ref<number | null>(null)
 const postDetailsQuery = useMentorPost(viewingPostId)
 const locationsQuery = useCampusLocations()
 
-const profileSave = useSaveMentorProfile()
-const profileStatus = useMentorProfileStatus()
 const postSave = useSaveMentorPost()
 const postTransition = useTransitionMentorPost()
 
-const pageNotice = ref('')
-const profileDialog = ref<HTMLDialogElement | null>(null)
 const postDialog = ref<HTMLDialogElement | null>(null)
 const postDetailsDialog = ref<HTMLDialogElement | null>(null)
-const profileDialogMode = ref<'create' | 'edit'>('create')
 const postDialogMode = ref<'create' | 'edit'>('create')
 const activePost = ref<MentorPost | null>(null)
 const schedulePostId = ref<number | null>(null)
@@ -92,6 +85,7 @@ const showScheduleDialog = ref(false)
 const scheduleNotice = ref('')
 const acceptedMatchesQuery = useMentorAcceptedMatches()
 const acceptedMatches = computed(() => acceptedMatchesQuery.data.value ?? [])
+const activeSection = ref<'posts' | 'incoming' | 'learners' | 'bookings'>('posts')
 
 /**
  * Opens the scheduling dialog for one post. A post with no accepted learner
@@ -126,9 +120,6 @@ function openScheduleById(postId: number) {
 }
 
 function closeSchedule() { showScheduleDialog.value = false; schedulePostId.value = null }
-
-const profileIntroduction = ref('')
-const profileExperience = ref('')
 
 const postTitle = ref('')
 const postDescription = ref('')
@@ -191,93 +182,25 @@ const postDetails = computed(() => {
   return post?.id === viewingPostId.value ? post : null
 })
 const isBusy = computed(() =>
-  profileSave.isPending.value
-  || profileStatus.isPending.value
-  || postSave.isPending.value
+  postSave.isPending.value
   || postTransition.isPending.value,
 )
-
-const profileLoading = computed(() => profileQuery.isPending.value)
 
 const postsLoading = computed(() => postsQuery.isPending.value)
 const postsHasError = computed(() => postsQuery.isError.value)
 
-watch(profile, (value) => {
-  if (!value) return
-  profileIntroduction.value = value.introduction ?? ''
-  profileExperience.value = value.experience ?? ''
-})
-
-function openProfileDialog(): void {
-  if (profile.value) {
-    profileDialogMode.value = 'edit'
-  } else {
-    profileDialogMode.value = 'create'
-    profileIntroduction.value = ''
-    profileExperience.value = ''
-  }
-  formError.value = ''
-  profileDialog.value?.showModal()
-}
-
 watch(
-  () => [
-    route.query.create_profile,
-    profileQuery.isPending.value,
-    hasProfileQueryError.value,
-  ] as const,
-  async ([createProfile, isLoadingProfile, hasError]) => {
-    if (createProfile !== '1' || isLoadingProfile || hasError) return
+  () => route.query.create_profile,
+  async (createProfile) => {
+    if (createProfile !== '1') return
 
-    await nextTick()
-    openProfileDialog()
-
-    const query = { ...route.query }
-    delete query.create_profile
-    void router.replace({ query })
+    await router.replace({ name: 'profile', query: { section: 'mentor' } })
   },
-  { immediate: true, flush: 'post' },
+  { immediate: true },
 )
 
-function closeProfileDialog(): void {
-  profileDialog.value?.close()
-}
-
-function saveProfile(): void {
-  if (profileSave.isPending.value) return
-  formError.value = ''
-  const payload: MentorProfilePayload = {
-    introduction: profileIntroduction.value.trim() || null,
-    experience: profileExperience.value.trim() || null,
-  }
-  profileSave.mutate(
-    { id: profile.value?.id, payload },
-    {
-      onSuccess: () => {
-        pageNotice.value = profileDialogMode.value === 'edit'
-          ? 'Your mentor profile was updated.'
-          : 'Your mentor profile was created.'
-        closeProfileDialog()
-      },
-      onError: (error) => {
-        formError.value = getMentorApiError(error, 'save the mentor profile')
-      },
-    },
-  )
-}
-
-function setProfileStatus(active: boolean): void {
-  profileStatus.mutate(active, {
-    onSuccess: () => {
-      pageNotice.value = active
-        ? 'Your mentor profile was reactivated.'
-        : 'Your mentor profile was deactivated.'
-    },
-    onError: (error) => {
-      pageNotice.value = ''
-      formError.value = getMentorApiError(error, 'change the mentor profile status')
-    },
-  })
+function openMentorProfileManagement(): void {
+  void router.push({ name: 'profile', query: { section: 'mentor' } })
 }
 
 function emptySlot(): MentorAvailabilitySlot {
@@ -642,91 +565,113 @@ function profileErrorMessage(): string {
     <PageHero
       title="Mentor Center"
       title-id="mentor-center-title"
-      description="Create your mentor profile and manage the subjects, teaching modes, and availability you offer."
+      description="Manage learner requests, accepted learners, mentoring sessions, and your mentor posts."
       :icon="GraduationCap"
     />
 
-    <IncomingMentorRequests />
+    <nav class="mentor-section-tabs" aria-label="Mentor Center sections">
+      <button
+        id="mentor-tab-posts"
+        type="button"
+        :aria-pressed="activeSection === 'posts'"
+        aria-controls="mentor-panel-posts"
+        @click="activeSection = 'posts'"
+      >
+        <GraduationCap :size="16" aria-hidden="true" />
+        My Mentor Posts
+      </button>
+      <button
+        id="mentor-tab-incoming"
+        type="button"
+        :aria-pressed="activeSection === 'incoming'"
+        aria-controls="mentor-panel-incoming"
+        @click="activeSection = 'incoming'"
+      >
+        <Inbox :size="16" aria-hidden="true" />
+        Incoming Requests
+      </button>
+      <button
+        id="mentor-tab-learners"
+        type="button"
+        :aria-pressed="activeSection === 'learners'"
+        aria-controls="mentor-panel-learners"
+        @click="activeSection = 'learners'"
+      >
+        <UsersRound :size="16" aria-hidden="true" />
+        Accepted Learners
+        <span v-if="acceptedMatches.length" class="tab-count">{{ acceptedMatches.length }}</span>
+      </button>
+      <button
+        id="mentor-tab-bookings"
+        type="button"
+        :aria-pressed="activeSection === 'bookings'"
+        aria-controls="mentor-panel-bookings"
+        @click="activeSection = 'bookings'"
+      >
+        <Calendar :size="16" aria-hidden="true" />
+        Mentor Bookings
+      </button>
+    </nav>
 
     <p v-if="scheduleNotice" class="schedule-notice" role="status">{{ scheduleNotice }}</p>
 
-    <AcceptedLearnersSection @schedule="openScheduleById" />
+    <div
+      v-if="activeSection === 'incoming'"
+      id="mentor-panel-incoming"
+      role="region"
+      aria-labelledby="mentor-tab-incoming"
+    >
+      <IncomingMentorRequests />
+    </div>
 
-    <MentorBookingsSection @reschedule="openScheduleById" />
+    <div
+      v-else-if="activeSection === 'learners'"
+      id="mentor-panel-learners"
+      class="mentor-section-panel"
+      role="region"
+      aria-labelledby="mentor-tab-learners"
+    >
+      <AcceptedLearnersSection :matches="acceptedMatches" @schedule="openScheduleById" />
+    </div>
+
+    <div
+      v-else-if="activeSection === 'bookings'"
+      id="mentor-panel-bookings"
+      role="region"
+      aria-labelledby="mentor-tab-bookings"
+    >
+      <MentorBookingsSection @reschedule="openScheduleById" />
+    </div>
 
     <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
 
-    <p v-if="pageNotice" class="success-message" role="status">{{ pageNotice }}</p>
-
-    <BaseCard as="section" padded class="panel" aria-labelledby="profile-heading">
-      <div class="panel-heading">
-        <span class="heading-icon" aria-hidden="true"><GraduationCap :size="20" /></span>
-        <div>
-          <h2 id="profile-heading">My mentor profile</h2>
-          <p>Your mentoring identity and account status.</p>
-        </div>
+    <BaseCard
+      v-if="activeSection === 'posts'"
+      id="mentor-panel-posts"
+      role="region"
+      aria-labelledby="mentor-tab-posts"
+      as="section"
+      padded
+      class="panel"
+    >
+      <div v-if="profileQuery.isPending.value" class="detail-state" role="status">
+        Checking your mentor profile...
       </div>
-
-      <BaseEmptyState
-        v-if="profileLoading"
-        title="Loading mentor profile..."
-        description="Checking whether you have a mentor profile."
-      />
-
       <div v-else-if="hasProfileQueryError" class="error-state" role="alert">
         <strong>Mentor profile could not be loaded.</strong>
         <p>{{ profileErrorMessage() }}</p>
       </div>
-
       <BaseEmptyState
         v-else-if="profileMissing || !profile"
-        title="Become a mentor"
-        description="Create a mentor profile before adding teaching posts."
+        title="Set up your mentor profile first"
+        description="Add your introduction and experience from My Profile before creating mentor posts."
       >
         <template #icon><GraduationCap :size="38" /></template>
         <template #action>
-          <BaseButton @click="openProfileDialog">
-            <Plus :size="17" aria-hidden="true" />
-            Become a Mentor
-          </BaseButton>
+          <BaseButton @click="openMentorProfileManagement">Manage Mentor Profile</BaseButton>
         </template>
       </BaseEmptyState>
-
-      <div v-else class="profile-summary">
-        <div class="profile-copy">
-          <div class="profile-status-row">
-            <span class="status-badge" :class="{ inactive: !profile.is_active }">
-              {{ profile.is_active ? 'Active' : 'Inactive' }}
-            </span>
-          </div>
-          <h3>{{ profile.introduction || 'Mentor introduction not provided' }}</h3>
-          <p v-if="profile.experience">{{ profile.experience }}</p>
-        </div>
-        <div class="profile-actions">
-          <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openProfileDialog">
-            <Pencil :size="15" aria-hidden="true" />
-            Edit Profile
-          </BaseButton>
-          <BaseButton
-            :variant="profile.is_active ? 'danger' : 'green'"
-            size="sm"
-            :disabled="isBusy"
-            @click="setProfileStatus(!profile.is_active)"
-          >
-            <Power :size="15" aria-hidden="true" />
-            {{ profile.is_active ? 'Deactivate' : 'Reactivate' }}
-          </BaseButton>
-        </div>
-      </div>
-    </BaseCard>
-
-    <BaseCard
-      v-if="profileAvailable"
-      as="section"
-      padded
-      class="panel"
-      aria-labelledby="posts-heading"
-    >
+      <template v-else>
       <div class="posts-toolbar">
         <div class="panel-heading">
           <span class="heading-icon" aria-hidden="true"><Calendar :size="20" /></span>
@@ -859,58 +804,10 @@ function profileErrorMessage(): string {
           </div>
         </li>
       </ul>
+      </template>
     </BaseCard>
 
-    <dialog
-      ref="profileDialog"
-      class="mentor-dialog"
-      aria-labelledby="mentor-profile-dialog-title"
-    >
-      <section class="dialog-shell" aria-labelledby="mentor-profile-dialog-title">
-        <header class="dialog-heading">
-          <div>
-            <p class="dialog-eyebrow">MENTOR CENTER · PROFILE</p>
-            <h2 id="mentor-profile-dialog-title">
-              {{ profileDialogMode === 'edit' ? 'Edit Mentor Profile' : 'Become a Mentor' }}
-            </h2>
-          </div>
-          <BaseButton variant="ghost" aria-label="Close form" :disabled="isBusy" @click="closeProfileDialog">
-            <X :size="20" aria-hidden="true" />
-          </BaseButton>
-        </header>
-        <form class="dialog-content" @submit.prevent="saveProfile">
-          <p v-if="formError" class="error-message" role="alert">{{ formError }}</p>
-          <div class="form-grid">
-            <div class="form-field form-field--wide">
-              <label class="field-label" for="mentor-introduction">Mentor introduction</label>
-              <textarea
-                id="mentor-introduction"
-                v-model="profileIntroduction"
-                class="field-control"
-                rows="4"
-                :disabled="isBusy"
-              />
-            </div>
-            <div class="form-field form-field--wide">
-              <label class="field-label" for="mentor-experience">Experience / supported skills</label>
-              <textarea
-                id="mentor-experience"
-                v-model="profileExperience"
-                class="field-control"
-                rows="4"
-                :disabled="isBusy"
-              />
-            </div>
-          </div>
-          <div class="dialog-actions">
-            <BaseButton variant="outline" :disabled="isBusy" @click="closeProfileDialog">Cancel</BaseButton>
-            <BaseButton type="submit" :disabled="isBusy">
-              {{ isBusy ? 'Saving...' : 'Save Profile' }}
-            </BaseButton>
-          </div>
-        </form>
-  </section>
-    </dialog>
+
 
     <dialog
       ref="postDialog"
@@ -1436,6 +1333,66 @@ function profileErrorMessage(): string {
           color: var(--text);
         }
 
+        .mentor-section-tabs {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px;
+          padding: 8px;
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          background: #fff;
+        }
+
+        .mentor-section-tabs button[aria-pressed] {
+          display: inline-flex;
+          min-height: 38px;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          padding: 7px 11px;
+          border: 1px solid transparent;
+          border-radius: 8px;
+          background: transparent;
+          color: var(--muted);
+          font: inherit;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .mentor-section-tabs button[aria-pressed]:hover {
+          background: #f8f5ff;
+          color: var(--purple);
+        }
+
+        .mentor-section-tabs button[aria-pressed="true"] {
+          border-color: #e5dcf8;
+          background: #f3edff;
+          color: #6034bd;
+        }
+
+        .mentor-section-tabs button[aria-pressed]:focus-visible {
+          outline: 2px solid var(--purple);
+          outline-offset: 2px;
+        }
+
+        .tab-count {
+          display: inline-grid;
+          min-width: 19px;
+          height: 19px;
+          place-items: center;
+          padding: 0 5px;
+          border-radius: 999px;
+          background: #fff;
+          font-size: 10px;
+        }
+
+        .mentor-section-panel {
+          display: grid;
+          gap: 12px;
+        }
+
         .panel {
           min-width: 0;
         }
@@ -1495,7 +1452,6 @@ function profileErrorMessage(): string {
           white-space: nowrap;
         }
 
-        .success-message,
         .error-message,
         .error-state {
           margin: 0;
@@ -1511,11 +1467,6 @@ function profileErrorMessage(): string {
           font-weight: 650;
         }
 
-        .success-message {
-          color: var(--success);
-          font-weight: 650;
-        }
-
         .error-state,
         .error-message {
           color: var(--danger);
@@ -1525,41 +1476,6 @@ function profileErrorMessage(): string {
           margin: 5px 0 0;
         }
 
-        .profile-summary {
-          display: flex;
-          align-items: flex-end;
-          justify-content: space-between;
-          gap: 18px;
-          padding: 18px;
-          border: 1px solid #e9e3f7;
-          border-radius: 15px;
-          background: linear-gradient(160deg, #fff, #fcfaff);
-        }
-
-        .profile-copy {
-          min-width: 0;
-        }
-
-        .profile-copy h3 {
-          margin: 10px 0 4px;
-          font-size: 16px;
-          overflow-wrap: anywhere;
-        }
-
-        .profile-copy p {
-          margin: 5px 0 0;
-          color: var(--muted);
-          white-space: pre-wrap;
-          overflow-wrap: anywhere;
-        }
-
-        .profile-availability {
-          color: #716b88 !important;
-          font-size: 12px;
-        }
-
-        .profile-status-row,
-        .profile-actions,
         .post-card-actions,
         .dialog-actions {
           display: flex;
@@ -1567,14 +1483,12 @@ function profileErrorMessage(): string {
           gap: 8px;
         }
 
-        .profile-actions,
         .post-card-actions,
         .dialog-actions {
           flex-wrap: wrap;
           justify-content: flex-end;
         }
 
-        .status-badge,
         .post-status,
         .read-only-label {
           padding: 4px 9px;
@@ -1584,11 +1498,6 @@ function profileErrorMessage(): string {
           font-size: 11px;
           font-weight: 750;
           text-transform: capitalize;
-        }
-
-        .status-badge.inactive {
-          background: #fff1f3;
-          color: #b43a52;
         }
 
         .post-list {
@@ -2052,18 +1961,17 @@ function profileErrorMessage(): string {
         }
 
         @media (max-width: 760px) {
-          .posts-toolbar,
-          .profile-summary {
+          .mentor-section-tabs button[aria-pressed] {
+            flex: 1 1 calc(50% - 8px);
+          }
+
+          .posts-toolbar {
             align-items: flex-start;
             flex-direction: column;
           }
 
           .post-list {
             grid-template-columns: 1fr;
-          }
-
-          .profile-actions {
-            width: 100%;
           }
 
           .dialog-heading {
