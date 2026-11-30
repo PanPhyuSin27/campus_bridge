@@ -11,6 +11,7 @@ use App\Models\MentorProfile;
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
+use App\Models\MentoringBooking;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\Semester;
@@ -34,6 +35,7 @@ use App\Policies\Mentor\MentorProfilePolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
 use App\Policies\PeerLearning\CustomTopicPolicy;
+use App\Policies\PeerLearning\MentoringBookingPolicy;
 use App\Policies\PeerLearning\PeerLearningMatchPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
@@ -49,7 +51,10 @@ use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
 use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
+use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
 use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorRecommendationRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
@@ -70,6 +75,7 @@ use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
 use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
 use App\Repositories\Eloquent\Mentor\MentorPostRepository;
 use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
+use App\Repositories\Eloquent\Mentor\MentorRecommendationRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
 use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
 use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
@@ -179,8 +185,18 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
+            MentoringBookingRepositoryInterface::class,
+            MentoringBookingRepository::class
+        );
+
+        $this->app->bind(
             MentorDiscoveryRepositoryInterface::class,
             MentorDiscoveryRepository::class
+        );
+
+        $this->app->bind(
+            MentorRecommendationRepositoryInterface::class,
+            MentorRecommendationRepository::class
         );
     }
 
@@ -256,6 +272,11 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(
             PeerLearningMatch::class,
             PeerLearningMatchPolicy::class
+        );
+
+        Gate::policy(
+            MentoringBooking::class,
+            MentoringBookingPolicy::class
         );
 
         // Study Material Policy

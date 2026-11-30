@@ -218,7 +218,7 @@ class AvailabilityWindow
             });
     }
 
-    private static function dateValue(mixed $value): ?string
+    public static function dateValue(mixed $value): ?string
     {
         if ($value instanceof DateTimeInterface) {
             return $value->format('Y-m-d');
@@ -238,7 +238,7 @@ class AvailabilityWindow
         return checkdate($month, $day, $year) ? $date : null;
     }
 
-    private static function timeValue(mixed $value): ?string
+    public static function timeValue(mixed $value): ?string
     {
         if ($value instanceof DateTimeInterface) {
             return $value->format('H:i:s');

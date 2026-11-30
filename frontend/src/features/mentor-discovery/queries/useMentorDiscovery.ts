@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query'
 import {
   fetchMentorFilterOptions,
   fetchMentorProfile,
+  fetchMentorRecommendations,
   fetchMentors,
   fetchPublicMentorPost,
 } from '../api/mentorDiscovery.api'
@@ -49,5 +50,24 @@ export function useMentorFilterOptions() {
     queryKey: mentorDiscoveryQueryKeys.filters(),
     queryFn: fetchMentorFilterOptions,
     staleTime: 5 * 60 * 1000,
+  })
+}
+
+/**
+ * Ranked mentor recommendations for one owned, open public Learning Request.
+ * Read-only: never creates matches or bookings.
+ */
+export function useMentorRecommendations(
+  peerLearningRequestId: MaybeRefOrGetter<number | null>,
+  limit = 6,
+) {
+  const id = computed(() => toValue(peerLearningRequestId))
+
+  return useQuery({
+    queryKey: computed(() =>
+      mentorDiscoveryQueryKeys.recommendations(id.value, limit),
+    ),
+    queryFn: () => fetchMentorRecommendations(id.value as number, limit),
+    enabled: computed(() => id.value !== null),
   })
 }

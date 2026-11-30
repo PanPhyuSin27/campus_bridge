@@ -84,11 +84,32 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             ->whereHas('mentorProfile', function (Builder $profileQuery): void {
                 $this->applyEligibleMentorScope($profileQuery);
             })
+            // Occupied seats as one correlated subquery: no N+1, and no
+            // participant identities leak into the public payload.
+            ->addSelect(['occupied_participants_count' => $this->occupiedParticipantsSubquery()])
             ->with([
                 'mentorProfile.user.studentProfile',
                 ...$this->postRelations(),
             ])
             ->firstOrFail();
+    }
+
+    /**
+     * Distinct learners holding an accepted or completed seat on each post.
+     * Pending matches do not occupy capacity (Option B).
+     */
+    private function occupiedParticipantsSubquery(): \Illuminate\Database\Query\Builder
+    {
+        return \Illuminate\Support\Facades\DB::table('peer_learning_matches as matches')
+            ->join(
+                'peer_learning_requests as requests',
+                'requests.id',
+                '=',
+                'matches.peer_learning_request_id'
+            )
+            ->whereColumn('matches.mentor_post_id', 'mentor_posts.id')
+            ->whereIn('matches.status', \App\Models\PeerLearningMatch::OCCUPYING_STATUSES)
+            ->selectRaw('COUNT(DISTINCT requests.learner_id)');
     }
 
     public function filterOptions(): array
@@ -182,36 +203,17 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
 
     private function applyEligibleMentorScope(Builder $query): void
     {
-        $query
-            ->where('is_active', true)
-            ->whereHas('user', function (Builder $userQuery): void {
-                $userQuery
-                    ->where('role', 'student')
-                    ->where('status', 'active');
-            });
+        MentorPostQuery::eligibleMentor($query);
     }
 
     private function applyEligiblePostScope(Builder $query, CarbonImmutable $now): void
     {
-        $this->applyPublishedPostScope($query, $now);
-
-        $query
-            ->whereHas('mentorProfile', function (Builder $profileQuery): void {
-                $this->applyEligibleMentorScope($profileQuery);
-            });
+        MentorPostQuery::eligiblePost($query, $now);
     }
 
     private function applyPublishedPostScope(Builder $query, CarbonImmutable $now): void
     {
-        $query
-            ->where('status', 'published')
-            ->whereHas(
-                'availabilities',
-                fn (Builder $availabilityQuery) => AvailabilityWindow::constrainUsable(
-                    $availabilityQuery,
-                    $now
-                )
-            );
+        MentorPostQuery::publishedPost($query, $now);
     }
 
     private function applyPostFilters(

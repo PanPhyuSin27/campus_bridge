@@ -16,6 +16,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class PeerLearningMatch extends Model
 {
+    /**
+     * Match statuses that occupy a mentor post's participant capacity.
+     *
+     * Pending, rejected and cancelled matches do not occupy capacity, so a
+     * post can hold far more pending requests than it has seats.
+     *
+     * @var array<int, string>
+     */
+    public const OCCUPYING_STATUSES = ['accepted', 'completed'];
+
     public function peerLearningRequest(): BelongsTo
     {
         return $this->belongsTo(PeerLearningRequest::class);

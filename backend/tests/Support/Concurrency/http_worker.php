@@ -2,15 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Concurrency\ConcurrencyGate;
+use Tests\Support\Concurrency\GatedMentoringBookingRepository;
 use Tests\Support\Concurrency\GatedMentorPostRepository;
 use Tests\Support\Concurrency\GatedPeerLearningMatchRepository;
 
@@ -26,7 +30,7 @@ $config = json_decode(
     JSON_THROW_ON_ERROR
 );
 
-/** @var \Illuminate\Foundation\Application $app */
+/** @var Application $app */
 $app = require $backend.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
@@ -49,7 +53,7 @@ if (is_array($gateConfig) && isset($gateConfig['repository'])) {
         $app->bind(
             PeerLearningMatchRepositoryInterface::class,
             fn () => new GatedPeerLearningMatchRepository(
-                new PeerLearningMatch(),
+                new PeerLearningMatch,
                 $gate
             )
         );
@@ -57,7 +61,15 @@ if (is_array($gateConfig) && isset($gateConfig['repository'])) {
         $app->bind(
             MentorPostRepositoryInterface::class,
             fn () => new GatedMentorPostRepository(
-                new MentorPost(),
+                new MentorPost,
+                $gate
+            )
+        );
+    } elseif ($gateConfig['repository'] === 'booking') {
+        $app->bind(
+            MentoringBookingRepositoryInterface::class,
+            fn () => new GatedMentoringBookingRepository(
+                new MentoringBooking,
                 $gate
             )
         );

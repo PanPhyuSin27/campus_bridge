@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Inbox } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -16,16 +16,27 @@ const requestsQuery = useIncomingMentorRequests()
 const respondMutation = useRespondToMentorRequest()
 const requests = computed(() => requestsQuery.data.value?.data ?? [])
 const pendingRequests = computed(() => requests.value.filter((request) => request.status === 'pending'))
+const lastError = ref('')
 
 function respond(matchId: number, decision: 'accept' | 'reject'): void {
+  if (respondMutation.isPending.value) return
+  lastError.value = ''
+  // The mutation's own success/error feedback lives in the query hooks' caller;
+  // showing a toast here keeps the message next to the button that was used.
   respondMutation.mutate(
     { matchId, decision },
     {
       onSuccess: () => toast.success(
-        decision === 'accept' ? 'Mentor request accepted.' : 'Mentor request rejected.',
+        decision === 'accept'
+          ? 'Mentor request accepted. The learner is now in Accepted Learners.'
+          : 'Mentor request rejected.',
         { duration: 3000 },
       ),
-      onError: (error) => toast.error(getMentorApiError(error, 'respond to the mentor request'), { duration: 3000 }),
+      onError: (error) => {
+        const message = getMentorApiError(error, 'respond to the mentor request')
+        lastError.value = message
+        toast.error(message, { duration: 4000 })
+      },
     },
   )
 }
@@ -45,6 +56,7 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
       Could not load incoming requests.
       <BaseButton variant="outline" size="sm" @click="requestsQuery.refetch()">Try again</BaseButton>
     </div>
+    <p v-if="lastError" class="request-error" role="alert">{{ lastError }}</p>
     <BaseEmptyState
       v-else-if="pendingRequests.length === 0"
       title="No pending requests"
@@ -70,7 +82,7 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
             :disabled="respondMutation.isPending.value"
             @click="respond(request.id, 'accept')"
           >
-            Accept
+            {{ respondMutation.isPending.value ? 'Accepting...' : 'Accept' }}
           </BaseButton>
           <BaseButton
             variant="outline"

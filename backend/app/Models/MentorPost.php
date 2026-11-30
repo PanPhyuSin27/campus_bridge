@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'status',
     'max_participants',
 ])]
+// meeting_url is a private join link. Model attribute access and explicit
+// resources keep working, but array/JSON serialization never reveals it.
+#[Hidden(['meeting_url'])]
 /**
  * Booking capacity is stored on the post. A future booking integration must
  * reject any confirmed booking that would exceed max_participants.

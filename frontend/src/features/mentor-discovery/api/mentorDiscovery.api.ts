@@ -10,6 +10,7 @@ import type {
   MentorSummary,
   PublicMentorPost,
 } from '../interfaces/mentorDiscovery.interface'
+import type { MentorRecommendationsResponse } from '../interfaces/mentorRecommendations.interface'
 
 export async function fetchMentors(
   filters: MentorDiscoveryFilters = {},
@@ -48,4 +49,16 @@ export async function fetchMentorFilterOptions(): Promise<MentorFilterOptions> {
   )
 
   return response.data.data
+}
+
+export async function fetchMentorRecommendations(
+  peerLearningRequestId: number,
+  limit = 6,
+): Promise<MentorRecommendationsResponse> {
+  const response = await http.get<MentorRecommendationsResponse>(
+    `/peer-learning/requests/${peerLearningRequestId}/mentor-recommendations`,
+    { params: { limit } },
+  )
+
+  return response.data
 }

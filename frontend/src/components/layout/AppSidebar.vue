@@ -203,6 +203,11 @@ const studentGroups: NavigationGroup[] = [
         routeName: 'peer-learning-requests',
       },
       {
+        icon: Calendar,
+        label: 'My Mentoring Bookings',
+        routeName: 'peer-learning-bookings',
+      },
+      {
         icon: Search,
         label: 'Learning Needs Feed',
         routeName: 'learning-needs-feed',
@@ -210,15 +215,12 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Sparkles,
         label: 'Matched Mentors',
+        routeName: 'matched-mentors',
       },
       {
         icon: GraduationCap,
         label: 'Become / Manage Mentor',
         routeName: 'mentor-center',
-      },
-      {
-        icon: Calendar,
-        label: 'My Bookings',
       },
     ],
   },

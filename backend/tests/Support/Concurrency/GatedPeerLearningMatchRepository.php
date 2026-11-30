@@ -26,4 +26,16 @@ final class GatedPeerLearningMatchRepository extends PeerLearningMatchRepository
 
         return $post;
     }
+
+    public function lockMentorPost(int $postId): MentorPost
+    {
+        $this->gate->before();
+
+        $post = parent::lockMentorPost($postId);
+
+        $this->gate->after();
+        $this->gate->waitForRelease();
+
+        return $post;
+    }
 }

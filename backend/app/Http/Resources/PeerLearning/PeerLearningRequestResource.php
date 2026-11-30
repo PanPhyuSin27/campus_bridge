@@ -49,6 +49,7 @@ class PeerLearningRequestResource extends JsonResource
                 ]
                 : null),
             'status' => $this->status,
+            'source' => $this->source,
             'matches_count' => $this->whenCounted('peerLearningMatches'),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

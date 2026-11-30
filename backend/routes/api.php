@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 // AUTH CONTROLLERS
 // ==================================================
 use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\PeerLearning\MentoringBookingController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -51,12 +52,14 @@ use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
 // ==================================================
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningMatchController;
+use App\Http\Controllers\Api\V1\PeerLearning\MentorRecommendationController;
 use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
 
 // ==================================================
 // MENTOR CONTROLLERS
 // ==================================================
 use App\Http\Controllers\Api\V1\Mentor\MentorDiscoveryController;
+use App\Http\Controllers\Api\V1\Mentor\MentorPostRequestController;
 use App\Http\Controllers\Api\V1\Mentor\MentorProfileController;
 use App\Http\Controllers\Api\V1\Mentor\MentorPostController;
 
@@ -390,9 +393,21 @@ Route::prefix('v1')->group(function () {
                 PeerLearningMatchController::class,
                 'store',
             ]);
+            Route::get('requests/{peerLearningRequest}/mentor-recommendations', [
+                MentorRecommendationController::class,
+                'index',
+            ]);
             Route::get('incoming-requests', [
                 PeerLearningMatchController::class,
                 'incoming',
+            ]);
+            Route::get('my-matches', [
+                PeerLearningMatchController::class,
+                'learnerMatches',
+            ]);
+            Route::get('mentor/accepted-matches', [
+                PeerLearningMatchController::class,
+                'mentorAcceptedMatches',
             ]);
             Route::post('matches/{match}/accept', [
                 PeerLearningMatchController::class,
@@ -401,6 +416,44 @@ Route::prefix('v1')->group(function () {
             Route::post('matches/{match}/reject', [
                 PeerLearningMatchController::class,
                 'reject',
+            ]);
+
+            // Mentoring Bookings
+            Route::post('matches/{match}/bookings/propose', [
+                MentoringBookingController::class,
+                'propose',
+            ]);
+            Route::get('my-bookings', [
+                MentoringBookingController::class,
+                'learnerBookings',
+            ]);
+            Route::get('mentor-bookings', [
+                MentoringBookingController::class,
+                'mentorBookings',
+            ]);
+            Route::get('bookings/{booking}', [
+                MentoringBookingController::class,
+                'show',
+            ]);
+            Route::post('bookings/{booking}/confirm', [
+                MentoringBookingController::class,
+                'confirm',
+            ]);
+            Route::post('bookings/{booking}/reject', [
+                MentoringBookingController::class,
+                'reject',
+            ]);
+            Route::post('bookings/{booking}/cancel', [
+                MentoringBookingController::class,
+                'cancel',
+            ]);
+            Route::post('bookings/{booking}/complete', [
+                MentoringBookingController::class,
+                'complete',
+            ]);
+            Route::get('posts/{mentorPost}/available-matches', [
+                MentoringBookingController::class,
+                'availableMatches',
             ]);
 
             // Recent Custom Topics
@@ -624,6 +677,12 @@ Route::prefix('v1/mentors')
         Route::get('/filters', [MentorDiscoveryController::class, 'filters']);
         Route::get('/posts/{post}', [MentorDiscoveryController::class, 'post'])
             ->whereNumber('post');
+
+        // Direct Mentor Request: request this post without a Learning Request.
+        Route::post('/posts/{mentorPost}/requests', [
+            MentorPostRequestController::class,
+            'store',
+        ])->whereNumber('mentorPost');
 
         Route::get('/{mentorProfile}', [MentorDiscoveryController::class, 'show'])
             ->whereNumber('mentorProfile');
