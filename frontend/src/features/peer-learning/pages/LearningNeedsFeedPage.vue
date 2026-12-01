@@ -327,21 +327,24 @@ function formatDate(value: string | null): string {
               <dt>Description</dt>
               <dd>{{ selectedRequest.description || 'No description provided.' }}</dd>
             </div>
-            <div v-if="selectedRequest.learning_goal">
+            <div>
               <dt>Learning goal</dt>
-              <dd>{{ selectedRequest.learning_goal }}</dd>
+              <dd>{{ selectedRequest.learning_goal || 'No learning goal provided.' }}</dd>
             </div>
             <div>
               <dt>Preferred mode</dt>
-              <dd>{{ selectedRequest.preferred_mode.replace('_', ' ') }}</dd>
+              <dd>{{ selectedRequest.preferred_mode?.replace('_', ' ') || 'Either' }}</dd>
             </div>
             <div>
               <dt>Preferred dates</dt>
               <dd>
-                {{ formatDate(selectedRequest.preferred_start_date) }}
-                <template v-if="selectedRequest.preferred_end_date">
-                  to {{ formatDate(selectedRequest.preferred_end_date) }}
+                <template v-if="selectedRequest.preferred_start_date">
+                  {{ formatDate(selectedRequest.preferred_start_date) }}
+                  <template v-if="selectedRequest.preferred_end_date">
+                    to {{ formatDate(selectedRequest.preferred_end_date) }}
+                  </template>
                 </template>
+                <template v-else>No preferred date selected.</template>
               </dd>
             </div>
             <div>
@@ -353,9 +356,9 @@ function formatDate(value: string | null): string {
                 <template v-else>Not specified</template>
               </dd>
             </div>
-            <div v-if="selectedRequest.preferred_availability">
+            <div>
               <dt>Additional notes</dt>
-              <dd>{{ selectedRequest.preferred_availability }}</dd>
+              <dd>{{ selectedRequest.preferred_availability || 'No additional availability notes.' }}</dd>
             </div>
           </dl>
           <div class="details-actions">
