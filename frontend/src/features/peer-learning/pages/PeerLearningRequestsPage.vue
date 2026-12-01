@@ -39,9 +39,34 @@ const router = useRouter()
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
 
+/**
+ * Permission predicates mirror the backend so the UI never offers an action the
+ * server will reject. They intentionally fail closed: `source` and
+ * `matches_count` are treated as required, because an absent value must not be
+ * interpreted as "no matches" or "editable".
+ *
+ * Backend contract:
+ * - UpdatePeerLearningRequest::authorize() only allows source === 'feed'.
+ * - PeerLearningRequestService::deleteForLearner() refuses when matches exist.
+ */
+
 /** Only public feed requests that are still open can show recommendations. */
 function canRecommend(request: PeerLearningRequest): boolean {
   return request.source === 'feed' && request.status === 'open'
+}
+
+/** Direct requests are internal anchors and can never be edited. */
+function canEdit(request: PeerLearningRequest): boolean {
+  return request.source === 'feed'
+}
+
+/**
+ * Deletion is limited to feed requests with no matches yet. A missing
+ * matches_count is treated as "has matches" so the action is hidden rather
+ * than allowing a guaranteed 409. Direct anchors are never deletable here.
+ */
+function canDelete(request: PeerLearningRequest): boolean {
+  return request.source === 'feed' && request.matches_count === 0
 }
 
 function viewRecommendations(request: PeerLearningRequest): void {
@@ -207,6 +232,9 @@ function openDetails(request: PeerLearningRequest): void {
 }
 
 function openEdit(request: PeerLearningRequest): void {
+  // Keep the guard on the handler too: the server rejects direct requests.
+  if (!canEdit(request)) return
+
   showDialog('edit', request)
 }
 
@@ -243,6 +271,9 @@ function handleFormSubmit(payload: CreatePeerLearningRequestPayload): void {
 }
 
 function handleDelete(request: PeerLearningRequest): void {
+  // Keep the guard on the handler too: the server refuses matched requests.
+  if (!canDelete(request)) return
+
   const shouldDelete = window.confirm(
     `Delete "${request.title}"? This cannot be undone.`,
   )
@@ -423,6 +454,7 @@ function formatDate(value: string | null): string {
                 Recommended Mentors
               </BaseButton>
               <BaseButton
+                v-if="canEdit(request)"
                 variant="outline"
                 size="sm"
                 title="Edit this request"
@@ -432,6 +464,7 @@ function formatDate(value: string | null): string {
                 
               </BaseButton>
               <BaseButton
+                v-if="canDelete(request)"
                 variant="danger"
                 size="sm"
                 :disabled="isDeleting"
@@ -566,6 +599,7 @@ function formatDate(value: string | null): string {
             <div class="detail-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
+                v-if="canEdit(activeRequest)"
                 @click="openEdit(activeRequest)"
               >
                 <Pencil :size="15" aria-hidden="true" />
