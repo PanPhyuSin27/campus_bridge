@@ -24,6 +24,7 @@ import {
   useCreateCampusLocation,
   useUpdateCampusLocation,
   useDeleteCampusLocation,
+  useActivateCampusLocation,
   useDeactivateCampusLocation,
 } from '../mutations/campusLocation.mutations'
 
@@ -245,6 +246,7 @@ watch(error, (queryError) => {
 const createLocation = useCreateCampusLocation()
 const updateLocation = useUpdateCampusLocation()
 const deleteLocation = useDeleteCampusLocation()
+const activateLocation = useActivateCampusLocation()
 const deactivateLocation = useDeactivateCampusLocation()
 
 const saving = computed(
@@ -257,6 +259,7 @@ const processing = computed(
   () =>
     saving.value ||
     deleteLocation.isPending.value ||
+    activateLocation.isPending.value ||
     deactivateLocation.isPending.value,
 )
 
@@ -374,6 +377,27 @@ async function handleDelete(location: CampusLocation) {
       getApiErrorMessage(
         error,
         'Unable to delete campus location. Please try again.',
+      ),
+    )
+  }
+}
+
+// --------------------------------------------------
+// ACTIVATE
+// --------------------------------------------------
+
+async function handleActivate(location: CampusLocation) {
+  try {
+    await activateLocation.mutateAsync(location.id)
+
+    toast.success('Campus location activated successfully.')
+  } catch (error: unknown) {
+    console.error('Failed to activate campus location:', error)
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to activate campus location. Please try again.',
       ),
     )
   }
@@ -501,6 +525,7 @@ async function handleDeactivate(location: CampusLocation) {
         :total="filteredLocations.length"
         @edit="openEditModal"
         @delete="handleDelete"
+        @activate="handleActivate"
         @deactivate="handleDeactivate"
         @page="handlePageChange"
       />
