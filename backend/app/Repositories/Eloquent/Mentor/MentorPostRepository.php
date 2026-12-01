@@ -31,11 +31,50 @@ class MentorPostRepository implements MentorPostRepositoryInterface
         return $query->firstOrFail();
     }
 
-    public function listForProfile(int $profileId): Collection
+    public function listForProfile(int $profileId, array $filters = []): Collection
     {
         return $this->model
             ->newQuery()
             ->where('mentor_profile_id', $profileId)
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $query->where(function (Builder $searchQuery) use ($search): void {
+                    $term = "%{$search}%";
+
+                    $searchQuery
+                        ->where('title', 'like', $term)
+                        ->orWhere('description', 'like', $term)
+                        ->orWhereHas('customTopic', fn (Builder $topicQuery) =>
+                            $topicQuery->where('title', 'like', $term)
+                        )
+                        ->orWhereHas('customTopics', fn (Builder $topicQuery) =>
+                            $topicQuery->where('title', 'like', $term)
+                        )
+                        ->orWhereHas('subjectOffering.subject', fn (Builder $subjectQuery) =>
+                            $subjectQuery->where('subject_name', 'like', $term)
+                        );
+                });
+            })
+            ->when($filters['teaching_mode'] ?? null, function (Builder $query, string $mode): void {
+                $query->where('teaching_mode', $mode);
+            })
+            ->when($filters['status'] ?? null, function (Builder $query, string $status): void {
+                $query->where('status', $status);
+            })
+            ->when($filters['topic_type'] ?? null, function (Builder $query, string $topicType): void {
+                $topicType === 'official'
+                    ? $query->whereNotNull('subject_offering_id')
+                    : $query->whereNull('subject_offering_id');
+            })
+            ->when($filters['academic_year_id'] ?? null, function (Builder $query, int|string $academicYearId): void {
+                $query->whereHas('subjectOffering', fn (Builder $offeringQuery) =>
+                    $offeringQuery->where('academic_year_id', $academicYearId)
+                );
+            })
+            ->when($filters['year_level_id'] ?? null, function (Builder $query, int|string $yearLevelId): void {
+                $query->whereHas('subjectOffering', fn (Builder $offeringQuery) =>
+                    $offeringQuery->where('year_level_id', $yearLevelId)
+                );
+            })
             ->with([
                 'subjectOffering.subject',
                 'customTopic',

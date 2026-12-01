@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import axios from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -10,12 +10,14 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Search,
   X,
   UsersRound,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
@@ -24,6 +26,7 @@ import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
 import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
+import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
 // import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
@@ -36,6 +39,7 @@ import {
 import type {
   MentorAvailabilitySlot,
   MentorPost,
+  MentorPostFilters,
   MentorPostPayload,
   MentorProfile,
   MentorTopic,
@@ -68,7 +72,81 @@ const profileAvailable = computed(() => Boolean(profile.value))
 const hasProfileQueryError = computed(() =>
   profileQuery.isError.value && !profileMissing.value,
 )
-const postsQuery = useMentorPosts(computed(() => profileAvailable.value))
+const postSearchInput = ref('')
+const postSearchTerm = ref('')
+const postTeachingMode = ref<TeachingMode | ''>('')
+const postStatus = ref<MentorPost['status'] | ''>('')
+const postTopicType = ref<'official' | 'custom' | ''>('')
+const postAcademicYearId = ref<number | null>(null)
+const postYearLevelId = ref<number | null>(null)
+const { data: subjectOfferingPage } = useSubjectOfferings()
+let postSearchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(postSearchInput, (value) => {
+  if (postSearchTimer) clearTimeout(postSearchTimer)
+  postSearchTimer = setTimeout(() => {
+    postSearchTerm.value = value.trim()
+  }, 350)
+})
+
+onBeforeUnmount(() => {
+  if (postSearchTimer) clearTimeout(postSearchTimer)
+})
+
+const postAcademicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const postYearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!postAcademicYearId.value || offering.academic_year.id === postAcademicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const postFilters = computed<MentorPostFilters>(() => ({
+  search: postSearchTerm.value || undefined,
+  teaching_mode: postTeachingMode.value || undefined,
+  status: postStatus.value || undefined,
+  topic_type: postTopicType.value || undefined,
+  academic_year_id: postAcademicYearId.value ?? undefined,
+  year_level_id: postYearLevelId.value ?? undefined,
+}))
+const hasActivePostFilters = computed(() => Boolean(
+  postSearchInput.value.trim()
+  || postSearchTerm.value
+  || postTeachingMode.value
+  || postStatus.value
+  || postTopicType.value
+  || postAcademicYearId.value
+  || postYearLevelId.value,
+))
+
+watch(postTopicType, (type) => {
+  if (type !== 'official') {
+    postAcademicYearId.value = null
+    postYearLevelId.value = null
+  }
+}, { flush: 'sync' })
+watch(postAcademicYearId, () => {
+  postYearLevelId.value = null
+})
+
+const postsQuery = useMentorPosts(computed(() => profileAvailable.value), postFilters)
 const viewingPostId = ref<number | null>(null)
 const postDetailsQuery = useMentorPost(viewingPostId)
 const locationsQuery = useCampusLocations()
@@ -188,6 +266,17 @@ const isBusy = computed(() =>
 
 const postsLoading = computed(() => postsQuery.isPending.value)
 const postsHasError = computed(() => postsQuery.isError.value)
+
+function clearPostFilters(): void {
+  if (postSearchTimer) clearTimeout(postSearchTimer)
+  postSearchInput.value = ''
+  postSearchTerm.value = ''
+  postTeachingMode.value = ''
+  postStatus.value = ''
+  postTopicType.value = ''
+  postAcademicYearId.value = null
+  postYearLevelId.value = null
+}
 
 watch(
   () => route.query.create_profile,
@@ -676,15 +765,81 @@ function profileErrorMessage(): string {
         <div class="panel-heading">
           <span class="heading-icon" aria-hidden="true"><Calendar :size="20" /></span>
           <div>
-            <h2 id="posts-heading">My mentor posts</h2>
+            <h2 id="posts-heading">My mentor posts <span v-if="!postsLoading" class="total-count">{{ posts.length }} posts</span></h2>
             <p>Posts you have created for the campus community.</p>
           </div>
-          <span v-if="posts.length" class="total-count">{{ posts.length }} total</span>
         </div>
         <BaseButton :disabled="isBusy" @click="openPostDialog()">
           <Plus :size="17" aria-hidden="true" />
           Create Mentor Post
         </BaseButton>
+      </div>
+
+      <div class="post-filters" aria-label="Search and filter mentor posts">
+        <label class="post-search-field">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search your mentor posts</span>
+          <input
+            v-model="postSearchInput"
+            type="search"
+            placeholder="Search titles, descriptions, or topics..."
+          />
+        </label>
+
+        <div class="post-filter-controls">
+          <label class="post-filter-field">
+            <span class="sr-only">Teaching mode</span>
+            <select v-model="postTeachingMode">
+              <option value="">All modes</option>
+              <option value="online">Online</option>
+              <option value="in_person">In person</option>
+              <option value="both">Online and in person</option>
+            </select>
+          </label>
+          <label class="post-filter-field">
+            <span class="sr-only">Post status</span>
+            <select v-model="postStatus">
+              <option value="">All statuses</option>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="paused">Paused</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+          <label class="post-filter-field">
+            <span class="sr-only">Topic type</span>
+            <select v-model="postTopicType">
+              <option value="">All topics</option>
+              <option value="official">Official subjects</option>
+              <option value="custom">Custom topics</option>
+            </select>
+          </label>
+          <label class="post-filter-field">
+            <span class="sr-only">Academic year</span>
+            <select
+              v-model="postAcademicYearId"
+              :disabled="postTopicType === 'custom' || !postAcademicYearOptions.length"
+            >
+              <option :value="null">All years</option>
+              <option v-for="option in postAcademicYearOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <label class="post-filter-field">
+            <span class="sr-only">Year level</span>
+            <select
+              v-model="postYearLevelId"
+              :disabled="postTopicType === 'custom' || !postAcademicYearId || !postYearLevelOptions.length"
+            >
+              <option :value="null">All levels</option>
+              <option v-for="option in postYearLevelOptions" :key="option.id" :value="option.id">
+                {{ option.name }}
+              </option>
+            </select>
+          </label>
+          <ClearFiltersButton v-if="hasActivePostFilters" @clear="clearPostFilters" />
+        </div>
       </div>
 
       <BaseEmptyState
@@ -698,8 +853,10 @@ function profileErrorMessage(): string {
       </div>
       <BaseEmptyState
         v-else-if="posts.length === 0"
-        title="No mentor posts yet"
-        description="Create a draft post, add availability, and publish it when you are ready."
+        :title="hasActivePostFilters ? 'No matching mentor posts' : 'No mentor posts yet'"
+        :description="hasActivePostFilters
+          ? 'Try different search terms or filters, or clear them to see all your posts.'
+          : 'Create a draft post, add availability, and publish it when you are ready.'"
       >
         <template #icon><Calendar :size="38" /></template>
         <template #action>
@@ -1419,6 +1576,82 @@ function profileErrorMessage(): string {
           margin-right: auto;
         }
 
+        .post-filters {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin: 0 0 17px;
+        }
+
+        .post-search-field {
+          display: flex;
+          width: min(300px, 100%);
+          min-width: min(220px, 100%);
+          min-height: 36px;
+          align-items: center;
+          gap: 9px;
+          padding: 0 11px;
+          border: 1px solid #ded8ed;
+          border-radius: 9px;
+          background: #fff;
+          color: var(--muted);
+        }
+
+        .post-search-field:focus-within {
+          border-color: var(--purple);
+          outline: 3px solid rgb(108 45 234 / 12%);
+        }
+
+        .post-search-field input {
+          width: 100%;
+          min-width: 0;
+          border: 0;
+          outline: 0;
+          background: transparent;
+          color: var(--text);
+          font: inherit;
+          font-size: 12px;
+        }
+
+        .post-filter-controls {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 7px;
+          margin-left: auto;
+        }
+
+        .post-filter-field {
+          flex: 0 1 auto;
+        }
+
+        .post-filter-field select {
+          width: 138px;
+          min-width: 0;
+          min-height: 36px;
+          padding: 6px 26px 6px 9px;
+          border: 1px solid #ded8ed;
+          border-radius: 9px;
+          background: #fff;
+          color: var(--text);
+          font: inherit;
+          font-size: 11px;
+        }
+
+        .post-filter-field select:focus-visible {
+          border-color: var(--purple);
+          outline: 3px solid rgb(108 45 234 / 12%);
+        }
+
+        .post-filter-field select:disabled {
+          background: #f7f6fa;
+          color: #9691a5;
+          cursor: not-allowed;
+        }
+
         .panel-heading h2 {
           margin: 0;
           font-size: 18px;
@@ -1968,6 +2201,20 @@ function profileErrorMessage(): string {
           .posts-toolbar {
             align-items: flex-start;
             flex-direction: column;
+          }
+
+          .post-filters {
+            align-items: stretch;
+            flex-direction: column;
+          }
+
+          .post-search-field {
+            width: 100%;
+          }
+
+          .post-filter-controls {
+            justify-content: flex-start;
+            margin-left: 0;
           }
 
           .post-list {

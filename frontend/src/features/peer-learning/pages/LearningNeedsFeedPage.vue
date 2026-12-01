@@ -101,7 +101,7 @@ watch(topicType, (type) => {
     academicYearId.value = null
     yearLevelId.value = null
   }
-})
+}, { flush: 'sync' })
 
 watch(academicYearId, () => {
   yearLevelId.value = null
@@ -471,6 +471,13 @@ function formatDate(value: string | null): string {
   color: var(--text);
   font: inherit;
   font-size: 12px;
+}
+
+.filter-field select:disabled {
+  border-color: #e7e3ed;
+  background: #f5f4f8;
+  color: #9994a6;
+  cursor: not-allowed;
 }
 
 .feed-list {
