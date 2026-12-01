@@ -11,6 +11,7 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
 import { useToast } from '@/composables/useToast'
 
@@ -36,6 +37,82 @@ import {
 import {
   MARKETPLACE_CATEGORY_PAGE_SIZE,
 } from '../utils/marketplaceCategory.constants'
+
+// --------------------------------------------------
+// Friendly API Error Handler
+// --------------------------------------------------
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  if (status === 422 && data?.errors) {
+    const messages = Object.values(data.errors).flatMap(
+      (value) => Array.isArray(value) ? value : [value],
+    )
+
+    const firstError = messages.find(
+      (message) => typeof message === 'string',
+    )
+
+    if (firstError) return firstError
+  }
+
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested marketplace category could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message ||
+      'This category cannot be deleted because it is being used by marketplace listings.'
+  }
+
+  if (status === 422) {
+    return data?.message ||
+      'Please check your category information and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  if (!response) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
 
 // --------------------------------------------------
 // State
@@ -192,12 +269,12 @@ async function handleSubmit(data: MarketplaceCategoryFormData) {
   } catch (error: unknown) {
     console.error('Failed to save marketplace category:', error)
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Something went wrong. Please try again.'
-
-    toast.error(message)
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to save marketplace category. Please try again.',
+      ),
+    )
   }
 }
 
@@ -210,8 +287,15 @@ function openDeleteModal(category: MarketplaceCategory) {
   showDeleteModal.value = true
 }
 
+function cancelDelete() {
+  if (isDeleting.value) return
+
+  showDeleteModal.value = false
+  deletingCategory.value = null
+}
+
 async function handleDelete() {
-  if (!deletingCategory.value) return
+  if (!deletingCategory.value || isDeleting.value) return
 
   try {
     await deleteCategory.mutateAsync(deletingCategory.value.id)
@@ -225,15 +309,15 @@ async function handleDelete() {
   } catch (error: unknown) {
     console.error('Failed to delete marketplace category:', error)
 
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Unable to delete this category.'
-
     showDeleteModal.value = false
     deletingCategory.value = null
 
-    toast.error(message)
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to delete marketplace category. Please try again.',
+      ),
+    )
   }
 }
 
@@ -254,9 +338,10 @@ watch(
   (error) => {
     if (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Failed to load marketplace categories. Please try again.',
+        getApiErrorMessage(
+          error,
+          'Unable to load marketplace categories. Please try again.',
+        ),
       )
     }
   },
@@ -398,43 +483,20 @@ watch(
       />
     </BaseModal>
 
-    <!-- Delete Confirmation Modal -->
-    <BaseModal
-      v-model="showDeleteModal"
+    <!-- Delete Confirmation Dialog -->
+    <BaseConfirmDialog
+      :open="showDeleteModal"
       title="Delete Marketplace Category"
-      subtitle="Please confirm before deleting this category."
-    >
-      <div class="delete-content">
-        <p>
-          Are you sure you want to delete
-          <strong>{{ deletingCategory?.name }}</strong>?
-        </p>
-
-        <p class="delete-warning">
-          Categories that are being used by marketplace listings
-          cannot be deleted.
-        </p>
-
-        <div class="delete-actions">
-          <button
-            type="button"
-            :disabled="isDeleting"
-            class="rounded-xl border border-[#e5e0ed] px-5 py-2.5 text-sm font-semibold text-[#5d536d] transition hover:bg-[#f8f6fb] disabled:cursor-not-allowed disabled:opacity-50"
-            @click="showDeleteModal = false"
-          >
-            Cancel
-          </button>
-
-          <BaseButton
-            variant="danger"
-            :disabled="isDeleting"
-            @click="handleDelete"
-          >
-            {{ isDeleting ? 'Deleting...' : 'Delete Category' }}
-          </BaseButton>
-        </div>
-      </div>
-    </BaseModal>
+      :message="
+        `Are you sure you want to delete '${deletingCategory?.name ?? 'this category'}'? Categories that are being used by marketplace listings cannot be deleted.`
+      "
+      confirm-label="Delete Category"
+      cancel-label="Cancel"
+      confirm-variant="danger"
+      :busy="isDeleting"
+      @confirm="handleDelete"
+      @cancel="cancelDelete"
+    />
 
   </div>
 </template>
@@ -565,31 +627,6 @@ watch(
 
 .filters-wrapper {
   margin-bottom: 18px;
-}
-
-/* Delete Modal */
-
-.delete-content {
-  padding: 8px 0;
-}
-
-.delete-content p {
-  margin: 0 0 12px;
-  color: #302744;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.delete-warning {
-  color: #a16a21 !important;
-  font-size: 13px !important;
-}
-
-.delete-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 24px;
 }
 
 /* Responsive */

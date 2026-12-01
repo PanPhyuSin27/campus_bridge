@@ -37,6 +37,82 @@ import type {
 } from '../interfaces/campusLocation.interface'
 
 // --------------------------------------------------
+// FRIENDLY API ERROR HANDLER
+// --------------------------------------------------
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  if (status === 422 && data?.errors) {
+    const messages = Object.values(data.errors).flatMap(
+      (value) => Array.isArray(value) ? value : [value],
+    )
+
+    const firstError = messages.find(
+      (message) => typeof message === 'string',
+    )
+
+    if (firstError) return firstError
+  }
+
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested campus location could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message ||
+      'This campus location cannot be processed because it conflicts with existing data.'
+  }
+
+  if (status === 422) {
+    return data?.message ||
+      'Please check the campus location information and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  if (!response) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
+
+// --------------------------------------------------
 // STATE
 // --------------------------------------------------
 
@@ -154,9 +230,10 @@ function handlePageChange(page: number) {
 watch(error, (queryError) => {
   if (queryError) {
     toast.error(
-      queryError instanceof Error
-        ? queryError.message
-        : 'Unable to load campus locations.',
+      getApiErrorMessage(
+        queryError,
+        'Unable to load campus locations. Please try again.',
+      ),
     )
   }
 })
@@ -273,9 +350,10 @@ async function submitForm(data: CampusLocationFormData) {
     console.error('Failed to save campus location:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to save campus location. Please try again.',
+      getApiErrorMessage(
+        error,
+        'Unable to save campus location. Please try again.',
+      ),
     )
   }
 }
@@ -293,9 +371,10 @@ async function handleDelete(location: CampusLocation) {
     console.error('Failed to delete campus location:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to delete campus location.',
+      getApiErrorMessage(
+        error,
+        'Unable to delete campus location. Please try again.',
+      ),
     )
   }
 }
@@ -313,9 +392,10 @@ async function handleDeactivate(location: CampusLocation) {
     console.error('Failed to deactivate campus location:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to deactivate campus location.',
+      getApiErrorMessage(
+        error,
+        'Unable to deactivate campus location. Please try again.',
+      ),
     )
   }
 }
