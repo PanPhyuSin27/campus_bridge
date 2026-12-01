@@ -31,10 +31,17 @@ const isBusy = computed(() => save.isPending.value || status.isPending.value)
 watch(profile, (value) => {
   introduction.value = value?.introduction ?? ''
   experience.value = value?.experience ?? ''
-})
+}, { immediate: true })
 
 async function open(): Promise<void> {
   formError.value = ''
+
+  // Refresh before copying into the form so both entry points (My Profile and
+  // Mentor Center) always begin with the latest saved introduction and skills.
+  await profileQuery.refetch()
+  introduction.value = profile.value?.introduction ?? ''
+  experience.value = profile.value?.experience ?? ''
+
   if (!dialog.value?.open) {
     await nextTick()
     dialog.value?.showModal()

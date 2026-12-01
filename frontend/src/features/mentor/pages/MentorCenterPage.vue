@@ -23,6 +23,7 @@ import { useToast } from '@/composables/useToast'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
 import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
+import MentorProfileManagementDialog from '../components/MentorProfileManagementDialog.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
 import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
@@ -65,6 +66,7 @@ const router = useRouter()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
+const mentorProfileManager = ref<{ open: () => Promise<void> } | null>(null)
 const profileMissing = computed(() =>
   axios.isAxiosError(profileQuery.error.value)
   && profileQuery.error.value.response?.status === 404,
@@ -291,8 +293,8 @@ watch(
   { immediate: true },
 )
 
-function openMentorProfileManagement(): void {
-  void router.push({ name: 'profile', query: { section: 'mentor' } })
+async function openMentorProfileManagement(): Promise<void> {
+  await mentorProfileManager.value?.open()
 }
 
 function emptySlot(): MentorAvailabilitySlot {
@@ -661,6 +663,63 @@ function profileErrorMessage(): string {
       :icon="GraduationCap"
     />
 
+    <BaseCard
+      as="section"
+      padded
+      class="mentor-profile-overview"
+      aria-labelledby="mentor-profile-overview-title"
+    >
+      <span class="mentor-profile-overview-icon" aria-hidden="true">
+        <GraduationCap :size="21" />
+      </span>
+
+      <div class="mentor-profile-overview-copy">
+        <div class="mentor-profile-overview-heading">
+          <h2 id="mentor-profile-overview-title">Mentor Profile</h2>
+          <span
+            v-if="profile"
+            class="mentor-profile-status"
+            :class="{ 'mentor-profile-status--inactive': !profile.is_active }"
+          >
+            {{ profile.is_active ? 'Active' : 'Inactive' }}
+          </span>
+        </div>
+
+        <p v-if="profileQuery.isPending.value" class="mentor-profile-state" role="status">
+          Loading your mentor profile...
+        </p>
+        <div v-else-if="hasProfileQueryError" class="mentor-profile-error" role="alert">
+          <p>{{ profileErrorMessage() }}</p>
+          <BaseButton variant="outline" size="sm" @click="profileQuery.refetch()">
+            Try again
+          </BaseButton>
+        </div>
+        <div v-else-if="profile" class="mentor-profile-details">
+          <div>
+            <h3>Introduction</h3>
+            <p>{{ profile.introduction || 'No introduction added yet.' }}</p>
+          </div>
+          <div>
+            <h3>Experience / supported skills</h3>
+            <p>{{ profile.experience || 'No experience or skills added yet.' }}</p>
+          </div>
+        </div>
+        <p v-else class="mentor-profile-state">
+          Add an introduction and your supported skills so learners can learn about you.
+        </p>
+      </div>
+
+      <BaseButton
+        class="mentor-profile-edit"
+        variant="outline"
+        :disabled="profileQuery.isPending.value || hasProfileQueryError"
+        @click="openMentorProfileManagement"
+      >
+        <Pencil :size="15" aria-hidden="true" />
+        {{ profile ? 'Edit Profile' : 'Create Profile' }}
+      </BaseButton>
+    </BaseCard>
+
     <nav class="mentor-section-tabs" aria-label="Mentor Center sections">
       <button
         id="mentor-tab-posts"
@@ -737,6 +796,7 @@ function profileErrorMessage(): string {
     </div>
 
     <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
+    <MentorProfileManagementDialog ref="mentorProfileManager" />
 
     <BaseCard
       v-if="activeSection === 'posts'"
@@ -1494,6 +1554,101 @@ function profileErrorMessage(): string {
           color: var(--text);
         }
 
+        .mentor-profile-overview {
+          display: flex;
+          align-items: flex-start;
+          gap: 14px;
+          min-width: 0;
+        }
+
+        .mentor-profile-overview-icon {
+          display: grid;
+          flex: none;
+          width: 42px;
+          height: 42px;
+          place-items: center;
+          border-radius: 12px;
+          background: #f3edff;
+          color: var(--purple);
+        }
+
+        .mentor-profile-overview-copy {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+
+        .mentor-profile-overview-heading {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 9px;
+        }
+
+        .mentor-profile-overview-heading h2 {
+          margin: 0;
+          font-size: 17px;
+        }
+
+        .mentor-profile-status {
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: #e9f7f1;
+          color: #197b5d;
+          font-size: 10px;
+          font-weight: 750;
+        }
+
+        .mentor-profile-status--inactive {
+          background: #fff1f3;
+          color: #b4233a;
+        }
+
+        .mentor-profile-details {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px;
+          margin-top: 10px;
+        }
+
+        .mentor-profile-details h3 {
+          margin: 0 0 3px;
+          color: var(--muted);
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .mentor-profile-details p,
+        .mentor-profile-state,
+        .mentor-profile-error p {
+          margin: 0;
+          color: var(--text);
+          font-size: 12px;
+          overflow-wrap: anywhere;
+          white-space: pre-wrap;
+        }
+
+        .mentor-profile-state {
+          margin-top: 8px;
+          color: var(--muted);
+        }
+
+        .mentor-profile-error {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+          margin-top: 8px;
+        }
+
+        .mentor-profile-error p {
+          color: var(--danger);
+        }
+
+        .mentor-profile-edit {
+          flex: none;
+          margin-left: auto;
+        }
+
         .mentor-section-tabs {
           display: flex;
           flex-wrap: wrap;
@@ -2198,6 +2353,18 @@ function profileErrorMessage(): string {
         }
 
         @media (max-width: 760px) {
+          .mentor-profile-overview {
+            flex-wrap: wrap;
+          }
+
+          .mentor-profile-overview-copy {
+            flex-basis: calc(100% - 58px);
+          }
+
+          .mentor-profile-edit {
+            margin-left: 56px;
+          }
+
           .mentor-section-tabs button[aria-pressed] {
             flex: 1 1 calc(50% - 8px);
           }
@@ -2254,6 +2421,13 @@ function profileErrorMessage(): string {
 
           .availability-summary {
             max-width: 100%;
+          }
+        }
+
+        @media (max-width: 520px) {
+          .mentor-profile-details {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 10px;
           }
         }
         </style>
