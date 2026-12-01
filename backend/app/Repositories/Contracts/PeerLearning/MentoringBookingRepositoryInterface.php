@@ -52,7 +52,11 @@ interface MentoringBookingRepositoryInterface
      *
      * @return Collection<int, MentoringBooking>
      */
-    public function mentorBookingList(int $mentorUserId, int $closedLimit = 20): Collection;
+    public function mentorBookingList(
+        int $mentorUserId,
+        array $filters = [],
+        int $closedLimit = 20
+    ): Collection;
 
     /**
      * Get all bookings for a specific match.

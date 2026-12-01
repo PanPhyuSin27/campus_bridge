@@ -302,9 +302,9 @@ class MentoringBookingService
      *
      * @return array<int, MentoringBooking>
      */
-    public function getMentorBookings(int $mentorUserId): array
+    public function getMentorBookings(int $mentorUserId, array $filters = []): array
     {
-        return $this->repository->mentorBookingList($mentorUserId)
+        return $this->repository->mentorBookingList($mentorUserId, $filters)
             ->map(fn ($b) => $this->loadForResponse($b))
             ->all();
     }

@@ -5,6 +5,7 @@ import type {
   ProposeSessionPayload,
   AvailableMatch,
   LearnerMatch,
+  MentorBookingFilters,
 } from '../interfaces/mentoringBooking.interface'
 
 export async function proposeMentoringSession(
@@ -27,9 +28,12 @@ export async function fetchLearnerBookings(): Promise<MentoringBooking[]> {
   return response.data.data
 }
 
-export async function fetchMentorBookings(): Promise<MentoringBooking[]> {
+export async function fetchMentorBookings(
+  filters: MentorBookingFilters = {},
+): Promise<MentoringBooking[]> {
   const response = await http.get<{ data: MentoringBooking[] }>(
     '/peer-learning/mentor-bookings',
+    { params: filters },
   )
 
   return response.data.data
