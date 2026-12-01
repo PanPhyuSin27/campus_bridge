@@ -166,7 +166,13 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
                     'id' => (int) $offering->id,
                     'subject_name' => $offering->subject?->subject_name,
                     'subject_code' => $offering->subject?->subject_code,
+                    'academic_year_id' => $offering->academic_year_id === null
+                        ? null
+                        : (int) $offering->academic_year_id,
                     'academic_year' => $offering->academicYear?->name,
+                    'year_level_id' => $offering->year_level_id === null
+                        ? null
+                        : (int) $offering->year_level_id,
                     'year_level' => $offering->yearLevel?->name,
                     'major' => $offering->major?->name,
                     'semester' => $offering->semester?->name,
@@ -241,6 +247,32 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
                             );
                     });
                 }
+            )
+            ->when(
+                $filters['topic_type'] ?? null,
+                function (Builder $postQuery, string $topicType): void {
+                    $topicType === 'official'
+                        ? $postQuery->whereNotNull('subject_offering_id')
+                        : $postQuery->whereNull('subject_offering_id');
+                }
+            )
+            ->when(
+                $filters['academic_year_id'] ?? null,
+                fn (Builder $postQuery, int|string $academicYearId) => $postQuery
+                    ->whereHas(
+                        'subjectOffering',
+                        fn (Builder $offeringQuery) => $offeringQuery
+                            ->where('academic_year_id', (int) $academicYearId)
+                    )
+            )
+            ->when(
+                $filters['year_level_id'] ?? null,
+                fn (Builder $postQuery, int|string $yearLevelId) => $postQuery
+                    ->whereHas(
+                        'subjectOffering',
+                        fn (Builder $offeringQuery) => $offeringQuery
+                            ->where('year_level_id', (int) $yearLevelId)
+                    )
             )
             ->when(
                 $filters['teaching_mode'] ?? null,

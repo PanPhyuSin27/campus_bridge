@@ -196,8 +196,6 @@ function closedHint(status: BookingStatus): string {
       return 'This session was cancelled. Your mentor can propose a new time from Matched Mentors.'
     case 'completed':
       return 'This session is complete.'
-    case 'no_show':
-      return 'This session was marked as a no-show.'
     default:
       return ''
   }
@@ -360,11 +358,6 @@ function onCancel(id: number) {
 .status-badge--cancelled {
   background: #fff1f3;
   color: #b43a52;
-}
-
-.status-badge--no_show {
-  background: #f0eff5;
-  color: #77718f;
 }
 
 .booking-meta {

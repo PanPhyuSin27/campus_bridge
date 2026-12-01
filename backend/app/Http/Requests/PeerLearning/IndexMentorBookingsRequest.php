@@ -19,7 +19,7 @@ class IndexMentorBookingsRequest extends FormRequest
             'status' => [
                 'sometimes',
                 'nullable',
-                'in:pending,confirmed,completed,cancelled,rejected,no_show',
+                'in:pending,confirmed,completed,cancelled,rejected',
             ],
             'topic_type' => ['sometimes', 'nullable', 'in:official,custom'],
             'academic_year_id' => [

@@ -85,7 +85,7 @@ class MentoringBookingRepository implements MentoringBookingRepositoryInterface
 
         $closed = $this->model
             ->newQuery()
-            ->whereIn('status', ['cancelled', 'rejected', 'completed', 'no_show'])
+            ->whereIn('status', ['cancelled', 'rejected', 'completed'])
             ->whereHas(
                 'peerLearningMatch.peerLearningRequest',
                 fn ($query) => $query->where('learner_id', $learnerId)
@@ -120,7 +120,7 @@ class MentoringBookingRepository implements MentoringBookingRepositoryInterface
             ->get();
 
         $closed = $this->mentorBookingQuery($mentorUserId, $filters)
-            ->whereIn('status', ['cancelled', 'rejected', 'completed', 'no_show'])
+            ->whereIn('status', ['cancelled', 'rejected', 'completed'])
             ->latest('scheduled_at')
             ->limit($closedLimit)
             ->get();

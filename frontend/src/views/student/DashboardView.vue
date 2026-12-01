@@ -386,7 +386,7 @@ const quickActions: {
 }
 
 .dashboard-hero__description {
-  max-width: 590px;
+  max-width: 340px;
   margin: 12px 0 0;
   color: #5f5b79;
   font-size: 14px;

@@ -651,10 +651,6 @@ function onComplete(booking: MentoringBooking) {
   color: #b43a52;
 }
 
-.status-badge--no_show {
-  background: #f0eff5;
-  color: #77718f;
-}
 
 .booking-meta {
   display: grid;
