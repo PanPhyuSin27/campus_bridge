@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, type Ref } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import {
   createMentorPost,
   createMentorProfile,
@@ -13,7 +13,11 @@ import {
   updateMentorPost,
   updateMentorProfile,
 } from '../api/mentor.api'
-import type { MentorPostPayload, MentorProfilePayload } from '../interfaces/mentor.interface'
+import type {
+  MentorPostFilters,
+  MentorPostPayload,
+  MentorProfilePayload,
+} from '../interfaces/mentor.interface'
 import { mentorQueryKeys } from './mentorQueryKeys'
 
 export function useMentorProfile() {
@@ -24,10 +28,15 @@ export function useMentorProfile() {
   })
 }
 
-export function useMentorPosts(enabled: Ref<boolean>) {
+export function useMentorPosts(
+  enabled: Ref<boolean>,
+  filters: MaybeRefOrGetter<MentorPostFilters> = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentorQueryKeys.posts(),
-    queryFn: fetchMentorPosts,
+    queryKey: computed(() => mentorQueryKeys.posts(currentFilters.value)),
+    queryFn: () => fetchMentorPosts(currentFilters.value),
     enabled,
   })
 }

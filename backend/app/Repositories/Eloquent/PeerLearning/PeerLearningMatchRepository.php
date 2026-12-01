@@ -196,6 +196,25 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
             ->get();
     }
 
+    public function incomingForMentor(int $mentorUserId): Collection
+    {
+        return $this->model
+            ->newQuery()
+            ->where('status', 'pending')
+            ->whereHas(
+                'mentorPost.mentorProfile',
+                fn ($query) => $query->where('user_id', $mentorUserId)
+            )
+            ->with([
+                'mentorPost',
+                'peerLearningRequest.learner',
+                'peerLearningRequest.subjectOffering.subject',
+                'peerLearningRequest.customTopic',
+            ])
+            ->latest()
+            ->get();
+    }
+
     public function create(array $data): PeerLearningMatch
     {
         return $this->model->newQuery()->create($data);

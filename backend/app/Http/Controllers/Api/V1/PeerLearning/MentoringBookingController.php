@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\PeerLearning;
 
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PeerLearning\IndexMentorBookingsRequest;
 use App\Http\Requests\PeerLearning\ProposeMentoringSessionRequest;
 use App\Http\Resources\PeerLearning\MentoringBookingResource;
 use App\Models\MentoringBooking;
@@ -68,11 +69,14 @@ class MentoringBookingController extends Controller
     /**
      * Get all bookings for the authenticated mentor.
      */
-    public function mentorBookings(Request $request): JsonResponse
+    public function mentorBookings(IndexMentorBookingsRequest $request): JsonResponse
     {
         $mentorUserId = (int) $request->user()->getAuthIdentifier();
 
-        $bookings = $this->service->getMentorBookings($mentorUserId);
+        $bookings = $this->service->getMentorBookings(
+            $mentorUserId,
+            $request->validated()
+        );
 
         return MentoringBookingResource::collection($bookings)->response();
     }

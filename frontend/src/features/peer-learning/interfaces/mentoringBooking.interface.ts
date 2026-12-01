@@ -2,6 +2,15 @@ export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' 
 
 export type BookingMode = 'online' | 'in_person'
 
+export interface MentorBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  topic_type?: 'official' | 'custom'
+  academic_year_id?: number
+  year_level_id?: number
+}
+
 export interface MentoringBooking {
   id: number
   peer_learning_match_id: number

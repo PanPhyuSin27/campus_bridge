@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Mentor;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Mentor\IndexMentorPostRequest;
 use App\Http\Requests\Mentor\StoreMentorPostRequest;
 use App\Http\Requests\Mentor\UpdateMentorPostRequest;
 use App\Http\Resources\Mentor\MentorPostOwnerResource;
@@ -31,13 +32,12 @@ class MentorPostController extends Controller
             ->setStatusCode(201);
     }
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexMentorPostRequest $request): AnonymousResourceCollection
     {
-        $this->authorize('viewAny', MentorPost::class);
-
         return MentorPostOwnerResource::collection(
             $this->service->listForUser(
-                (int) $request->user()->getAuthIdentifier()
+                (int) $request->user()->getAuthIdentifier(),
+                $request->validated()
             )
         );
     }
