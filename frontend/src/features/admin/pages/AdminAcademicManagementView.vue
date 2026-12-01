@@ -20,7 +20,7 @@ const academicSections = [
   },
   {
     title: 'Year Levels',
-    description: 'Track progression across all study years.',
+    description: 'Track progression across all study years in one place.',
     icon: School,
     route: 'admin-year-levels',
   },
@@ -38,7 +38,7 @@ const academicSections = [
   },
   {
     title: 'Subjects',
-    description: 'Maintain the catalog of available courses.',
+    description: 'Maintain the catalog of available courses for students.',
     icon: BookOpen,
     route: 'admin-subjects',
   },
@@ -122,7 +122,9 @@ h1 {
 
 /* Keep card design and add hover animation */
 .card {
-  min-height: 180px;
+  width: 100%;
+  height: 180px;
+  box-sizing: border-box;
   transition: transform 0.25s ease, box-shadow 0.25s ease;
 }
 
