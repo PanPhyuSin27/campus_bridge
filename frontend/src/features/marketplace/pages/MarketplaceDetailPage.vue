@@ -144,6 +144,8 @@ const errorMessage = computed(() => {
 // ============================================
 
 function goToEdit() {
+  if (listing.value?.status === "sold") return;
+
   router.push({
     name: "marketplace-edit",
     params: { id: listingId.value },
@@ -257,7 +259,13 @@ async function deleteListing() {
           <!-- ================================= -->
 
           <div v-if="isOwner" class="owner-actions">
-            <BaseButton type="button" variant="outline" @click="goToEdit">
+            <BaseButton
+              type="button"
+              variant="outline"
+              :disabled="listing.status === 'sold'"
+              :title="listing.status === 'sold' ? 'Sold listings cannot be edited' : 'Edit listing'"
+              @click="goToEdit"
+            >
               Edit Listing
             </BaseButton>
 
