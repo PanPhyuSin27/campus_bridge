@@ -26,6 +26,8 @@ import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
 import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
+import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
+import { useIncomingMentorRequests } from '../queries/useIncomingMentorRequests'
 import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
@@ -162,6 +164,8 @@ const showScheduleDialog = ref(false)
 const scheduleNotice = ref('')
 const acceptedMatchesQuery = useMentorAcceptedMatches()
 const acceptedMatches = computed(() => acceptedMatchesQuery.data.value ?? [])
+const incomingRequestsQuery = useIncomingMentorRequests()
+const incomingRequestCount = computed(() => incomingRequestsQuery.data.value?.data.length ?? 0)
 const activeSection = ref<'posts' | 'incoming' | 'learners' | 'bookings'>('posts')
 
 /**
@@ -677,6 +681,7 @@ function profileErrorMessage(): string {
       >
         <Inbox :size="16" aria-hidden="true" />
         Incoming Requests
+        <span v-if="incomingRequestCount" class="tab-count">{{ incomingRequestCount }}</span>
       </button>
       <button
         id="mentor-tab-learners"

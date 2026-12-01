@@ -10,6 +10,7 @@ use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
@@ -239,6 +240,12 @@ class PeerLearningMatchService
      * matching is intentionally skipped here only. Every other eligibility rule
      * is the shared one used by the request-based path.
      */
+    /** @return Collection<int, PeerLearningMatch> */
+    public function incomingForMentor(int $mentorUserId): Collection
+    {
+        return $this->repository->incomingForMentor($mentorUserId);
+    }
+
     public function createDirectForLearner(
         int $learnerId,
         int $postId,

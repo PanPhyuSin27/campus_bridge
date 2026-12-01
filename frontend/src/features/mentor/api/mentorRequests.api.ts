@@ -1,14 +1,11 @@
 import { http } from '@/services/http'
-import type {
-  LaravelPaginatedResponse,
-  LaravelResourceResponse,
-} from '@/features/mentor-discovery/interfaces/apiResponse.interface'
+import type { LaravelResourceResponse } from '@/features/mentor-discovery/interfaces/apiResponse.interface'
 import type { IncomingMentorRequest } from '../interfaces/mentorIncomingRequest.interface'
 
 export async function fetchIncomingMentorRequests(): Promise<
-  LaravelPaginatedResponse<IncomingMentorRequest>
+  { data: IncomingMentorRequest[] }
 > {
-  const response = await http.get<LaravelPaginatedResponse<IncomingMentorRequest>>(
+  const response = await http.get<{ data: IncomingMentorRequest[] }>(
     '/peer-learning/incoming-requests',
   )
 
