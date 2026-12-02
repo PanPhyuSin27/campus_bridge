@@ -6,7 +6,7 @@ use App\Models\MarketplaceListing;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
-class EloquentMarketplaceListingRepository implements MarketplaceListingRepositoryInterface
+class MarketplaceListingRepository implements MarketplaceListingRepositoryInterface
 {
     public function paginate(
         array $filters = [],
@@ -33,7 +33,15 @@ class EloquentMarketplaceListingRepository implements MarketplaceListingReposito
         }
 
         if (!empty($filters['search'])) {
-            $query->where('title', 'like', '%' . $filters['search'] . '%');
+            $search = trim($filters['search']);
+
+            $query->where(function ($query) use ($search) {
+                $query->where('title', 'like', "%{$search}%")
+                    ->orWhere('description', 'like', "%{$search}%")
+                    ->orWhereHas('category', function ($categoryQuery) use ($search) {
+                        $categoryQuery->where('name', 'like', "%{$search}%");
+                    });
+            });
         }
 
         if (!empty($filters['user_id'])) {

@@ -25,27 +25,34 @@ import type { MarketplaceListing } from "../types/marketplace";
 const router = useRouter();
 const toast = useToast();
 
-const {
-  data,
-  isLoading,
-  isError,
-  error,
-  refetch,
-} = useMyListings();
-
-const deleteListingMutation = useDeleteListing();
-
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
 const searchQuery = ref("");
 const selectedCategory = ref("");
 const selectedType = ref("");
-const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
 
+// Backend search and filter parameters
+const listingFilters = computed(() => ({
+  search: searchQuery.value.trim(),
+  category_id: selectedCategory.value,
+  listing_type: selectedType.value,
+}));
+
+const {
+  data,
+  isLoading,
+  isError,
+  error,
+  refetch,
+} = useMyListings(listingFilters);
+
+const deleteListingMutation = useDeleteListing();
+
 const listings = computed(() => data.value?.data ?? []);
+
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
 
@@ -55,30 +62,19 @@ const categories = computed(() => {
 
   return [...uniqueCategories].map(([id, name]) => ({ id, name }));
 });
+
 const hasActiveFilters = computed(() =>
-  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+  Boolean(
+    searchQuery.value.trim() ||
+    selectedCategory.value ||
+    selectedType.value
+  ),
 );
-const filteredListings = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  return listings.value.filter((listing) => {
-    const matchesSearch = !query ||
-      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query));
-    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
-    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
-    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
-
-    return matchesSearch && matchesCategory && matchesType && matchesStatus;
-  });
-});
 
 function clearFilters() {
   searchQuery.value = "";
   selectedCategory.value = "";
   selectedType.value = "";
-  selectedStatus.value = "";
 }
 
 function handleListingCreated() {
@@ -174,8 +170,8 @@ function deleteListing(listing: MarketplaceListing) {
     >
       <div class="listings-toolbar" role="search" aria-label="Search your listings">
         <span class="listing-count">
-          <strong>{{ filteredListings.length }}</strong>
-          {{ filteredListings.length === 1 ? "listing" : "listings" }}
+          <strong>{{ listings.length }}</strong>
+          {{ listings.length === 1 ? "listing" : "listings" }}
         </span>
 
         <label class="listing-search">
@@ -187,17 +183,23 @@ function deleteListing(listing: MarketplaceListing) {
             placeholder="Search listings..."
           />
         </label>
+
         <div class="listings-toolbar-actions">
           <div class="listing-filters">
             <label>
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                <option
+                  v-for="category in categories"
+                  :key="category.id"
+                  :value="String(category.id)"
+                >
                   {{ category.name }}
                 </option>
               </select>
             </label>
+
             <label>
               <span class="sr-only">Listing type</span>
               <select v-model="selectedType">
@@ -207,7 +209,14 @@ function deleteListing(listing: MarketplaceListing) {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+
+            <BaseButton
+              v-if="hasActiveFilters"
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearFilters"
+            >
               Clear Filters
             </BaseButton>
           </div>
@@ -250,7 +259,7 @@ function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!listings.length"
+        v-else-if="!listings.length && !hasActiveFilters"
         title="No listings yet"
         description="Create a marketplace listing to receive requests from other students."
       >
@@ -270,11 +279,14 @@ function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length"
+        v-else-if="!listings.length"
         title="No matching listings"
         description="Try changing your search or filters, or clear them to see all your listings."
       >
-        <template #icon><Search :size="34" /></template>
+        <template #icon>
+          <Search :size="34" />
+        </template>
+
         <template #action>
           <BaseButton type="button" variant="outline" @click="clearFilters">
             Clear Filters
@@ -284,7 +296,7 @@ function deleteListing(listing: MarketplaceListing) {
 
       <div v-else class="listing-grid">
         <ListingCard
-          v-for="listing in filteredListings"
+          v-for="listing in listings"
           :key="listing.id"
           :listing="listing"
           :show-save="false"
@@ -296,6 +308,7 @@ function deleteListing(listing: MarketplaceListing) {
                 View
                 <ChevronDown :size="15" aria-hidden="true" />
               </summary>
+
               <div class="listing-view-menu">
                 <button
                   type="button"
@@ -303,6 +316,7 @@ function deleteListing(listing: MarketplaceListing) {
                 >
                   View Details
                 </button>
+
                 <button
                   type="button"
                   @click.stop="showListingRequestsFromMenu($event, listing)"

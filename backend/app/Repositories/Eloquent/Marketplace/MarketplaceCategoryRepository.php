@@ -7,7 +7,7 @@ use App\Models\MarketplaceCategory;
 use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
 use Illuminate\Database\Eloquent\Collection;
 
-class EloquentMarketplaceCategoryRepository implements MarketplaceCategoryRepositoryInterface
+class MarketplaceCategoryRepository implements MarketplaceCategoryRepositoryInterface
 {
     public function getAll(): Collection
     {

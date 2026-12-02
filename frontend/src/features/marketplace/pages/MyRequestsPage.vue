@@ -23,15 +23,34 @@ import type {
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 
 const statusFilter = ref<ListingRequestStatus | "">("");
-const { data: requestsResponse, isLoading, isError, error } = useMyRequests(statusFilter);
+const searchQuery = ref("");
+
+const requestFilters = computed(() => ({
+  status: statusFilter.value,
+  search: searchQuery.value,
+}));
+
+const {
+  data: requestsResponse,
+  isLoading,
+  isError,
+  error,
+} = useMyRequests(requestFilters);
+
+const hasActiveFilters = computed(
+  () => Boolean(statusFilter.value || searchQuery.value.trim()),
+);
+
+function clearFilters() {
+  statusFilter.value = "";
+  searchQuery.value = "";
+}
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
 const toast = useToast();
 
 const requests = computed(() => requestsResponse.value?.data ?? []);
-
-const searchQuery = ref("");
 
 const selectedListing = ref<MarketplaceListing | null>(null);
 const showListingDetails = ref(false);
@@ -53,25 +72,6 @@ function closeScheduleModal() {
   showScheduleModal.value = false;
   selectedScheduleRequest.value = null;
 }
-
-const filteredRequests = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  if (!query) return requests.value;
-
-  return requests.value.filter((request) => {
-    return [
-      request.id,
-      request.listing.title,
-      request.listing.listing_type,
-      request.status,
-      request.message,
-      request.seller_message,
-    ]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query));
-  });
-});
 
 function formatPrice(
   price: string | number | null,
@@ -155,7 +155,7 @@ function handleConfirmRequest(requestId: number) {
         <div class="toolbar-left">
           <div class="total-count">
             <ClipboardList :size="18" aria-hidden="true" />
-            <span>{{ filteredRequests.length }} {{ filteredRequests.length === 1 ? "request" : "requests" }}</span>
+            <span>{{ requests.length }} {{ requests.length === 1 ? "request" : "requests" }}</span>
           </div>
 
           <label class="search-wrapper">
@@ -168,7 +168,7 @@ function handleConfirmRequest(requestId: number) {
               placeholder="Search requests..."
             />
             <button
-              v-if="searchQuery"
+              v-if="searchQuery.trim()"
               type="button"
               class="clear-search"
               @click="searchQuery = ''"
@@ -187,6 +187,15 @@ function handleConfirmRequest(requestId: number) {
             <option value="cancelled">Cancelled</option>
           </select>
         </label>
+        <BaseButton
+          v-if="hasActiveFilters"
+          type="button"
+          variant="outline"
+          size="sm"
+          @click="clearFilters"
+        >
+          Clear Filters
+        </BaseButton>
       </div>
     </BaseCard>
 
@@ -202,7 +211,7 @@ function handleConfirmRequest(requestId: number) {
 
     <!-- Empty -->
     <BaseEmptyState
-      v-else-if="requests.length === 0"
+      v-else-if="requests.length === 0 && !searchQuery.trim()"
       :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
       :description="statusFilter
         ? 'No requests match this status. Choose another status to see more.'
@@ -245,7 +254,7 @@ function handleConfirmRequest(requestId: number) {
 
           <tbody>
             <!-- No Search Results -->
-            <tr v-if="filteredRequests.length === 0">
+            <tr v-if="requests.length === 0">
               <td colspan="7" class="no-results">
                 <div class="no-results-content">
                   <Search :size="25" />
@@ -263,7 +272,7 @@ function handleConfirmRequest(requestId: number) {
               </td>
             </tr>
 
-            <template v-for="request in filteredRequests" :key="request.id">
+            <template v-for="request in requests" :key="request.id">
               <!-- Main Request Row -->
               <tr>
                 <!-- Request ID -->
@@ -1701,4 +1710,5 @@ function handleConfirmRequest(requestId: number) {
     font-size: 13px;
   }
 }
+
 </style>

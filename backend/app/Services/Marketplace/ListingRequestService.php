@@ -2,9 +2,6 @@
 
 namespace App\Services\Marketplace;
 
-
-
-
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
@@ -13,7 +10,6 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-
 
 class ListingRequestService
 {
@@ -87,11 +83,12 @@ class ListingRequestService
      */
     public function getMyRequests(
         User $requester,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection
     {
         $requests = $this->listingRequestRepository
-            ->getMyRequests($requester->id, $status);
+            ->getMyRequests($requester->id, $status, $search);
 
         // Load complete listing information and related data.
         $requests->load([
@@ -160,6 +157,7 @@ class ListingRequestService
             ]);
         });
     }
+
     public function completeListing(
         User $seller,
         MarketplaceListing $listing
@@ -219,8 +217,6 @@ class ListingRequestService
         });
     }
 
-
-
     /**
      * Buyer confirms that they accept the updated listing.
      */
@@ -279,6 +275,7 @@ class ListingRequestService
         User $seller,
         MarketplaceListing $listing,
         ?string $status = null,
+        ?string $search = null
     ): Collection {
         if ($listing->user_id !== $seller->id) {
             throw ValidationException::withMessages([
@@ -287,7 +284,7 @@ class ListingRequestService
         }
 
         return $this->listingRequestRepository
-            ->getListingRequests($listing->id, $status);
+            ->getListingRequests($listing->id, $status, $search);
     }
 
     /**
