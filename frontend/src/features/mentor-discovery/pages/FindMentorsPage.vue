@@ -19,7 +19,7 @@ import PublicMentorPostDetails from '../components/PublicMentorPostDetails.vue'
 import RecommendedMentorCard from '../components/RecommendedMentorCard.vue'
 import type {
   MentorDiscoveryFilters,
-  MentorTeachingMode,
+  MentorTopicType,
 } from '../interfaces/mentorDiscovery.interface'
 import {
   useMentorDiscovery,
@@ -45,10 +45,9 @@ const isRecommendationMode = computed(() => recommendationRequestId.value !== nu
 
 const search = ref('')
 const searchTerm = ref('')
-const subjectOfferingId = ref<number | null>(null)
-const customTopicId = ref<number | null>(null)
-const teachingMode = ref<MentorTeachingMode | ''>('')
-const campusLocationId = ref<number | null>(null)
+const topicType = ref<MentorTopicType | ''>('')
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
 const availabilityDate = ref('')
 const currentPage = ref(1)
 
@@ -61,10 +60,9 @@ let searchDebounce: ReturnType<typeof setTimeout> | undefined
 
 const filters = computed<MentorDiscoveryFilters>(() => ({
   search: searchTerm.value || undefined,
-  subject_offering_id: subjectOfferingId.value ?? undefined,
-  custom_topic_id: customTopicId.value ?? undefined,
-  teaching_mode: teachingMode.value || undefined,
-  campus_location_id: campusLocationId.value ?? undefined,
+  topic_type: topicType.value || undefined,
+  academic_year_id: academicYearId.value ?? undefined,
+  year_level_id: yearLevelId.value ?? undefined,
   availability_date: availabilityDate.value || undefined,
   per_page: 12,
   page: currentPage.value,
@@ -120,10 +118,9 @@ const filterOptionsErrorMessage = computed(() =>
 const hasActiveFilters = computed(() =>
   Boolean(
     searchTerm.value
-      || subjectOfferingId.value
-      || customTopicId.value
-      || teachingMode.value
-      || campusLocationId.value
+      || topicType.value
+      || academicYearId.value
+      || yearLevelId.value
       || availabilityDate.value,
   ),
 )
@@ -137,11 +134,22 @@ watch(search, () => {
 })
 
 watch(
-  [subjectOfferingId, customTopicId, teachingMode, campusLocationId, availabilityDate],
+  [topicType, academicYearId, yearLevelId, availabilityDate],
   () => {
     currentPage.value = 1
   },
 )
+
+watch(topicType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+}, { flush: 'sync' })
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
 
 onBeforeUnmount(() => {
   if (searchDebounce) clearTimeout(searchDebounce)
@@ -150,10 +158,9 @@ onBeforeUnmount(() => {
 function clearFilters(): void {
   search.value = ''
   searchTerm.value = ''
-  subjectOfferingId.value = null
-  customTopicId.value = null
-  teachingMode.value = ''
-  campusLocationId.value = null
+  topicType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
   availabilityDate.value = ''
   currentPage.value = 1
 }
@@ -292,10 +299,9 @@ function closeOnBackdrop(
 
       <MentorFilters
         v-model:search="search"
-        v-model:subject-offering-id="subjectOfferingId"
-        v-model:custom-topic-id="customTopicId"
-        v-model:teaching-mode="teachingMode"
-        v-model:campus-location-id="campusLocationId"
+        v-model:topic-type="topicType"
+        v-model:academic-year-id="academicYearId"
+        v-model:year-level-id="yearLevelId"
         v-model:availability-date="availabilityDate"
         :options="filterOptions ?? null"
         :loading="filtersPending"

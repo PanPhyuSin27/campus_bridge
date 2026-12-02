@@ -83,6 +83,8 @@ function handleListingCreated() {
 }
 
 function editListing(listing: MarketplaceListing) {
+  if (listing.status === "sold") return;
+
   editingListingId.value = listing.id;
   isEditModalOpen.value = true;
 }
@@ -333,8 +335,13 @@ function deleteListing(listing: MarketplaceListing) {
               variant="ghost"
               size="sm"
               class="icon-only-action"
-              :aria-label="'Edit ' + cardListing.title"
-              :title="'Edit ' + cardListing.title"
+              :aria-label="cardListing.status === 'sold'
+                ? 'Cannot edit sold listing ' + cardListing.title
+                : 'Edit ' + cardListing.title"
+              :title="cardListing.status === 'sold'
+                ? 'Sold listings cannot be edited'
+                : 'Edit ' + cardListing.title"
+              :disabled="cardListing.status === 'sold'"
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />

@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 
 #[Fillable([
     'mentor_profile_id',
@@ -21,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'campus_location_id',
     'status',
     'max_participants',
+    'arrangement_version',
 ])]
 // meeting_url is a private join link. Model attribute access and explicit
 // resources keep working, but array/JSON serialization never reveals it.
@@ -69,5 +72,39 @@ class MentorPost extends Model
     public function peerLearningMatches(): HasMany
     {
         return $this->hasMany(PeerLearningMatch::class, 'mentor_post_id');
+    }
+
+    /**
+     * Whether live learner commitments make changing the post topic unsafe.
+     * Pending and accepted learners depend on the topic they requested;
+     * completed participants remain covered by the existing protection.
+     */
+    public function hasActiveTopicCommitments(): bool
+    {
+        return $this->peerLearningMatches()
+            ->whereIn('status', array_unique([
+                ...PeerLearningMatch::CONFIRMABLE_STATUSES,
+                ...PeerLearningMatch::OCCUPYING_STATUSES,
+            ]))
+            ->exists();
+    }
+
+    /**
+     * Whether a proposed or confirmed booking makes changing availability
+     * unsafe. Pending and accepted matches alone are handled by the
+     * reconfirmation flow instead.
+     */
+    public function hasActiveBookings(): bool
+    {
+        if (! Schema::hasTable('mentoring_bookings')) {
+            return false;
+        }
+
+        return $this->peerLearningMatches()
+            ->whereHas(
+                'mentoringBookings',
+                fn (Builder $query) => $query->whereIn('status', ['pending', 'confirmed'])
+            )
+            ->exists();
     }
 }

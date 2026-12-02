@@ -4,6 +4,7 @@ namespace App\Repositories\Contracts\PeerLearning;
 
 use App\Models\MentoringBooking;
 use App\Models\PeerLearningMatch;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
 interface MentoringBookingRepositoryInterface
@@ -45,14 +46,22 @@ interface MentoringBookingRepositoryInterface
      *
      * @return Collection<int, MentoringBooking>
      */
-    public function learnerBookingList(int $learnerId, int $closedLimit = 20): Collection;
+    public function learnerBookingList(
+        int $learnerId,
+        array $filters = [],
+        int $closedLimit = 20
+    ): Collection;
 
     /**
      * Mentor booking list: open bookings plus recent closed ones.
      *
      * @return Collection<int, MentoringBooking>
      */
-    public function mentorBookingList(int $mentorUserId, int $closedLimit = 20): Collection;
+    public function mentorBookingList(
+        int $mentorUserId,
+        array $filters = [],
+        int $closedLimit = 20
+    ): Collection;
 
     /**
      * Get all bookings for a specific match.
@@ -112,4 +121,19 @@ interface MentoringBookingRepositoryInterface
      * @return Collection<int, PeerLearningMatch>
      */
     public function acceptedMatchesWithoutActiveBooking(int $mentorPostId): Collection;
+
+    /**
+     * Confirmed bookings whose session end instant has passed, oldest first.
+     *
+     * @return Collection<int, MentoringBooking>
+     */
+    public function confirmedBookingsEndedBefore(
+        CarbonImmutable $nowUtc,
+        int $limit = 100
+    ): Collection;
+
+    /**
+     * Whether the booking's scheduled_at + duration_minutes is at or before now.
+     */
+    public function sessionHasEnded(MentoringBooking $booking, CarbonImmutable $nowUtc): bool;
 }

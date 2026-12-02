@@ -11,6 +11,8 @@ use RuntimeException;
  */
 final class ConcurrencyGate
 {
+    private bool $fired = false;
+
     public function __construct(
         private readonly ?string $beforeSignal = null,
         private readonly ?string $afterSignal = null,
@@ -23,6 +25,20 @@ final class ConcurrencyGate
         if ($this->beforeSignal !== null) {
             file_put_contents($this->beforeSignal, (string) getmypid());
         }
+    }
+
+    /**
+     * Fire the before-signal at most once per worker process. Used by paths
+     * that lock the same row twice inside one transaction.
+     */
+    public function beforeOnce(): void
+    {
+        if ($this->fired) {
+            return;
+        }
+
+        $this->fired = true;
+        $this->before();
     }
 
     public function after(): void

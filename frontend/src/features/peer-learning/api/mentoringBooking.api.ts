@@ -5,7 +5,20 @@ import type {
   ProposeSessionPayload,
   AvailableMatch,
   LearnerMatch,
+  LearnerBookingFilters,
+  MentorBookingFilters,
 } from '../interfaces/mentoringBooking.interface'
+
+export async function confirmArrangement(
+  matchId: number,
+  arrangementVersion: number,
+): Promise<LearnerMatch> {
+  const response = await http.post<LaravelResourceResponse<LearnerMatch>>(
+    `/peer-learning/matches/${matchId}/confirm-changes`,
+    { arrangement_version: arrangementVersion },
+  )
+  return response.data.data
+}
 
 export async function proposeMentoringSession(
   matchId: number,
@@ -19,17 +32,23 @@ export async function proposeMentoringSession(
   return response.data.data
 }
 
-export async function fetchLearnerBookings(): Promise<MentoringBooking[]> {
+export async function fetchLearnerBookings(
+  filters: LearnerBookingFilters = {},
+): Promise<MentoringBooking[]> {
   const response = await http.get<{ data: MentoringBooking[] }>(
     '/peer-learning/my-bookings',
+    { params: filters },
   )
 
   return response.data.data
 }
 
-export async function fetchMentorBookings(): Promise<MentoringBooking[]> {
+export async function fetchMentorBookings(
+  filters: MentorBookingFilters = {},
+): Promise<MentoringBooking[]> {
   const response = await http.get<{ data: MentoringBooking[] }>(
     '/peer-learning/mentor-bookings',
+    { params: filters },
   )
 
   return response.data.data
@@ -98,6 +117,14 @@ export async function fetchAvailableMatches(
 export async function fetchLearnerMatches(): Promise<LearnerMatch[]> {
   const response = await http.get<{ data: LearnerMatch[] }>(
     '/peer-learning/my-matches',
+  )
+
+  return response.data.data
+}
+
+export async function cancelLearnerMatch(matchId: number): Promise<LearnerMatch> {
+  const response = await http.post<LaravelResourceResponse<LearnerMatch>>(
+    `/peer-learning/matches/${matchId}/cancel`,
   )
 
   return response.data.data

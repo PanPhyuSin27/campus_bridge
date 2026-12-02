@@ -80,6 +80,9 @@ export interface MentorProfileDetail extends MentorSummary {
 
 export interface MentorDiscoveryFilters {
   search?: string
+  topic_type?: MentorTopicType
+  academic_year_id?: number
+  year_level_id?: number
   subject_offering_id?: number
   custom_topic_id?: number
   teaching_mode?: MentorTeachingMode
@@ -97,9 +100,11 @@ export interface MentorFilterOptionTopic {
 
 export interface MentorFilterOptionSubjectOffering {
   id: number
+  academic_year_id: number | null
   subject_name: string | null
   subject_code: string | null
   academic_year: string | null
+  year_level_id: number | null
   year_level: string | null
   major: string | null
   semester: string | null

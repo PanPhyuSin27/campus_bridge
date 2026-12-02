@@ -2,6 +2,7 @@ import { http } from '@/services/http'
 import type {
   CampusLocation,
   MentorPost,
+  MentorPostFilters,
   MentorPostPayload,
   MentorProfile,
   MentorProfilePayload,
@@ -44,8 +45,10 @@ export async function reactivateMentorProfile(): Promise<MentorProfile> {
   return response.data.data
 }
 
-export async function fetchMentorPosts(): Promise<MentorPost[]> {
-  const response = await http.get<CollectionResponse<MentorPost>>('/mentor/posts')
+export async function fetchMentorPosts(filters: MentorPostFilters = {}): Promise<MentorPost[]> {
+  const response = await http.get<CollectionResponse<MentorPost>>('/mentor/posts', {
+    params: filters,
+  })
   return response.data.data
 }
 

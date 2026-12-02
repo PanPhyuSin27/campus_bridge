@@ -11,7 +11,7 @@ interface MentorPostRepositoryInterface
 {
     public function findProfileForUser(int $userId, bool $lock = false): MentorProfile;
 
-    public function listForProfile(int $profileId): Collection;
+    public function listForProfile(int $profileId, array $filters = []): Collection;
 
     public function createForProfile(int $profileId, array $data): MentorPost;
 
@@ -30,6 +30,15 @@ interface MentorPostRepositoryInterface
     ): void;
 
     public function reload(MentorPost $post): MentorPost;
+
+    /**
+     * Unresolved learner commitments that must be cleared before a post may be
+     * archived. Read from current committed state; the caller is expected to
+     * hold the post row lock so the counts cannot be stale.
+     *
+     * @return array<string, int>|null null when the schema cannot answer
+     */
+    public function unresolvedCommitments(int $postId): ?array;
 
     public function pauseExpiredPublishedPosts(CarbonImmutable $now): int;
 }

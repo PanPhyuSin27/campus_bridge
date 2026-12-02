@@ -74,6 +74,9 @@ interface PeerLearningMatchRepositoryInterface
 
     public function activeBookingsForLearner(int $learnerId): Collection;
 
+    /** @return Collection<int, PeerLearningMatch> */
+    public function incomingForMentor(int $mentorUserId): Collection;
+
     public function create(array $data): PeerLearningMatch;
 
     public function loadForResponse(PeerLearningMatch $match): PeerLearningMatch;

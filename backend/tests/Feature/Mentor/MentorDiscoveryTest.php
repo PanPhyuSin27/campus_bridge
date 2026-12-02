@@ -1006,6 +1006,8 @@ class MentorDiscoveryTest extends TestCase
         $addMaxParticipants = require database_path(
             'migrations/2026_11_18_000001_add_max_participants_to_mentor_posts_table.php'
         );
+        $addArrangementVersion = require database_path('migrations/2026_12_01_000001_add_arrangement_version_to_mentor_posts_table.php');
+        $addArrangementVersion->up();
         $addMaxParticipants->up();
 
         $createMentorPostTopics = require database_path(

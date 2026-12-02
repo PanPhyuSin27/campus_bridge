@@ -34,19 +34,20 @@ function formatDate(value: string): string {
 
     <div class="feed-card-copy">
       <h2>{{ request.title }}</h2>
-      <p v-if="request.description">{{ request.description }}</p>
+      <p>{{ request.description || 'No description provided.' }}</p>
     </div>
 
-    <div
-      v-if="request.preferred_start_date || (request.preferred_start_time && request.preferred_end_time)"
-      class="feed-card-schedule"
-    >
+    <div class="feed-card-schedule">
       <span v-if="request.preferred_start_date" class="schedule-item">
         <CalendarDays :size="14" aria-hidden="true" />
         {{ formatDate(request.preferred_start_date) }}
         <template v-if="request.preferred_end_date">
           to {{ formatDate(request.preferred_end_date) }}
         </template>
+      </span>
+      <span v-else class="schedule-item">
+        <CalendarDays :size="14" aria-hidden="true" />
+        No preferred date selected.
       </span>
       <span
         v-if="request.preferred_start_time && request.preferred_end_time"
@@ -55,10 +56,19 @@ function formatDate(value: string): string {
         <Clock3 :size="14" aria-hidden="true" />
         {{ request.preferred_start_time }} to {{ request.preferred_end_time }}
       </span>
+      <span v-else class="schedule-item">
+        <Clock3 :size="14" aria-hidden="true" />
+        No preferred time selected.
+      </span>
     </div>
 
     <div class="feed-card-meta">
-      <span class="request-mode">{{ request.preferred_mode.replace('_', ' ') }}</span>
+      <span class="request-mode">
+        {{ request.preferred_mode?.replace('_', ' ') || 'Either' }}
+      </span>
+      <span class="request-notes">
+        {{ request.preferred_availability || 'No additional availability notes.' }}
+      </span>
     </div>
 
     <footer class="feed-card-actions">
@@ -195,6 +205,11 @@ function formatDate(value: string): string {
 
 .request-mode {
   text-transform: capitalize;
+}
+
+.request-notes {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .schedule-item {
