@@ -193,9 +193,19 @@ const studentGroups: NavigationGroup[] = [
     label: 'PEER LEARNING',
     items: [
       {
+        icon: Search,
+        label: 'Learning Needs Feed',
+        routeName: 'learning-needs-feed',
+      },
+      {
         icon: Handshake,
         label: 'Find Mentors',
         routeName: 'find-mentors',
+      },
+      {
+        icon: GraduationCap,
+        label: 'Become / Manage Mentor',
+        routeName: 'mentor-center',
       },
       {
         icon: FileText,
@@ -203,24 +213,14 @@ const studentGroups: NavigationGroup[] = [
         routeName: 'peer-learning-requests',
       },
       {
-        icon: Calendar,
-        label: 'My Mentoring Bookings',
-        routeName: 'peer-learning-bookings',
-      },
-      {
-        icon: Search,
-        label: 'Learning Needs Feed',
-        routeName: 'learning-needs-feed',
-      },
-      {
         icon: Sparkles,
         label: 'Matched Mentors',
         routeName: 'matched-mentors',
       },
       {
-        icon: GraduationCap,
-        label: 'Become / Manage Mentor',
-        routeName: 'mentor-center',
+        icon: Calendar,
+        label: 'My Bookings',
+        routeName: 'peer-learning-bookings',
       },
     ],
   },
@@ -291,6 +291,9 @@ const adminGroup: NavigationGroup = {
 const navigationGroups = computed(() =>
   props.variant === 'admin' ? [adminGroup] : studentGroups,
 )
+const dashboardRouteName = computed(() =>
+  props.variant === 'admin' ? 'admin-dashboard' : 'home',
+)
 </script>
 
 <template>
@@ -301,12 +304,18 @@ const navigationGroups = computed(() =>
     aria-label="Main navigation"
   >
     <!-- BRAND -->
-    <div class="brand">
+    <RouterLink
+      class="brand"
+      :to="{ name: dashboardRouteName }"
+      aria-label="CampusBridge dashboard"
+      title="Go to dashboard"
+      @click="handleNavigation"
+    >
       <span class="brand-icon" aria-hidden="true">
         <component :is="GraduationCap" :size="24" />
       </span>
-      CampusBridge
-    </div>
+      <span class="brand-name">CampusBridge</span>
+    </RouterLink>
 
     <!-- NAVIGATION -->
     <nav class="sidebar-nav">
@@ -332,6 +341,7 @@ const navigationGroups = computed(() =>
                 active: route.name === item.routeName,
               }"
               :to="{ name: item.routeName }"
+              :title="item.label"
               :aria-current="
                 route.name === item.routeName
                   ? 'page'
@@ -347,7 +357,7 @@ const navigationGroups = computed(() =>
                 />
               </span>
 
-              {{ item.label }}
+              <span class="nav-text">{{ item.label }}</span>
 
               <span
                 v-if="item.badge"
@@ -362,6 +372,7 @@ const navigationGroups = computed(() =>
               v-else
               class="side-nav side-nav--static"
               aria-disabled="true"
+              :title="item.label"
             >
               <span class="icon">
                 <component
@@ -371,7 +382,7 @@ const navigationGroups = computed(() =>
                 />
               </span>
 
-              {{ item.label }}
+              <span class="nav-text">{{ item.label }}</span>
 
               <span
                 v-if="item.badge"
@@ -400,7 +411,7 @@ const navigationGroups = computed(() =>
             />
           </span>
 
-          {{ isLoggingOut ? 'Signing out...' : 'Sign out' }}
+          <span class="nav-text">{{ isLoggingOut ? 'Signing out...' : 'Sign out' }}</span>
         </button>
 
         <!-- LOGOUT ERROR -->
@@ -453,9 +464,18 @@ const navigationGroups = computed(() =>
 
   padding: var(--brand-padding);
 
+  color: inherit;
   font-size: 22px;
   font-weight: 850;
   letter-spacing: -0.7px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid #cdb6ff;
+  outline-offset: 2px;
 }
 
 .brand-icon {
@@ -533,6 +553,12 @@ const navigationGroups = computed(() =>
   justify-content: center;
 
   width: 24px;
+}
+
+.nav-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .side-nav.active,
@@ -627,6 +653,47 @@ const navigationGroups = computed(() =>
 
   .sidebar.open {
     transform: translateX(0);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1100px) and (hover: hover) {
+  .sidebar {
+    width: 72px;
+    transition: width 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .sidebar:hover,
+  .sidebar:focus-within {
+    width: var(--sidebar-width);
+    box-shadow: 8px 0 24px rgb(20 15 42 / 18%);
+  }
+
+  .sidebar:not(:hover):not(:focus-within) .brand {
+    justify-content: center;
+    gap: 0;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .sidebar:not(:hover):not(:focus-within) .brand-name,
+  .sidebar:not(:hover):not(:focus-within) .side-label,
+  .sidebar:not(:hover):not(:focus-within) .nav-text,
+  .sidebar:not(:hover):not(:focus-within) .sidenum {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+
+  .sidebar:not(:hover):not(:focus-within) .side-nav {
+    justify-content: center;
+    gap: 0;
+    padding-right: 8px;
+    padding-left: 8px;
   }
 }
 </style>

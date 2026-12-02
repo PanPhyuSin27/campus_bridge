@@ -16,8 +16,22 @@ class MentoringBookingResource extends JsonResource
     {
         $booking = $this->resource;
         $match = $booking->peerLearningMatch;
+        $mentorPost = $match->mentorPost;
         $isMentor = $this->isMentor($request);
         $isLearner = $this->isLearner($request);
+        $postTopicTitles = [];
+
+        if ($mentorPost?->customTopic?->title) {
+            $postTopicTitles[] = $mentorPost->customTopic->title;
+        }
+
+        if ($mentorPost?->subjectOffering?->subject?->subject_name) {
+            $postTopicTitles[] = $mentorPost->subjectOffering->subject->subject_name;
+        }
+
+        foreach ($mentorPost?->customTopics ?? [] as $topic) {
+            $postTopicTitles[] = $topic->title;
+        }
 
         // Hide private info from unconfirmed learners
         $showPrivate = $isMentor || ($isLearner && $booking->status === 'confirmed');
@@ -31,10 +45,11 @@ class MentoringBookingResource extends JsonResource
             'location_or_link' => $showPrivate ? $booking->location_or_link : null,
             'notes' => $showPrivate ? $booking->notes : null,
             'status' => $booking->status,
-            'mentor_post' => $match->mentorPost ? [
-                'id' => (int) $match->mentorPost->id,
-                'title' => $match->mentorPost->title,
-                'teaching_mode' => $match->mentorPost->teaching_mode,
+            'mentor_post' => $mentorPost ? [
+                'id' => (int) $mentorPost->id,
+                'title' => $mentorPost->title,
+                'teaching_mode' => $mentorPost->teaching_mode,
+                'topic_titles' => array_values(array_unique($postTopicTitles)),
             ] : null,
             'learner' => $isMentor && $match->peerLearningRequest?->learner ? [
                 'id' => (int) $match->peerLearningRequest->learner->id,

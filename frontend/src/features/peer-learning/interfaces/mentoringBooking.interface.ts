@@ -11,6 +11,15 @@ export interface MentorBookingFilters {
   year_level_id?: number
 }
 
+export interface LearnerBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  mentor_post_id?: number
+  date_from?: string
+  date_to?: string
+}
+
 export interface MentoringBooking {
   id: number
   peer_learning_match_id: number
@@ -24,6 +33,7 @@ export interface MentoringBooking {
     id: number
     title: string
     teaching_mode: string
+    topic_titles: string[]
   } | null
   learner: {
     id: number

@@ -18,7 +18,10 @@ import { peerLearningQueryKeys } from './peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
 import type { QueryClient } from '@tanstack/vue-query'
-import type { MentorBookingFilters } from '../interfaces/mentoringBooking.interface'
+import type {
+  LearnerBookingFilters,
+  MentorBookingFilters,
+} from '../interfaces/mentoringBooking.interface'
 
 /**
  * Every booking mutation changes both sides: the learner's and mentor's
@@ -33,10 +36,14 @@ async function invalidateBookingSurfaces(queryClient: QueryClient): Promise<void
   ])
 }
 
-export function useLearnerBookings() {
+export function useLearnerBookings(
+  filters: MaybeRefOrGetter<LearnerBookingFilters> = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentoringBookingQueryKeys.learner(),
-    queryFn: fetchLearnerBookings,
+    queryKey: computed(() => mentoringBookingQueryKeys.learner(currentFilters.value)),
+    queryFn: () => fetchLearnerBookings(currentFilters.value),
   })
 }
 

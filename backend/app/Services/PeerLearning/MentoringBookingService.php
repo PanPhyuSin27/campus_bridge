@@ -290,9 +290,9 @@ class MentoringBookingService
      *
      * @return array<int, MentoringBooking>
      */
-    public function getLearnerBookings(int $learnerUserId): array
+    public function getLearnerBookings(int $learnerUserId, array $filters = []): array
     {
-        return $this->repository->learnerBookingList($learnerUserId)
+        return $this->repository->learnerBookingList($learnerUserId, $filters)
             ->map(fn ($b) => $this->loadForResponse($b))
             ->all();
     }
@@ -684,7 +684,9 @@ class MentoringBookingService
     {
         return $booking->load([
             'peerLearningMatch.peerLearningRequest.learner',
-            'peerLearningMatch.mentorPost',
+            'peerLearningMatch.mentorPost.customTopic',
+            'peerLearningMatch.mentorPost.customTopics',
+            'peerLearningMatch.mentorPost.subjectOffering.subject',
             'peerLearningMatch.mentorProfile.user',
         ]);
     }

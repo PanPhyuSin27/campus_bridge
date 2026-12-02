@@ -11,7 +11,7 @@
       <span v-if="bookings.length" class="total-count">{{ bookings.length }} total</span>
     </div>
 
-    <div class="booking-filter-toolbar" role="group" aria-label="Filter mentor bookings">
+    <div class="booking-filter-toolbar" role="group" aria-label="Search and filter mentor bookings">
       <label class="booking-search-field">
         <Search :size="16" aria-hidden="true" />
         <span class="sr-only">Search mentor bookings</span>
@@ -26,7 +26,7 @@
       <div class="booking-filter-controls">
         <label class="booking-filter-field">
           <span class="sr-only">Filter by session mode</span>
-          <select v-model="modeFilter">
+          <select v-model="modeFilter" aria-label="Filter by session mode">
             <option value="">All modes</option>
             <option value="online">Online</option>
             <option value="in_person">In person</option>
@@ -34,7 +34,7 @@
         </label>
         <label class="booking-filter-field">
           <span class="sr-only">Filter by booking status</span>
-          <select v-model="statusFilter">
+          <select v-model="statusFilter" aria-label="Filter by booking status">
             <option value="">All statuses</option>
             <option v-for="status in bookingStatuses" :key="status" :value="status">
               {{ formatStatus(status) }}
@@ -43,9 +43,9 @@
         </label>
         <label class="booking-filter-field">
           <span class="sr-only">Filter by topic type</span>
-          <select v-model="topicType">
+          <select v-model="topicType" aria-label="Filter by topic type">
             <option value="">All topics</option>
-            <option value="official">Official subjects</option>
+            <option value="official">Official topics</option>
             <option value="custom">Custom topics</option>
           </select>
         </label>
@@ -53,6 +53,7 @@
           <span class="sr-only">Filter by academic year</span>
           <select
             v-model="academicYearId"
+            aria-label="Filter by academic year"
             :disabled="topicType === 'custom' || !academicYearOptions.length"
           >
             <option :value="null">All years</option>
@@ -65,6 +66,7 @@
           <span class="sr-only">Filter by year level</span>
           <select
             v-model="yearLevelId"
+            aria-label="Filter by year level"
             :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
           >
             <option :value="null">All levels</option>
@@ -108,6 +110,9 @@
           <div class="booking-topic">
             <span class="booking-topic-title">{{ booking.learner?.name ?? 'Learner' }}</span>
             <span class="booking-mentor">{{ booking.mentor_post?.title ?? 'Mentoring session' }}</span>
+            <span class="booking-post-topics">
+              {{ booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+            </span>
           </div>
           <span class="status-badge" :class="`status-badge--${booking.status}`">
             {{ booking.status }}
@@ -341,6 +346,10 @@ const loadErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(query.error.value, 'load your mentor bookings'),
 )
 
+onBeforeUnmount(() => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+})
+
 function refetch() {
   void query.refetch()
 }
@@ -394,7 +403,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
   if (clockTimer !== null) clearInterval(clockTimer)
   clockTimer = null
 })
@@ -455,6 +463,46 @@ function onComplete(booking: MentoringBooking) {
 <style scoped>
 .panel {
   min-width: 0;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 17px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.panel-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.heading-icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #f3edff;
+  color: var(--purple);
+}
+
+.total-count {
+  margin-left: auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f6f3ff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .panel :deep(.booking-filter-toolbar) {
@@ -530,46 +578,6 @@ function onComplete(booking: MentoringBooking) {
   cursor: not-allowed;
 }
 
-.panel-heading {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 17px;
-}
-
-.panel-heading h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.panel-heading p {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.heading-icon {
-  display: grid;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border-radius: 12px;
-  background: #f3edff;
-  color: var(--purple);
-}
-
-.total-count {
-  margin-left: auto;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #f6f3ff;
-  color: #6541bb;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .error-state {
   color: var(--danger);
 }
@@ -622,6 +630,12 @@ function onComplete(booking: MentoringBooking) {
   margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.booking-post-topics {
+  color: #736d86;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .status-badge {
