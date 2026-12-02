@@ -14,7 +14,7 @@
         </span>
         <div>
           <h2 id="matches-heading">My mentor matches</h2>
-          <p>Accepted and completed matches with your mentors.</p>
+          <p>Accepted and completed matches, plus any pending request whose arrangement changed.</p>
         </div>
         <span v-if="matches.length" class="total-count">{{ matches.length }} total</span>
       </div>
@@ -63,11 +63,39 @@
                   {{ match.mentor_post?.title ?? 'Mentoring session' }}
                   <template v-if="match.topic_title"> · {{ match.topic_title }}</template>
                 </span>
+                <span
+                  v-if="match.mentor_post?.status === 'paused'"
+                  class="post-state-chip post-state-chip--paused"
+                >
+                  Mentor post paused
+                </span>
+                <span
+                  v-else-if="match.mentor_post?.status === 'archived'"
+                  class="post-state-chip post-state-chip--archived"
+                >
+                  Mentor post archived
+                </span>
               </div>
             </div>
             <span class="status-badge" :class="`status-badge--${match.status}`">
               {{ match.status }}
             </span>
+          </div>
+
+          <div v-if="match.requires_confirmation" class="arrangement-alert" role="status">
+            <span class="arrangement-alert-icon" aria-hidden="true">
+              <TriangleAlert :size="20" />
+            </span>
+            <div class="arrangement-alert-copy">
+              <strong>Mentor Post Updated</strong>
+              <p>The mentor has changed the arrangement you originally agreed to.</p>
+              <p v-if="hasActiveBooking(match)" class="arrangement-alert-note">
+                Your existing booking is unchanged. Review this update separately.
+              </p>
+            </div>
+            <BaseButton size="sm" variant="outline" @click="openReview(match)">
+              Review Changes
+            </BaseButton>
           </div>
 
           <dl class="match-meta">
@@ -86,11 +114,47 @@
             <div class="match-meta-item">
               <dt><Clock3 :size="14" aria-hidden="true" /> Status</dt>
               <dd>
-                <span v-if="match.awaiting_scheduling" class="awaiting-chip">
+                <span
+                  v-if="requiresLearnerConfirmation(match)"
+                  class="awaiting-chip awaiting-chip--confirmation"
+                >
+                  Awaiting Your Confirmation
+                </span>
+                <span v-else-if="match.awaiting_scheduling" class="awaiting-chip">
                   Awaiting scheduling
                 </span>
                 <template v-else-if="match.status === 'completed'">Session completed</template>
                 <template v-else>Match {{ match.status }}</template>
+                <span
+                  v-if="requiresLearnerConfirmation(match)"
+                  class="confirmation-help"
+                >
+                  Review and confirm the latest arrangement before your mentor can schedule a new session.
+                </span>
+                <!--
+                  A paused or archived post does not invalidate anything you
+                  already agreed to. It only means the mentor is not taking new
+                  learners there, so the status is stated separately from the
+                  match and booking status.
+                -->
+                <span
+                  v-if="match.mentor_post?.status === 'paused'"
+                  class="confirmation-help"
+                >
+                  This mentor post is paused and no longer takes new learners. Your accepted match and any existing booking stay valid.
+                </span>
+                <span
+                  v-else-if="match.mentor_post?.status === 'archived' && match.archived_availability_expired"
+                  class="confirmation-help confirmation-help--warning"
+                >
+                  This mentor post is archived and its availability has expired, so no further session can be scheduled. You can cancel this request if you no longer need it.
+                </span>
+                <span
+                  v-else-if="match.mentor_post?.status === 'archived'"
+                  class="confirmation-help"
+                >
+                  This mentor post is archived and no longer takes new learners. Your accepted match and any existing booking stay valid.
+                </span>
               </dd>
             </div>
           </dl>
@@ -105,20 +169,54 @@
               View Booking
             </BaseButton>
             <span v-else-if="match.status === 'accepted'" class="awaiting-label">
-              Your mentor will propose a session soon.
+              <template v-if="requiresLearnerConfirmation(match)">
+                Confirm the latest arrangement first.
+              </template>
+              <template v-else>Your mentor will propose a session soon.</template>
             </span>
             <span v-else-if="match.status === 'completed'" class="awaiting-label">
               This mentoring match is complete.
             </span>
+            <BaseButton
+              v-if="match.status === 'pending' || match.status === 'accepted'"
+              variant="outline"
+              size="sm"
+              @click="requestCancel(match)"
+            >
+              Cancel Request
+            </BaseButton>
           </div>
         </li>
       </ul>
     </BaseCard>
+
+    <ReviewArrangementDialog
+      :open="reviewMatch !== null"
+      :match="reviewMatch"
+      :busy="isBusy"
+      :notice="reviewNotice"
+      :mentor-name="reviewMatch?.mentor?.name ?? 'Your mentor'"
+      @confirm="onConfirmChanges"
+      @cancel-request="onCancelRequest"
+      @close="closeReview"
+    />
+
+    <ConfirmDialog
+      :open="cancelTarget !== null"
+      title="Cancel mentor request?"
+      :message="cancelConfirmMessage"
+      confirm-label="Cancel Request"
+      cancel-label="Keep Request"
+      confirm-variant="danger"
+      :busy="isCancelling"
+      @confirm="onConfirmCancel"
+      @cancel="closeCancelConfirm"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CalendarCheck,
@@ -126,17 +224,136 @@ import {
   Clock3,
   RotateCcw,
   Sparkles,
+  TriangleAlert,
 } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { useLearnerMatches } from '../queries/useMentoringBooking'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import {
+  useLearnerMatches,
+  useConfirmArrangement,
+  useCancelLearnerMatch,
+} from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import ReviewArrangementDialog from '../components/ReviewArrangementDialog.vue'
 import type { LearnerMatch } from '../interfaces/mentoringBooking.interface'
 
 const router = useRouter()
 const query = useLearnerMatches()
+const confirmArrangement = useConfirmArrangement()
+const cancelLearnerMatch = useCancelLearnerMatch()
+
+const reviewMatch = ref<LearnerMatch | null>(null)
+const reviewNotice = ref('')
+const cancelTarget = ref<LearnerMatch | null>(null)
+const isConfirming = computed(() => confirmArrangement.isPending.value)
+const isCancelling = computed(() => cancelLearnerMatch.isPending.value)
+const isBusy = computed(() => isConfirming.value || isCancelling.value)
+
+/** A proposed or confirmed booking is the only booking that still pins a seat. */
+function hasActiveBooking(match: LearnerMatch | null): boolean {
+  return match?.booking?.status === 'pending' || match?.booking?.status === 'confirmed'
+}
+
+/**
+ * An accepted learner with no active booking must acknowledge the latest
+ * arrangement before the mentor can propose a new session. This is separate
+ * from the normal "awaiting scheduling" state.
+ */
+function requiresLearnerConfirmation(match: LearnerMatch): boolean {
+  return match.status === 'accepted'
+    && match.requires_confirmation === true
+    && !hasActiveBooking(match)
+}
+
+const cancelConfirmMessage = computed(() => {
+  if (hasActiveBooking(cancelTarget.value)) {
+    return 'This withdraws your request and releases the seat. '
+      + 'Your active booking for this mentor will also be cancelled, releasing the occupied capacity.'
+  }
+
+  return 'This withdraws your request and releases the seat. '
+    + 'Any pending or confirmed session for this match will also be cancelled.'
+})
+
+function openReview(match: LearnerMatch): void {
+  reviewNotice.value = ''
+  reviewMatch.value = match
+}
+
+function closeReview(): void {
+  if (isBusy.value) return
+  reviewNotice.value = ''
+  reviewMatch.value = null
+}
+
+/** Runs only from an explicit Confirm Changes click, never automatically. */
+function onConfirmChanges(): void {
+  const match = reviewMatch.value
+  const version = match?.arrangement_version
+
+  if (!match || typeof version !== 'number' || isBusy.value) return
+
+  confirmArrangement.mutate(
+    { matchId: match.id, version },
+    {
+      onSuccess: () => {
+        reviewNotice.value = ''
+        reviewMatch.value = null
+      },
+      onError: () => {
+        // A stale version means the mentor edited again. Keep the dialog open so
+        // the learner re-reads the refreshed arrangement instead of silently
+        // acknowledging a change they never saw. Polling alone never replaces
+        // the version shown in the open dialog; only this explicit refetch does.
+        reviewNotice.value = 'The mentor updated this arrangement again. '
+          + 'Review the latest details before confirming.'
+        void query.refetch().then((result) => {
+          const latest = result.data?.find((item) => item.id === match.id)
+
+          if (latest && reviewMatch.value?.id === match.id) {
+            reviewMatch.value = latest
+          }
+        })
+      },
+    },
+  )
+}
+
+function requestCancel(match: LearnerMatch): void {
+  if (isBusy.value) return
+  cancelTarget.value = match
+}
+
+/** The dialog's Cancel Request button asks the learner to confirm first. */
+function onCancelRequest(): void {
+  if (reviewMatch.value) {
+    requestCancel(reviewMatch.value)
+  }
+}
+
+function closeCancelConfirm(): void {
+  if (isCancelling.value) return
+  cancelTarget.value = null
+}
+
+function onConfirmCancel(): void {
+  const match = cancelTarget.value
+  if (!match || isCancelling.value) return
+
+  cancelLearnerMatch.mutate(match.id, {
+    onSuccess: () => {
+      cancelTarget.value = null
+      reviewMatch.value = null
+    },
+    onError: () => {
+      cancelTarget.value = null
+      void query.refetch()
+    },
+  })
+}
 
 const matches = computed<LearnerMatch[]>(() => query.data.value ?? [])
 const loading = computed(() => query.isPending.value)
@@ -359,6 +576,90 @@ function formatDateTime(value: string): string {
   color: #b43a52;
 }
 
+.arrangement-alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #f0dcae;
+  border-radius: 11px;
+  background: #fffaf0;
+  color: #7d5a00;
+}
+
+.arrangement-alert-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff1cf;
+  color: #9a6a00;
+}
+
+.arrangement-alert-copy {
+  min-width: 0;
+}
+
+.arrangement-alert-copy strong {
+  display: block;
+  font-size: 13px;
+}
+
+.arrangement-alert-copy p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.arrangement-alert-note {
+  color: #8a6100;
+  font-weight: 600;
+}
+
+.arrangement-alert :deep(button) {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.awaiting-chip--confirmation {
+  background: #fff1cf;
+  color: #8a6100;
+}
+
+.confirmation-help {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.confirmation-help--warning {
+  color: #8a5a00;
+  font-weight: 600;
+}
+
+.post-state-chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.post-state-chip--paused {
+  background: #fff6df;
+  color: #9a7112;
+}
+
+.post-state-chip--archived {
+  background: #f0eff5;
+  color: #77718f;
+}
+
 .match-meta {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -429,6 +730,17 @@ function formatDateTime(value: string): string {
 
   .match-meta {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .arrangement-alert {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .arrangement-alert :deep(button) {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 </style>

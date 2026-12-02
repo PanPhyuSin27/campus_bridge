@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Api\V1\PeerLearning;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\PeerLearning\ConfirmArrangementRequest;
 use App\Http\Requests\PeerLearning\StorePeerLearningMatchRequest;
 use App\Http\Resources\PeerLearning\LearnerMatchResource;
 use App\Http\Resources\PeerLearning\PeerLearningMatchResource;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
+use App\Services\PeerLearning\PeerLearningArrangementService;
 use App\Services\PeerLearning\PeerLearningMatchService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +18,8 @@ use Illuminate\Http\Request;
 class PeerLearningMatchController extends Controller
 {
     public function __construct(
-        protected PeerLearningMatchService $service
+        protected PeerLearningMatchService $service,
+        protected PeerLearningArrangementService $arrangements
     ) {}
 
     public function store(
@@ -55,9 +58,10 @@ class PeerLearningMatchController extends Controller
     }
 
     /**
-     * Accepted and completed matches for the authenticated learner. Used by the
-     * Matched Mentors page to show who the learner is matched with and whether
-     * a session has been scheduled yet.
+     * Accepted and completed matches plus any pending match whose mentor has
+     * since changed the arrangement. Pending learners need the same review
+     * surface: otherwise an outdated request can only be discovered indirectly
+     * from the request list, with no way to acknowledge or cancel it here.
      */
     public function learnerMatches(Request $request): JsonResponse
     {
@@ -68,7 +72,20 @@ class PeerLearningMatchController extends Controller
                 'peerLearningRequest',
                 fn (Builder $query) => $query->where('learner_id', $learnerUserId)
             )
-            ->whereIn('status', ['accepted', 'completed'])
+            ->where(function (Builder $query): void {
+                $query->whereIn('status', ['accepted', 'completed'])
+                    ->orWhere(function (Builder $query): void {
+                        $query->where('status', 'pending')
+                            ->whereHas(
+                                'mentorPost',
+                                fn (Builder $post) => $post->whereColumn(
+                                    'mentor_posts.arrangement_version',
+                                    '>',
+                                    'peer_learning_matches.confirmed_arrangement_version'
+                                )
+                            );
+                    });
+            })
             ->with([
                 'mentorPost',
                 'mentorProfile.user.studentProfile',
@@ -127,6 +144,8 @@ class PeerLearningMatchController extends Controller
                         : (int) $match->mentor_post_id,
                     'message' => $match->message,
                     'status' => $match->status,
+                    'requires_confirmation' => $match->requiresReconfirmation(),
+                    'arrangement_version' => $match->mentorPost?->arrangement_version,
                     'created_at' => $match->created_at?->toISOString(),
                     'mentor_post' => $match->mentorPost ? [
                         'id' => (int) $match->mentorPost->id,
@@ -150,6 +169,29 @@ class PeerLearningMatchController extends Controller
         ]);
     }
 
+    /**
+     * Learner acknowledges the mentor post's latest arrangement version.
+     */
+    public function confirmChanges(
+        ConfirmArrangementRequest $request,
+        PeerLearningMatch $match
+    ): JsonResponse {
+        $result = $this->arrangements->confirm(
+            $request->user(),
+            $match,
+            (int) $request->validated('arrangement_version')
+        );
+
+        $matched = $result['match']->load(['mentorPost', 'peerLearningRequest', 'mentorProfile.user']);
+
+        return (new PeerLearningMatchResource($matched))
+            ->additional([
+                'message' => 'Arrangement confirmed.',
+                'arrangement_version' => $result['version'],
+            ])
+            ->response();
+    }
+
     public function accept(Request $request, PeerLearningMatch $match): JsonResponse
     {
         $updated = $this->service->acceptForMentor(
@@ -171,6 +213,21 @@ class PeerLearningMatchController extends Controller
 
         return (new PeerLearningMatchResource($updated))
             ->additional(['message' => 'Mentor request rejected.'])
+            ->response();
+    }
+
+    /**
+     * Learner withdraws their own pending or accepted mentor request.
+     */
+    public function cancel(Request $request, PeerLearningMatch $match): JsonResponse
+    {
+        $updated = $this->service->cancelForLearner(
+            (int) $request->user()->getAuthIdentifier(),
+            $match
+        );
+
+        return (new PeerLearningMatchResource($updated))
+            ->additional(['message' => 'Mentor request cancelled.'])
             ->response();
     }
 }

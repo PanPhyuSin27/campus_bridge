@@ -547,9 +547,12 @@ class MentoringBookingTest extends TestCase
             'id' => $secondBooking->id,
             'status' => 'confirmed',
         ]);
+
+        // Cancelling ends this participant's commitment: the match is cancelled
+        // too, so its seat is released. The other participant is untouched.
         $this->assertDatabaseHas('peer_learning_matches', [
             'id' => $firstMatch->id,
-            'status' => 'accepted',
+            'status' => 'cancelled',
         ]);
         $this->assertDatabaseHas('peer_learning_matches', [
             'id' => $secondMatch->id,
@@ -561,15 +564,18 @@ class MentoringBookingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.location_or_link', null);
 
+        // The cancelled match can no longer be scheduled: a new mentoring request
+        // is required to continue.
         $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$firstMatch->id}/bookings/propose", [
             'match_ids' => [$firstMatch->id],
             'scheduled_at' => $this->date(11).'T10:00:00+06:30',
             'duration_minutes' => 60,
             'mode' => 'online',
-        ])->assertStatus(201);
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'invalid_match_selection');
 
         $this->assertSame(
-            1,
+            0,
             MentoringBooking::query()
                 ->where('peer_learning_match_id', $firstMatch->id)
                 ->where('status', 'pending')
@@ -1167,6 +1173,7 @@ class MentoringBookingTest extends TestCase
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->string('status')->default('draft');
             $table->unsignedSmallInteger('max_participants')->default(1);
+            $table->unsignedInteger('arrangement_version')->default(1);
             $table->timestamps();
         });
         Schema::create('availability', function (Blueprint $table): void {
@@ -1207,6 +1214,9 @@ class MentoringBookingTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
             $table->unique(['peer_learning_request_id', 'mentor_post_id'], 'uq_peer_learning_matches_request_post');
         });

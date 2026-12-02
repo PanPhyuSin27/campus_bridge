@@ -310,6 +310,15 @@ class MentoringBookingRepository implements MentoringBookingRepositoryInterface
         return PeerLearningMatch::query()
             ->where('mentor_post_id', $mentorPostId)
             ->where('status', 'accepted')
+            // A learner awaiting reconfirmation is not a scheduling candidate.
+            ->whereHas(
+                'mentorPost',
+                fn ($query) => $query->whereColumn(
+                    'mentor_posts.arrangement_version',
+                    '<=',
+                    'peer_learning_matches.confirmed_arrangement_version'
+                )
+            )
             ->whereDoesntHave(
                 'mentoringBookings',
                 fn ($query) => $query->whereIn('status', ['pending', 'confirmed'])
@@ -320,5 +329,63 @@ class MentoringBookingRepository implements MentoringBookingRepositoryInterface
                 'mentorProfile.user',
             ])
             ->get();
+    }
+
+    /**
+     * Confirmed bookings whose session has already ended, in bounded batches.
+     *
+     * The session-end predicate is applied in SQL rather than after the LIMIT.
+     * Filtering after the limit would let long-running sessions at the front of
+     * the id order permanently starve eligible bookings behind them.
+     *
+     * `scheduled_at` is stored as UTC wall-clock text, so
+     * `scheduled_at + duration_minutes` can be compared against the UTC instant
+     * entirely in the database.
+     *
+     * @return Collection<int, MentoringBooking>
+     */
+    public function confirmedBookingsEndedBefore(
+        CarbonImmutable $nowUtc,
+        int $limit = 100
+    ): Collection {
+        $driver = DB::connection()->getDriverName();
+
+        // Only the explicit UTC text is ever generated here; no user input is
+        // interpolated into the raw expression.
+        $now = $nowUtc->format('Y-m-d H:i:s');
+
+        $endExpr = $driver === 'sqlite'
+            ? "datetime(scheduled_at, '+' || duration_minutes || ' minutes')"
+            : 'DATE_ADD(scheduled_at, INTERVAL duration_minutes MINUTE)';
+
+        return $this->model
+            ->newQuery()
+            ->where('status', 'confirmed')
+            ->whereRaw($endExpr.' <= ?', [$now])
+            // Only rows whose match is still accepted can ever be completed.
+            // Leaving inconsistent confirmed/non-accepted rows in the candidate
+            // set would let them occupy a batch slot on every run and starve
+            // genuinely eligible bookings behind them.
+            ->whereHas(
+                'peerLearningMatch',
+                fn ($query) => $query->where('status', 'accepted')
+            )
+            ->orderBy('scheduled_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The instant a booking's session ends.
+     */
+    public function sessionHasEnded(MentoringBooking $booking, CarbonImmutable $nowUtc): bool
+    {
+        $start = CarbonImmutable::parse(
+            (string) $booking->getRawOriginal('scheduled_at'),
+            'UTC'
+        );
+
+        return $start->addMinutes((int) $booking->duration_minutes) <= $nowUtc;
     }
 }

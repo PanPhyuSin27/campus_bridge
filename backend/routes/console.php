@@ -9,3 +9,10 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('mentor-posts:pause-expired')->everyMinute();
+
+// Completes confirmed mentoring bookings once scheduled_at + duration has
+// elapsed. Runs every five minutes with a bounded batch; the command is
+// idempotent and safe to re-run or overlap.
+Schedule::command('mentoring-bookings:complete-elapsed')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();

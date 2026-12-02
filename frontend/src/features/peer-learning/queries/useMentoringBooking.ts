@@ -12,9 +12,13 @@ import {
   fetchAvailableMatches,
   fetchLearnerMatches,
   fetchMentorAcceptedMatches,
+  confirmArrangement,
+  cancelLearnerMatch,
 } from '../api/mentoringBooking.api'
 import { mentoringBookingQueryKeys } from './mentoringBookingQueryKeys'
 import { peerLearningQueryKeys } from './peerLearningQueryKeys'
+import { mentorQueryKeys } from '@/features/mentor/queries/mentorQueryKeys'
+import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/mentorDiscoveryQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
 import type { QueryClient } from '@tanstack/vue-query'
@@ -26,23 +30,49 @@ import type { QueryClient } from '@tanstack/vue-query'
  * keeps all of them consistent without per-hook guesswork.
  */
 async function invalidateBookingSurfaces(queryClient: QueryClient): Promise<void> {
+  // Every booking mutation changes both sides and the post's capacity, so the
+  // mentor post list, discovery surfaces and recommendations are refreshed too.
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: mentoringBookingQueryKeys.all }),
     queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
+    queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() }),
+    queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+    queryClient.invalidateQueries({ queryKey: mentorQueryKeys.profile() }),
+    queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all }),
   ])
 }
 
-export function useLearnerBookings() {
+/**
+ * Lightweight refresh for pages that show live Peer Learning state.
+ *
+ * Status also changes server-side (the scheduler completes elapsed sessions,
+ * and the other party may act in their own session), so a periodic refetch is
+ * the only reliable way for a second browser to converge. Vue Query still
+ * applies normal focus and reconnect refetching on top of this.
+ */
+const LIVE_REFRESH_INTERVAL_MS = 30_000
+
+function liveRefreshOptions(enabled: boolean) {
+  return {
+    refetchInterval: enabled ? LIVE_REFRESH_INTERVAL_MS : (false as const),
+    // Only poll while the page is actually visible.
+    refetchIntervalInBackground: false,
+  }
+}
+
+export function useLearnerBookings(options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: mentoringBookingQueryKeys.learner(),
     queryFn: fetchLearnerBookings,
+    ...liveRefreshOptions(options.live ?? true),
   })
 }
 
-export function useMentorBookings() {
+export function useMentorBookings(options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: mentoringBookingQueryKeys.mentor(),
     queryFn: fetchMentorBookings,
+    ...liveRefreshOptions(options.live ?? true),
   })
 }
 
@@ -67,20 +97,66 @@ export function useAvailableMatches(
     queryKey: computed(() => mentoringBookingQueryKeys.availableMatches(id.value)),
     queryFn: () => fetchAvailableMatches(id.value as number),
     enabled: computed(() => id.value !== null),
+    // The scheduling dialog stays open while the mentor picks learners, so the
+    // candidate list must keep converging with server-side changes made in
+    // another session.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   })
 }
 
-export function useLearnerMatches() {
+export function useLearnerMatches(options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: mentoringBookingQueryKeys.learnerMatches(),
     queryFn: fetchLearnerMatches,
+    ...liveRefreshOptions(options.live ?? true),
   })
 }
 
-export function useMentorAcceptedMatches() {
+export function useMentorAcceptedMatches(options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: mentoringBookingQueryKeys.mentorAcceptedMatches(),
     queryFn: fetchMentorAcceptedMatches,
+    ...liveRefreshOptions(options.live ?? true),
+  })
+}
+
+export function useConfirmArrangement() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+
+  return useMutation({
+    mutationFn: ({ matchId, version }: { matchId: number; version: number }) =>
+      confirmArrangement(matchId, version),
+    onSuccess: async () => {
+      // Confirming changes scheduling eligibility and the mentor's view too.
+      await invalidateBookingSurfaces(queryClient)
+      toast.success('Updated arrangements confirmed.')
+    },
+    onError: (error: Error) => {
+      toast.error(getPeerLearningApiErrorMessage(error, 'confirm the updated arrangements'))
+    },
+  })
+}
+
+/**
+ * Withdraws a pending or accepted mentor request. The backend also ends any
+ * active booking on that match, so every booking surface is refreshed.
+ */
+export function useCancelLearnerMatch() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+
+  return useMutation({
+    mutationFn: (matchId: number) => cancelLearnerMatch(matchId),
+    onSuccess: async () => {
+      await invalidateBookingSurfaces(queryClient)
+      await queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() })
+      toast.success('Mentor request cancelled.')
+    },
+    onError: (error: Error) => {
+      toast.error(getPeerLearningApiErrorMessage(error, 'cancel the mentor request'))
+    },
   })
 }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Mentor;
 
+use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -64,7 +65,23 @@ class MentorPostOwnerResource extends JsonResource
                     : null
             ),
             'campus_location_id' => $this->campus_location_id,
+            // The edit form uses this to lock topic selection without blocking
+            // availability, title, description, mode or meeting edits.
+            'topic_change_locked' => (bool) (
+                $this->has_active_topic_commitments
+                ?? $this->hasActiveTopicCommitments()
+            ),
+            // Availability can only be edited while no proposed or confirmed
+            // booking exists. Meeting details stay editable regardless.
+            'availability_change_locked' => (bool) (
+                $this->has_active_bookings
+                ?? $this->hasActiveBookings()
+            ),
             'status' => $this->status,
+            // Authoritative archive gate for the owner UI. The server re-checks
+            // the same counts under the post lock before archiving, so this is
+            // only an explanation aid, never the enforcement point.
+            'archive_blockers' => $this->archiveBlockers(),
             'availability_expired' => in_array($this->status, ['draft', 'published', 'paused'], true)
                 && $this->relationLoaded('availabilities')
                 && AvailabilityWindow::hasCompleteSlot($this->availabilities)
@@ -91,5 +108,46 @@ class MentorPostOwnerResource extends JsonResource
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
+    }
+
+    /**
+     * Pending/accepted matches and pending/confirmed bookings that make an
+     * archive unsafe. History alone never blocks it.
+     *
+     * @return array{pending_matches: int, accepted_matches: int, pending_bookings: int, confirmed_bookings: int, total: int}
+     */
+    private function archiveBlockers(): array
+    {
+        // Already archived posts have nothing left to decide.
+        if ($this->status === 'archived') {
+            return [
+                'pending_matches' => 0,
+                'accepted_matches' => 0,
+                'pending_bookings' => 0,
+                'confirmed_bookings' => 0,
+                'total' => 0,
+            ];
+        }
+
+        // The owner list and single-post endpoints eager-load these counts, so
+        // rendering a page of posts costs no extra queries. The fallback covers
+        // models loaded another way (for example immediately after a write).
+        // `getAttributes()` is used because the attribute bag is protected and
+        // `$this->attributes` would resolve to a (missing) model attribute.
+        $attributes = $this->resource->getAttributes();
+
+        if (array_key_exists('unresolved_pending_matches_count', $attributes)) {
+            $counts = [
+                'pending_matches' => (int) ($this->unresolved_pending_matches_count ?? 0),
+                'accepted_matches' => (int) ($this->unresolved_accepted_matches_count ?? 0),
+                'pending_bookings' => (int) ($this->unresolved_pending_bookings_count ?? 0),
+                'confirmed_bookings' => (int) ($this->unresolved_confirmed_bookings_count ?? 0),
+            ];
+        } else {
+            $counts = app(MentorPostRepositoryInterface::class)
+                ->unresolvedCommitments((int) $this->id);
+        }
+
+        return array_merge($counts, ['total' => array_sum($counts)]);
     }
 }

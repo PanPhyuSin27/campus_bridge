@@ -84,7 +84,7 @@
                 :disabled="isPending"
                 @click="onReject(booking.id)"
               >
-                Decline
+                Decline Session
               </BaseButton>
             </template>
 
@@ -95,7 +95,7 @@
               :disabled="isPending"
               @click="onCancel(booking.id)"
             >
-              Cancel
+              Cancel Booking
             </BaseButton>
 
             <a
@@ -124,6 +124,18 @@
         </li>
       </ul>
     </BaseCard>
+
+    <ConfirmDialog
+      :open="confirmDialogOpen"
+      :title="confirmDialogTitle"
+      :message="confirmDialogMessage"
+      :confirm-label="confirmDialogConfirmLabel"
+      :cancel-label="confirmDialogCancelLabel"
+      confirm-variant="danger"
+      :busy="isPending"
+      @confirm="onConfirmDialog"
+      @cancel="onCancelDialog"
+    />
   </section>
 </template>
 
@@ -139,6 +151,7 @@ import {
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import {
   useLearnerBookings,
@@ -156,6 +169,29 @@ const reject = useRejectBooking()
 const cancel = useCancelBooking()
 
 const pendingId = ref<number | null>(null)
+
+/** Which confirmation the learner is currently answering, if any. */
+const pendingAction = ref<{ id: number; action: 'reject' | 'cancel' } | null>(null)
+
+const confirmDialogOpen = computed(() => pendingAction.value !== null)
+const confirmDialogIsCancel = computed(() => pendingAction.value?.action === 'cancel')
+const confirmDialogTitle = computed(() => (
+  confirmDialogIsCancel.value ? 'Cancel Mentoring Booking?' : 'Decline Proposed Session?'
+))
+const confirmDialogMessage = computed(() => (
+  confirmDialogIsCancel.value
+    ? 'This will cancel the mentoring booking and its associated request. '
+      + 'Neither party will be able to reschedule it. '
+      + 'Other participants\' bookings will not be affected.'
+    : 'Your mentoring request will remain accepted. '
+      + 'Your mentor can propose another session time.'
+))
+const confirmDialogConfirmLabel = computed(() => (
+  confirmDialogIsCancel.value ? 'Cancel Booking' : 'Decline Session'
+))
+const confirmDialogCancelLabel = computed(() => (
+  confirmDialogIsCancel.value ? 'Keep Booking' : 'Go Back'
+))
 
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
@@ -208,13 +244,42 @@ function runMutation(
   action: 'confirm' | 'reject' | 'cancel',
 ) {
   if (pendingId.value !== null) return
+
+  // Confirming needs no confirmation step. Declining and cancelling do, and
+  // their dialog is only shown here; the mutation runs from onConfirm.
+  if (action !== 'confirm') {
+    pendingAction.value = { id, action }
+    return
+  }
+
   pendingId.value = id
-  const mutation = action === 'confirm' ? confirm : action === 'reject' ? reject : cancel
-  mutation.mutate(id, {
+  confirm.mutate(id, {
     onSettled: () => {
       pendingId.value = null
     },
   })
+}
+
+/** Dialog confirmed: perform the mutation. Dismissal never reaches here. */
+function onConfirmDialog() {
+  const action = pendingAction.value
+  if (action === null || pendingId.value !== null) return
+
+  pendingAction.value = null
+  pendingId.value = action.id
+
+  const mutation = action.action === 'reject' ? reject : cancel
+  mutation.mutate(action.id, {
+    onSettled: () => {
+      pendingId.value = null
+    },
+  })
+}
+
+/** Dialog dismissed: no mutation is performed. */
+function onCancelDialog() {
+  if (pendingId.value !== null) return
+  pendingAction.value = null
 }
 
 function onConfirm(id: number) {

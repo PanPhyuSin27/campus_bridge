@@ -7,6 +7,17 @@ import type {
   LearnerMatch,
 } from '../interfaces/mentoringBooking.interface'
 
+export async function confirmArrangement(
+  matchId: number,
+  arrangementVersion: number,
+): Promise<LearnerMatch> {
+  const response = await http.post<LaravelResourceResponse<LearnerMatch>>(
+    `/peer-learning/matches/${matchId}/confirm-changes`,
+    { arrangement_version: arrangementVersion },
+  )
+  return response.data.data
+}
+
 export async function proposeMentoringSession(
   matchId: number,
   payload: ProposeSessionPayload,
@@ -98,6 +109,14 @@ export async function fetchAvailableMatches(
 export async function fetchLearnerMatches(): Promise<LearnerMatch[]> {
   const response = await http.get<{ data: LearnerMatch[] }>(
     '/peer-learning/my-matches',
+  )
+
+  return response.data.data
+}
+
+export async function cancelLearnerMatch(matchId: number): Promise<LearnerMatch> {
+  const response = await http.post<LaravelResourceResponse<LearnerMatch>>(
+    `/peer-learning/matches/${matchId}/cancel`,
   )
 
   return response.data.data

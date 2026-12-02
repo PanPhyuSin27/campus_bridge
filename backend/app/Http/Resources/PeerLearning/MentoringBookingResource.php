@@ -2,14 +2,12 @@
 
 namespace App\Http\Resources\PeerLearning;
 
-use App\Models\MentoringBooking;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class MentoringBookingResource extends JsonResource
 {
     /**
-     * @param  Request  $request
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -35,6 +33,10 @@ class MentoringBookingResource extends JsonResource
                 'id' => (int) $match->mentorPost->id,
                 'title' => $match->mentorPost->title,
                 'teaching_mode' => $match->mentorPost->teaching_mode,
+                // A confirmed booking stays valid when its post is paused or
+                // archived, so its lifecycle is exposed without implying the
+                // booking itself changed.
+                'status' => $match->mentorPost->status,
             ] : null,
             'learner' => $isMentor && $match->peerLearningRequest?->learner ? [
                 'id' => (int) $match->peerLearningRequest->learner->id,

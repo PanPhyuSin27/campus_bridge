@@ -582,7 +582,7 @@ class RequestMentorTest extends TestCase
         $this->sendRequest($learner, $candidateRequest, $candidatePost)->assertCreated();
     }
 
-    public function test_blocks_availability_changes_while_a_post_has_active_matches(): void
+    public function test_availability_changes_are_allowed_with_active_matches_and_bump_the_version(): void
     {
         [$mentor, $profile] = $this->mentor();
         $post = $this->publishedPost($profile);
@@ -591,6 +591,8 @@ class RequestMentorTest extends TestCase
         $request = $this->learningRequest($learner);
         $this->sendRequest($learner, $request, $post)->assertCreated();
 
+        // Checkpoint C: with a live pending match the mentor may still change the
+        // window; the learner is asked to reconfirm instead of being locked out.
         $this->actingAs($mentor, 'sanctum')
             ->patchJson(self::POSTS_ENDPOINT.'/'.$post->id, [
                 'availability_slots' => [[
@@ -601,26 +603,34 @@ class RequestMentorTest extends TestCase
                     'end_time' => '13:00',
                 ]],
             ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['availability_slots']);
+            ->assertOk();
 
+        // A cosmetic edit never bumps the version.
         $this->actingAs($mentor, 'sanctum')
             ->patchJson(self::POSTS_ENDPOINT.'/'.$post->id, [
                 'title' => 'Updated title',
             ])
             ->assertOk();
 
+        // Re-sending the same window is not a change either.
         $this->actingAs($mentor, 'sanctum')
             ->patchJson(self::POSTS_ENDPOINT.'/'.$post->id, [
                 'availability_slots' => [[
                     'id' => $slot->id,
                     'start_date' => $this->date(10),
                     'end_date' => $this->date(20),
-                    'start_time' => '10:00',
-                    'end_time' => '11:00',
+                    'start_time' => '12:00',
+                    'end_time' => '13:00',
                 ]],
             ])
             ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')
+                ->where('id', $post->id)
+                ->value('arrangement_version')
+        );
 
         PeerLearningMatch::query()->update(['status' => 'cancelled']);
 
@@ -630,8 +640,8 @@ class RequestMentorTest extends TestCase
                     'id' => $slot->id,
                     'start_date' => $this->date(10),
                     'end_date' => $this->date(20),
-                    'start_time' => '12:00',
-                    'end_time' => '13:00',
+                    'start_time' => '14:00',
+                    'end_time' => '15:00',
                 ]],
             ])
             ->assertOk();
@@ -742,6 +752,91 @@ class RequestMentorTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $ownedMatch->id)
             ->assertJsonPath('data.0.peer_learning_request.learner.id', $request->learner_id);
+    }
+
+    public function test_learner_facing_status_is_pending_until_a_mentor_accepts(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $request = $this->learningRequest($learner);
+
+        $this->sendRequest($learner, $request, $post)->assertCreated();
+
+        // My Learning Requests: the parent request is still open.
+        $this->actingAs($learner, 'sanctum')
+            ->getJson(self::REQUESTS_ENDPOINT.'/'.$request->id)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'open');
+
+        // Matched Mentors: nothing is accepted yet.
+        $this->actingAs($learner, 'sanctum')
+            ->getJson('/api/v1/peer-learning/my-matches')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Mentor's own inbox reports the match as pending, not accepted.
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/peer-learning/incoming-requests')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'pending');
+    }
+
+    public function test_direct_request_also_starts_pending_and_is_not_listed_as_accepted(): void
+    {
+        [, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+
+        $response = $this->actingAs($learner, 'sanctum')
+            ->postJson('/api/v1/mentors/posts/'.$post->id.'/requests', [
+                'message' => 'Can you mentor me?',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.mentor_post_id', $post->id);
+
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'learner_id' => $learner->id,
+            'source' => 'direct',
+            'status' => 'open',
+        ]);
+
+        // The direct request's internal anchor must never be surfaced as an
+        // accepted match to the learner.
+        $this->actingAs($learner, 'sanctum')
+            ->getJson('/api/v1/peer-learning/my-matches')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_learner_status_becomes_accepted_only_after_the_mentor_accepts(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $request = $this->learningRequest($learner);
+
+        $this->sendRequest($learner, $request, $post)->assertCreated();
+        $match = PeerLearningMatch::query()->firstOrFail();
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$match->id.'/accept')
+            ->assertOk();
+
+        $this->actingAs($learner, 'sanctum')
+            ->getJson('/api/v1/peer-learning/my-matches')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'accepted')
+            ->assertJsonPath('data.0.awaiting_scheduling', true)
+            ->assertJsonPath('data.0.booking', null);
+
+        // Accepting a match is not the same as confirming a booking.
+        $this->assertDatabaseCount('mentoring_bookings', 0);
     }
 
     private function sendRequest(
@@ -946,6 +1041,13 @@ class RequestMentorTest extends TestCase
             $table->softDeletes();
         });
 
+        Schema::create('student_profiles', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->unique();
+            $table->string('avatar_url')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('mentor_profiles', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id')->unique();
@@ -998,6 +1100,7 @@ class RequestMentorTest extends TestCase
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->string('status')->default('draft');
             $table->unsignedSmallInteger('max_participants')->default(1);
+            $table->unsignedInteger('arrangement_version')->default(1);
             $table->timestamps();
         });
 
@@ -1048,6 +1151,9 @@ class RequestMentorTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
             $table->unique(
                 ['peer_learning_request_id', 'mentor_post_id'],
