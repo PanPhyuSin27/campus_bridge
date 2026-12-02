@@ -379,7 +379,132 @@ class MentorPostTest extends TestCase
         );
     }
 
-    public function test_referenced_availability_slots_cannot_be_changed_or_removed(): void
+    public function test_referenced_availability_slot_can_be_changed_and_its_window_is_detached(): void
+    {
+        $student = $this->student();
+        $profile = $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10), $this->slot(20)],
+        ]);
+        $slots = $post->availabilities()->orderBy('id')->get();
+        $referenced = $slots->first();
+        $unreferenced = $slots->last();
+
+        $requestId = DB::table('peer_learning_requests')->insertGetId([
+            'learner_id' => $student->id,
+            'availability_id' => $referenced->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Checkpoint C: the window may move; learners reconfirm rather than the
+        // mentor being locked out of editing forever.
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $referenced->id], $this->slot(10, '14:00', '15:00')),
+                    array_merge(['id' => $unreferenced->id], $this->slot(20)),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+        $this->assertSame(
+            '14:00',
+            substr((string) DB::table('availability')->where('id', $referenced->id)->value('start_time'), 0, 5)
+        );
+
+        // The pre-edit window survives as a detached copy the request now points at.
+        $history = DB::table('availability')
+            ->where('mentor_profile_id', $profile->id)
+            ->whereNull('mentor_post_id')
+            ->first();
+
+        $this->assertNotNull($history);
+        $this->assertSame(
+            '15:00',
+            substr((string) $history->start_time, 0, 5)
+        );
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $requestId,
+            'availability_id' => $history->id,
+        ]);
+
+        // The live row is no longer referenced, so it can be removed without
+        // erasing the history row that holds the original window.
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'availability_slots' => [
+                array_merge(['id' => $unreferenced->id], $this->slot(20)),
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('availability', ['id' => $referenced->id]);
+        $this->assertDatabaseHas('availability', ['id' => $history->id, 'mentor_post_id' => null]);
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $requestId,
+            'availability_id' => $history->id,
+        ]);
+    }
+
+    public function test_referenced_availability_slot_cannot_be_removed_without_changing_it(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $post = $this->createPost($mentor, [
+            'availability_slots' => [$this->slot(10), $this->slot(20)],
+        ]);
+        $slots = $post->availabilities()->orderBy('id')->get();
+        $referenced = $slots->first();
+        $unreferenced = $slots->last();
+
+        $learner = $this->student();
+        $requestId = $this->requestReferencing($learner, $referenced, 'cancelled');
+
+        // Removing without first detaching the window would silently null the
+        // historical reference, so it stays refused.
+        $response = $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'availability_slots' => [
+                array_merge(['id' => $unreferenced->id], $this->slot(20)),
+            ],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->assertStringContainsString(
+            'cannot be removed',
+            implode(' ', (array) $response->json('errors')['availability_slots'])
+        );
+
+        $this->assertDatabaseHas('availability', ['id' => $referenced->id]);
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $requestId,
+            'availability_id' => $referenced->id,
+        ]);
+    }
+
+    public function test_unreferenced_slot_can_still_be_removed(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $post = $this->createPost($mentor, [
+            'availability_slots' => [$this->slot(10), $this->slot(20)],
+        ]);
+        $slots = $post->availabilities()->orderBy('id')->get();
+
+        $this->actingAs($mentor, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slots->first()->id], $this->slot(10)),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseMissing('availability', ['id' => $slots->last()->id]);
+    }
+
+    public function test_historical_cancelled_and_rejected_matches_do_not_block_new_slot_additions(): void
     {
         $student = $this->student();
         $this->profileFor($student);
@@ -388,12 +513,77 @@ class MentorPostTest extends TestCase
         ]);
         $slot = $post->availabilities()->firstOrFail();
 
-        DB::table('peer_learning_requests')->insert([
-            'learner_id' => $student->id,
-            'availability_id' => $slot->id,
-            'created_at' => now(),
-            'updated_at' => now(),
+        $cancelled = $this->requestReferencing($student, $slot, 'cancelled');
+        $rejected = $this->requestReferencing($student, $slot, 'rejected');
+
+        // Historical requests must not freeze the post: the mentor can still add
+        // a fresh window and keep working.
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'title' => 'Edited after cancellation',
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10)),
+                    $this->slot(25),
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Edited after cancellation')
+            ->assertJsonCount(2, 'data.availability_slots');
+
+        // History is preserved: the requests and their matches still exist and
+        // still point at the original slot.
+        $this->assertDatabaseHas('peer_learning_requests', ['id' => $cancelled, 'availability_id' => $slot->id]);
+        $this->assertDatabaseHas('peer_learning_requests', ['id' => $rejected, 'availability_id' => $slot->id]);
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'peer_learning_request_id' => $cancelled,
+            'status' => 'cancelled',
         ]);
+        $this->assertDatabaseHas('peer_learning_matches', [
+            'peer_learning_request_id' => $rejected,
+            'status' => 'rejected',
+        ]);
+    }
+
+    public function test_pending_match_no_longer_blocks_slot_edits_but_requires_reconfirmation(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, 'pending');
+
+        // Checkpoint C: the mentor may move the window; the learner reconfirms.
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            '14:00',
+            substr((string) DB::table('availability')->where('id', $slot->id)->value('start_time'), 0, 5)
+        );
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_accepted_match_no_longer_blocks_slot_edits_but_requires_reconfirmation(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, 'accepted');
 
         $this->actingAs($student, 'sanctum')
             ->patchJson(self::ENDPOINT.'/'.$post->id, [
@@ -401,11 +591,175 @@ class MentorPostTest extends TestCase
                     array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
                 ],
             ])
-            ->assertUnprocessable();
+            ->assertOk();
 
-        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
-            'availability_slots' => [],
-        ])->assertUnprocessable();
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_mixed_history_and_active_reference_allows_the_edit_and_bumps_once(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $post = $this->createPost($mentor, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($this->student(), $slot, 'cancelled');
+        $this->requestReferencing($this->student(), $slot, 'rejected');
+        $this->requestReferencing($this->student(), $slot, 'accepted');
+
+        $this->actingAs($mentor, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_an_active_match_whose_parent_is_terminal_still_bumps_the_version(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $post = $this->createPost($mentor, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $requestId = $this->requestReferencing($this->student(), $slot, 'accepted');
+
+        // Inconsistent legacy state: parent terminal while its match is still
+        // accepted. The edit is allowed, and the version must still move so the
+        // live learner is asked to reconfirm.
+        DB::table('peer_learning_requests')->where('id', $requestId)->update(['status' => 'closed']);
+
+        $this->actingAs($mentor, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_active_match_on_same_slot_bumps_the_version_once(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, 'cancelled');
+        $this->requestReferencing($student, $slot, 'accepted');
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_request_without_a_match_no_longer_blocks_slot_edits(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, null);
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10, '14:00', '15:00')),
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            2,
+            (int) DB::table('mentor_posts')->where('id', $post->id)->value('arrangement_version')
+        );
+    }
+
+    public function test_request_whose_only_match_was_cancelled_can_still_add_a_new_slot(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, 'cancelled');
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $slot->id], $this->slot(10)),
+                    $this->slot(25),
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonCount(2, 'data.availability_slots');
+    }
+
+    /**
+     * Creates a learning request pointing at a real availability row and,
+     * optionally, a match for it with the given status.
+     */
+    private function requestReferencing(
+        User $learner,
+        Availability $slot,
+        ?string $matchStatus
+    ): int {
+        $requestId = DB::table('peer_learning_requests')->insertGetId([
+            'learner_id' => $learner->id,
+            'availability_id' => $slot->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        if ($matchStatus === null) {
+            return $requestId;
+        }
+
+        DB::table('peer_learning_matches')->insert([
+            'peer_learning_request_id' => $requestId,
+            'mentor_profile_id' => $slot->mentor_profile_id,
+            'mentor_post_id' => $slot->mentor_post_id,
+            'message' => null,
+            'status' => $matchStatus,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $requestId;
     }
 
     public function test_status_transitions_and_archived_terminal_state(): void
@@ -933,6 +1287,204 @@ class MentorPostTest extends TestCase
         ]);
     }
 
+    public function test_expired_published_post_reports_an_actionable_error_and_can_be_repaired(): void
+    {
+        $now = CarbonImmutable::parse('2026-03-10 12:00:00', 'Asia/Yangon');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
+
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$post->id.'/publish')
+            ->assertOk();
+
+        // Availability lapses while the post stays published.
+        $this->setAvailability($post, '2026-03-01', '2026-03-02', '09:00', '10:00');
+
+        // The published-post invariant is preserved, but the message now tells
+        // the mentor exactly what has to change.
+        $response = $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'title' => 'Title only edit',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots']);
+
+        $this->assertStringContainsString(
+            'at least one availability slot that ends in the future',
+            (string) $response->json('errors.availability_slots.0')
+        );
+
+        // Nothing was saved: the title and the publication lifecycle are intact.
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+            'status' => 'published',
+        ]);
+
+        // Supplying valid future availability repairs the post without any
+        // automatic pausing or status change.
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, [
+            'title' => 'Repaired title',
+            'availability_slots' => [
+                array_merge(['id' => $slot->id], $this->slot(10, '13:00', '14:00')),
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.title', 'Repaired title')
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.availability_expired', false);
+
+        $this->assertDatabaseHas('availability', [
+            'id' => $slot->id,
+            'mentor_post_id' => $post->id,
+        ]);
+    }
+
+    public function test_expired_draft_post_still_accepts_title_only_edits(): void
+    {
+        $now = CarbonImmutable::parse('2026-03-10 12:00:00', 'Asia/Yangon');
+        Carbon::setTestNow($now);
+        CarbonImmutable::setTestNow($now);
+
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $this->setAvailability($post, '2026-03-01', '2026-03-02', '09:00', '10:00');
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, ['title' => 'Draft title edit'])
+            ->assertOk()
+            ->assertJsonPath('data.title', 'Draft title edit')
+            ->assertJsonPath('data.status', 'draft');
+    }
+
+    public function test_capacity_cannot_drop_below_accepted_participants(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'max_participants' => 3,
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($this->student(), $slot, 'accepted');
+        $this->requestReferencing($this->student(), $slot, 'accepted');
+
+        // Two learners occupy two seats, so capacity 1 would strand one of them.
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, ['max_participants' => 1])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['max_participants']);
+
+        // At the occupied count it is still allowed.
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, ['max_participants' => 2])
+            ->assertOk()
+            ->assertJsonPath('data.max_participants', 2);
+    }
+
+    public function test_cancelled_history_does_not_count_towards_occupied_capacity(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'max_participants' => 2,
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+
+        $this->requestReferencing($student, $slot, 'cancelled');
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, ['max_participants' => 1])
+            ->assertOk()
+            ->assertJsonPath('data.max_participants', 1);
+    }
+
+    public function test_unauthenticated_and_non_owner_edits_of_released_slots_are_still_denied(): void
+    {
+        $owner = $this->student();
+        $this->profileFor($owner);
+        $post = $this->createPost($owner, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+        $this->requestReferencing($owner, $slot, 'cancelled');
+
+        $intruder = $this->student();
+        $this->profileFor($intruder);
+
+        $this->actingAs($intruder, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, ['title' => 'Hijacked'])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+        ]);
+    }
+
+    public function test_archived_post_stays_uneditable_even_with_only_cancelled_history(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10)],
+        ]);
+        $slot = $post->availabilities()->firstOrFail();
+        $this->requestReferencing($student, $slot, 'cancelled');
+
+        $this->actingAs($student, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$post->id.'/archive')
+            ->assertOk();
+
+        $this->patchJson(self::ENDPOINT.'/'.$post->id, ['title' => 'Archived edit'])
+            ->assertConflict();
+
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+            'status' => 'archived',
+        ]);
+    }
+
+    public function test_slot_replacement_preserves_request_and_booking_history(): void
+    {
+        $student = $this->student();
+        $this->profileFor($student);
+        $post = $this->createPost($student, [
+            'availability_slots' => [$this->slot(10), $this->slot(20)],
+        ]);
+        $slots = $post->availabilities()->orderBy('id')->get();
+        $referenced = $slots->first();
+        $removable = $slots->last();
+
+        $requestId = $this->requestReferencing($student, $referenced, 'cancelled');
+
+        $this->actingAs($student, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$post->id, [
+                'availability_slots' => [
+                    array_merge(['id' => $referenced->id], $this->slot(10)),
+                ],
+            ])
+            ->assertOk();
+
+        // The referenced slot row is retained (history keeps pointing at it) and
+        // the unreferenced one is removed as normal.
+        $this->assertDatabaseHas('availability', ['id' => $referenced->id]);
+        $this->assertDatabaseMissing('availability', ['id' => $removable->id]);
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $requestId,
+            'availability_id' => $referenced->id,
+        ]);
+    }
+
     private function student(array $attributes = []): User
     {
         return User::factory()->create(array_merge([
@@ -1136,6 +1688,8 @@ class MentorPostTest extends TestCase
                 ->nullable()
                 ->constrained('availability')
                 ->nullOnDelete();
+            $table->string('status')->default('open');
+            $table->string('source')->default('feed');
             $table->timestamps();
         });
 
@@ -1150,6 +1704,9 @@ class MentorPostTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
         });
 
@@ -1164,6 +1721,8 @@ class MentorPostTest extends TestCase
         $addMaxParticipants = require database_path(
             'migrations/2026_11_18_000001_add_max_participants_to_mentor_posts_table.php'
         );
+        $addArrangementVersion = require database_path('migrations/2026_12_01_000001_add_arrangement_version_to_mentor_posts_table.php');
+        $addArrangementVersion->up();
         $addMaxParticipants->up();
 
         $createMentorPostTopics = require database_path(

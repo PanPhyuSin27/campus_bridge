@@ -70,6 +70,12 @@ a {
   margin-left: var(--sidebar-width);
 }
 
+@media (min-width: 761px) and (max-width: 1100px) and (hover: hover) {
+  .shell {
+    margin-left: 72px;
+  }
+}
+
 .content {
   max-width: 1510px;
   margin: 0 auto;

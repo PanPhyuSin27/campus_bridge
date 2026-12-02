@@ -32,6 +32,19 @@ class IndexMentorDiscoveryRequest extends FormRequest
                 'integer',
                 'exists:custom_topics,id',
             ],
+            'topic_type' => ['sometimes', 'nullable', 'in:official,custom'],
+            'academic_year_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:academic_years,id',
+            ],
+            'year_level_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:year_levels,id',
+            ],
             'teaching_mode' => [
                 'sometimes',
                 'nullable',

@@ -13,9 +13,49 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'mentor_post_id',
     'message',
     'status',
+    'confirmed_arrangement_version',
+    'confirmed_arrangement_snapshot',
+    'arrangement_confirmed_at',
 ])]
 class PeerLearningMatch extends Model
 {
+    /**
+     * Match statuses that still depend on the arrangement they were matched
+     * against, and therefore can require reconfirmation.
+     *
+     * @var array<int, string>
+     */
+    public const CONFIRMABLE_STATUSES = ['pending', 'accepted'];
+
+    protected function casts(): array
+    {
+        return [
+            'confirmed_arrangement_version' => 'integer',
+            'confirmed_arrangement_snapshot' => 'array',
+            'arrangement_confirmed_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * True when the learner has not yet acknowledged the post's current
+     * arrangement. Confirmation state is deliberately separate from `status`:
+     * a match stays pending or accepted while awaiting reconfirmation.
+     */
+    public function requiresReconfirmation(): bool
+    {
+        if (! in_array($this->status, self::CONFIRMABLE_STATUSES, true)) {
+            return false;
+        }
+
+        $post = $this->mentorPost;
+
+        if ($post === null) {
+            return false;
+        }
+
+        return (int) $this->confirmed_arrangement_version < (int) $post->arrangement_version;
+    }
+
     /**
      * Match statuses that occupy a mentor post's participant capacity.
      *

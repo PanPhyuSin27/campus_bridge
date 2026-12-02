@@ -2,7 +2,9 @@
 
 namespace App\Services\Mentor;
 
+use App\Exceptions\ApiException;
 use App\Models\MentorPost;
+use App\Models\PeerLearningMatch;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\PeerLearning\MentorMatchRules;
@@ -32,11 +34,11 @@ class MentorPostService
         protected MentorMatchRules $rules
     ) {}
 
-    public function listForUser(int $userId): Collection
+    public function listForUser(int $userId, array $filters = []): Collection
     {
         $profile = $this->repository->findProfileForUser($userId);
 
-        return $this->repository->listForProfile($profile->id);
+        return $this->repository->listForProfile($profile->id, $filters);
     }
 
     public function createForUser(int $userId, array $data): MentorPost
@@ -81,6 +83,15 @@ class MentorPostService
             $this->ensureEditable($post);
             $profile = $this->repository->findProfileForUser($userId, true);
 
+            // Capture the arrangement the learners currently rely on BEFORE any
+            // mutation. `load()` will NOT refresh an already-loaded relation, so
+            // the availabilities are read fresh from the database here; without
+            // that, both snapshots would compare stale data and a real change
+            // could be mistaken for a cosmetic one.
+            $before = MentorPostArrangement::snapshot(
+                $post->setRelation('availabilities', $post->availabilities()->get())
+            );
+
             // findOwnedPostForUpdate() already holds the post row lock, so the
             // occupied count read here is current committed state.
             $this->ensureCapacityNotBelowOccupied(
@@ -92,32 +103,66 @@ class MentorPostService
             $slotsWereProvided = array_key_exists('availability_slots', $data);
             $slots = $data['availability_slots'] ?? [];
             unset($data['availability_slots']);
+
+            // Topic fields are optional on update. The edit form re-sends the
+            // current selection, so the presence of these keys must not itself
+            // count as a change: compare normalised topic signatures instead.
             $topicsWereProvided = array_key_exists('custom_topic_ids', $data);
-            $topicIds = $topicsWereProvided
+            $providedTopicIds = $topicsWereProvided
                 ? $this->normalizeTopicIds($data['custom_topic_ids'])
                 : [];
             unset($data['custom_topic_ids']);
             $legacyWasProvided = array_key_exists('custom_topic_id', $data);
+
             $effectiveSubjectId = array_key_exists('subject_offering_id', $data)
-                ? $data['subject_offering_id']
-                : $post->subject_offering_id;
-            $clearsTopics = $topicsWereProvided
-                || (
-                    $effectiveSubjectId !== null
-                    && $legacyWasProvided
-                    && $data['custom_topic_id'] === null
-                );
+                ? $this->normalizeNullableId($data['subject_offering_id'])
+                : $this->normalizeNullableId($post->subject_offering_id);
+            $currentCustomTopicIds = $this->persistedCustomTopicIds($post);
 
             if ($topicsWereProvided) {
-                $data['custom_topic_id'] = $topicIds[0] ?? null;
-            } elseif ($effectiveSubjectId !== null && $legacyWasProvided) {
-                $data['custom_topic_id'] = null;
+                $effectiveCustomTopicIds = $providedTopicIds;
+            } elseif ($legacyWasProvided) {
+                $effectiveCustomTopicIds = $data['custom_topic_id'] === null
+                    ? []
+                    : [(int) $data['custom_topic_id']];
+            } else {
+                $effectiveCustomTopicIds = $currentCustomTopicIds;
+            }
+
+            $topicFieldsProvided = $topicsWereProvided || $legacyWasProvided;
+            $customTopicIdsToSync = $effectiveSubjectId !== null
+                ? []
+                : $effectiveCustomTopicIds;
+
+            $topicChanged = $this->topicSignature(
+                $effectiveSubjectId,
+                $customTopicIdsToSync
+            ) !== $this->topicSignature(
+                $this->normalizeNullableId($post->subject_offering_id),
+                $currentCustomTopicIds
+            );
+
+            // A topic change invalidates every existing match: the learners asked
+            // for a different subject. Block it while commitments are live rather
+            // than silently re-pointing them at new material.
+            if ($topicChanged && $this->hasActiveCommitments($post)) {
+                throw ValidationException::withMessages([
+                    'subject_offering_id' => 'The topic cannot be changed while this post has pending or accepted learners. '
+                        .'Create a new mentor post instead.',
+                ]);
+            }
+
+            if ($topicFieldsProvided) {
+                $data['custom_topic_id'] = $this->primaryCustomTopicId(
+                    $post,
+                    $customTopicIdsToSync
+                );
             }
 
             $this->repository->update($post, $data);
 
-            if ($clearsTopics) {
-                $this->repository->syncCustomTopics($post, $topicIds);
+            if ($topicFieldsProvided) {
+                $this->repository->syncCustomTopics($post, $customTopicIdsToSync);
             }
 
             if ($slotsWereProvided) {
@@ -136,8 +181,35 @@ class MentorPostService
                 $this->ensurePublishable($post, $profile->is_active);
             }
 
+            // Compare the normalised arrangements. A cosmetic save (title,
+            // description, capacity) or a reordered-but-equivalent slot set
+            // produces no changed fields and must not bump the version.
+            $after = MentorPostArrangement::snapshot($post);
+            $changed = MentorPostArrangement::changedFields($before, $after);
+
+            if ($changed !== []) {
+                $post->arrangement_version = (int) $post->arrangement_version + 1;
+                $post->save();
+                $post->refresh();
+            }
+
             return $post;
         });
+    }
+
+    /**
+     * How many live learners would have to reconfirm after a proposed change.
+     * Used to warn the mentor before saving.
+     */
+    public function reconfirmationImpact(int $userId, int $postId): int
+    {
+        $profile = $this->repository->findProfileForUser($userId);
+        $post = $this->repository->findOwnedPost($profile->id, $postId);
+
+        return PeerLearningMatch::query()
+            ->where('mentor_post_id', $post->id)
+            ->whereIn('status', PeerLearningMatch::CONFIRMABLE_STATUSES)
+            ->count();
     }
 
     public function transition(int $userId, int $postId, string $action): MentorPost
@@ -194,7 +266,33 @@ class MentorPostService
     private function archiveTransition(MentorPost $post): string
     {
         if (! in_array($post->status, ['draft', 'published', 'paused'], true)) {
-            throw new ConflictHttpException('Archived mentor posts cannot be changed.');
+            throw new ApiException(
+                'Archived mentor posts cannot be changed.',
+                'mentor_post_archived',
+                409
+            );
+        }
+
+        // Archive is permanent retirement, so it must never strand a live
+        // learner commitment. The caller already holds the post row lock, which
+        // is the same lock every request-creation, acceptance and cancellation
+        // path takes first: any commitment committed before this point is
+        // therefore visible here, and any commitment attempted after it must
+        // wait until this transaction ends.
+        $counts = $this->repository->unresolvedCommitments((int) $post->id);
+        $blockers = array_filter(
+            $counts,
+            fn (int $count): bool => $count > 0
+        );
+
+        if ($blockers !== []) {
+            throw new ApiException(
+                'This post still has active learner requests or bookings. '
+                    .'Resolve them before archiving, or pause the post to stop receiving new requests.',
+                'mentor_post_has_active_commitments',
+                409,
+                ['commitments' => $counts]
+            );
         }
 
         return 'archived';
@@ -220,10 +318,98 @@ class MentorPostService
         return array_values(array_unique(array_map('intval', $topicIds)));
     }
 
+    private function normalizeNullableId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    /**
+     * The custom topic set currently stored for the post. The pivot is the
+     * source of truth; the legacy single-column value is only a fallback for
+     * rows created before the pivot was backfilled.
+     *
+     * @return array<int, int>
+     */
+    private function persistedCustomTopicIds(MentorPost $post): array
+    {
+        $ids = $post->customTopics()
+            ->pluck('custom_topics.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        if ($ids !== []) {
+            return $this->normalizeTopicIds($ids);
+        }
+
+        $legacyId = $this->normalizeNullableId($post->custom_topic_id);
+
+        return $legacyId === null ? [] : [$legacyId];
+    }
+
+    /**
+     * A comparable representation of the post's topic selection. IDs are
+     * normalised to integers, de-duplicated and sorted, so string/integer
+     * representations and ordering differences are equivalent.
+     *
+     * @param  array<int, mixed>  $customTopicIds
+     * @return array{0: string, 1: int|array<int, int>}
+     */
+    private function topicSignature(?int $subjectOfferingId, array $customTopicIds): array
+    {
+        if ($subjectOfferingId !== null) {
+            return ['subject_offering', $subjectOfferingId];
+        }
+
+        $ids = $this->normalizeTopicIds($customTopicIds);
+        sort($ids);
+
+        return ['custom_topics', $ids];
+    }
+
+    /**
+     * Keep the existing primary custom topic when it is still part of the
+     * selection, so reordering an equivalent set does not rewrite the legacy
+     * single-topic column.
+     *
+     * @param  array<int, int>  $topicIds
+     */
+    private function primaryCustomTopicId(MentorPost $post, array $topicIds): ?int
+    {
+        if ($topicIds === []) {
+            return null;
+        }
+
+        $currentPrimary = $this->normalizeNullableId($post->custom_topic_id);
+
+        if ($currentPrimary !== null && in_array($currentPrimary, $topicIds, true)) {
+            return $currentPrimary;
+        }
+
+        return (int) $topicIds[0];
+    }
+
     private function ensureEditable(MentorPost $post): void
-    {        if ($post->status === 'archived') {
+    {
+        if ($post->status === 'archived') {
             throw new ConflictHttpException('Archived mentor posts cannot be edited.');
         }
+    }
+
+    /**
+     * A live learner commitment that a topic change would silently invalidate.
+     * Uses the match repository so the definition matches the rest of the domain.
+     */
+    private function hasActiveCommitments(MentorPost $post): bool
+    {
+        return $this->matches->occupiedParticipantCount((int) $post->id) > 0
+            || PeerLearningMatch::query()
+                ->where('mentor_post_id', $post->id)
+                ->whereIn('status', PeerLearningMatch::CONFIRMABLE_STATUSES)
+                ->exists();
     }
 
     private function ensurePublishable(MentorPost $post, bool $profileIsActive): void
@@ -279,7 +465,8 @@ class MentorPostService
 
         if (! AvailabilityWindow::hasUsableSlot($post->availabilities)) {
             throw ValidationException::withMessages([
-                'availability_slots' => 'At least one valid future availability slot is required to publish.',
+                'availability_slots' => 'This mentor post needs at least one availability slot that ends in the future. '
+                    .'Add or update a slot with a future end date and time, then save again.',
             ]);
         }
     }

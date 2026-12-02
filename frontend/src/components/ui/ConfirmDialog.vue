@@ -10,12 +10,15 @@ const props = withDefaults(
     cancelLabel?: string;
     confirmVariant?: "primary" | "outline" | "danger" | "ghost";
     busy?: boolean;
+    /** Explains why the confirm action is unavailable, without disabling cancel. */
+    confirmDisabled?: boolean;
   }>(),
   {
     confirmLabel: "Confirm",
     cancelLabel: "Cancel",
     confirmVariant: "danger",
     busy: false,
+    confirmDisabled: false,
   },
 );
 
@@ -55,7 +58,7 @@ function handleDialogClick(event: MouseEvent): void {
         <BaseButton
           type="button"
           :variant="props.confirmVariant"
-          :disabled="props.busy"
+          :disabled="props.busy || props.confirmDisabled"
           @click="emit('confirm')"
         >
           {{ props.confirmLabel }}

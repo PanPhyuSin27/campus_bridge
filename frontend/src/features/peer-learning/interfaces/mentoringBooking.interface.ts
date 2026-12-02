@@ -1,6 +1,24 @@
-export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected' | 'no_show'
+export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected'
 
 export type BookingMode = 'online' | 'in_person'
+
+export interface MentorBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  topic_type?: 'official' | 'custom'
+  academic_year_id?: number
+  year_level_id?: number
+}
+
+export interface LearnerBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  mentor_post_id?: number
+  date_from?: string
+  date_to?: string
+}
 
 export interface MentoringBooking {
   id: number
@@ -15,6 +33,7 @@ export interface MentoringBooking {
     id: number
     title: string
     teaching_mode: string
+    topic_titles: string[]
   } | null
   learner: {
     id: number
@@ -42,6 +61,8 @@ export interface AvailableMatch {
   mentor_post_id: number | null
   message: string | null
   status: string
+  /** True when the learner has not yet acknowledged the latest arrangement. */
+  requires_confirmation?: boolean
   created_at: string | null
   mentor_post?: {
     id: number
@@ -60,6 +81,25 @@ export interface AvailableMatch {
   } | null
 }
 
+export interface ArrangementSlot {
+  start_date: string | null
+  end_date: string | null
+  start_time: string | null
+  end_time: string | null
+}
+
+/**
+ * Learner-facing arrangement description. The private meeting URL is never part
+ * of this shape: only a boolean signal that meeting arrangements changed.
+ */
+export interface ArrangementSummary {
+  availability: ArrangementSlot[]
+  teaching_mode: string | null
+  meeting_platform: string | null
+  campus_location_id: number | null
+  meeting_arrangements_changed: boolean
+}
+
 export interface LearnerMatch {
   id: number
   status: string
@@ -73,8 +113,21 @@ export interface LearnerMatch {
     id: number
     title: string
     teaching_mode: string
+    /** Post lifecycle. A paused or archived post limits what the learner can do. */
+    status?: string
   } | null
   topic_title: string | null
+  /** True when the learner has not yet acknowledged the latest arrangement. */
+  requires_confirmation?: boolean
+  /**
+   * An accepted match on an archived post whose availability already lapsed.
+   * The mentor cannot propose a session for it any more.
+   */
+  archived_availability_expired?: boolean
+  arrangement_version?: number | null
+  confirmed_arrangement_version?: number | null
+  confirmed_arrangement?: ArrangementSummary | null
+  current_arrangement?: ArrangementSummary | null
   awaiting_scheduling: boolean
   booking: {
     id: number

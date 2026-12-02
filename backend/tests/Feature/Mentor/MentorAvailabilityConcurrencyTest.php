@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Mentor;
 
+use App\Models\MentorPost;
+use App\Models\PeerLearningMatch;
 use Tests\Support\InteractsWithIsolatedMySql;
 use Tests\TestCase;
 
@@ -23,7 +25,7 @@ class MentorAvailabilityConcurrencyTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_an_availability_edit_cannot_land_after_a_concurrent_request_creates_a_match(): void
+    public function test_a_concurrent_request_match_is_not_lost_when_the_mentor_edits_afterwards(): void
     {
         $scenario = $this->scenario();
 
@@ -85,11 +87,11 @@ class MentorAvailabilityConcurrencyTest extends TestCase
         $this->assertWorkerHasNoTransportError($editResult);
 
         $this->assertSame(201, $requestResult['status']);
-        $this->assertSame(422, $editResult['status']);
-        $this->assertArrayHasKey(
-            'availability_slots',
-            $editResult['body']['errors'] ?? []
-        );
+
+        // Checkpoint C: a pending match no longer blocks the mentor's edit. The
+        // match is preserved and the learner is asked to reconfirm the window
+        // they were originally matched against.
+        $this->assertSame(200, $editResult['status']);
 
         $this->assertSame(
             1,
@@ -101,8 +103,16 @@ class MentorAvailabilityConcurrencyTest extends TestCase
             ->where('id', $scenario['slot_id'])
             ->first();
 
-        $this->assertSame('10:00:00', $slot->start_time);
-        $this->assertSame('11:00:00', $slot->end_time);
+        $this->assertSame('12:00:00', $slot->start_time);
+        $this->assertSame('13:00:00', $slot->end_time);
+
+        $post = MentorPost::query()->findOrFail($scenario['post_id']);
+        $match = PeerLearningMatch::query()->firstOrFail();
+
+        $this->assertSame(2, (int) $post->arrangement_version);
+        $this->assertSame(1, (int) $match->confirmed_arrangement_version);
+        $this->assertTrue($match->requiresReconfirmation());
+        $this->assertNotNull($match->confirmed_arrangement_snapshot);
     }
 
     public function test_a_request_started_after_an_availability_edit_uses_the_new_window(): void

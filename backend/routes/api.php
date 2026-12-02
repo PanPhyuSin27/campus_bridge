@@ -1,67 +1,59 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
+use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 // ==================================================
 // AUTH CONTROLLERS
 // ==================================================
-use App\Http\Controllers\Api\V1\Auth\LoginController;
-use App\Http\Controllers\Api\V1\PeerLearning\MentoringBookingController;
-use App\Http\Controllers\Api\V1\Auth\LogoutController;
-use App\Http\Controllers\Api\V1\Auth\MeController;
-use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
-use App\Http\Controllers\Api\V1\Auth\ForgotPasswordController;
-
-// ==================================================
-// ADMIN CONTROLLERS
-// ==================================================
-use App\Http\Controllers\Api\V1\Admin\UserController;
-use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
-
-// ==================================================
-// ACADEMIC CONTROLLERS
-// ==================================================
-use App\Http\Controllers\Api\V1\Academic\AcademicYearController;
 use App\Http\Controllers\Api\V1\Academic\MajorController;
 use App\Http\Controllers\Api\V1\Academic\SemesterController;
 use App\Http\Controllers\Api\V1\Academic\StudentEnrollmentController;
 use App\Http\Controllers\Api\V1\Academic\SubjectController;
 use App\Http\Controllers\Api\V1\Academic\SubjectOfferingController;
 use App\Http\Controllers\Api\V1\Academic\YearLevelController;
-
+// ==================================================
+// ADMIN CONTROLLERS
+// ==================================================
+use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
+use App\Http\Controllers\Api\V1\Admin\UserController;
+// ==================================================
+// ACADEMIC CONTROLLERS
+// ==================================================
+use App\Http\Controllers\Api\V1\Auth\ForgotPasswordController;
+use App\Http\Controllers\Api\V1\Auth\LoginController;
+use App\Http\Controllers\Api\V1\Auth\LogoutController;
+use App\Http\Controllers\Api\V1\Auth\MeController;
+use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
+use App\Http\Controllers\Api\V1\Marketplace\ListingRequestController;
+use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
 // ==================================================
 // PROFILE CONTROLLERS
 // ==================================================
-use App\Http\Controllers\Api\V1\Profile\ProfileController;
-
+use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
 // ==================================================
 // STUDY MATERIAL CONTROLLERS
 // ==================================================
-use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
-
+use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
 // ==================================================
 // MARKETPLACE CONTROLLERS
 // ==================================================
-use App\Http\Controllers\Api\V1\Marketplace\MarketplaceCategoryController;
-use App\Http\Controllers\Api\V1\Marketplace\MarketplaceListingController;
-use App\Http\Controllers\Api\V1\Marketplace\ListingRequestController;
-use App\Http\Controllers\Api\V1\Marketplace\SavedListingController;
-
+use App\Http\Controllers\Api\V1\Mentor\MentorDiscoveryController;
+use App\Http\Controllers\Api\V1\Mentor\MentorPostController;
+use App\Http\Controllers\Api\V1\Mentor\MentorPostRequestController;
+use App\Http\Controllers\Api\V1\Mentor\MentorProfileController;
 // ==================================================
 // PEER LEARNING CONTROLLERS
 // ==================================================
 use App\Http\Controllers\Api\V1\PeerLearning\CustomTopicController;
-use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningMatchController;
+use App\Http\Controllers\Api\V1\PeerLearning\MentoringBookingController;
 use App\Http\Controllers\Api\V1\PeerLearning\MentorRecommendationController;
-use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
-
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningMatchController;
 // ==================================================
 // MENTOR CONTROLLERS
 // ==================================================
-use App\Http\Controllers\Api\V1\Mentor\MentorDiscoveryController;
-use App\Http\Controllers\Api\V1\Mentor\MentorPostRequestController;
-use App\Http\Controllers\Api\V1\Mentor\MentorProfileController;
-use App\Http\Controllers\Api\V1\Mentor\MentorPostController;
+use App\Http\Controllers\Api\V1\PeerLearning\PeerLearningRequestController;
+use App\Http\Controllers\Api\V1\Profile\ProfileController;
+use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
+use Illuminate\Support\Facades\Route;
 
 // ==================================================
 // API V1
@@ -106,7 +98,6 @@ Route::prefix('v1')->group(function () {
             Route::get('/me', MeController::class);
         });
     });
-
 
     // ==================================================
     // 2. ADMIN MODULE
@@ -158,7 +149,6 @@ Route::prefix('v1')->group(function () {
                 'deactivate',
             ]);
         });
-
 
     // ==================================================
     // 3. ACADEMIC MODULE
@@ -217,7 +207,6 @@ Route::prefix('v1')->group(function () {
             );
         });
 
-
     // ==================================================
     // 4. CAMPUS LOCATION MODULE
     // ==================================================
@@ -232,7 +221,6 @@ Route::prefix('v1')->group(function () {
                 'activeLocations',
             ]);
         });
-
 
     // ==================================================
     // 5. PROFILE MODULE
@@ -249,7 +237,6 @@ Route::prefix('v1')->group(function () {
             ])->name('api.v1.profile.avatar.upload');
         });
 
-
     // ==================================================
     // 6. STUDY MATERIAL MODULE
     // ==================================================
@@ -264,7 +251,6 @@ Route::prefix('v1')->group(function () {
                 'store',
             ])->name('api.v1.study-materials.store');
         });
-
 
     // ==================================================
     // 7. MARKETPLACE MODULE
@@ -365,7 +351,6 @@ Route::prefix('v1')->group(function () {
             ])->name('api.v1.marketplace.listings.unsave');
         });
 
-
     // ==================================================
     // 8. PEER LEARNING MODULE
     // ==================================================
@@ -409,6 +394,10 @@ Route::prefix('v1')->group(function () {
                 PeerLearningMatchController::class,
                 'mentorAcceptedMatches',
             ]);
+            Route::post('matches/{match}/confirm-changes', [
+                PeerLearningMatchController::class,
+                'confirmChanges',
+            ]);
             Route::post('matches/{match}/accept', [
                 PeerLearningMatchController::class,
                 'accept',
@@ -416,6 +405,10 @@ Route::prefix('v1')->group(function () {
             Route::post('matches/{match}/reject', [
                 PeerLearningMatchController::class,
                 'reject',
+            ]);
+            Route::post('matches/{match}/cancel', [
+                PeerLearningMatchController::class,
+                'cancel',
             ]);
 
             // Mentoring Bookings
@@ -634,7 +627,7 @@ Route::prefix('v1/auth')->group(function () {
         [ForgotPasswordController::class, 'sendOtp']
     )->name('api.v1.auth.forgot-password');
 });
-//Mentor
+// Mentor
 // Mentor Profile Management
 Route::prefix('v1/mentor')
     ->middleware(['auth:sanctum', 'active'])

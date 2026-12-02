@@ -9,14 +9,70 @@
 
     <BaseCard as="section" padded class="panel" aria-labelledby="bookings-heading">
       <div class="panel-heading">
-        <span class="heading-icon" aria-hidden="true">
-          <CalendarDays :size="20" />
+        <span v-if="bookings.length" class="total-count">
+          {{ bookings.length }} {{ hasActiveFilters ? 'results' : 'total' }}
         </span>
-        <div>
-          <h2 id="bookings-heading">My bookings</h2>
-          <p>Sessions proposed by your mentors.</p>
+      </div>
+
+      <div class="booking-filter-toolbar" role="group" aria-label="Search and filter my bookings">
+        <label class="booking-search-field">
+          <Search :size="16" aria-hidden="true" />
+          <span class="sr-only">Search my bookings</span>
+          <input
+            v-model="searchInput"
+            type="search"
+            maxlength="100"
+            placeholder="Search mentors, topics, or posts..."
+          />
+        </label>
+
+        <div class="booking-filter-controls">
+          <label class="booking-filter-field">
+            <span class="sr-only">Filter by post</span>
+            <select v-model="mentorPostId" aria-label="Filter by post">
+              <option :value="null">All posts</option>
+              <option v-for="option in postFilterOptions" :key="option.id" :value="option.id">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <label class="booking-filter-field">
+            <span class="sr-only">Filter by booking status</span>
+            <select v-model="statusFilter" aria-label="Filter by booking status">
+              <option value="">All statuses</option>
+              <option v-for="status in bookingStatuses" :key="status" :value="status">
+                {{ formatStatus(status) }}
+              </option>
+            </select>
+          </label>
+          <label class="booking-filter-field">
+            <span class="sr-only">Filter by session mode</span>
+            <select v-model="modeFilter" aria-label="Filter by session mode">
+              <option value="">All modes</option>
+              <option value="online">Online</option>
+              <option value="in_person">In person</option>
+            </select>
+          </label>
+          <label class="booking-filter-field">
+            <span class="sr-only">Bookings on or after this date</span>
+            <input
+              v-model="dateFrom"
+              :max="dateTo || undefined"
+              type="date"
+              aria-label="Bookings on or after this date"
+            />
+          </label>
+          <label class="booking-filter-field">
+            <span class="sr-only">Bookings on or before this date</span>
+            <input
+              v-model="dateTo"
+              :min="dateFrom || undefined"
+              type="date"
+              aria-label="Bookings on or before this date"
+            />
+          </label>
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
         </div>
-        <span v-if="bookings.length" class="total-count">{{ bookings.length }} total</span>
       </div>
 
       <BaseEmptyState
@@ -36,8 +92,10 @@
 
       <BaseEmptyState
         v-else-if="!bookings.length"
-        title="No bookings yet"
-        description="When a mentor proposes a session, it will appear here for you to confirm."
+        :title="hasActiveFilters ? 'No matching bookings' : 'No bookings yet'"
+        :description="hasActiveFilters
+          ? 'Try changing your search or filters.'
+          : 'When a mentor proposes a session, it will appear here for you to confirm.'"
       >
         <template #icon><CalendarDays :size="38" /></template>
       </BaseEmptyState>
@@ -48,6 +106,9 @@
             <div class="booking-topic">
               <span class="booking-topic-title">{{ booking.mentor_post?.title ?? 'Mentoring session' }}</span>
               <span class="booking-mentor">with {{ booking.mentor?.name ?? 'your mentor' }}</span>
+              <span class="booking-post-topics">
+                {{ booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+              </span>
             </div>
             <span class="status-badge" :class="`status-badge--${booking.status}`">
               {{ booking.status }}
@@ -84,7 +145,7 @@
                 :disabled="isPending"
                 @click="onReject(booking.id)"
               >
-                Decline
+                Decline Session
               </BaseButton>
             </template>
 
@@ -95,7 +156,7 @@
               :disabled="isPending"
               @click="onCancel(booking.id)"
             >
-              Cancel
+              Cancel Booking
             </BaseButton>
 
             <a
@@ -124,22 +185,37 @@
         </li>
       </ul>
     </BaseCard>
+
+    <ConfirmDialog
+      :open="confirmDialogOpen"
+      :title="confirmDialogTitle"
+      :message="confirmDialogMessage"
+      :confirm-label="confirmDialogConfirmLabel"
+      :cancel-label="confirmDialogCancelLabel"
+      confirm-variant="danger"
+      :busy="isPending"
+      @confirm="onConfirmDialog"
+      @cancel="onCancelDialog"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   CalendarDays,
   Clock3,
   MapPin,
   RotateCcw,
+  Search,
   Video,
 } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
   useLearnerBookings,
   useConfirmBooking,
@@ -148,18 +224,109 @@ import {
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { sortBookingsByLatestActivity } from '../utils/sortBookingsByLatestActivity'
-import type { BookingStatus, MentoringBooking } from '../interfaces/mentoringBooking.interface'
+import type {
+  BookingMode,
+  BookingStatus,
+  LearnerBookingFilters,
+  MentoringBooking,
+} from '../interfaces/mentoringBooking.interface'
 
-const query = useLearnerBookings()
+const searchInput = ref('')
+const searchTerm = ref('')
+const mentorPostId = ref<number | null>(null)
+const modeFilter = ref<BookingMode | ''>('')
+const statusFilter = ref<BookingStatus | ''>('')
+const dateFrom = ref('')
+const dateTo = ref('')
+const bookingStatuses: BookingStatus[] = [
+  'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
+]
+let searchDebounce: ReturnType<typeof setTimeout> | undefined
+
+const filters = computed<LearnerBookingFilters>(() => ({
+  search: searchTerm.value || undefined,
+  mentor_post_id: mentorPostId.value ?? undefined,
+  mode: modeFilter.value || undefined,
+  status: statusFilter.value || undefined,
+  date_from: dateFrom.value || undefined,
+  date_to: dateTo.value || undefined,
+}))
+const hasActiveFilters = computed(() => Boolean(
+  searchInput.value.trim() || searchTerm.value || mentorPostId.value !== null
+  || modeFilter.value || statusFilter.value
+  || dateFrom.value || dateTo.value,
+))
+
+watch(searchInput, (value) => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    searchTerm.value = value.trim()
+  }, 350)
+})
+
+function clearFilters(): void {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchInput.value = ''
+  searchTerm.value = ''
+  mentorPostId.value = null
+  modeFilter.value = ''
+  statusFilter.value = ''
+  dateFrom.value = ''
+  dateTo.value = ''
+}
+
+function formatStatus(status: BookingStatus): string {
+  return status.replace('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+const allBookingsQuery = useLearnerBookings()
+const query = useLearnerBookings(filters)
 const confirm = useConfirmBooking()
 const reject = useRejectBooking()
 const cancel = useCancelBooking()
 
 const pendingId = ref<number | null>(null)
 
+/** Which confirmation the learner is currently answering, if any. */
+const pendingAction = ref<{ id: number; action: 'reject' | 'cancel' } | null>(null)
+
+const confirmDialogOpen = computed(() => pendingAction.value !== null)
+const confirmDialogIsCancel = computed(() => pendingAction.value?.action === 'cancel')
+const confirmDialogTitle = computed(() => (
+  confirmDialogIsCancel.value ? 'Cancel Mentoring Booking?' : 'Decline Proposed Session?'
+))
+const confirmDialogMessage = computed(() => (
+  confirmDialogIsCancel.value
+    ? 'This will cancel the mentoring booking and its associated request. '
+      + 'Neither party will be able to reschedule it. '
+      + 'Other participants\' bookings will not be affected.'
+    : 'Your mentoring request will remain accepted. '
+      + 'Your mentor can propose another session time.'
+))
+const confirmDialogConfirmLabel = computed(() => (
+  confirmDialogIsCancel.value ? 'Cancel Booking' : 'Decline Session'
+))
+const confirmDialogCancelLabel = computed(() => (
+  confirmDialogIsCancel.value ? 'Keep Booking' : 'Go Back'
+))
+
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
 )
+const postFilterOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const booking of allBookingsQuery.data.value ?? []) {
+    const post = booking.mentor_post
+    if (!post || options.has(post.id)) continue
+
+    const topics = post.topic_titles.join(', ') || 'No topic specified'
+    const mentorName = booking.mentor?.name ?? 'Mentor'
+    options.set(post.id, `${topics} — ${mentorName} (${post.title})`)
+  }
+
+  return [...options].map(([id, label]) => ({ id, label }))
+})
 const loading = computed(() => query.isPending.value)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
@@ -167,6 +334,10 @@ const isPending = computed(() => pendingId.value !== null)
 const loadErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(query.error.value, 'load your mentoring bookings'),
 )
+
+onBeforeUnmount(() => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+})
 
 function refetch() {
   void query.refetch()
@@ -196,8 +367,6 @@ function closedHint(status: BookingStatus): string {
       return 'This session was cancelled. Your mentor can propose a new time from Matched Mentors.'
     case 'completed':
       return 'This session is complete.'
-    case 'no_show':
-      return 'This session was marked as a no-show.'
     default:
       return ''
   }
@@ -208,13 +377,42 @@ function runMutation(
   action: 'confirm' | 'reject' | 'cancel',
 ) {
   if (pendingId.value !== null) return
+
+  // Confirming needs no confirmation step. Declining and cancelling do, and
+  // their dialog is only shown here; the mutation runs from onConfirm.
+  if (action !== 'confirm') {
+    pendingAction.value = { id, action }
+    return
+  }
+
   pendingId.value = id
-  const mutation = action === 'confirm' ? confirm : action === 'reject' ? reject : cancel
-  mutation.mutate(id, {
+  confirm.mutate(id, {
     onSettled: () => {
       pendingId.value = null
     },
   })
+}
+
+/** Dialog confirmed: perform the mutation. Dismissal never reaches here. */
+function onConfirmDialog() {
+  const action = pendingAction.value
+  if (action === null || pendingId.value !== null) return
+
+  pendingAction.value = null
+  pendingId.value = action.id
+
+  const mutation = action.action === 'reject' ? reject : cancel
+  mutation.mutate(action.id, {
+    onSettled: () => {
+      pendingId.value = null
+    },
+  })
+}
+
+/** Dialog dismissed: no mutation is performed. */
+function onCancelDialog() {
+  if (pendingId.value !== null) return
+  pendingAction.value = null
 }
 
 function onConfirm(id: number) {
@@ -281,6 +479,84 @@ function onCancel(id: number) {
   white-space: nowrap;
 }
 
+.booking-filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.booking-search-field {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+  max-width: 360px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
+  background: #fff;
+  color: #85809a;
+}
+
+.booking-search-field:focus-within {
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
+}
+
+.booking-search-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.booking-filter-controls {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.booking-filter-field select,
+.booking-filter-field input {
+  box-sizing: border-box;
+  height: 36px;
+  border: 1px solid #e2dcf2;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.booking-filter-field select {
+  width: 132px;
+  padding: 0 26px 0 9px;
+}
+
+.booking-filter-field input {
+  width: 140px;
+  padding: 0 8px;
+}
+
+.booking-filter-field select:focus,
+.booking-filter-field input:focus {
+  border-color: #9b79ed;
+  outline: 2px solid #7435ec20;
+}
+
 .error-state {
   color: var(--danger);
 }
@@ -335,6 +611,14 @@ function onCancel(id: number) {
   font-size: 12px;
 }
 
+.booking-post-topics {
+  display: block;
+  margin-top: 4px;
+  color: #736d86;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .status-badge {
   padding: 4px 9px;
   border-radius: 999px;
@@ -360,11 +644,6 @@ function onCancel(id: number) {
 .status-badge--cancelled {
   background: #fff1f3;
   color: #b43a52;
-}
-
-.status-badge--no_show {
-  background: #f0eff5;
-  color: #77718f;
 }
 
 .booking-meta {
@@ -441,6 +720,30 @@ function onCancel(id: number) {
 }
 
 @media (max-width: 760px) {
+  .booking-filter-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .booking-search-field {
+    flex-basis: auto;
+    max-width: none;
+  }
+
+  .booking-filter-controls {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .booking-filter-field {
+    flex: 1 1 135px;
+  }
+
+  .booking-filter-field select,
+  .booking-filter-field input {
+    width: 100%;
+  }
+
   .booking-list {
     grid-template-columns: 1fr;
   }

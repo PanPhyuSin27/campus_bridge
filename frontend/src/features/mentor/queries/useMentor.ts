@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, type Ref } from 'vue'
+import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import {
   createMentorPost,
   createMentorProfile,
@@ -13,8 +13,13 @@ import {
   updateMentorPost,
   updateMentorProfile,
 } from '../api/mentor.api'
-import type { MentorPostPayload, MentorProfilePayload } from '../interfaces/mentor.interface'
+import type {
+  MentorPostFilters,
+  MentorPostPayload,
+  MentorProfilePayload,
+} from '../interfaces/mentor.interface'
 import { mentorQueryKeys } from './mentorQueryKeys'
+import { invalidateMentorPostLifecycleSurfaces } from '../utils/mentorPostLifecycle'
 
 export function useMentorProfile() {
   return useQuery({
@@ -24,10 +29,15 @@ export function useMentorProfile() {
   })
 }
 
-export function useMentorPosts(enabled: Ref<boolean>) {
+export function useMentorPosts(
+  enabled: Ref<boolean>,
+  filters: MaybeRefOrGetter<MentorPostFilters> = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentorQueryKeys.posts(),
-    queryFn: fetchMentorPosts,
+    queryKey: computed(() => mentorQueryKeys.posts(currentFilters.value)),
+    queryFn: () => fetchMentorPosts(currentFilters.value),
     enabled,
   })
 }
@@ -104,8 +114,16 @@ export function useTransitionMentorPost() {
       id: number
       action: 'publish' | 'pause' | 'resume' | 'archive'
     }) => transitionMentorPost(id, action),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+    onSuccess: async (_data, variables) => {
+      // Pause / resume / archive change discovery, recommendations, inbound
+      // requests, accepted learners and the learner-facing match and feed
+      // surfaces, not just the post list. Publishing has no such side effects.
+      if (variables.action === 'publish') {
+        await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+        return
+      }
+
+      await invalidateMentorPostLifecycleSurfaces(queryClient)
     },
   })
 }
