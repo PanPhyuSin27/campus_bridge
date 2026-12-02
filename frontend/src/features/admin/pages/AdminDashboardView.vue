@@ -10,7 +10,16 @@ import {
   UserRoundCheck,
   UserRoundX,
 } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+
+import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+
+import { useAcademicYears } from '@/features/academic/queries/academicYear.queries'
+import { useYearLevels } from '@/features/academic/queries/yearLevel.queries'
+import { useMajors } from '@/features/academic/queries/major.queries'
+import { useSemesters } from '@/features/academic/queries/semester.queries'
+import { useSubjects } from '@/features/academic/queries/subject.queries'
+import { useSubjectOfferings } from '@/features/academic/queries/subjectOffering.queries'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -37,6 +46,8 @@ import type { StudentEnrollmentFormData } from '@/features/academic/interfaces/s
 
 const queryClient = useQueryClient()
 const toast = useToast()
+const router = useRouter()
+const showAcademicRequiredDialog = ref(false)
 
 const createDialog = ref<HTMLDialogElement | null>(null)
 
@@ -106,6 +117,41 @@ const {
   queryFn: fetchAllStudents,
 })
 
+// ==========================================
+// ACADEMIC MANAGEMENT SETUP CHECK
+// ==========================================
+
+const { data: academicYearsData } = useAcademicYears({ per_page: 100 })
+const { data: yearLevelsData } = useYearLevels({ per_page: 100 })
+const { data: majorsData } = useMajors({ per_page: 100 })
+const { data: semestersData } = useSemesters({ per_page: 100 })
+const { data: subjectsData } = useSubjects({ per_page: 100 })
+const { data: subjectOfferingsData } = useSubjectOfferings({ per_page: 100 })
+
+const academicYears = computed(() => academicYearsData.value?.data ?? [])
+const yearLevels = computed(() => yearLevelsData.value?.data ?? [])
+const majors = computed(() => majorsData.value?.data ?? [])
+const semesters = computed(() => semestersData.value?.data ?? [])
+const subjects = computed(() => subjectsData.value?.data ?? [])
+const subjectOfferings = computed(() => subjectOfferingsData.value?.data ?? [])
+
+function isActiveAcademicYear(value: unknown): boolean {
+  return value === true || value === 1 || value === '1' || value === 'true'
+}
+
+const hasActiveAcademicYear = computed(() =>
+  academicYears.value.some(year => isActiveAcademicYear(year.is_active)),
+)
+
+const hasAcademicManagementData = computed(() =>
+  hasActiveAcademicYear.value &&
+  yearLevels.value.length > 0 &&
+  majors.value.length > 0 &&
+  semesters.value.length > 0 &&
+  subjects.value.length > 0 &&
+  subjectOfferings.value.length > 0,
+)
+
 const students = computed(() => data.value ?? [])
 
 const activeStudents = computed(() =>
@@ -141,12 +187,26 @@ const quickActions = [
 // ==========================================
 
 function openCreateDialog(): void {
+  if (!hasAcademicManagementData.value) {
+    showAcademicRequiredDialog.value = true
+    return
+  }
+
   resetWorkflow()
 
   // Show Create Student Form first
   showCreateStudentForm.value = true
 
   createDialog.value?.showModal()
+}
+
+function handleCancelAcademicRequired(): void {
+  showAcademicRequiredDialog.value = false
+}
+
+function handleGoToAcademicManagement(): void {
+  showAcademicRequiredDialog.value = false
+  router.push({ name: 'admin-academics' })
 }
 
 function closeCreateDialog(): void {
@@ -496,6 +556,18 @@ const createErrorMessage = computed(() => {
 
       </BaseCard>
     </dialog>
+
+    <!-- ACADEMIC MANAGEMENT REQUIRED -->
+    <BaseConfirmDialog
+      :open="showAcademicRequiredDialog"
+      title="Academic Management Required"
+      message="Before creating a student, please complete the Academic Management setup. You need an active Academic Year, Year Level, Major, Semester, Subject, and Subject Offering first."
+      confirm-label="Go to Academic Management"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      @cancel="handleCancelAcademicRequired"
+      @confirm="handleGoToAcademicManagement"
+    />
   </section>
 </template>
 

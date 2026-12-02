@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { Search, SlidersHorizontal, X } from '@lucide/vue'
-import BaseButton from '@/components/ui/BaseButton.vue'
+import { computed } from 'vue'
+import { Search } from '@lucide/vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import type {
-  MentorFilterOptionSubjectOffering,
   MentorFilterOptions,
-  MentorTeachingMode,
+  MentorTopicType,
 } from '../interfaces/mentorDiscovery.interface'
 
-defineProps<{
+const props = defineProps<{
   options: MentorFilterOptions | null
   loading?: boolean
 }>()
@@ -17,52 +17,51 @@ const emit = defineEmits<{
 }>()
 
 const search = defineModel<string>('search', { default: '' })
-const subjectOfferingId = defineModel<number | null>('subjectOfferingId', {
-  default: null,
-})
-const customTopicId = defineModel<number | null>('customTopicId', {
-  default: null,
-})
-const teachingMode = defineModel<MentorTeachingMode | ''>('teachingMode', {
-  default: '',
-})
-const campusLocationId = defineModel<number | null>('campusLocationId', {
-  default: null,
-})
-const availabilityDate = defineModel<string>('availabilityDate', {
-  default: '',
+const topicType = defineModel<MentorTopicType | ''>('topicType', { default: '' })
+const academicYearId = defineModel<number | null>('academicYearId', { default: null })
+const yearLevelId = defineModel<number | null>('yearLevelId', { default: null })
+const availabilityDate = defineModel<string>('availabilityDate', { default: '' })
+
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of props.options?.subject_offerings ?? []) {
+    if (offering.academic_year_id !== null) {
+      options.set(offering.academic_year_id, offering.academic_year ?? 'Unnamed year')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
 })
 
-function subjectOfferingLabel(
-  offering: MentorFilterOptionSubjectOffering,
-): string {
-  const subject = [offering.subject_code, offering.subject_name]
-    .filter((value): value is string => Boolean(value))
-    .join(' — ')
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
 
-  const context = [offering.year_level, offering.major]
-    .filter((value): value is string => Boolean(value))
-    .join(' · ')
+  for (const offering of props.options?.subject_offerings ?? []) {
+    if (
+      offering.year_level_id !== null
+      && (!academicYearId.value || offering.academic_year_id === academicYearId.value)
+    ) {
+      options.set(offering.year_level_id, offering.year_level ?? 'Unnamed level')
+    }
+  }
 
-  return [subject || `Subject #${offering.id}`, context]
-    .filter(Boolean)
-    .join(' · ')
-}
+  return [...options].map(([id, name]) => ({ id, name }))
+})
 
-function campusLocationLabel(location: {
-  name: string
-  building: string | null
-}): string {
-  return location.building
-    ? `${location.name} · ${location.building}`
-    : location.name
-}
+const hasActiveFilters = computed(() => Boolean(
+  search.value.trim()
+  || topicType.value
+  || academicYearId.value
+  || yearLevelId.value
+  || availabilityDate.value,
+))
 </script>
 
 <template>
-  <div class="mentor-filters" aria-label="Search and filter mentors">
+  <div class="mentor-filters" role="group" aria-label="Search and filter mentors">
     <label class="search-field">
-      <Search :size="17" aria-hidden="true" />
+      <Search :size="16" aria-hidden="true" />
       <span class="sr-only">Search mentors</span>
       <input
         v-model="search"
@@ -72,117 +71,81 @@ function campusLocationLabel(location: {
       />
     </label>
 
-    <div class="filter-grid">
-      <div class="filter-field">
-        <label for="mentor-subject-filter">Official subject</label>
+    <div class="filter-grid" role="group" aria-label="Mentor filters">
+      <label class="filter-field">
+        <span class="sr-only">Filter by topic type</span>
+        <select id="mentor-topic-type-filter" v-model="topicType" :disabled="loading">
+          <option value="">All topics</option>
+          <option value="official">Official subjects</option>
+          <option value="custom">Custom topics</option>
+        </select>
+      </label>
+
+      <label class="filter-field">
+        <span class="sr-only">Filter by academic year</span>
         <select
-          id="mentor-subject-filter"
-          v-model="subjectOfferingId"
-          :disabled="loading"
+          id="mentor-academic-year-filter"
+          v-model="academicYearId"
+          :disabled="loading || topicType === 'custom' || !academicYearOptions.length"
         >
-          <option :value="null">All official subjects</option>
-          <option
-            v-for="offering in options?.subject_offerings ?? []"
-            :key="offering.id"
-            :value="offering.id"
-          >
-            {{ subjectOfferingLabel(offering) }}
+          <option :value="null">All years</option>
+          <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+            {{ option.name }}
           </option>
         </select>
-      </div>
+      </label>
 
-      <div class="filter-field">
-        <label for="mentor-custom-topic-filter">Custom topic</label>
+      <label class="filter-field">
+        <span class="sr-only">Filter by year level</span>
         <select
-          id="mentor-custom-topic-filter"
-          v-model="customTopicId"
-          :disabled="loading"
+          id="mentor-year-level-filter"
+          v-model="yearLevelId"
+          :disabled="loading || topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
         >
-          <option :value="null">All custom topics</option>
-          <option
-            v-for="topic in options?.custom_topics ?? []"
-            :key="topic.id"
-            :value="topic.id"
-          >
-            {{ topic.title }}{{ topic.subtitle ? ` — ${topic.subtitle}` : '' }}
+          <option :value="null">All levels</option>
+          <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+            {{ option.name }}
           </option>
         </select>
-      </div>
+      </label>
 
-      <div class="filter-field">
-        <label for="mentor-mode-filter">Teaching mode</label>
-        <select
-          id="mentor-mode-filter"
-          v-model="teachingMode"
-          :disabled="loading"
-        >
-          <option value="">All modes</option>
-          <option value="online">Online</option>
-          <option value="in_person">In-person</option>
-          <option value="both">Online &amp; in-person</option>
-        </select>
-      </div>
-
-      <div class="filter-field">
-        <label for="mentor-campus-filter">Campus location</label>
-        <select
-          id="mentor-campus-filter"
-          v-model="campusLocationId"
-          :disabled="loading"
-        >
-          <option :value="null">All locations</option>
-          <option
-            v-for="location in options?.campus_locations ?? []"
-            :key="location.id"
-            :value="location.id"
-          >
-            {{ campusLocationLabel(location) }}
-          </option>
-        </select>
-      </div>
-
-      <div class="filter-field">
-        <label for="mentor-date-filter">Available on</label>
+      <label class="filter-field filter-field--date">
+        <span class="sr-only">Filter by availability date</span>
         <input
           id="mentor-date-filter"
           v-model="availabilityDate"
           type="date"
+          aria-label="Available on"
         />
-      </div>
+      </label>
 
-      <div class="filter-actions">
-        <BaseButton variant="ghost" size="sm" @click="emit('clear')">
-          <X :size="15" aria-hidden="true" />
-          Clear filters
-        </BaseButton>
-      </div>
+      <ClearFiltersButton v-if="hasActiveFilters" @clear="emit('clear')" />
     </div>
-
-    <p class="filter-hint">
-      <SlidersHorizontal :size="14" aria-hidden="true" />
-      Filters search mentors through their eligible published posts. A mentor
-      appears once even when several posts match.
-    </p>
   </div>
 </template>
 
 <style scoped>
 .mentor-filters {
-  display: grid;
-  gap: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
 }
 
 .search-field {
   display: flex;
-  width: min(430px, 100%);
-  min-height: 40px;
+  flex: 1 1 260px;
+  width: min(350px, 100%);
+  min-width: 200px;
+  min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 10px;
-  color: #817998;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
   background: #fff;
+  color: #817998;
 }
 
 .search-field:focus-within {
@@ -193,42 +156,45 @@ function campusLocationLabel(location: {
 .search-field input {
   width: 100%;
   min-width: 0;
+  padding: 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--text);
   font: inherit;
+  font-size: 12px;
 }
 
 .filter-grid {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .filter-field {
-  display: grid;
-  min-width: 155px;
-  gap: 5px;
-}
-
-.filter-field label {
-  color: #716b88;
-  font-size: 11px;
-  font-weight: 750;
+  display: block;
+  min-width: 0;
 }
 
 .filter-field select,
 .filter-field input {
+  width: 145px;
   min-height: 36px;
   padding: 0 9px;
-  border: 1px solid #ded7f2;
-  border-radius: 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
   background: #fff;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
+}
+
+.filter-field--date input {
+  width: 150px;
 }
 
 .filter-field select:focus-visible,
@@ -237,37 +203,43 @@ function campusLocationLabel(location: {
   outline-offset: 1px;
 }
 
-.filter-actions {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
+.filter-field select:disabled {
+  border-color: #e7e3ed;
+  background: #f5f4f8;
+  color: #9994a6;
+  cursor: not-allowed;
 }
 
-.filter-hint {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  color: #817998;
-  font-size: 11px;
-  line-height: 1.45;
-}
+@media (max-width: 760px) {
+  .mentor-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
 
-.filter-hint svg {
-  flex: none;
-  margin-top: 1px;
-}
+  .search-field {
+    flex-basis: auto;
+    width: 100%;
+  }
 
-@media (max-width: 700px) {
+  .filter-grid {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
   .filter-field {
-    width: calc(50% - 5px);
-    min-width: 0;
+    flex: 1 1 145px;
+  }
+
+  .filter-field select,
+  .filter-field input,
+  .filter-field--date input {
+    width: 100%;
   }
 }
 
 @media (max-width: 460px) {
   .filter-field {
-    width: 100%;
+    flex-basis: 100%;
   }
 }
 </style>

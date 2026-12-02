@@ -22,6 +22,10 @@ import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/me
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useToast } from '@/composables/useToast'
 import type { QueryClient } from '@tanstack/vue-query'
+import type {
+  LearnerBookingFilters,
+  MentorBookingFilters,
+} from '../interfaces/mentoringBooking.interface'
 
 /**
  * Every booking mutation changes both sides: the learner's and mentor's
@@ -60,18 +64,34 @@ function liveRefreshOptions(enabled: boolean) {
   }
 }
 
-export function useLearnerBookings(options: { live?: boolean } = {}) {
+/**
+ * Filters and foreground polling are independent concerns, so the booking
+ * lists accept BOTH: the teammate's search/filter parameters drive the query
+ * key and the request, while `live` keeps the periodic refresh that lets a
+ * second browser converge on server-side status changes.
+ */
+export function useLearnerBookings(
+  filters: MaybeRefOrGetter<LearnerBookingFilters> = {},
+  options: { live?: boolean } = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentoringBookingQueryKeys.learner(),
-    queryFn: fetchLearnerBookings,
+    queryKey: computed(() => mentoringBookingQueryKeys.learner(currentFilters.value)),
+    queryFn: () => fetchLearnerBookings(currentFilters.value),
     ...liveRefreshOptions(options.live ?? true),
   })
 }
 
-export function useMentorBookings(options: { live?: boolean } = {}) {
+export function useMentorBookings(
+  filters: MaybeRefOrGetter<MentorBookingFilters> = {},
+  options: { live?: boolean } = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentoringBookingQueryKeys.mentor(),
-    queryFn: fetchMentorBookings,
+    queryKey: computed(() => mentoringBookingQueryKeys.mentor(currentFilters.value)),
+    queryFn: () => fetchMentorBookings(currentFilters.value),
     ...liveRefreshOptions(options.live ?? true),
   })
 }

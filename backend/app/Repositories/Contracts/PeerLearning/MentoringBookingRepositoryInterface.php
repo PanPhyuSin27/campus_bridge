@@ -46,14 +46,22 @@ interface MentoringBookingRepositoryInterface
      *
      * @return Collection<int, MentoringBooking>
      */
-    public function learnerBookingList(int $learnerId, int $closedLimit = 20): Collection;
+    public function learnerBookingList(
+        int $learnerId,
+        array $filters = [],
+        int $closedLimit = 20
+    ): Collection;
 
     /**
      * Mentor booking list: open bookings plus recent closed ones.
      *
      * @return Collection<int, MentoringBooking>
      */
-    public function mentorBookingList(int $mentorUserId, int $closedLimit = 20): Collection;
+    public function mentorBookingList(
+        int $mentorUserId,
+        array $filters = [],
+        int $closedLimit = 20
+    ): Collection;
 
     /**
      * Get all bookings for a specific match.

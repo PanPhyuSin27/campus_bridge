@@ -11,7 +11,7 @@ interface MentorPostRepositoryInterface
 {
     public function findProfileForUser(int $userId, bool $lock = false): MentorProfile;
 
-    public function listForProfile(int $profileId): Collection;
+    public function listForProfile(int $profileId, array $filters = []): Collection;
 
     public function createForProfile(int $profileId, array $data): MentorPost;
 

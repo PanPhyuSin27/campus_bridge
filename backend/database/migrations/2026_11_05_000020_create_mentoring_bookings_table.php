@@ -20,7 +20,7 @@ return new class extends Migration
             $table->enum('mode', ['online', 'in_person']);
             $table->string('location_or_link', 500)->nullable();
             $table->text('notes')->nullable();
-            $table->enum('status', ['pending', 'confirmed', 'completed', 'cancelled', 'rejected', 'no_show'])->default('pending');
+            $table->enum('status', ['pending', 'confirmed', 'completed', 'cancelled', 'rejected'])->default('pending');
             $table->timestamp('created_at')->nullable()->useCurrent();
             $table->timestamp('updated_at')->nullable()->useCurrent()->useCurrentOnUpdate();
             $table->index('peer_learning_match_id', 'idx_mentoring_bookings_match');

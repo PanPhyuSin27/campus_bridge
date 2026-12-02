@@ -35,6 +35,7 @@ class MarketplaceListingPolicy
             || (
                 $user->role === 'student'
                 && (int) $listing->user_id === (int) $user->id
+                && $listing->status !== 'sold'
             );
     }
 

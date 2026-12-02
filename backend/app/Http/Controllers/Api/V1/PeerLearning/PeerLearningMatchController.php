@@ -40,19 +40,9 @@ class PeerLearningMatchController extends Controller
 
     public function incoming(Request $request): JsonResponse
     {
-        $matches = PeerLearningMatch::query()
-            ->whereHas(
-                'mentorPost.mentorProfile',
-                fn (Builder $query) => $query->where('user_id', $request->user()->getAuthIdentifier())
-            )
-            ->with([
-                'mentorPost',
-                'peerLearningRequest.learner',
-                'peerLearningRequest.subjectOffering.subject',
-                'peerLearningRequest.customTopic',
-            ])
-            ->latest()
-            ->paginate(15);
+        $matches = $this->service->incomingForMentor(
+            (int) $request->user()->getAuthIdentifier()
+        );
 
         return PeerLearningMatchResource::collection($matches)->response();
     }

@@ -34,11 +34,11 @@ class MentorPostService
         protected MentorMatchRules $rules
     ) {}
 
-    public function listForUser(int $userId): Collection
+    public function listForUser(int $userId, array $filters = []): Collection
     {
         $profile = $this->repository->findProfileForUser($userId);
 
-        return $this->repository->listForProfile($profile->id);
+        return $this->repository->listForProfile($profile->id, $filters);
     }
 
     public function createForUser(int $userId, array $data): MentorPost

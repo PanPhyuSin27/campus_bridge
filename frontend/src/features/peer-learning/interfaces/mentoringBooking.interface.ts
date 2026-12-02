@@ -1,6 +1,24 @@
-export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected' | 'no_show'
+export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'rejected'
 
 export type BookingMode = 'online' | 'in_person'
+
+export interface MentorBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  topic_type?: 'official' | 'custom'
+  academic_year_id?: number
+  year_level_id?: number
+}
+
+export interface LearnerBookingFilters {
+  search?: string
+  mode?: BookingMode
+  status?: BookingStatus
+  mentor_post_id?: number
+  date_from?: string
+  date_to?: string
+}
 
 export interface MentoringBooking {
   id: number
@@ -15,6 +33,7 @@ export interface MentoringBooking {
     id: number
     title: string
     teaching_mode: string
+    topic_titles: string[]
   } | null
   learner: {
     id: number

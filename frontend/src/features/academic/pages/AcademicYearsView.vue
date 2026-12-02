@@ -42,6 +42,51 @@ import type {
 const toast = useToast()
 
 // ==========================================
+// ERROR MESSAGE HELPER
+// ==========================================
+
+function getErrorMessage(error: unknown): string {
+  if (typeof error === 'object' && error !== null) {
+    const axiosError = error as {
+      response?: {
+        data?: {
+          message?: string
+          errors?: Record<string, string[]>
+        }
+      }
+      message?: string
+    }
+
+    // Laravel validation error message
+    const validationErrors = axiosError.response?.data?.errors
+
+    if (validationErrors) {
+      const firstError = Object.values(validationErrors)
+        .flat()
+        .find((message) => typeof message === 'string')
+
+      if (firstError) {
+        return firstError
+      }
+    }
+
+    // Laravel response message
+    const responseMessage = axiosError.response?.data?.message
+
+    if (responseMessage) {
+      return responseMessage
+    }
+
+    // Other error message
+    if (axiosError.message) {
+      return axiosError.message
+    }
+  }
+
+  return 'Unable to save academic year. Please try again.'
+}
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -160,9 +205,7 @@ async function openCreateModal() {
     showModal.value = true
   } catch (error: unknown) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to load the latest academic year. Please try again.',
+      getErrorMessage(error),
     )
   } finally {
     latestStartDateLoading.value = false
@@ -256,9 +299,7 @@ async function submitForm() {
     console.error('Failed to save academic year:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to save academic year. Please try again.',
+      getErrorMessage(error),
     )
   }
 }
@@ -278,7 +319,12 @@ function handlePageChange(page: number) {
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
-        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <RouterLink
+          :to="{ name: 'admin-academics' }"
+          class="eyebrow academic-management-link"
+        >
+          ACADEMIC MANAGEMENT
+        </RouterLink>
         <h1>Academic Years</h1>
       </div>
     </header>
@@ -614,5 +660,16 @@ function handlePageChange(page: number) {
     width: auto;
     flex: 1;
   }
+}
+
+.academic-management-link {
+  display: inline-block;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.academic-management-link:hover {
+  color: #8f50f8;
+  text-decoration: none;
 }
 </style>

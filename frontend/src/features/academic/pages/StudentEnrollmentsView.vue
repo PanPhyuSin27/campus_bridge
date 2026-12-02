@@ -49,6 +49,85 @@ import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
 const toast = useToast()
 
 // ==========================================
+// API ERROR MESSAGE
+// ==========================================
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  // Laravel validation errors (422)
+  if (status === 422 && data?.errors) {
+    const messages = Object.values(data.errors).flatMap(
+      (value) => Array.isArray(value) ? value : [value],
+    )
+
+    const firstError = messages.find(
+      (message) => typeof message === 'string',
+    )
+
+    if (firstError) return firstError
+  }
+
+  // Common HTTP errors
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested enrollment could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message
+      || 'This enrollment conflicts with existing data.'
+  }
+
+  if (status === 422) {
+    return data?.message
+      || 'Please check your input and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  // Network error
+  if (!response) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
+
+// ==========================================
 // VIEW DETAIL MODAL
 // ==========================================
 
@@ -102,9 +181,10 @@ const detailLoading = computed(
 
 watch(enrollmentDetailQueryError, (queryError) => {
   detailError.value = queryError
-    ? queryError instanceof Error
-      ? queryError.message
-      : 'Unable to load enrollment details.'
+    ? getApiErrorMessage(
+        queryError,
+        'Unable to load enrollment details. Please try again.',
+      )
     : ''
 })
 
@@ -293,9 +373,10 @@ const totalEnrollments = computed(
 watch(error, (queryError) => {
   if (queryError) {
     toast.error(
-      queryError instanceof Error
-        ? queryError.message
-        : 'Unable to load student enrollments.',
+      getApiErrorMessage(
+        queryError,
+        'Unable to load student enrollments. Please try again.',
+      ),
     )
   }
 })
@@ -405,34 +486,6 @@ function closeModal() {
 }
 
 // ==========================================
-// API ERROR MESSAGE
-// ==========================================
-
-function getApiErrorMessage(error: unknown): string {
-  const response = (
-    error as {
-      response?: {
-        data?: {
-          message?: string
-          errors?: Record<string, string[]>
-        }
-      }
-    }
-  )?.response?.data
-
-  if (response?.errors) {
-    const firstError = Object.values(response.errors)[0]?.[0]
-
-    if (firstError) return firstError
-  }
-
-  return response?.message
-    ?? (error instanceof Error
-      ? error.message
-      : 'Something went wrong.')
-}
-
-// ==========================================
 // CREATE / UPDATE
 // ==========================================
 
@@ -499,7 +552,13 @@ async function submitForm() {
     }
   } catch (error: unknown) {
     console.error('Failed to save enrollment:', error)
-    toast.error(getApiErrorMessage(error))
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to save student enrollment. Please try again.',
+      ),
+    )
   }
 }
 
@@ -549,7 +608,13 @@ async function handleDelete() {
     }
   } catch (error: unknown) {
     console.error('Failed to delete enrollment:', error)
-    toast.error(getApiErrorMessage(error))
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to delete student enrollment. Please try again.',
+      ),
+    )
   }
 }
 

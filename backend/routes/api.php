@@ -593,12 +593,20 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
             'campus/locations',
             CampusLocationController::class
         );
+
         Route::patch(
             '/campus/locations/{id}/deactivate',
             [CampusLocationController::class, 'deactivate']
         );
+
+        // Activate Campus Location
+        Route::patch(
+            '/campus/locations/{id}/activate',
+            [CampusLocationController::class, 'activate']
+        );
     });
 });
+
 Route::prefix('v1/marketplace')
     ->middleware('auth:sanctum')
     ->group(function () {

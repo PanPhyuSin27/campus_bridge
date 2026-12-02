@@ -79,6 +79,85 @@ function goToSubjects() {
 const toast = useToast()
 
 // ==========================================
+// API ERROR MESSAGE
+// ==========================================
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  // Laravel validation errors (422)
+  if (status === 422 && data?.errors) {
+    const messages = Object.values(data.errors).flatMap(
+      (value) => Array.isArray(value) ? value : [value],
+    )
+
+    const firstError = messages.find(
+      (message) => typeof message === 'string',
+    )
+
+    if (firstError) return firstError
+  }
+
+  // Common HTTP errors
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested subject offering could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message
+      || 'This subject offering conflicts with existing data.'
+  }
+
+  if (status === 422) {
+    return data?.message
+      || 'Please check your input and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  // Network error
+  if (!response) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -374,7 +453,10 @@ watch(
 
       } catch (error) {
         console.error('Invalid subject draft:', error)
-        toast.error('Unable to read subject draft.')
+
+        toast.error(
+          'Unable to read subject draft. Please try creating the subject again.',
+        )
       }
 
       return
@@ -384,7 +466,9 @@ watch(
     const id = Number(subjectIdValue)
 
     if (!Number.isInteger(id) || id <= 0) {
-      toast.error('Invalid subject ID.')
+      toast.error(
+        'Invalid subject ID. Please select a valid subject.',
+      )
       return
     }
 
@@ -422,9 +506,10 @@ watch(
       showModal.value = false
 
       toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Unable to load subject details.',
+        getApiErrorMessage(
+          error,
+          'Unable to load subject details. Please try again.',
+        ),
       )
     } finally {
       loadingSubject.value = false
@@ -440,9 +525,10 @@ watch(
 watch(error, (queryError) => {
   if (queryError) {
     toast.error(
-      queryError instanceof Error
-        ? queryError.message
-        : 'Unable to load subject offerings.',
+      getApiErrorMessage(
+        queryError,
+        'Unable to load subject offerings. Please try again.',
+      ),
     )
   }
 })
@@ -695,9 +781,10 @@ async function submitForm() {
     console.error('Subject offering save error:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Failed to save subject offering.',
+      getApiErrorMessage(
+        error,
+        'Unable to save subject offering. Please try again.',
+      ),
     )
   }
 }
@@ -732,9 +819,10 @@ async function confirmDelete() {
     console.error('Failed to delete subject offering:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to delete subject offering.',
+      getApiErrorMessage(
+        error,
+        'Unable to delete subject offering. Please try again.',
+      ),
     )
   }
 }
@@ -767,7 +855,12 @@ function handlePageChange(page: number) {
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
-        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <RouterLink
+          :to="{ name: 'admin-academics' }"
+          class="eyebrow academic-management-link"
+        >
+          ACADEMIC MANAGEMENT
+        </RouterLink>
         <h1>Subject Offerings</h1>
       </div>
     </header>
@@ -1274,4 +1367,16 @@ function handlePageChange(page: number) {
     width: 100%;
   }
 }
+
+.academic-management-link {
+  display: inline-block;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.academic-management-link:hover {
+  color: #8f50f8;
+  text-decoration: none;
+}
+
 </style>

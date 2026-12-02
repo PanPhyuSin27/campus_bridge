@@ -55,18 +55,20 @@ function canRecommend(request: PeerLearningRequest): boolean {
   return request.source === 'feed' && request.status === 'open'
 }
 
-/** Direct requests are internal anchors and can never be edited. */
+/** Direct requests are internal anchors; matched feed requests are read-only. */
 function canEdit(request: PeerLearningRequest): boolean {
-  return request.source === 'feed'
+  return request.source === 'feed' && request.status !== 'matched'
 }
 
 /**
  * Deletion is limited to feed requests with no matches yet. A missing
- * matches_count is treated as "has matches" so the action is hidden rather
+ * matches_count is treated as "has matches" so deletion stays disabled rather
  * than allowing a guaranteed 409. Direct anchors are never deletable here.
  */
 function canDelete(request: PeerLearningRequest): boolean {
-  return request.source === 'feed' && request.matches_count === 0
+  return request.source === 'feed'
+    && request.status !== 'matched'
+    && request.matches_count === 0
 }
 
 function viewRecommendations(request: PeerLearningRequest): void {
@@ -182,7 +184,7 @@ watch(topicType, (type) => {
     academicYearId.value = null
     yearLevelId.value = null
   }
-})
+}, { flush: 'sync' })
 
 watch(academicYearId, () => {
   yearLevelId.value = null
@@ -412,18 +414,19 @@ function formatDate(value: string | null): string {
           </div>
           <div class="request-copy">
             <h3>{{ request.title }}</h3>
-            <p v-if="request.description">{{ request.description }}</p>
+            <p>{{ request.description || 'No description provided.' }}</p>
           </div>
-          <div
-            v-if="request.preferred_start_date || (request.preferred_start_time && request.preferred_end_time)"
-            class="request-card-schedule"
-          >
+          <div class="request-card-schedule">
             <span v-if="request.preferred_start_date" class="request-schedule-item">
               <CalendarDays :size="14" aria-hidden="true" />
               {{ request.preferred_start_date }}
               <template v-if="request.preferred_end_date">
                 to {{ request.preferred_end_date }}
               </template>
+            </span>
+            <span v-else class="request-schedule-item">
+              <CalendarDays :size="14" aria-hidden="true" />
+              No preferred date selected.
             </span>
             <span
               v-if="request.preferred_start_time && request.preferred_end_time"
@@ -432,14 +435,18 @@ function formatDate(value: string | null): string {
               <Clock3 :size="14" aria-hidden="true" />
               {{ request.preferred_start_time }} to {{ request.preferred_end_time }}
             </span>
+            <span v-else class="request-schedule-item">
+              <Clock3 :size="14" aria-hidden="true" />
+              No preferred time selected.
+            </span>
           </div>
           <div class="request-details">
             <div class="request-meta">
               <span class="request-mode">
-                {{ request.preferred_mode.replace('_', ' ') }}
+                {{ request.preferred_mode?.replace('_', ' ') || 'Either' }}
               </span>
-              <span v-if="request.preferred_availability" class="request-schedule">
-                {{ request.preferred_availability }}
+              <span class="request-schedule">
+                {{ request.preferred_availability || 'No additional availability notes.' }}
               </span>
             </div>
             <div class="request-card-actions">
@@ -454,20 +461,30 @@ function formatDate(value: string | null): string {
                 Recommended Mentors
               </BaseButton>
               <BaseButton
-                v-if="canEdit(request)"
                 variant="outline"
                 size="sm"
-                title="Edit this request"
+                :disabled="!canEdit(request)"
+                :title="canEdit(request)
+                  ? 'Edit this request'
+                  : request.source === 'direct'
+                    ? 'Direct mentor requests cannot be edited here.'
+                    : 'Matched requests cannot be edited.'"
+                :aria-label="`Edit ${request.title}`"
                 @click="openEdit(request)"
               >
                 <Pencil :size="15" aria-hidden="true" />
                 
               </BaseButton>
               <BaseButton
-                v-if="canDelete(request)"
                 variant="danger"
                 size="sm"
-                :disabled="isDeleting"
+                :disabled="isDeleting || !canDelete(request)"
+                :title="canDelete(request)
+                  ? 'Delete this request'
+                  : request.source === 'direct'
+                    ? 'Direct mentor requests cannot be deleted here.'
+                    : 'Matched requests or requests with matches cannot be deleted.'"
+                :aria-label="`Delete ${request.title}`"
                 @click="handleDelete(request)"
               >
                 <Trash2 :size="15" aria-hidden="true" />
@@ -563,21 +580,24 @@ function formatDate(value: string | null): string {
                 <dt>Description</dt>
                 <dd>{{ activeRequest.description || 'No description provided.' }}</dd>
               </div>
-              <div v-if="activeRequest.learning_goal">
+              <div>
                 <dt>Learning goal</dt>
-                <dd>{{ activeRequest.learning_goal }}</dd>
+                <dd>{{ activeRequest.learning_goal || 'No learning goal provided.' }}</dd>
               </div>
               <div>
                 <dt>Preferred learning mode</dt>
-                <dd>{{ activeRequest.preferred_mode.replace('_', ' ') }}</dd>
+                <dd>{{ activeRequest.preferred_mode?.replace('_', ' ') || 'Either' }}</dd>
               </div>
               <div>
                 <dt>Preferred dates</dt>
                 <dd>
-                  {{ formatDate(activeRequest.preferred_start_date) }}
-                  <template v-if="activeRequest.preferred_end_date">
-                    to {{ formatDate(activeRequest.preferred_end_date) }}
+                  <template v-if="activeRequest.preferred_start_date">
+                    {{ formatDate(activeRequest.preferred_start_date) }}
+                    <template v-if="activeRequest.preferred_end_date">
+                      to {{ formatDate(activeRequest.preferred_end_date) }}
+                    </template>
                   </template>
+                  <template v-else>No preferred date selected.</template>
                 </dd>
               </div>
               <div>
@@ -587,9 +607,9 @@ function formatDate(value: string | null): string {
                 </dd>
                 <dd v-else>Not specified</dd>
               </div>
-              <div v-if="activeRequest.preferred_availability">
+              <div>
                 <dt>Additional notes</dt>
-                <dd>{{ activeRequest.preferred_availability }}</dd>
+                <dd>{{ activeRequest.preferred_availability || 'No additional availability notes.' }}</dd>
               </div>
               <div>
                 <dt>Created</dt>
@@ -599,7 +619,12 @@ function formatDate(value: string | null): string {
             <div class="detail-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
-                v-if="canEdit(activeRequest)"
+                :disabled="!canEdit(activeRequest)"
+                :title="canEdit(activeRequest)
+                  ? 'Edit this request'
+                  : activeRequest.source === 'direct'
+                    ? 'Direct mentor requests cannot be edited here.'
+                    : 'Matched requests cannot be edited.'"
                 @click="openEdit(activeRequest)"
               >
                 <Pencil :size="15" aria-hidden="true" />
@@ -726,6 +751,13 @@ function formatDate(value: string | null): string {
   color: var(--text);
   font: inherit;
   font-size: 12px;
+}
+
+.filter-field select:disabled {
+  border-color: #e7e3ed;
+  background: #f5f4f8;
+  color: #9994a6;
+  cursor: not-allowed;
 }
 
 .request-list {

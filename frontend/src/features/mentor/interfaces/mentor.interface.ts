@@ -92,6 +92,15 @@ export interface MentorPostPayload {
   availability_slots?: MentorAvailabilitySlot[]
 }
 
+export interface MentorPostFilters {
+  search?: string
+  teaching_mode?: TeachingMode
+  status?: MentorPostStatus
+  topic_type?: 'official' | 'custom'
+  academic_year_id?: number
+  year_level_id?: number
+}
+
 export interface CampusLocation {
   id: number
   name: string
