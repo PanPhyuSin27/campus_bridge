@@ -15,23 +15,14 @@ import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import CreateListingView from "./CreateListingView.vue";
 import EditListingPage from "./EditListingPage.vue";
 
-import {
-  useDeleteListing,
-  useMyListings,
-} from "../composables/useMarketplace";
+import { useDeleteListing, useMyListings } from "../composables/useMarketplace";
 
 import type { MarketplaceListing } from "../types/marketplace";
 
 const router = useRouter();
 const toast = useToast();
 
-const {
-  data,
-  isLoading,
-  isError,
-  error,
-  refetch,
-} = useMyListings();
+const { data, isLoading, isError, error, refetch } = useMyListings();
 
 const deleteListingMutation = useDeleteListing();
 
@@ -45,7 +36,9 @@ const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
 
-const listings = computed(() => data.value?.data ?? []);
+const listings = computed(() =>
+  (data.value?.data ?? []).filter((listing) => listing.status !== "closed"),
+);
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
 
@@ -56,19 +49,35 @@ const categories = computed(() => {
   return [...uniqueCategories].map(([id, name]) => ({ id, name }));
 });
 const hasActiveFilters = computed(() =>
-  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+  Boolean(
+    searchQuery.value.trim() ||
+    selectedCategory.value ||
+    selectedType.value ||
+    selectedStatus.value,
+  ),
 );
 const filteredListings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
 
   return listings.value.filter((listing) => {
-    const matchesSearch = !query ||
-      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
+    const matchesSearch =
+      !query ||
+      [
+        listing.title,
+        listing.description,
+        listing.category?.name,
+        listing.listing_type,
+        listing.status,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
-    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
-    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
-    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
+    const matchesCategory =
+      !selectedCategory.value ||
+      String(listing.category.id) === selectedCategory.value;
+    const matchesType =
+      !selectedType.value || listing.listing_type === selectedType.value;
+    const matchesStatus =
+      !selectedStatus.value || listing.status === selectedStatus.value;
 
     return matchesSearch && matchesCategory && matchesType && matchesStatus;
   });
@@ -111,12 +120,18 @@ function closeListingViewMenu(event: MouseEvent) {
     ?.removeAttribute("open");
 }
 
-function showListingDetailsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+function showListingDetailsFromMenu(
+  event: MouseEvent,
+  listing: MarketplaceListing,
+) {
   closeListingViewMenu(event);
   viewListingDetails(listing);
 }
 
-function showListingRequestsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+function showListingRequestsFromMenu(
+  event: MouseEvent,
+  listing: MarketplaceListing,
+) {
   closeListingViewMenu(event);
   viewRequests(listing);
 }
@@ -129,28 +144,24 @@ function viewRequests(listing: MarketplaceListing) {
 }
 
 function deleteListing(listing: MarketplaceListing) {
-  if (["reserved", "sold"].includes(listing.status)) {
+  if (listing.status === "reserved") {
     return;
   }
 
-  if (
-    !window.confirm(
-      'Delete "' + listing.title + '"? This action cannot be undone.',
-    )
-  ) {
+  if (!window.confirm('Close "' + listing.title + '"?')) {
     return;
   }
 
   deleteListingMutation.mutate(listing.id, {
     onSuccess: () => {
-      toast.success("Marketplace listing deleted successfully.");
+      toast.success("Marketplace listing closed successfully.");
       void refetch();
     },
     onError: (mutationError) => {
       toast.error(
         mutationError instanceof Error
           ? mutationError.message
-          : "The listing could not be deleted. Please try again.",
+          : "The listing could not be closed. Please try again.",
       );
     },
   });
@@ -172,7 +183,11 @@ function deleteListing(listing: MarketplaceListing) {
       class="seller-panel"
       aria-label="Your marketplace listings"
     >
-      <div class="listings-toolbar" role="search" aria-label="Search your listings">
+      <div
+        class="listings-toolbar"
+        role="search"
+        aria-label="Search your listings"
+      >
         <span class="listing-count">
           <strong>{{ filteredListings.length }}</strong>
           {{ filteredListings.length === 1 ? "listing" : "listings" }}
@@ -193,7 +208,11 @@ function deleteListing(listing: MarketplaceListing) {
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                <option
+                  v-for="category in categories"
+                  :key="category.id"
+                  :value="String(category.id)"
+                >
                   {{ category.name }}
                 </option>
               </select>
@@ -207,7 +226,13 @@ function deleteListing(listing: MarketplaceListing) {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+            <BaseButton
+              v-if="hasActiveFilters"
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearFilters"
+            >
               Clear Filters
             </BaseButton>
           </div>
@@ -243,9 +268,7 @@ function deleteListing(listing: MarketplaceListing) {
         </template>
 
         <template #action>
-          <BaseButton size="sm" @click="refetch()">
-            Try Again
-          </BaseButton>
+          <BaseButton size="sm" @click="refetch()"> Try Again </BaseButton>
         </template>
       </BaseEmptyState>
 
@@ -259,10 +282,7 @@ function deleteListing(listing: MarketplaceListing) {
         </template>
 
         <template #action>
-          <BaseButton
-            type="button"
-            @click="isCreateModalOpen = true"
-          >
+          <BaseButton type="button" @click="isCreateModalOpen = true">
             <Plus :size="17" aria-hidden="true" />
             Create Listing
           </BaseButton>
@@ -314,28 +334,41 @@ function deleteListing(listing: MarketplaceListing) {
           </template>
 
           <template #management-actions="{ listing: cardListing }">
+            <!-- Edit Button -->
             <BaseButton
               type="button"
               variant="ghost"
               size="sm"
               class="icon-only-action"
               :aria-label="'Edit ' + cardListing.title"
-              :title="'Edit ' + cardListing.title"
+              :title="
+                ['reserved', 'sold', 'closed'].includes(cardListing.status)
+                  ? 'Cannot edit this listing'
+                  : 'Edit ' + cardListing.title
+              "
+              :disabled="
+                ['reserved', 'sold', 'closed'].includes(cardListing.status)
+              "
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />
             </BaseButton>
 
+            <!-- Delete Button -->
             <BaseButton
               type="button"
               variant="danger"
               size="sm"
               class="icon-only-action"
               :aria-label="'Delete ' + cardListing.title"
-              :title="'Delete ' + cardListing.title"
+              :title="
+                ['reserved', 'closed'].includes(cardListing.status)
+                  ? 'Cannot delete this listing'
+                  : 'Delete ' + cardListing.title
+              "
               :disabled="
                 deleteListingMutation.isPending.value ||
-                ['reserved', 'sold'].includes(cardListing.status)
+                ['reserved', 'closed'].includes(cardListing.status)
               "
               @click.stop="deleteListing(cardListing)"
             >
@@ -620,7 +653,6 @@ function deleteListing(listing: MarketplaceListing) {
   .listing-filters label {
     min-width: 0;
   }
-
 }
 
 @media (max-width: 760px) {

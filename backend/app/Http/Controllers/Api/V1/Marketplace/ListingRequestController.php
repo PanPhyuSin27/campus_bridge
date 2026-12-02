@@ -84,8 +84,7 @@ class ListingRequestController extends Controller
      */
     public function myRequests(
         IndexListingRequestsRequest $request
-    ): AnonymousResourceCollection
-    {
+    ): AnonymousResourceCollection {
         $requests = $this->listingRequestService->getMyRequests(
             $request->user(),
             $request->validated('status'),
@@ -113,6 +112,7 @@ class ListingRequestController extends Controller
     /**
      * Seller accepts or rejects a request.
      */
+
     public function updateStatus(
         UpdateListingRequestStatusRequest $request,
         ListingRequest $listingRequest
@@ -120,11 +120,12 @@ class ListingRequestController extends Controller
         $updatedRequest = $this->listingRequestService->updateRequestStatus(
             $request->user(),
             $listingRequest,
-            $request->validated('status')
+            $request->validated()
         );
 
         return new ListingRequestResource($updatedRequest);
     }
+
 
     /**
      * Buyer cancels their pending request.

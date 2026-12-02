@@ -29,13 +29,13 @@ export const marketplaceKeys = {
   // Listing Requests
   myRequests: (status?: ListingRequestStatus) =>
     status
-      ? [...marketplaceKeys.all, "my-requests", status] as const
-      : [...marketplaceKeys.all, "my-requests"] as const,
+      ? ([...marketplaceKeys.all, "my-requests", status] as const)
+      : ([...marketplaceKeys.all, "my-requests"] as const),
 
   listingRequests: (id: number, status?: ListingRequestStatus) =>
     status
-      ? [...marketplaceKeys.all, "listing-requests", id, status] as const
-      : [...marketplaceKeys.all, "listing-requests", id] as const,
+      ? ([...marketplaceKeys.all, "listing-requests", id, status] as const)
+      : ([...marketplaceKeys.all, "listing-requests", id] as const),
 
   // Other
   categories: () => [...marketplaceKeys.all, "categories"] as const,
@@ -101,9 +101,10 @@ export function useMyRequests(
       ),
     ),
 
-    queryFn: () => marketplaceApi.getMyRequests(
-      status ? toValue(status) || undefined : undefined,
-    ),
+    queryFn: () =>
+      marketplaceApi.getMyRequests(
+        status ? toValue(status) || undefined : undefined,
+      ),
 
     staleTime: 30_000,
   });
@@ -125,10 +126,11 @@ export function useListingRequests(
       ),
     ),
 
-    queryFn: () => marketplaceApi.getListingRequests(
-      toValue(listingId),
-      status ? toValue(status) || undefined : undefined,
-    ),
+    queryFn: () =>
+      marketplaceApi.getListingRequests(
+        toValue(listingId),
+        status ? toValue(status) || undefined : undefined,
+      ),
 
     enabled: computed(() => toValue(listingId) > 0),
   });
@@ -168,7 +170,6 @@ export function useSendListingRequest(listingId: number) {
 
 // ============================================
 // Seller: Accept or Reject Request
-// ============================================
 
 export function useUpdateRequestStatus() {
   const queryClient = useQueryClient();
@@ -176,11 +177,11 @@ export function useUpdateRequestStatus() {
   return useMutation({
     mutationFn: ({
       requestId,
-      status,
+      payload,
     }: {
       requestId: number;
-      status: UpdateListingRequestStatusPayload["status"];
-    }) => marketplaceApi.updateRequestStatus(requestId, { status }),
+      payload: UpdateListingRequestStatusPayload;
+    }) => marketplaceApi.updateRequestStatus(requestId, payload),
 
     onSuccess: async () => {
       await queryClient.invalidateQueries({

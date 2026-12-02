@@ -2,9 +2,6 @@
 
 namespace App\Services\Marketplace;
 
-
-
-
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
@@ -12,8 +9,6 @@ use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
-
 
 class ListingRequestService
 {
@@ -35,6 +30,7 @@ class ListingRequestService
                 'listing' => 'You cannot send a request for your own listing.',
             ]);
         }
+
         if (! in_array($listing->status, ['pending', 'active'], true)) {
             throw ValidationException::withMessages([
                 'listing' => 'This listing is no longer available for requests.',
@@ -64,13 +60,13 @@ class ListingRequestService
                 [
                     'message' => $data['message'] ?? null,
                     'status' => 'pending',
+                    'seller_phone' => null,
+                    'campus_location_id' => null,
+                    'seller_message' => null,
+                    'meeting_at' => null,
+                    'confirmation' => true,
                 ]
             );
-        }
-        if (! in_array($listing->status, ['pending', 'active'], true)) {
-            throw ValidationException::withMessages([
-                'listing' => 'This listing is not available for scheduling.',
-            ]);
         }
 
         return $this->listingRequestRepository->create([
@@ -81,15 +77,13 @@ class ListingRequestService
         ]);
     }
 
-    
     /**
      * Get requests submitted by the authenticated buyer.
      */
     public function getMyRequests(
         User $requester,
         ?string $status = null
-    ): Collection
-    {
+    ): Collection {
         $requests = $this->listingRequestRepository
             ->getMyRequests($requester->id, $status);
 
@@ -105,6 +99,9 @@ class ListingRequestService
         return $requests;
     }
 
+    /**
+     * Seller releases an accepted schedule.
+     */
     public function releaseSchedule(
         User $seller,
         MarketplaceListing $listing
@@ -143,9 +140,10 @@ class ListingRequestService
                 ]);
             }
 
-            // Reject the previously accepted request.
+            // Reject the previously accepted request and inform the buyer.
             $acceptedRequest->update([
                 'status' => 'rejected',
+                'seller_message' => 'The seller has released the scheduled meeting. You can submit a new request if the listing is still available.',
             ]);
 
             // Reopen listing for other buyers.
@@ -160,6 +158,10 @@ class ListingRequestService
             ]);
         });
     }
+
+    /**
+     * Seller completes a reserved listing.
+     */
     public function completeListing(
         User $seller,
         MarketplaceListing $listing
@@ -203,12 +205,13 @@ class ListingRequestService
                 'status' => 'sold',
             ]);
 
-            // Reject all other pending requests.
+            // Reject all other pending requests and inform those buyers.
             ListingRequest::query()
                 ->where('listing_id', $lockedListing->id)
                 ->where('status', 'pending')
                 ->update([
                     'status' => 'rejected',
+                    'seller_message' => 'This listing has been marked as sold. Your request is no longer available.',
                 ]);
 
             return $lockedListing->fresh([
@@ -219,8 +222,6 @@ class ListingRequestService
         });
     }
 
-
-
     /**
      * Buyer confirms that they accept the updated listing.
      */
@@ -230,7 +231,7 @@ class ListingRequestService
     ): ListingRequest {
         return DB::transaction(function () use ($buyer, $listingRequest) {
 
-            $listing = MarketplaceListing::query()
+            MarketplaceListing::query()
                 ->whereKey($listingRequest->listing_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -251,6 +252,7 @@ class ListingRequestService
                     'status' => 'Only pending requests can be confirmed.',
                 ]);
             }
+
             // Prevent unnecessary repeated confirmation.
             if ($request->confirmation) {
                 return $request->fresh([
@@ -259,6 +261,7 @@ class ListingRequestService
                     'campusLocation',
                 ]);
             }
+
             $request->update([
                 'confirmation' => true,
             ]);
@@ -291,37 +294,56 @@ class ListingRequestService
     }
 
     /**
-     * Seller accepts or rejects a request.
+     * Seller rejects a request.
      */
     public function updateRequestStatus(
         User $seller,
         ListingRequest $listingRequest,
-        string $status
+        array $data
     ): ListingRequest {
-        $listingRequest->loadMissing('listing');
+        return DB::transaction(function () use ($seller, $listingRequest, $data) {
 
-        // Only the listing owner can update the request.
-        if ($listingRequest->listing->user_id !== $seller->id) {
-            throw ValidationException::withMessages([
-                'request' => 'You are not allowed to update this request.',
-            ]);
-        }
+            $listing = MarketplaceListing::query()
+                ->whereKey($listingRequest->listing_id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        // Only pending requests can be updated.
-        if ($listingRequest->status !== 'pending') {
-            throw ValidationException::withMessages([
-                'status' => 'Only pending requests can be updated.',
+            if ($listing->user_id !== $seller->id) {
+                throw ValidationException::withMessages([
+                    'request' => 'You are not allowed to update this request.',
+                ]);
+            }
+
+            $request = ListingRequest::query()
+                ->whereKey($listingRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($request->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => 'Only pending requests can be updated.',
+                ]);
+            }
+
+            // Accepting must use the separate accept and schedule flow.
+            if (($data['status'] ?? null) !== 'rejected') {
+                throw ValidationException::withMessages([
+                    'status' => 'Use the schedule form to accept a request.',
+                ]);
+            }
+
+            $request->update([
+                'status' => 'rejected',
+                'seller_message' => $data['seller_message']
+                    ?? 'The seller has rejected your request for this listing.',
             ]);
-        }
-        if ($status !== 'rejected') {
-            throw ValidationException::withMessages([
-                'status' => 'Use the schedule form to accept a request.',
+
+            return $request->fresh([
+                'listing',
+                'requester',
+                'campusLocation',
             ]);
-        }
-        return $this->listingRequestRepository->update(
-            $listingRequest,
-            ['status' => $status]
-        );
+        });
     }
 
     /**
@@ -349,6 +371,9 @@ class ListingRequestService
         );
     }
 
+    /**
+     * Seller accepts a request and schedules a meeting.
+     */
     public function acceptRequest(
         User $seller,
         ListingRequest $listingRequest,
@@ -369,7 +394,7 @@ class ListingRequestService
                 ]);
             }
 
-            // 3. Only active listings can be scheduled.
+            // 3. Only available listings can be scheduled.
             if (! in_array($listing->status, ['pending', 'active'], true)) {
                 throw ValidationException::withMessages([
                     'listing' => 'This listing is not available for scheduling.',

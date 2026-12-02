@@ -53,9 +53,7 @@ const {
 } = useCampusLocations();
 
 const activeLocations = computed(() =>
-  (campusResponse.value?.data ?? []).filter(
-    (location) => location.is_active,
-  ),
+  (campusResponse.value?.data ?? []).filter((location) => location.is_active),
 );
 
 const showScheduleModal = ref(false);
@@ -107,11 +105,8 @@ function openScheduleModal(request: ListingRequest) {
     return;
   }
 
-  if (
-    request.listing.status === "reserved" ||
-    request.listing.status === "sold"
-  ) {
-    window.alert("This listing is already reserved or sold.");
+  if (["reserved", "sold", "closed"].includes(request.listing.status)) {
+    window.alert("This listing is no longer available.");
     return;
   }
 
@@ -132,7 +127,6 @@ function closeScheduleModal() {
   showScheduleModal.value = false;
   selectedRequest.value = null;
 }
-
 function rejectRequest(request: ListingRequest) {
   const confirmed = window.confirm(
     `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
@@ -143,7 +137,10 @@ function rejectRequest(request: ListingRequest) {
   statusMutation.mutate(
     {
       requestId: request.id,
-      status: "rejected",
+      payload: {
+        status: "rejected",
+        seller_message: "Sorry, your request has been rejected by the seller.",
+      },
     },
     {
       onSuccess: () => {
@@ -270,12 +267,7 @@ function markAsDone(request: ListingRequest) {
         custom
         v-slot="{ navigate }"
       >
-        <BaseButton
-          type="button"
-          variant="outline"
-          size="sm"
-          @click="navigate"
-        >
+        <BaseButton type="button" variant="outline" size="sm" @click="navigate">
           <ArrowLeft :size="16" aria-hidden="true" />
           Back to My Listings
         </BaseButton>
@@ -296,13 +288,9 @@ function markAsDone(request: ListingRequest) {
         </div>
 
         <div class="heading-copy">
-          <h2 id="incoming-requests-title">
-            Incoming Requests
-          </h2>
+          <h2 id="incoming-requests-title">Incoming Requests</h2>
 
-          <p>
-            Requests sent by students for listing #{{ listingId }}.
-          </p>
+          <p>Requests sent by students for listing #{{ listingId }}.</p>
         </div>
 
         <div class="request-heading-actions">
@@ -338,28 +326,28 @@ function markAsDone(request: ListingRequest) {
       <BaseEmptyState
         v-else-if="isError"
         title="Requests could not be loaded"
-        :description="
-          error?.message || 'Please try again in a moment.'
-        "
+        :description="error?.message || 'Please try again in a moment.'"
       >
         <template #icon>
           <Inbox :size="34" />
         </template>
 
         <template #action>
-          <BaseButton size="sm" @click="refetch()">
-            Try Again
-          </BaseButton>
+          <BaseButton size="sm" @click="refetch()"> Try Again </BaseButton>
         </template>
       </BaseEmptyState>
 
       <!-- EMPTY -->
       <BaseEmptyState
         v-else-if="!requestList.length"
-        :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
-        :description="statusFilter
-          ? 'No requests for this status were found. Choose another status to see more.'
-          : 'Requests from students for this listing will appear here.'"
+        :title="
+          statusFilter ? `No ${statusFilter} requests` : 'No requests yet'
+        "
+        :description="
+          statusFilter
+            ? 'No requests for this status were found. Choose another status to see more.'
+            : 'Requests from students for this listing will appear here.'
+        "
       >
         <template #icon>
           <Inbox :size="34" />
@@ -386,10 +374,7 @@ function markAsDone(request: ListingRequest) {
           </thead>
 
           <tbody>
-            <tr
-              v-for="(request, index) in requestList"
-              :key="request.id"
-            >
+            <tr v-for="(request, index) in requestList" :key="request.id">
               <td class="number-cell">
                 {{ index + 1 }}
               </td>
@@ -409,9 +394,19 @@ function markAsDone(request: ListingRequest) {
               <td>
                 <span
                   class="status-badge"
-                  :class="statusClass(request.status)"
+                  :class="
+                    request.status === 'accepted' &&
+                    request.listing.status === 'sold'
+                      ? 'status-completed'
+                      : statusClass(request.status)
+                  "
                 >
-                  {{ request.status }}
+                  {{
+                    request.status === "accepted" &&
+                    request.listing.status === "sold"
+                      ? "Complete"
+                      : request.status
+                  }}
                 </span>
               </td>
 
@@ -481,9 +476,7 @@ function markAsDone(request: ListingRequest) {
                 </div>
 
                 <!-- Other statuses -->
-                <span v-else class="no-action">
-                  —
-                </span>
+                <span v-else class="no-action"> — </span>
               </td>
             </tr>
           </tbody>
@@ -505,13 +498,9 @@ function markAsDone(request: ListingRequest) {
       >
         <div class="modal-header">
           <div>
-            <span class="modal-eyebrow">
-              CAMPUS MARKETPLACE
-            </span>
+            <span class="modal-eyebrow"> CAMPUS MARKETPLACE </span>
 
-            <h2 id="schedule-modal-title">
-              Schedule Meeting
-            </h2>
+            <h2 id="schedule-modal-title">Schedule Meeting</h2>
 
             <p>
               Arrange a meeting with
@@ -530,15 +519,10 @@ function markAsDone(request: ListingRequest) {
           </button>
         </div>
 
-        <form
-          class="schedule-form"
-          @submit.prevent="submitSchedule"
-        >
+        <form class="schedule-form" @submit.prevent="submitSchedule">
           <!-- PHONE -->
           <div class="form-group">
-            <label for="seller-phone">
-              Phone Number *
-            </label>
+            <label for="seller-phone"> Phone Number * </label>
 
             <input
               id="seller-phone"
@@ -552,18 +536,13 @@ function markAsDone(request: ListingRequest) {
 
           <!-- CAMPUS LOCATION -->
           <div class="form-group">
-            <label for="campus-location">
-              Campus Location *
-            </label>
+            <label for="campus-location"> Campus Location * </label>
 
             <select
               id="campus-location"
               v-model="campusLocationId"
               required
-              :disabled="
-                isLocationsLoading ||
-                isLocationsError
-              "
+              :disabled="isLocationsLoading || isLocationsError"
             >
               <option value="" disabled>
                 {{
@@ -582,18 +561,12 @@ function markAsDone(request: ListingRequest) {
               </option>
             </select>
 
-            <p
-              v-if="isLocationsError"
-              class="field-error"
-            >
+            <p v-if="isLocationsError" class="field-error">
               Failed to load campus locations.
             </p>
 
             <p
-              v-else-if="
-                !isLocationsLoading &&
-                activeLocations.length === 0
-              "
+              v-else-if="!isLocationsLoading && activeLocations.length === 0"
               class="field-error"
             >
               No active campus locations available.
@@ -602,9 +575,7 @@ function markAsDone(request: ListingRequest) {
 
           <!-- SELLER MESSAGE -->
           <div class="form-group">
-            <label for="seller-message">
-              Message to Buyer
-            </label>
+            <label for="seller-message"> Message to Buyer </label>
 
             <textarea
               id="seller-message"
@@ -617,9 +588,7 @@ function markAsDone(request: ListingRequest) {
 
           <!-- MEETING DATE -->
           <div class="form-group">
-            <label for="meeting-date">
-              Meeting Date *
-            </label>
+            <label for="meeting-date"> Meeting Date * </label>
 
             <input
               id="meeting-date"
@@ -632,9 +601,7 @@ function markAsDone(request: ListingRequest) {
 
           <!-- MEETING TIME -->
           <div class="form-group">
-            <label for="meeting-time">
-              Meeting Time *
-            </label>
+            <label for="meeting-time"> Meeting Time * </label>
 
             <input
               id="meeting-time"
@@ -743,7 +710,6 @@ function markAsDone(request: ListingRequest) {
   line-height: 1.6;
 }
 
-
 .request-count {
   display: inline-flex;
   flex: none;
@@ -799,7 +765,6 @@ function markAsDone(request: ListingRequest) {
   outline: 2px solid #6c2dea;
   outline-offset: 2px;
 }
-
 
 /* ============================================
    TABLE
@@ -1316,7 +1281,6 @@ function markAsDone(request: ListingRequest) {
     width: 100%;
   }
 }
-
 
 /* Release and Complete actions */
 .schedule-actions {
