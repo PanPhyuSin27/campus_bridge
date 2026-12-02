@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import MentorProfileManagementDialog from '@/features/mentor/components/MentorProfileManagementDialog.vue'
 import { useToast } from '@/composables/useToast'
 import { authApi } from '@/modules/auth/api/authApi'
 import { profileApi } from '../api/profile.api'
@@ -22,6 +23,7 @@ const errorMessage = ref('')
 const avatarInput = ref<HTMLInputElement | null>(null)
 const profileDialog = ref<HTMLDialogElement | null>(null)
 const passwordDialog = ref<HTMLDialogElement | null>(null)
+const mentorProfileManager = ref<{ open: () => Promise<void> } | null>(null)
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -34,6 +36,10 @@ const passwordStep = ref<'current' | 'new'>('current')
 const isVerifyingPassword = ref(false)
 const isChangingPassword = ref(false)
 const passwordError = ref('')
+
+async function openMentorProfileManagement(): Promise<void> {
+  await mentorProfileManager.value?.open()
+}
 
 const initials = computed(() => {
   const words = user.value?.name.trim().split(/\s+/).filter(Boolean) ?? []
@@ -78,10 +84,18 @@ async function openChangePasswordDialog(): Promise<void> {
   currentPasswordInput.value?.focus({ preventScroll: true })
 }
 
-watch(() => route.query.section, (section) => {
-  if (section === 'password') {
-    void openChangePasswordDialog()
+watch(() => [route.query.section, user.value?.role] as const, ([section, role]) => {
+  if (section === 'mentor' && role === 'student') {
+    void openMentorProfileManagement().then(() => {
+      const query = { ...route.query }
+      delete query.section
+      void router.replace({ path: route.path, query, hash: route.hash })
+    })
   }
+}, { immediate: true, flush: 'post' })
+
+watch(() => route.query.section, (section) => {
+  if (section === 'password') void openChangePasswordDialog()
 })
 
 function resetPasswordDialog(): void {
@@ -314,7 +328,7 @@ onMounted(() => {
             <BaseButton type="button" variant="outline" @click="openProfileEditor">
               Edit Profile
             </BaseButton>
-            <BaseButton type="button" variant="ghost">
+            <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
               Manage Mentor Profile
             </BaseButton>
           </template>
@@ -559,6 +573,10 @@ onMounted(() => {
         </form>
       </section>
     </dialog>
+    <MentorProfileManagementDialog
+      v-if="user?.role === 'student'"
+      ref="mentorProfileManager"
+    />
   </section>
 </template>
 

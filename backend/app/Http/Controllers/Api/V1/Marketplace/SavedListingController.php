@@ -62,15 +62,22 @@ class SavedListingController extends Controller
             'message' => 'Listing removed from saved listings.',
         ]);
     }
-
+    
     /**
-     * Get authenticated user's saved listings.
+     * Get authenticated user's saved listings with search and filters.
      */
     public function index(
         Request $request
     ): AnonymousResourceCollection {
+        $filters = $request->only([
+            'search',
+            'category_id',
+            'listing_type',
+        ]);
+
         $listings = $this->saveService->getSavedListings(
-            $request->user()
+            $request->user(),
+            $filters
         );
 
         return MarketplaceListingResource::collection($listings);

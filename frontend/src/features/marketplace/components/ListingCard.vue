@@ -345,7 +345,6 @@ async function toggleSave() {
   line-height: 1.3;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .listing-description {
@@ -358,7 +357,6 @@ async function toggleSave() {
   line-height: 1.4;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .listing-condition {

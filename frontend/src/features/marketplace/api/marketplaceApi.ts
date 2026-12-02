@@ -9,11 +9,18 @@ import type {
   ListingRequestsResponse,
   ListingRequestStatus,
   UpdateListingRequestStatusPayload,
-} from "../types/marketplace";
-import type {
   CampusLocationsResponse,
   AcceptListingRequestPayload,
 } from "../types/marketplace";
+
+export interface MarketplaceListingFilters {
+  page?: number;
+  search?: string;
+  category_id?: number | string;
+  listing_type?: string;
+  status?: string;
+  user_id?: number;
+}
 
 export const marketplaceApi = {
   // ============================================
@@ -21,12 +28,31 @@ export const marketplaceApi = {
   // GET /marketplace/listings
   // ============================================
 
-  async getListings(page = 1): Promise<MarketplaceListingsResponse> {
+  async getListings(
+    filters: MarketplaceListingFilters = {},
+  ): Promise<MarketplaceListingsResponse> {
+    const params = {
+      page: filters.page ?? 1,
+      ...(filters.search?.trim()
+        ? { search: filters.search.trim() }
+        : {}),
+      ...(filters.category_id
+        ? { category_id: filters.category_id }
+        : {}),
+      ...(filters.listing_type
+        ? { listing_type: filters.listing_type }
+        : {}),
+      ...(filters.status
+        ? { status: filters.status }
+        : {}),
+      ...(filters.user_id
+        ? { user_id: filters.user_id }
+        : {}),
+    };
+
     const response = await http.get<MarketplaceListingsResponse>(
       "/marketplace/listings",
-      {
-        params: { page },
-      },
+      { params },
     );
 
     return response.data;
@@ -110,28 +136,58 @@ export const marketplaceApi = {
     return response.data;
   },
 
+  
   // ============================================
   // View my requests (Student)
   // GET /marketplace/my-requests
   // ============================================
 
-  async getMyRequests(
-    status?: ListingRequestStatus,
-  ): Promise<ListingRequestsResponse> {
+  async getMyRequests(filters: {
+    status?: ListingRequestStatus | "";
+    search?: string;
+  } = {}): Promise<ListingRequestsResponse> {
+    const search = filters.search?.trim();
+
+    const params = {
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(search ? { search } : {}),
+    };
+
     const response = await http.get<ListingRequestsResponse>(
       "/marketplace/my-requests",
-      { params: status ? { status } : undefined },
+      { params },
     );
 
     return response.data;
   },
-  async getMyListings(): Promise<MarketplaceListingsResponse> {
+
+  async getMyListings(
+    filters: MarketplaceListingFilters = {},
+  ): Promise<MarketplaceListingsResponse> {
+    const params = {
+      page: filters.page ?? 1,
+      ...(filters.search?.trim()
+        ? { search: filters.search.trim() }
+        : {}),
+      ...(filters.category_id
+        ? { category_id: filters.category_id }
+        : {}),
+      ...(filters.listing_type
+        ? { listing_type: filters.listing_type }
+        : {}),
+      ...(filters.status
+        ? { status: filters.status }
+        : {}),
+    };
+
     const response = await http.get<MarketplaceListingsResponse>(
       "/marketplace/my-listings",
+      { params },
     );
 
     return response.data;
   },
+
   // Get active campus locations
   async getCampusLocations(): Promise<CampusLocationsResponse> {
     const response = await http.get<CampusLocationsResponse>(
@@ -176,6 +232,7 @@ export const marketplaceApi = {
 
     return response.data;
   },
+
   // Get marketplace categories
   async getCategories() {
     const response = await http.get("/marketplace/categories");
@@ -188,6 +245,7 @@ export const marketplaceApi = {
 
     return response.data;
   },
+
   // ============================================
   // Save Marketplace Listing
   // POST /marketplace/listings/{id}/save
@@ -214,21 +272,35 @@ export const marketplaceApi = {
     return response.data;
   },
 
-  // ============================================
-  // Get Saved Listings
-  // GET /marketplace/saved-listings
-  // ============================================
+    // ============================================
+    // Get Saved Listings
+    // GET /marketplace/saved-listings
+    // ============================================
 
-  async getSavedListings(page = 1): Promise<MarketplaceListingsResponse> {
-    const response = await http.get<MarketplaceListingsResponse>(
-      "/marketplace/saved-listings",
-      {
-        params: { page },
-      },
-    );
+    async getSavedListings(
+      filters: MarketplaceListingFilters = {},
+    ): Promise<MarketplaceListingsResponse> {
+      const params = {
+        page: filters.page ?? 1,
+        ...(filters.search?.trim()
+          ? { search: filters.search.trim() }
+          : {}),
+        ...(filters.category_id
+          ? { category_id: filters.category_id }
+          : {}),
+        ...(filters.listing_type
+          ? { listing_type: filters.listing_type }
+          : {}),
+      };
 
-    return response.data;
-  },
+      const response = await http.get<MarketplaceListingsResponse>(
+        "/marketplace/saved-listings",
+        { params },
+      );
+
+      return response.data;
+    },
+
   // ============================================
   // Buyer: Confirm Updated Listing
   // PATCH /marketplace/requests/{id}/confirm
@@ -241,6 +313,7 @@ export const marketplaceApi = {
 
     return response.data.data;
   },
+
   // ============================================
   // Update Marketplace Listing (Seller)
   // PUT /marketplace/listings/{id}

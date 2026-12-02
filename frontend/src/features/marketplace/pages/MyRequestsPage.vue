@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 import { useToast } from "@/composables/useToast";
+
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -23,20 +24,54 @@ import type {
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 
 const statusFilter = ref<ListingRequestStatus | "">("");
+const searchQuery = ref("");
+
+const requestFilters = computed(() => ({
+  status: statusFilter.value,
+  search: searchQuery.value.trim(),
+}));
 
 const {
   data: requestsResponse,
   isLoading,
   isError,
   error,
-} = useMyRequests(statusFilter);
+} = useMyRequests(requestFilters);
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
 const toast = useToast();
 
 const requests = computed(() => requestsResponse.value?.data ?? []);
-const searchQuery = ref("");
+
+const filteredRequests = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+
+  if (!query) return requests.value;
+
+  return requests.value.filter((request) =>
+    [
+      request.id,
+      request.listing?.title,
+      request.listing?.listing_type,
+      request.listing?.status,
+      request.status,
+      request.message,
+      request.seller_message,
+    ]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query)),
+  );
+});
+
+const hasActiveFilters = computed(() =>
+  Boolean(statusFilter.value || searchQuery.value.trim()),
+);
+
+function clearFilters() {
+  statusFilter.value = "";
+  searchQuery.value = "";
+}
 
 const selectedListing = ref<MarketplaceListing | null>(null);
 const showListingDetails = ref(false);
@@ -46,10 +81,6 @@ const showScheduleModal = ref(false);
 const selectedRequest = ref<ListingRequest | null>(null);
 const showRequestActions = ref(false);
 
-// function openListingDetails(listing: MarketplaceListing) {
-//   selectedListing.value = listing;
-//   showListingDetails.value = true;
-// }
 function openListingDetails(
   listing: MarketplaceListing,
   request: ListingRequest,
@@ -70,26 +101,6 @@ function closeScheduleModal() {
   showScheduleModal.value = false;
   selectedScheduleRequest.value = null;
 }
-
-const filteredRequests = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  if (!query) return requests.value;
-
-  return requests.value.filter((request) => {
-    return [
-      request.id,
-      request.listing?.title,
-      request.listing?.listing_type,
-      request.listing?.status,
-      request.status,
-      request.message,
-      request.seller_message,
-    ]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query));
-  });
-});
 
 function formatPrice(
   price: string | number | null,
@@ -132,13 +143,6 @@ function formatDateTime(date: string | null | undefined): string {
   });
 }
 
-// function formatStatus(status: string, listingStatus?: string): string {
-//   if (listingStatus === "sold") {
-//     return "Completed";
-//   }
-
-//   return status.charAt(0).toUpperCase() + status.slice(1);
-// }
 function formatStatus(status: string, listingStatus?: string): string {
   if (status === "accepted" && listingStatus === "sold") {
     return "Completed";
@@ -221,7 +225,7 @@ function handleConfirmRequest(requestId: number) {
             />
 
             <button
-              v-if="searchQuery"
+              v-if="searchQuery.trim()"
               type="button"
               class="clear-search"
               @click="searchQuery = ''"
@@ -240,6 +244,15 @@ function handleConfirmRequest(requestId: number) {
             <option value="cancelled">Cancelled</option>
           </select>
         </label>
+        <BaseButton
+          v-if="hasActiveFilters"
+          type="button"
+          variant="outline"
+          size="sm"
+          @click="clearFilters"
+        >
+          Clear Filters
+        </BaseButton>
       </div>
     </BaseCard>
 
@@ -297,93 +310,98 @@ function handleConfirmRequest(requestId: number) {
           </thead>
 
           <tbody>
-            <!-- No Search Results -->
             <tr v-if="filteredRequests.length === 0">
               <td colspan="8" class="no-results">
-                <div class="no-results-content">
-                  <Search :size="25" />
+                <tr v-if="filteredRequests.length === 0">
+                  <td colspan="8" class="no-results">
+                    <div class="no-results-content">
+                      <Search :size="25" />
+                      <span>No matching requests found.</span>
 
-                  <span>No matching requests found.</span>
+                      <button
+                        type="button"
+                        class="clear-search-button"
+                        @click="clearFilters"
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <template v-for="request in filteredRequests" :key="request.id">
+                  <!-- Main Request Row -->
+                  <tr>
+                    <!-- Request ID -->
+                    <td class="request-id-cell">
+                      <span class="request-id">
+                        {{ request.id }}
+                      </span>
+                    </td>
 
-                  <button
-                    type="button"
-                    class="clear-search-button"
-                    @click="searchQuery = ''"
-                  >
-                    Clear search
-                  </button>
-                </div>
-              </td>
-            </tr>
+                    <!-- Listing -->
+                    <td class="listing-cell">
+                      <RouterLink
+                        :to="`/marketplace/${request.listing.id}`"
+                        class="listing-title-link"
+                      >
+                        {{ request.listing.title }}
+                      </RouterLink>
+                    </td>
+                    <!-- Message -->
+                    <td class="request-message-cell">
+                      {{ request.message || "No message provided." }}
+                    </td>
+                    <!-- Listing Type -->
+                    <td>
+                      <span class="listing-type">
+                        {{ request.listing.listing_type }}
+                      </span>
+                    </td>
 
-            <template v-for="request in filteredRequests" :key="request.id">
-              <!-- Main Request Row -->
-              <tr>
-                <!-- Request ID -->
-                <td class="request-id-cell">
-                  <span class="request-id">
-                    {{ request.id }}
-                  </span>
-                </td>
+                    <!-- Price -->
+                    <td class="price-cell">
+                      {{
+                        formatPrice(
+                          request.listing.price,
+                          request.listing.listing_type,
+                        )
+                      }}
+                    </td>
 
-                <!-- Listing -->
-                <td class="listing-cell">
-                  <RouterLink
-                    :to="`/marketplace/${request.listing.id}`"
-                    class="listing-title-link"
-                  >
-                    {{ request.listing.title }}
-                  </RouterLink>
-                </td>
-                <!-- Message -->
-                <td class="request-message-cell">
-                  {{ request.message || "No message provided." }}
-                </td>
-                <!-- Listing Type -->
-                <td>
-                  <span class="listing-type">
-                    {{ request.listing.listing_type }}
-                  </span>
-                </td>
+                    <!-- Status -->
+                    <td>
+                      <span
+                        :class="['status-badge', `status-${request.status}`]"
+                      >
+                        {{
+                          formatStatus(request.status, request.listing.status)
+                        }}
+                      </span>
+                    </td>
 
-                <!-- Price -->
-                <td class="price-cell">
-                  {{
-                    formatPrice(
-                      request.listing.price,
-                      request.listing.listing_type,
-                    )
-                  }}
-                </td>
+                    <!-- Requested Date -->
+                    <td class="date-cell">
+                      {{ formatDate(request.created_at) }}
+                    </td>
 
-                <!-- Status -->
-                <td>
-                  <span :class="['status-badge', `status-${request.status}`]">
-                    {{ formatStatus(request.status, request.listing.status) }}
-                  </span>
-                </td>
-
-                <!-- Requested Date -->
-                <td class="date-cell">
-                  {{ formatDate(request.created_at) }}
-                </td>
-
-                <!-- Pending: Buyer needs to review and confirm -->
-                <td
-                  v-if="request.status === 'pending' && !request.confirmation"
-                  class="actions-cell"
-                >
-                  <div class="action-button-group">
-                    <button
-                      type="button"
-                      class="review-button"
-                      @click="
-                        openListingDetails(request.listing, request, true)
+                    <!-- Pending: Buyer needs to review and confirm -->
+                    <td
+                      v-if="
+                        request.status === 'pending' && !request.confirmation
                       "
+                      class="actions-cell"
                     >
-                      Review Listing
-                    </button>
-                    <!-- <button
+                      <div class="action-button-group">
+                        <button
+                          type="button"
+                          class="review-button"
+                          @click="
+                            openListingDetails(request.listing, request, true)
+                          "
+                        >
+                          Review Listing
+                        </button>
+                        <!-- <button
                       type="button"
                       class="view-button"
                       :disabled="confirmRequestMutation.isPending.value"
@@ -404,64 +422,66 @@ function handleConfirmRequest(requestId: number) {
                     >
                       Cancel
                     </button> -->
-                  </div>
-                </td>
+                      </div>
+                    </td>
 
-                <!-- Pending: Buyer confirmed -->
-                <td
-                  v-else-if="
-                    request.status === 'pending' && request.confirmation
-                  "
-                  class="actions-cell"
-                >
-                  <div class="action-button-group">
-                    <button
-                      type="button"
-                      class="view-button"
-                      @click="
-                        openListingDetails(request.listing, request, false)
+                    <!-- Pending: Buyer confirmed -->
+                    <td
+                      v-else-if="
+                        request.status === 'pending' && request.confirmation
                       "
+                      class="actions-cell"
                     >
-                      View Listing
-                    </button>
+                      <div class="action-button-group">
+                        <button
+                          type="button"
+                          class="view-button"
+                          @click="
+                            openListingDetails(request.listing, request, false)
+                          "
+                        >
+                          View Listing
+                        </button>
 
-                    <button
-                      type="button"
-                      class="cancel-button"
-                      :disabled="cancelMutation.isPending.value"
-                      @click="cancelRequest(request)"
+                        <button
+                          type="button"
+                          class="cancel-button"
+                          :disabled="cancelMutation.isPending.value"
+                          @click="cancelRequest(request)"
+                        >
+                          {{
+                            cancelMutation.isPending.value
+                              ? "Cancelling..."
+                              : "Cancel"
+                          }}
+                        </button>
+                      </div>
+                    </td>
+
+                    <!-- Accepted -->
+                    <td
+                      v-else-if="request.status === 'accepted'"
+                      class="actions-cell"
                     >
-                      {{
-                        cancelMutation.isPending.value
-                          ? "Cancelling..."
-                          : "Cancel"
-                      }}
-                    </button>
-                  </div>
-                </td>
+                      <button
+                        type="button"
+                        class="view-schedule-button"
+                        @click="openScheduleModal(request)"
+                      >
+                        View Schedule
+                      </button>
+                    </td>
 
-                <!-- Accepted -->
-                <td
-                  v-else-if="request.status === 'accepted'"
-                  class="actions-cell"
-                >
-                  <button
-                    type="button"
-                    class="view-schedule-button"
-                    @click="openScheduleModal(request)"
-                  >
-                    View Schedule
-                  </button>
-                </td>
+                    <!-- Other statuses -->
+                    <td v-else class="actions-cell">
+                      <span class="no-action-text"> No actions </span>
+                    </td>
+                  </tr>
 
-                <!-- Other statuses -->
-                <td v-else class="actions-cell">
-                  <span class="no-action-text"> No actions </span>
-                </td>
-              </tr>
-
-              <!-- Buyer Confirmation Success -->
-            </template>
+                  <!-- Buyer Confirmation Success -->
+                </template>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

@@ -126,7 +126,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -149,6 +149,15 @@ const duration = ref<number>(60)
 const mode = ref<BookingMode>('online')
 const selectionError = ref('')
 const validationError = ref('')
+
+/**
+ * Ticking clock (ms) so start-time options and the selected value are
+ * re-evaluated while the dialog stays open. A slot that becomes past is
+ * dropped and any now-invalid selection is cleared.
+ */
+const NOW_REFRESH_MS = 1000
+const nowMs = ref(Date.now())
+let nowTimer: ReturnType<typeof setInterval> | null = null
 
 const matchesQuery = useAvailableMatches(() => props.mentorPostId)
 const matches = computed<AvailableMatch[]>(() => matchesQuery.data.value?.matches ?? [])
@@ -189,6 +198,7 @@ const timeOptions = computed<Array<{ value: string; label: string }>>(() => {
   if (windows.length === 0) return []
 
   const values = new Set<string>()
+  const [year, month, day] = date.value.split('-').map(Number)
   for (const slot of windows) {
     if (!slot.start_date || !slot.end_date || !slot.start_time || !slot.end_time) continue
     if (date.value < slot.start_date || date.value > slot.end_date) continue
@@ -202,7 +212,18 @@ const timeOptions = computed<Array<{ value: string; label: string }>>(() => {
     while (cursor + duration.value <= end) {
       const h = Math.floor((cursor % (24 * 60)) / 60)
       const m = cursor % 60
-      values.add(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
+      // Exclude start times that are not strictly in the future, using the
+      // same Yangon wall-clock basis the submit payload is built from.
+      const candidateMs = Date.UTC(
+        year as number,
+        (month as number) - 1,
+        day as number,
+        h,
+        m,
+      ) - YANGON_OFFSET_MS
+      if (candidateMs > nowMs.value) {
+        values.add(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
+      }
       cursor += 30
     }
   }
@@ -220,7 +241,7 @@ const availabilityHint = computed(() => {
   }
   if (!date.value) return 'Pick a date inside one of the post\'s availability windows shown below.'
   if (timeOptions.value.length === 0) {
-    return 'No start time on this date leaves room for the selected duration. Pick another date.'
+    return 'No available future time slots for this date and duration. Please select another date or adjust the duration.'
   }
   return 'Times are Asia/Yangon and fit inside the post\'s availability.'
 })
@@ -230,6 +251,7 @@ const canSubmit = computed(() =>
   && selectedMatchIds.value.length > 0
   && Boolean(date.value)
   && Boolean(startTime.value)
+  && selectedTimeValues.value.includes(startTime.value)
   && Number.isInteger(duration.value)
   && duration.value >= 1
   && duration.value <= 480
@@ -316,9 +338,27 @@ function handleNativeClose(): void {
   emit('close')
 }
 
+watch(timeOptions, (options) => {
+  // Clear a selection that is no longer offered (date, duration, availability
+  // or elapsed-time change).
+  if (startTime.value && !options.some((option) => option.value === startTime.value)) {
+    startTime.value = ''
+  }
+})
+
 onMounted(async () => {
   await nextTick()
   if (dialog.value && !dialog.value.open) dialog.value.showModal()
+  nowTimer = setInterval(() => {
+    nowMs.value = Date.now()
+  }, NOW_REFRESH_MS)
+})
+
+onUnmounted(() => {
+  if (nowTimer !== null) {
+    clearInterval(nowTimer)
+    nowTimer = null
+  }
 })
 </script>
 

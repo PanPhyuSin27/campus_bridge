@@ -82,10 +82,11 @@ class ListingRequestService
      */
     public function getMyRequests(
         User $requester,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection {
         $requests = $this->listingRequestRepository
-            ->getMyRequests($requester->id, $status);
+            ->getMyRequests($requester->id, $status, $search);
 
         // Load complete listing information and related data.
         $requests->load([
@@ -282,6 +283,7 @@ class ListingRequestService
         User $seller,
         MarketplaceListing $listing,
         ?string $status = null,
+        ?string $search = null
     ): Collection {
         if ($listing->user_id !== $seller->id) {
             throw ValidationException::withMessages([
@@ -290,7 +292,7 @@ class ListingRequestService
         }
 
         return $this->listingRequestRepository
-            ->getListingRequests($listing->id, $status);
+            ->getListingRequests($listing->id, $status, $search);
     }
 
     /**

@@ -7,6 +7,7 @@ use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+
 class AcademicYearService
 {
     public function __construct(
@@ -36,21 +37,51 @@ class AcademicYearService
     {
         return DB::transaction(function () use ($data) {
 
+            // Find the current active academic year
+            $activeAcademicYear = AcademicYear::query()
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+
+            // Prevent creating a new academic year
+            // before the current academic year has ended
+            if (
+                $activeAcademicYear &&
+                today()->toDateString() <=
+                    $activeAcademicYear->end_date->toDateString()
+            ) {
+                throw ValidationException::withMessages([
+                    'name' => [
+                        'The current academic year has not ended yet. You cannot create a new academic year.',
+                    ],
+                ]);
+            }
+
+            // Get the latest academic year
             $latestAcademicYear = AcademicYear::query()
                 ->orderBy('start_date', 'desc')
                 ->first();
 
+            // Prevent creating an academic year
+            // before the latest existing academic year
             if (
                 $latestAcademicYear &&
-                $data['start_date'] <= $latestAcademicYear->start_date
+                $data['start_date'] <=
+                    $latestAcademicYear->start_date->toDateString()
             ) {
                 throw ValidationException::withMessages([
-                    'name' => 'You cannot create an academic year before the latest existing academic year.',
+                    'name' => [
+                        'You cannot create an academic year before the latest existing academic year.',
+                    ],
                 ]);
             }
 
-            AcademicYear::query()->update(['is_active' => false]);
+            // Deactivate all existing academic years
+            AcademicYear::query()->update([
+                'is_active' => false,
+            ]);
 
+            // Activate the new academic year
             $data['is_active'] = true;
 
             return $this->academicYearRepository->create($data);

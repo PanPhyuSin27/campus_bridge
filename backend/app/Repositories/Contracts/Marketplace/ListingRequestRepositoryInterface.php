@@ -2,7 +2,6 @@
 
 namespace App\Repositories\Contracts\Marketplace;
 
-
 use App\Models\ListingRequest;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -22,12 +21,14 @@ interface ListingRequestRepositoryInterface
 
     public function getMyRequests(
         int $requesterId,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection;
 
     public function getListingRequests(
         int $listingId,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection;
 
     public function findById(int $id): ?ListingRequest;

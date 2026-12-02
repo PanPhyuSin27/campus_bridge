@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
@@ -40,6 +41,81 @@ import type {
 // ==========================================
 
 const toast = useToast()
+
+// ==========================================
+// FRIENDLY ERROR MESSAGE
+// ==========================================
+
+function getErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  // Laravel validation errors (422)
+  if (status === 422 && data?.errors) {
+    const firstError = Object.values(data.errors)
+      .flat()
+      .find((message) => typeof message === 'string')
+
+    if (firstError) {
+      return firstError
+    }
+  }
+
+  // Friendly messages for common HTTP errors
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested major could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message || 'This major conflicts with existing data.'
+  }
+
+  if (status === 422) {
+    return data?.message || 'Please check your input and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  // Network error
+  if (!response && axiosError.message) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
 
 // ==========================================
 // STATE
@@ -113,9 +189,10 @@ const loading = computed(
 watch(error, (queryError) => {
   if (queryError) {
     toast.error(
-      queryError instanceof Error
-        ? queryError.message
-        : 'Unable to load majors.',
+      getErrorMessage(
+        queryError,
+        'Unable to load majors. Please try again.',
+      ),
     )
   }
 })
@@ -241,9 +318,10 @@ async function submitForm(data: MajorFormData) {
     console.error('Failed to save major:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to save major. Please try again.',
+      getErrorMessage(
+        error,
+        'Unable to save major. Please try again.',
+      ),
     )
   }
 }
@@ -296,9 +374,10 @@ async function confirmDelete() {
     console.error('Failed to delete major:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to delete major.',
+      getErrorMessage(
+        error,
+        'Unable to delete major. Please try again.',
+      ),
     )
   }
 }
@@ -318,7 +397,12 @@ function handlePageChange(page: number) {
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
-        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <RouterLink
+          :to="{ name: 'admin-academics' }"
+          class="eyebrow academic-management-link"
+        >
+          ACADEMIC MANAGEMENT
+        </RouterLink>
         <h1>Majors</h1>
       </div>
     </header>
@@ -662,4 +746,16 @@ function handlePageChange(page: number) {
     flex: 1;
   }
 }
+
+.academic-management-link {
+  display: inline-block;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.academic-management-link:hover {
+  color: #8f50f8;
+  text-decoration: none;
+}
+
 </style>

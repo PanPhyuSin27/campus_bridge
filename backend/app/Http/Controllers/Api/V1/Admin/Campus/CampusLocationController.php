@@ -8,10 +8,9 @@ use App\Services\Campus\CampusLocationService;
 use App\Http\Resources\Campus\CampusLocationResource;
 use App\Http\Requests\Campus\StoreCampusLocationRequest;
 use App\Http\Requests\Campus\UpdateCampusLocationRequest;
-use Illuminate\Routing\Controller as RoutingController;
 use Illuminate\Support\Facades\Gate;
 
-class CampusLocationController extends RoutingController
+class CampusLocationController extends Controller
 {
     public function __construct(
         private CampusLocationService $service
@@ -87,6 +86,26 @@ class CampusLocationController extends RoutingController
 
         return CampusLocationResource::collection($locations);
     }
+
+    // PATCH: Activate location
+    public function activate(int $id)
+    {
+        $location = $this->service->getLocation($id);
+
+        Gate::authorize('update', $location);
+
+        $location = $this->service->updateLocation(
+            $location,
+            ['is_active' => true]
+        );
+
+        return response()->json([
+            'message' => 'Campus location activated successfully.',
+            'data' => new CampusLocationResource($location),
+        ]);
+    }
+
+    // PATCH: Deactivate location
     public function deactivate(int $id)
     {
         // 1. Find location

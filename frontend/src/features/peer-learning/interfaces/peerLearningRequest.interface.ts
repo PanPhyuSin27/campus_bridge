@@ -22,14 +22,24 @@ export interface PeerLearningRequest {
   custom_topic: { id: number; title: string } | null
   topic_title?: string | null
   status: PeerLearningRequestStatus
-  /** Server-controlled: 'feed' public requests, 'direct' internal anchors. */
-  source?: 'feed' | 'direct'
-  matches_count?: number
+  /**
+   * Server-controlled: 'feed' public requests, 'direct' internal anchors.
+   * Always present on the request resource; it gates editability, so it must
+   * not be optional or a missing value could be mistaken for an editable feed.
+   */
+  source: 'feed' | 'direct'
+  /**
+   * Count of peer learning matches. Always present on the request resource
+   * (loaded with withCount). Absence must never be read as "no matches".
+   */
+  matches_count: number
   created_at: string
   updated_at: string
 }
 
-export interface LearningNeedFeedItem extends PeerLearningRequest {
+/** Feed items are not counted with matches, so the count is not guaranteed there. */
+export interface LearningNeedFeedItem extends Omit<PeerLearningRequest, 'matches_count'> {
+  matches_count?: number
   learner: { id: number; name: string }
 }
 

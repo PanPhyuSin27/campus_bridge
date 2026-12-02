@@ -48,6 +48,7 @@ class ListingRequestController extends Controller
 
         return new ListingRequestResource($acceptedRequest);
     }
+
     public function releaseSchedule(
         MarketplaceListing $listing
     ): JsonResponse {
@@ -61,6 +62,7 @@ class ListingRequestController extends Controller
             'data' => new ListingRequestResource($releasedRequest),
         ]);
     }
+
     public function complete(
         MarketplaceListing $listing
     ): JsonResponse {
@@ -88,6 +90,7 @@ class ListingRequestController extends Controller
         $requests = $this->listingRequestService->getMyRequests(
             $request->user(),
             $request->validated('status'),
+            $request->validated('search'),
         );
 
         return ListingRequestResource::collection($requests);
@@ -104,6 +107,7 @@ class ListingRequestController extends Controller
             $request->user(),
             $listing,
             $request->validated('status'),
+            $request->validated('search'),
         );
 
         return ListingRequestResource::collection($requests);
@@ -143,7 +147,6 @@ class ListingRequestController extends Controller
             'data' => new ListingRequestResource($cancelledRequest),
         ]);
     }
-
 
     /**
      * Buyer confirms an updated listing.

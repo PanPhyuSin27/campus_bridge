@@ -43,6 +43,83 @@ import type {
 const toast = useToast()
 
 // ==========================================
+// FRIENDLY API ERROR MESSAGE
+// ==========================================
+
+function getApiErrorMessage(
+  error: unknown,
+  fallback = 'Something went wrong. Please try again.',
+): string {
+  if (typeof error !== 'object' || error === null) {
+    return fallback
+  }
+
+  const axiosError = error as {
+    response?: {
+      status?: number
+      data?: {
+        message?: string
+        errors?: Record<string, string[] | string>
+      }
+    }
+    message?: string
+  }
+
+  const response = axiosError.response
+  const status = response?.status
+  const data = response?.data
+
+  // Laravel validation errors (422)
+  if (status === 422 && data?.errors) {
+    const messages = Object.values(data.errors).flatMap(
+      (value) => Array.isArray(value) ? value : [value],
+    )
+
+    const firstError = messages.find(
+      (message) => typeof message === 'string',
+    )
+
+    if (firstError) return firstError
+  }
+
+  // Common HTTP errors
+  if (status === 401) {
+    return 'Your session has expired. Please log in again.'
+  }
+
+  if (status === 403) {
+    return 'You do not have permission to perform this action.'
+  }
+
+  if (status === 404) {
+    return 'The requested year level could not be found.'
+  }
+
+  if (status === 409) {
+    return data?.message || 'This year level conflicts with existing data.'
+  }
+
+  if (status === 422) {
+    return data?.message || 'Please check your input and try again.'
+  }
+
+  if (status === 429) {
+    return 'Too many requests. Please wait a moment and try again.'
+  }
+
+  if (status !== undefined && status >= 500) {
+    return 'A server error occurred. Please try again later.'
+  }
+
+  // Network error
+  if (!response) {
+    return 'Unable to connect to the server. Please check your internet connection.'
+  }
+
+  return data?.message || fallback
+}
+
+// ==========================================
 // STATE
 // ==========================================
 
@@ -104,9 +181,10 @@ const loading = computed(
 watch(error, (queryError) => {
   if (queryError) {
     toast.error(
-      queryError instanceof Error
-        ? queryError.message
-        : 'Unable to load year levels.',
+      getApiErrorMessage(
+        queryError,
+        'Unable to load year levels. Please try again.',
+      ),
     )
   }
 })
@@ -263,9 +341,10 @@ async function submitForm() {
     console.error('Failed to save year level:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to save year level. Please try again.',
+      getApiErrorMessage(
+        error,
+        'Unable to save year level. Please try again.',
+      ),
     )
   }
 }
@@ -320,9 +399,10 @@ async function confirmDelete() {
     console.error('Failed to delete year level:', error)
 
     toast.error(
-      error instanceof Error
-        ? error.message
-        : 'Unable to delete year level.',
+      getApiErrorMessage(
+        error,
+        'Unable to delete year level. Please try again.',
+      ),
     )
   }
 }
@@ -351,7 +431,12 @@ function handlePageChange(page: number) {
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
-        <p class="eyebrow">ACADEMIC OPERATIONS</p>
+        <RouterLink
+          :to="{ name: 'admin-academics' }"
+          class="eyebrow academic-management-link"
+        >
+          ACADEMIC MANAGEMENT
+        </RouterLink>
         <h1>Year Levels</h1>
       </div>
     </header>
@@ -692,4 +777,16 @@ function handlePageChange(page: number) {
     flex: 1;
   }
 }
+
+.academic-management-link {
+  display: inline-block;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.academic-management-link:hover {
+  color: #8f50f8;
+  text-decoration: none;
+}
+
 </style>
