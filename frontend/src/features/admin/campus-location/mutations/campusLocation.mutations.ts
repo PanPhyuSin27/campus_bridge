@@ -61,6 +61,21 @@ export function useDeleteCampusLocation() {
   })
 }
 
+// ACTIVATE
+export function useActivateCampusLocation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: number) =>
+      campusLocationsApi.activate(id),
+
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: campusLocationKeys.all,
+      }),
+  })
+}
+
 // DEACTIVATE
 export function useDeactivateCampusLocation() {
   const queryClient = useQueryClient()

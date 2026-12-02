@@ -1,4 +1,3 @@
-
 import { http } from '@/services/http'
 
 import type {
@@ -76,6 +75,15 @@ export const campusLocationsApi = {
   async delete(id: number): Promise<ApiMessage> {
     const response = await http.delete<ApiMessage>(
       `${endpoint}/${id}`,
+    )
+
+    return response.data
+  },
+
+  // PATCH: Activate campus location
+  async activate(id: number): Promise<ApiMessage> {
+    const response = await http.patch<ApiMessage>(
+      `${endpoint}/${id}/activate`,
     )
 
     return response.data

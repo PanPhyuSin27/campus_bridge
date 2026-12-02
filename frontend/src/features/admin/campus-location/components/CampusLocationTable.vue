@@ -15,7 +15,7 @@ import type {
   CampusLocation,
 } from '../interfaces/campusLocation.interface'
 
-const props = defineProps<{
+defineProps<{
   locations: CampusLocation[]
   loading: boolean
   currentPage: number
@@ -27,6 +27,7 @@ const emit = defineEmits<{
   edit: [location: CampusLocation]
   delete: [location: CampusLocation]
   deactivate: [location: CampusLocation]
+  activate: [location: CampusLocation]
   page: [page: number]
 }>()
 
@@ -140,12 +141,24 @@ function nextPage(currentPage: number, lastPage: number) {
                     <Pencil :size="16" />
                   </button>
 
+                  <!-- Active: Deactivate -->
                   <button
                     v-if="location.is_active"
                     type="button"
                     class="action-button deactivate-button"
                     title="Deactivate location"
                     @click="emit('deactivate', location)"
+                  >
+                    <Power :size="16" />
+                  </button>
+
+                  <!-- Inactive: Activate -->
+                  <button
+                    v-else
+                    type="button"
+                    class="action-button activate-button"
+                    title="Activate location"
+                    @click="emit('activate', location)"
                   >
                     <Power :size="16" />
                   </button>
@@ -385,6 +398,17 @@ function nextPage(currentPage: number, lastPage: number) {
 
 .deactivate-button:hover {
   background: #bd8423;
+  color: #fff;
+}
+
+.activate-button {
+  border-color: #cceedd;
+  background: #e8f8ef;
+  color: #16845b;
+}
+
+.activate-button:hover {
+  background: #16845b;
   color: #fff;
 }
 
