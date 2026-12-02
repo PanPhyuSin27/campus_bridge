@@ -26,6 +26,7 @@ import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
 import MentorProfileManagementDialog from '../components/MentorProfileManagementDialog.vue'
 import ScheduleSessionDialog from '../../peer-learning/components/ScheduleSessionDialog.vue'
 import MentorBookingsSection from '../../peer-learning/components/MentorBookingsSection.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentoringBooking'
 import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
 import { useIncomingMentorRequests } from '../queries/useIncomingMentorRequests'
@@ -162,6 +163,24 @@ const postDetailsDialog = ref<HTMLDialogElement | null>(null)
 const postDialogMode = ref<'create' | 'edit'>('create')
 const activePost = ref<MentorPost | null>(null)
 const schedulePostId = ref<number | null>(null)
+const selectedMatchId = ref<number | null>(null)
+const transitionTarget = ref<MentorPost | null>(null)
+const transitionAction = ref<'pause' | 'archive' | null>(null)
+
+/**
+ * Booking deep link: `?section=bookings&booking=<id>`.
+ * A stale, malformed or foreign id resolves to null and is simply ignored by
+ * the bookings section, which only ever lists this mentor's own bookings.
+ */
+const focusedBookingId = computed<number | null>(() => {
+  const raw = route.query.booking
+  const value = Array.isArray(raw) ? raw[0] : raw
+
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
+
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+})
 const showScheduleDialog = ref(false)
 const scheduleNotice = ref('')
 const acceptedMatchesQuery = useMentorAcceptedMatches()
@@ -170,39 +189,119 @@ const incomingRequestsQuery = useIncomingMentorRequests()
 const incomingRequestCount = computed(() => incomingRequestsQuery.data.value?.data.length ?? 0)
 const activeSection = ref<'posts' | 'incoming' | 'learners' | 'bookings'>('posts')
 
+function isPostSchedulable(post: MentorPost): boolean {
+  return post.status === 'published' || post.status === 'paused'
+}
+
 /**
  * Opens the scheduling dialog for one post. A post with no accepted learner
  * who is still waiting for a session cannot be scheduled, so everything else
  * gets an explicit, actionable notice instead of an empty dialog.
+ *
+ * A paused post stays schedulable for learners who were already accepted:
+ * pausing only stops new recruitment. Archived posts are read-only and are
+ * scheduled from Accepted Learners as a legacy exception.
  */
 function openSchedule(post: MentorPost) {
-  if (post.status !== 'published') {
-    scheduleNotice.value = 'Only published posts can be scheduled. Publish this post first.'
+  if (!isPostSchedulable(post)) {
+    scheduleNotice.value = post.status === 'archived'
+      ? 'This post is archived. Any learner accepted before it was archived can still be scheduled from Accepted Learners.'
+      : 'This post is not published yet. Publish this post before scheduling a session.'
     return
   }
 
   scheduleNotice.value = ''
   const eligible = acceptedMatches.value.some((match) => match.mentor_post_id === post.id)
   if (!eligible) {
-    scheduleNotice.value = 'No accepted learner is waiting for a session on this post yet. Accept a request first, then schedule the session.'
+    scheduleNotice.value = 'No accepted learner without an active booking is waiting on this post. '
+      + 'Accept a new request, or wait for a learner to decline before proposing another session.'
     return
   }
 
   schedulePostId.value = post.id
+  selectedMatchId.value = null
   showScheduleDialog.value = true
 }
 
+/**
+ * Opens scheduling for one specific learner. The match id is forwarded so the
+ * dialog can preselect exactly that participant instead of the whole group.
+ *
+ * The post is located from the accepted match first, because the learner row
+ * already carries the authoritative post status (including `archived`).
+ */
+function openScheduleForMatch(payload: { mentorPostId: number; matchId?: number }) {
+  const match = acceptedMatches.value.find((item) => item.id === payload.matchId)
+  const postStatus = match?.mentor_post?.status ?? posts.value.find(
+    (item) => item.id === payload.mentorPostId,
+  )?.status
+
+  if (postStatus !== undefined && postStatus !== 'published' && postStatus !== 'paused' && postStatus !== 'archived') {
+    scheduleNotice.value = 'This post is not published yet. Publish this post before scheduling a session.'
+    return
+  }
+
+  scheduleNotice.value = ''
+  schedulePostId.value = payload.mentorPostId
+  selectedMatchId.value = payload.matchId ?? null
+  showScheduleDialog.value = true
+}
+
+/** Opens scheduling from the bookings section's Reschedule action. */
 function openScheduleById(postId: number) {
   const post = posts.value.find((item) => item.id === postId)
   if (post) {
+    if (post.status === 'archived') {
+      // Rescheduling after a decline must still work on a retired post for an
+      // already-accepted learner, so open the dialog directly instead of
+      // routing through the published/paused-only guard.
+      scheduleNotice.value = ''
+      schedulePostId.value = post.id
+      selectedMatchId.value = null
+      showScheduleDialog.value = true
+      return
+    }
+
     openSchedule(post)
     return
   }
   schedulePostId.value = postId
+  selectedMatchId.value = null
   showScheduleDialog.value = true
 }
 
-function closeSchedule() { showScheduleDialog.value = false; schedulePostId.value = null }
+function closeSchedule() {
+  showScheduleDialog.value = false
+  schedulePostId.value = null
+  selectedMatchId.value = null
+}
+
+/**
+ * Whether a post currently has an accepted learner who can still be scheduled.
+ * `acceptedMatches` already excludes learners with a pending/confirmed booking,
+ * so this mirrors what the backend would actually accept.
+ */
+function hasEligibleLearner(post: MentorPost): boolean {
+  // A paused post stays schedulable for learners who were already accepted;
+  // pausing only stops new recruitment.
+  if (!isPostSchedulable(post)) return false
+
+  return acceptedMatches.value.some((match) => match.mentor_post_id === post.id)
+}
+
+/** Explains why the Schedule Session button is unavailable for a post. */
+function scheduleUnavailableReason(post: MentorPost): string {
+  if (post.status === 'archived') {
+    return 'Archived posts are read-only. Learners accepted before the archive can be scheduled from Accepted Learners.'
+  }
+
+  if (!isPostSchedulable(post)) {
+    return 'This post is not published yet. Publish this post before scheduling a session.'
+  }
+
+  return 'No accepted learner is waiting for a session on this post. '
+    + 'Accept a new request, or wait for a learner to decline before proposing another session.'
+}
 
 const postTitle = ref('')
 const postDescription = ref('')
@@ -218,6 +317,44 @@ const maxParticipantsMessage = ref('')
 const maxParticipantsMessageType = ref<'warning' | 'error' | null>(null)
 const availabilitySlots = ref<MentorAvailabilitySlot[]>([])
 const formError = ref('')
+
+/**
+ * Explains, before saving, that a meaningful change will require live learners
+ * to reconfirm. The server remains the authority and re-checks on save.
+ */
+const reconfirmationWarning = computed(() => {
+  if (postDialogMode.value !== 'edit' || activePost.value === null) return ''
+
+  const affected = acceptedMatches.value.filter(
+    (match) => match.mentor_post_id === activePost.value?.id,
+  ).length
+
+  if (affected === 0) {
+    return 'Changing availability, learning mode, meeting arrangements or campus location will ask your learners to reconfirm. You currently have no learners waiting on this post.'
+  }
+
+  const label = affected === 1 ? 'learner' : 'learners'
+
+  return `Changing availability, learning mode, meeting arrangements or campus location will require ${affected} ${label} to reconfirm before they can be scheduled.`
+})
+
+/**
+ * The backend refuses an actual topic change while learners are committed.
+ * Lock only the topic controls so the mentor can still update availability,
+ * title, description, mode and meeting details.
+ */
+const isTopicChangeLocked = computed(() =>
+  postDialogMode.value === 'edit' && activePost.value?.topic_change_locked === true,
+)
+
+/**
+ * A proposed or confirmed booking pins the availability window. Lock only the
+ * availability controls: meeting details, title, description and mode remain
+ * editable, and the backend still validates the final payload.
+ */
+const isAvailabilityChangeLocked = computed(() =>
+  postDialogMode.value === 'edit' && activePost.value?.availability_change_locked === true,
+)
 const validationAnnouncement = ref('')
 
 function getPostValidationState(): MentorPostValidationState {
@@ -271,6 +408,20 @@ const isBusy = computed(() =>
 
 const postsLoading = computed(() => postsQuery.isPending.value)
 const postsHasError = computed(() => postsQuery.isError.value)
+
+/**
+ * Deep-link support: another part of the Mentor Center (for example the
+ * Accepted Learners "View Booking" action) can open a specific section.
+ */
+watch(
+  () => route.query.section,
+  (section) => {
+    if (section === 'bookings' || section === 'incoming' || section === 'learners' || section === 'posts') {
+      activeSection.value = section
+    }
+  },
+  { immediate: true },
+)
 
 function clearPostFilters(): void {
   if (postSearchTimer) clearTimeout(postSearchTimer)
@@ -400,7 +551,7 @@ function editViewedPost(): void {
 }
 
 function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
-  if (source === topicSource.value) return
+  if (isTopicChangeLocked.value || source === topicSource.value) return
 
   topicSource.value = source
 
@@ -413,10 +564,12 @@ function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
 }
 
 function addSlot(): void {
+  if (isAvailabilityChangeLocked.value) return
   availabilitySlots.value.push(emptySlot())
 }
 
 function removeSlot(index: number): void {
+  if (isAvailabilityChangeLocked.value) return
   availabilitySlots.value.splice(index, 1)
   markPostFieldTouched('availability_slots')
 }
@@ -564,9 +717,26 @@ async function savePost(): Promise<void> {
 }
 
 function transitionPost(post: MentorPost, action: 'publish' | 'pause' | 'resume' | 'archive'): void {
-  if (action === 'archive' && !window.confirm(
-    `Archive "${post.title}" permanently? Archived posts cannot be edited or restored.`,
-  )) return
+  if (action === 'archive') {
+    requestTransition(post, action)
+    return
+  }
+
+  if (action === 'pause') {
+    requestTransition(post, action)
+    return
+  }
+
+  runTransition(post, action)
+}
+
+/**
+ * Runs the transition and reports the outcome. Archive and pause both explain
+ * themselves in a dedicated dialog first, because both change what learners can
+ * do with the post and neither is the routine, reversible action.
+ */
+function runTransition(post: MentorPost, action: 'publish' | 'pause' | 'resume' | 'archive'): void {
+  if (postTransition.isPending.value) return
 
   postTransition.mutate(
     { id: post.id, action },
@@ -575,17 +745,63 @@ function transitionPost(post: MentorPost, action: 'publish' | 'pause' | 'resume'
         const successMessage = action === 'publish'
           ? 'Mentor post published successfully.'
           : action === 'pause'
-            ? 'Mentor post paused successfully.'
+            ? 'Mentor post paused. Existing learners and bookings remain active.'
             : action === 'resume'
               ? 'Mentor post resumed successfully.'
               : 'Mentor post archived successfully.'
         toast.success(successMessage)
       },
       onError: (error) => {
-        toast.error(getMentorApiError(error, `${action} the mentor post`))
+        // A blocked archive returns HTTP 409 with the exact commitment counts,
+        // and the helper now surfaces that sentence instead of a generic one.
+        toast.error(getMentorApiError(error, `${action} the mentor post`), { duration: 9000 })
+        void postsQuery.refetch()
       },
     },
   )
+}
+
+function requestTransition(post: MentorPost, action: 'pause' | 'archive'): void {
+  transitionTarget.value = post
+  transitionAction.value = action
+}
+
+function closeTransitionDialog(): void {
+  if (postTransition.isPending.value) return
+  transitionTarget.value = null
+  transitionAction.value = null
+}
+
+function confirmTransition(): void {
+  const post = transitionTarget.value
+  const action = transitionAction.value
+  if (!post || !action) return
+
+  runTransition(post, action)
+  transitionTarget.value = null
+  transitionAction.value = null
+}
+
+/** Human-readable summary of what still blocks archiving this post. */
+function archiveBlockerSummary(post: MentorPost | null): string {
+  const blockers = post?.archive_blockers
+  if (!blockers || blockers.total <= 0) return ''
+
+  const parts: string[] = []
+  if (blockers.pending_matches) {
+    parts.push(`${blockers.pending_matches} pending learner request${blockers.pending_matches === 1 ? '' : 's'}`)
+  }
+  if (blockers.accepted_matches) {
+    parts.push(`${blockers.accepted_matches} accepted learner${blockers.accepted_matches === 1 ? '' : 's'}`)
+  }
+  if (blockers.pending_bookings) {
+    parts.push(`${blockers.pending_bookings} proposed session${blockers.pending_bookings === 1 ? '' : 's'} awaiting a reply`)
+  }
+  if (blockers.confirmed_bookings) {
+    parts.push(`${blockers.confirmed_bookings} confirmed booking${blockers.confirmed_bookings === 1 ? '' : 's'}`)
+  }
+
+  return `This post still has ${parts.join(', ')}. Resolve them before archiving, or pause the post instead.`
 }
 
 function formatSlot(slot: MentorAvailabilitySlot): string {
@@ -783,7 +999,7 @@ function profileErrorMessage(): string {
       role="region"
       aria-labelledby="mentor-tab-learners"
     >
-      <AcceptedLearnersSection :matches="acceptedMatches" @schedule="openScheduleById" />
+      <AcceptedLearnersSection :matches="acceptedMatches" @schedule="openScheduleForMatch" />
     </div>
 
     <div
@@ -792,10 +1008,47 @@ function profileErrorMessage(): string {
       role="region"
       aria-labelledby="mentor-tab-bookings"
     >
-      <MentorBookingsSection @reschedule="openScheduleById" />
+      <MentorBookingsSection
+        :focus-booking-id="focusedBookingId"
+        @reschedule="openScheduleById"
+      />
     </div>
 
-    <ScheduleSessionDialog v-if="showScheduleDialog" :mentor-post-id="schedulePostId" @close="closeSchedule" />
+    <ScheduleSessionDialog
+      v-if="showScheduleDialog"
+      :mentor-post-id="schedulePostId"
+      :preselected-match-id="selectedMatchId"
+      @close="closeSchedule"
+    />
+
+    <!--
+      Pause and Archive both change what learners can do, so each is confirmed
+      with an explanation rather than a terse browser prompt. Archive also shows
+      the exact unresolved commitments that would block it.
+    -->
+    <ConfirmDialog
+      :open="transitionAction === 'pause' && transitionTarget !== null"
+      title="Pause this mentor post?"
+      message="Pausing hides this post and stops new mentoring requests. Existing accepted learners and bookings will remain active. You can resume the post later."
+      confirm-label="Pause Post"
+      cancel-label="Keep Published"
+      :busy="postTransition.isPending.value"
+      @confirm="confirmTransition"
+      @cancel="closeTransitionDialog"
+    />
+
+    <ConfirmDialog
+      :open="transitionAction === 'archive' && transitionTarget !== null"
+      title="Archive this mentor post?"
+      :message="archiveBlockerSummary(transitionTarget) || 'Archiving permanently retires this mentor post. It cannot be edited or resumed afterward. Existing historical records will be preserved.'"
+      confirm-label="Archive Post"
+      cancel-label="Cancel"
+      confirm-variant="danger"
+      :busy="postTransition.isPending.value"
+      :confirm-disabled="Boolean(transitionTarget?.archive_blockers?.total)"
+      @confirm="confirmTransition"
+      @cancel="closeTransitionDialog"
+    />
     <MentorProfileManagementDialog ref="mentorProfileManager" />
 
     <BaseCard
@@ -975,12 +1228,33 @@ function profileErrorMessage(): string {
               Your availability has expired. Please update your availability before resuming this post.
             </span>
           </div>
+          <div
+            v-if="post.status !== 'archived' && (post.archive_blockers?.total ?? 0) > 0"
+            class="archive-blocker-note"
+            role="status"
+          >
+            <strong>Cannot be archived yet</strong>
+            <span>{{ archiveBlockerSummary(post) }}</span>
+          </div>
           <div class="post-card-actions">
             <BaseButton variant="outline" size="sm" @click="openPostDetails(post)">
               <Eye :size="15" aria-hidden="true" />
               View
             </BaseButton>
-            <BaseButton size="sm" @click="openSchedule(post)">Schedule Session</BaseButton>
+            <!--
+              Paused posts keep their Schedule Session action: pausing only
+              stops new recruitment. Archived posts have no action here at all;
+              a legacy commitment is scheduled from Accepted Learners instead.
+            -->
+            <BaseButton
+              v-if="post.status !== 'archived'"
+              size="sm"
+              :disabled="isBusy || !hasEligibleLearner(post)"
+              :title="hasEligibleLearner(post) ? 'Schedule a session for this post' : scheduleUnavailableReason(post)"
+              @click="openSchedule(post)"
+            >
+              Schedule Session
+            </BaseButton>
             <template v-if="post.status !== 'archived'">
             <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
               <Pencil :size="15" aria-hidden="true" />
@@ -1051,6 +1325,13 @@ function profileErrorMessage(): string {
           <p v-if="formError || postErrors._form" class="error-message" role="alert">
             {{ formError || postErrors._form }}
           </p>
+          <p
+            v-if="postDialogMode === 'edit' && reconfirmationWarning"
+            class="reconfirmation-warning"
+            role="status"
+          >
+            {{ reconfirmationWarning }}
+          </p>
           <p class="sr-only" aria-live="assertive">{{ validationAnnouncement }}</p>
 
           <section class="form-section" aria-labelledby="post-topic-heading">
@@ -1058,11 +1339,20 @@ function profileErrorMessage(): string {
               <span class="step-number">1</span>
               <h3 id="post-topic-heading">Topic and post details</h3>
             </div>
+            <p
+              v-if="isTopicChangeLocked"
+              class="topic-lock-notice"
+              role="status"
+            >
+              Topic selection is locked while this post has pending or accepted learners.
+              You can still edit availability, time, mode, title, description and meeting details.
+            </p>
+
             <div class="topic-source-toggle" role="group" aria-label="Topic source">
               <button
                 type="button"
                 :class="{ active: topicSource === 'subject_offering' }"
-                :disabled="isBusy"
+                :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('subject_offering')"
               >
                 Official Subject
@@ -1070,7 +1360,7 @@ function profileErrorMessage(): string {
               <button
                 type="button"
                 :class="{ active: topicSource === 'custom_topic' }"
-                :disabled="isBusy"
+                :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('custom_topic')"
               >
                 Custom Topic
@@ -1082,7 +1372,7 @@ function profileErrorMessage(): string {
                 v-if="topicSource === 'subject_offering'"
                 v-model="subjectOfferingId"
                 :initial-offering-id="activePost?.subject_offering_id ?? null"
-                :disabled="isBusy"
+                :disabled="isBusy || isTopicChangeLocked"
                 :error="postErrors.subject_offering_id"
                 error-id="post-subject-offering-error"
                 @blur="markPostFieldTouched('subject_offering_id')"
@@ -1091,7 +1381,7 @@ function profileErrorMessage(): string {
                 v-else
                 v-model="customTopicIds"
                 :initial-topics="activePost?.custom_topics ?? []"
-                :disabled="isBusy"
+                :disabled="isBusy || isTopicChangeLocked"
                 :error="postErrors.custom_topic_ids"
                 error-id="post-custom-topic-error"
                 @blur="markPostFieldTouched('custom_topic_ids')"
@@ -1256,6 +1546,12 @@ function profileErrorMessage(): string {
                 </p>
               </div>
             </div>
+            <p
+              v-if="teachingMode === 'online' || teachingMode === 'both'"
+              class="field-hint meeting-details-hint"
+            >
+              Changes to meeting details apply to future bookings only. Existing bookings retain their original meeting details.
+            </p>
             <div v-if="teachingMode === 'in_person' || teachingMode === 'both'" class="form-grid">
               <div class="form-field form-field--wide">
                 <label class="field-label" for="post-location">Approved campus location *</label>
@@ -1291,6 +1587,14 @@ function profileErrorMessage(): string {
               <h3 id="post-slots-heading">Availability slots *</h3>
             </div>
             <p
+              v-if="isAvailabilityChangeLocked"
+              class="availability-lock-notice"
+              role="status"
+            >
+              Availability is locked while this post has a proposed or confirmed booking.
+              You can still edit meeting details, title, description and other fields.
+            </p>
+            <p
               v-if="postErrors.availability_slots"
               id="availability-slots-error"
               class="field-error"
@@ -1307,7 +1611,7 @@ function profileErrorMessage(): string {
                     v-model="slot.start_date"
                     class="field-control"
                     type="date"
-                    :disabled="isBusy"
+                    :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'start_date'))"
                     :aria-describedby="slotFieldError(index, 'start_date')
                       ? `slot-${index}-start-date-error`
@@ -1331,7 +1635,7 @@ function profileErrorMessage(): string {
                     class="field-control"
                     type="date"
                     :min="slot.start_date || undefined"
-                    :disabled="isBusy"
+                    :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'end_date'))"
                     :aria-describedby="slotFieldError(index, 'end_date')
                       ? `slot-${index}-end-date-error`
@@ -1354,7 +1658,7 @@ function profileErrorMessage(): string {
                     v-model="slot.start_time"
                     class="field-control"
                     type="time"
-                    :disabled="isBusy"
+                    :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'start_time'))"
                     :aria-describedby="slotFieldError(index, 'start_time')
                       ? `slot-${index}-start-time-error`
@@ -1378,7 +1682,7 @@ function profileErrorMessage(): string {
                     class="field-control"
                     type="time"
                     :min="slot.start_time || undefined"
-                    :disabled="isBusy"
+                    :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'end_time'))"
                     :aria-describedby="slotFieldError(index, 'end_time')
                       ? `slot-${index}-end-time-error`
@@ -1397,7 +1701,7 @@ function profileErrorMessage(): string {
                 <BaseButton
                   variant="danger"
                   size="sm"
-                  :disabled="isBusy"
+                  :disabled="isBusy || isAvailabilityChangeLocked"
                   :aria-label="`Remove availability slot ${index + 1}`"
                   @click="removeSlot(index)"
                 >
@@ -1405,7 +1709,12 @@ function profileErrorMessage(): string {
                 </BaseButton>
               </div>
             </div>
-            <BaseButton id="add-slot-button" variant="outline" :disabled="isBusy" @click="addSlot">
+            <BaseButton
+              id="add-slot-button"
+              variant="outline"
+              :disabled="isBusy || isAvailabilityChangeLocked"
+              @click="addSlot"
+            >
               <Plus :size="15" aria-hidden="true" />
               Add Time Slot
             </BaseButton>
@@ -1848,6 +2157,41 @@ function profileErrorMessage(): string {
         .error-state {
           margin: 0;
         }
+
+        .reconfirmation-warning {
+          margin: 0 0 12px;
+          padding: 10px 12px;
+          border: 1px solid #f0dcae;
+          border-radius: 10px;
+          background: #fffaf0;
+          color: #8a6100;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+        .topic-lock-notice {
+          margin: 0 0 12px;
+          padding: 10px 12px;
+          border: 1px solid #cfd9f2;
+          border-radius: 10px;
+          background: #f5f8ff;
+          color: #40598c;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+        .availability-lock-notice {
+          margin: 0 0 12px;
+          padding: 10px 12px;
+          border: 1px solid #f0dcae;
+          border-radius: 10px;
+          background: #fffaf0;
+          color: #8a6100;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+        .meeting-details-hint {
+          margin: 8px 0 0;
+          line-height: 1.5;
+        }
         .schedule-notice {
           margin: 0;
           padding: 10px 13px;
@@ -1957,6 +2301,23 @@ function profileErrorMessage(): string {
 
         .availability-warning span {
           color: #7c6a37;
+        }
+
+        .archive-blocker-note {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 5px 10px;
+          padding: 9px 11px;
+          border: 1px solid #efd0d6;
+          border-radius: 10px;
+          background: #fff5f7;
+          color: #a0344a;
+          font-size: 12px;
+        }
+
+        .archive-blocker-note span {
+          color: #8d5563;
         }
 
         .post-status {

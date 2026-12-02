@@ -7,6 +7,9 @@ export interface IncomingMentorRequest {
   mentor_post_id: number | null
   message: string | null
   status: MentorMatchStatus
+  /** The learner has not yet acknowledged the latest mentor post arrangement. */
+  requires_confirmation?: boolean
+  arrangement_version?: number | null
   created_at: string | null
   peer_learning_request: {
     id: number

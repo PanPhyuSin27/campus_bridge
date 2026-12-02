@@ -5,11 +5,13 @@ namespace App\Repositories\Eloquent\Mentor;
 use App\Models\Availability;
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
+use App\Models\PeerLearningMatch;
+use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -84,6 +86,41 @@ class MentorPostRepository implements MentorPostRepositoryInterface
                     ->orderBy('start_time')
                     ->orderBy('id'),
             ])
+            ->withExists([
+                'peerLearningMatches as has_active_topic_commitments' => fn (Builder $query) => $query
+                    ->whereIn('status', array_unique([
+                        ...PeerLearningMatch::CONFIRMABLE_STATUSES,
+                        ...PeerLearningMatch::OCCUPYING_STATUSES,
+                    ])),
+            ])
+            ->withCount([
+                'peerLearningMatches as unresolved_pending_matches_count' => fn (Builder $query) => $query
+                    ->where('status', 'pending'),
+                'peerLearningMatches as unresolved_accepted_matches_count' => fn (Builder $query) => $query
+                    ->where('status', 'accepted'),
+            ])
+            ->when(
+                Schema::hasTable('mentoring_bookings'),
+                fn (Builder $query) => $query->withExists([
+                    'peerLearningMatches as has_active_bookings' => fn (Builder $relation) => $relation
+                        ->whereHas(
+                            'mentoringBookings',
+                            fn (Builder $booking) => $booking
+                                ->whereIn('status', ['pending', 'confirmed'])
+                        ),
+                ])->withCount([
+                    'peerLearningMatches as unresolved_pending_bookings_count' => fn (Builder $relation) => $relation
+                        ->whereHas(
+                            'mentoringBookings',
+                            fn (Builder $booking) => $booking->where('status', 'pending')
+                        ),
+                    'peerLearningMatches as unresolved_confirmed_bookings_count' => fn (Builder $relation) => $relation
+                        ->whereHas(
+                            'mentoringBookings',
+                            fn (Builder $booking) => $booking->where('status', 'confirmed')
+                        ),
+                ])
+            )
             ->latest('id')
             ->get();
     }
@@ -142,9 +179,19 @@ class MentorPostRepository implements MentorPostRepositoryInterface
 
         $existing = $post->availabilities()->lockForUpdate()->get()->keyBy('id');
 
-        if ($this->slotSetChanged($existing, $slots) && $this->postHasActiveCommitments($post)) {
+        // Checkpoint C: changing the availability while learners are still
+        // deciding is allowed, but it must not move a window out from under a
+        // session that has ALREADY been proposed or confirmed. Those bookings
+        // carry their own scheduled_at/duration/mode, yet silently relocating
+        // the window a learner is attending would still break their agreement,
+        // and this endpoint must never rewrite a booking.
+        //
+        // So: pending and accepted matches alone no longer block the edit (they
+        // are asked to reconfirm instead), but an ACTIVE booking does.
+        if ($this->slotSetChanged($existing, $slots) && $this->postHasActiveBookings($post)) {
             throw ValidationException::withMessages([
-                'availability_slots' => 'Availability cannot be changed while this mentor post has pending or accepted mentor requests or active bookings.',
+                'availability_slots' => 'Availability cannot be changed while this mentor post has a proposed or confirmed booking. '
+                    .'Resolve that booking first, then update the availability.',
             ]);
         }
 
@@ -171,10 +218,14 @@ class MentorPostRepository implements MentorPostRepositoryInterface
                     'end_time',
                 ])) !== $this->slotValues($attributes);
 
-                if ($changed && $this->slotHasLearningRequests($slot)) {
-                    throw ValidationException::withMessages([
-                        "availability_slots.{$index}.id" => 'A slot referenced by a learning request cannot be changed.',
-                    ]);
+                if ($changed && $this->slotIsReferenced($slot)) {
+                    // `availability` has no history table, so rewriting this row
+                    // in place would destroy the exact window the referencing
+                    // requests were matched against. Detach a copy of the
+                    // current window and repoint those requests before the live
+                    // row moves; the clone stores real historical data and makes
+                    // no claim about learner consent.
+                    $this->captureSlotHistory($slot);
                 }
 
                 $slot->fill($attributes);
@@ -193,9 +244,13 @@ class MentorPostRepository implements MentorPostRepositoryInterface
         $omitted = $existing->except($retainedIds);
 
         foreach ($omitted as $slot) {
-            if ($this->slotHasLearningRequests($slot)) {
+            // Never delete a referenced slot: the foreign key is nullOnDelete,
+            // so removal would erase the historical availability link. The
+            // mentor can still move the window with an in-place update.
+            if ($this->slotIsReferenced($slot)) {
                 throw ValidationException::withMessages([
-                    'availability_slots' => 'A slot referenced by a learning request cannot be removed.',
+                    'availability_slots' => 'A slot that a learning request refers to cannot be removed. '
+                        .'Change its dates or times instead, so the request history stays intact.',
                 ]);
             }
         }
@@ -207,15 +262,111 @@ class MentorPostRepository implements MentorPostRepositoryInterface
 
     public function reload(MentorPost $post): MentorPost
     {
-        return $post->refresh()->load([
-            'subjectOffering.subject',
-            'customTopic',
-            'customTopics',
-            'campusLocation',
-            'availabilities' => fn ($query) => $query->orderBy('start_date')
-                ->orderBy('start_time')
-                ->orderBy('id'),
-        ]);
+        $post = $post->refresh()
+            ->load([
+                'subjectOffering.subject',
+                'customTopic',
+                'customTopics',
+                'campusLocation',
+                'availabilities' => fn ($query) => $query->orderBy('start_date')
+                    ->orderBy('start_time')
+                    ->orderBy('id'),
+            ])
+            ->loadExists([
+                'peerLearningMatches as has_active_topic_commitments' => fn (Builder $query) => $query
+                    ->whereIn('status', array_unique([
+                        ...PeerLearningMatch::CONFIRMABLE_STATUSES,
+                        ...PeerLearningMatch::OCCUPYING_STATUSES,
+                    ])),
+            ])
+            ->loadCount([
+                'peerLearningMatches as unresolved_pending_matches_count' => fn (Builder $query) => $query
+                    ->where('status', 'pending'),
+                'peerLearningMatches as unresolved_accepted_matches_count' => fn (Builder $query) => $query
+                    ->where('status', 'accepted'),
+            ]);
+
+        if (Schema::hasTable('mentoring_bookings')) {
+            $post->loadExists([
+                'peerLearningMatches as has_active_bookings' => fn (Builder $query) => $query
+                    ->whereHas(
+                        'mentoringBookings',
+                        fn (Builder $booking) => $booking
+                            ->whereIn('status', ['pending', 'confirmed'])
+                    ),
+            ]);
+
+            $post->loadCount([
+                'peerLearningMatches as unresolved_pending_bookings_count' => fn (Builder $query) => $query
+                    ->whereHas(
+                        'mentoringBookings',
+                        fn (Builder $booking) => $booking->where('status', 'pending')
+                    ),
+                'peerLearningMatches as unresolved_confirmed_bookings_count' => fn (Builder $query) => $query
+                    ->whereHas(
+                        'mentoringBookings',
+                        fn (Builder $booking) => $booking->where('status', 'confirmed')
+                    ),
+            ]);
+        }
+
+        return $post;
+    }
+
+    /**
+     * The counts that decide whether a post may be archived.
+     *
+     * Only unresolved commitments count: pending/accepted matches and
+     * pending/confirmed bookings. Completed, rejected and cancelled history is
+     * deliberately excluded, and occupied capacity is NOT used as a proxy
+     * because completed matches intentionally keep their seat.
+     *
+     * @return array{pending_matches: int, accepted_matches: int, pending_bookings: int, confirmed_bookings: int}
+     */
+    public function unresolvedCommitments(int $postId): array
+    {
+        $counts = [
+            'pending_matches' => 0,
+            'accepted_matches' => 0,
+            'pending_bookings' => 0,
+            'confirmed_bookings' => 0,
+        ];
+
+        if (! Schema::hasTable('peer_learning_matches')) {
+            return $counts;
+        }
+
+        $matchCounts = DB::table('peer_learning_matches')
+            ->where('mentor_post_id', $postId)
+            ->whereIn('status', ['pending', 'accepted'])
+            ->groupBy('status')
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->pluck('aggregate', 'status');
+
+        $counts['pending_matches'] = (int) ($matchCounts['pending'] ?? 0);
+        $counts['accepted_matches'] = (int) ($matchCounts['accepted'] ?? 0);
+
+        if (! Schema::hasTable('mentoring_bookings')) {
+            return $counts;
+        }
+
+        $bookingCounts = DB::table('mentoring_bookings as bookings')
+            ->join(
+                'peer_learning_matches as matches',
+                'matches.id',
+                '=',
+                'bookings.peer_learning_match_id'
+            )
+            ->where('matches.mentor_post_id', $postId)
+            ->whereIn('bookings.status', ['pending', 'confirmed'])
+            ->groupBy('bookings.status')
+            ->selectRaw('bookings.status as status, COUNT(*) as aggregate')
+            ->pluck('aggregate', 'status');
+
+        $counts['pending_bookings'] = (int) ($bookingCounts['pending'] ?? 0);
+        $counts['confirmed_bookings'] = (int) ($bookingCounts['confirmed'] ?? 0);
+
+        return $counts;
     }
 
     public function pauseExpiredPublishedPosts(CarbonImmutable $now): int
@@ -266,6 +417,75 @@ class MentorPostRepository implements MentorPostRepositoryInterface
     }
 
     /**
+     * Before a referenced slot is rewritten, detach the window it currently
+     * holds into an unreferenced history row and point the existing requests at
+     * that copy.
+     *
+     * `availability` has no history table, so rewriting the live row would
+     * otherwise destroy the exact window those requests were matched against.
+     * Cloning is honest: it stores data that really existed at edit time and
+     * makes no claim about learner consent. The live row is then free to move.
+     */
+    private function captureSlotHistory(Availability $slot): void
+    {
+        if (! Schema::hasColumn('peer_learning_requests', 'availability_id')) {
+            return;
+        }
+
+        $requestIds = PeerLearningRequest::query()
+            ->where('availability_id', $slot->id)
+            ->lockForUpdate()
+            ->pluck('id');
+
+        if ($requestIds->isEmpty()) {
+            return;
+        }
+
+        $history = $slot->replicate([
+            'mentor_post_id',
+            'is_default',
+            'day_of_week',
+        ]);
+
+        // Detached from the post so it is never offered as an editable slot.
+        $history->mentor_post_id = null;
+        $history->is_default = false;
+        $history->day_of_week = null;
+        $history->save();
+
+        PeerLearningRequest::query()
+            ->whereIn('id', $requestIds)
+            ->update(['availability_id' => $history->id]);
+    }
+
+    /**
+     * A post with an already proposed or confirmed booking. Changing its
+     * availability would silently invalidate that session, so the edit is
+     * refused rather than rewriting the booking.
+     */
+    private function postHasActiveBookings(MentorPost $post): bool
+    {
+        if (! Schema::hasTable('mentoring_bookings')) {
+            return false;
+        }
+
+        if (! Schema::hasColumn('peer_learning_matches', 'mentor_post_id')) {
+            return false;
+        }
+
+        return DB::table('mentoring_bookings as bookings')
+            ->join(
+                'peer_learning_matches as matches',
+                'matches.id',
+                '=',
+                'bookings.peer_learning_match_id'
+            )
+            ->where('matches.mentor_post_id', $post->id)
+            ->whereIn('bookings.status', ['pending', 'confirmed'])
+            ->exists();
+    }
+
+    /**
      * A post with pending or accepted matches is an active commitment. Its
      * availability must stay stable so learners keep the windows they were
      * matched against. Pending and confirmed bookings are protected too.
@@ -306,7 +526,7 @@ class MentorPostRepository implements MentorPostRepositoryInterface
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Collection<int, Availability>  $existing
+     * @param  Collection<int, Availability>  $existing
      */
     private function slotSetChanged(Collection $existing, array $slots): bool
     {
@@ -344,16 +564,15 @@ class MentorPostRepository implements MentorPostRepositoryInterface
         return count(array_unique($retainedIds)) !== $existing->count();
     }
 
-    private function slotHasLearningRequests(Availability $slot): bool
+    private function slotIsReferenced(Availability $slot): bool
     {
-        // The live peer_learning_requests table predates the documented
-        // availability_id column. Treat the slot as unreferenced until that
-        // schema drift is repaired by a separately approved forward migration.
         if (! Schema::hasColumn('peer_learning_requests', 'availability_id')) {
             return false;
         }
 
-        return $slot->learningRequests()->exists();
+        return PeerLearningRequest::query()
+            ->where('availability_id', $slot->id)
+            ->exists();
     }
 
     private function slotValues(array $attributes): array

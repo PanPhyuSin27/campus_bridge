@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\PeerLearning;
 
+use App\Services\Mentor\MentorPostArrangement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,6 +19,18 @@ class PeerLearningMatchResource extends JsonResource
                 : (int) $this->mentor_post_id,
             'message' => $this->message,
             'status' => $this->status,
+            'requires_confirmation' => $this->resource->loadMissing('mentorPost.availabilities')
+                && $this->requiresReconfirmation(),
+            'arrangement_version' => $this->mentorPost?->arrangement_version,
+            'confirmed_arrangement_version' => $this->confirmed_arrangement_version,
+            'confirmed_arrangement' => $this->confirmed_arrangement_snapshot
+                ? MentorPostArrangement::describe($this->confirmed_arrangement_snapshot)
+                : null,
+            'current_arrangement' => $this->mentorPost
+                ? MentorPostArrangement::describe(
+                    MentorPostArrangement::snapshot($this->mentorPost)
+                )
+                : null,
             'mentor_post' => $this->whenLoaded('mentorPost', fn () => $this->mentorPost
                 ? [
                     'id' => (int) $this->mentorPost->id,

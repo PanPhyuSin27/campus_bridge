@@ -14,5 +14,8 @@ export function usePeerLearningRequests(
       peerLearningQueryKeys.requestList(currentFilters.value),
     ),
     queryFn: () => fetchPeerLearningRequests(currentFilters.value),
+    // Mentor decisions change a request's status server-side; keep the list live.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   })
 }

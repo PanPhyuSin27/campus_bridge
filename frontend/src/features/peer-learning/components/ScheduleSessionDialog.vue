@@ -135,7 +135,11 @@ import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import type { BookingMode, AvailableMatch } from '../interfaces/mentoringBooking.interface'
 import { formatTime } from '@/features/mentor-discovery/utils/format'
 
-const props = defineProps<{ mentorPostId: number | null }>()
+const props = defineProps<{
+  mentorPostId: number | null
+  /** When opened from one learner's row, preselect exactly that match. */
+  preselectedMatchId?: number | null
+}>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 /** Asia/Yangon offset. Availability windows and the API are defined in this zone. */
@@ -161,6 +165,37 @@ let nowTimer: ReturnType<typeof setInterval> | null = null
 
 const matchesQuery = useAvailableMatches(() => props.mentorPostId)
 const matches = computed<AvailableMatch[]>(() => matchesQuery.data.value?.matches ?? [])
+
+// Learner-specific scheduling preselects the correct match exactly once. Later
+// query refetches must not overwrite the mentor's own selection.
+let preselectApplied = false
+
+watch(
+  matches,
+  (list) => {
+    const target = props.preselectedMatchId ?? null
+
+    if (target === null) return
+
+    if (!preselectApplied) {
+      if (!list.some((match) => match.id === target)) return
+      preselectApplied = true
+      selectedMatchIds.value = [target]
+      return
+    }
+
+    // The preselected match became ineligible while the dialog was open (for
+    // example it was cancelled in another session). Drop it from the selection
+    // and surface the reason instead of submitting an invalid payload.
+    const stillEligible = list.some((match) => match.id === target)
+
+    if (!stillEligible && selectedMatchIds.value.includes(target)) {
+      selectedMatchIds.value = selectedMatchIds.value.filter((id) => id !== target)
+      selectionError.value = 'The selected learner is no longer eligible for this session.'
+    }
+  },
+  { immediate: true },
+)
 const availabilityWindows = computed(() => matchesQuery.data.value?.meta?.availability_slots ?? [])
 const matchesLoading = computed(() => matchesQuery.isPending.value)
 const matchesError = computed(() => matchesQuery.isError.value)

@@ -3,6 +3,8 @@
 namespace App\Http\Resources\PeerLearning;
 
 use App\Models\PeerLearningMatch;
+use App\Services\Mentor\AvailabilityWindow;
+use App\Services\Mentor\MentorPostArrangement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -32,6 +34,20 @@ class LearnerMatchResource extends JsonResource
         return [
             'id' => (int) $match->id,
             'status' => $match->status,
+            'requires_confirmation' => $match->requiresReconfirmation(),
+            'arrangement_version' => $match->mentorPost?->arrangement_version,
+            'confirmed_arrangement_version' => (int) $match->confirmed_arrangement_version,
+            'confirmed_arrangement' => $match->confirmed_arrangement_snapshot
+                ? MentorPostArrangement::describe($match->confirmed_arrangement_snapshot)
+                : null,
+            'current_arrangement' => $match->mentorPost
+                ? MentorPostArrangement::describe(
+                    MentorPostArrangement::snapshot(
+                        $match->mentorPost->loadMissing('availabilities')
+                    ),
+                    $match->confirmed_arrangement_snapshot
+                )
+                : null,
             'message' => $match->message,
             'mentor' => $mentorUser ? [
                 'id' => (int) $mentorUser->id,
@@ -42,11 +58,19 @@ class LearnerMatchResource extends JsonResource
                 'id' => (int) $match->mentorPost->id,
                 'title' => $match->mentorPost->title,
                 'teaching_mode' => $match->mentorPost->teaching_mode,
+                // Lifecycle state, so the learner can tell a paused or retired
+                // post apart from a cancelled or completed match.
+                'status' => $match->mentorPost->status,
             ] : null,
             'topic_title' => $topicTitle,
             // An accepted match with no active booking is still waiting for the
             // mentor to propose a session.
             'awaiting_scheduling' => $match->status === 'accepted' && $activeBooking === null,
+            // An archived post is read-only, but a learner accepted before the
+            // archive may still need a session. When that post's availability
+            // has already lapsed, scheduling is impossible and the learner is
+            // told so instead of waiting forever.
+            'archived_availability_expired' => $this->archivedAvailabilityExpired($match),
             // Only a non-sensitive summary is exposed. The private meeting link
             // stays hidden until the learner confirms the booking.
             'booking' => $latestBooking ? [
@@ -57,5 +81,20 @@ class LearnerMatchResource extends JsonResource
             ] : null,
             'created_at' => $match->created_at?->toISOString(),
         ];
+    }
+
+    private function archivedAvailabilityExpired(PeerLearningMatch $match): bool
+    {
+        $post = $match->mentorPost;
+
+        if ($post === null || $post->status !== 'archived') {
+            return false;
+        }
+
+        $slots = $post->relationLoaded('availabilities')
+            ? $post->availabilities
+            : $post->availabilities()->get();
+
+        return ! AvailabilityWindow::hasUsableSlot($slots);
     }
 }
