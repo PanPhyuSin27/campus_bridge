@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
-import { PackagePlus } from "@lucide/vue";
+import { PackagePlus, ShoppingBag, Gift, Search } from "@lucide/vue";
 import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -12,9 +12,11 @@ import {
 
 const router = useRouter();
 const toast = useToast();
+
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), {
   embedded: false,
 });
+
 const emit = defineEmits<{
   close: [];
   created: [];
@@ -78,18 +80,16 @@ function handleImageChange(event: Event) {
     }
   }
 
-  // Add new images without removing previous images
   selectedImages.value.push(...files);
 
-  // Generate previews for newly selected images
   const newPreviews = files.map((file) => URL.createObjectURL(file));
 
   imagePreviews.value.push(...newPreviews);
 
-  // Allow selecting the same file again if needed
   target.value = "";
 }
 
+// Remove image
 function removeImage(index: number) {
   URL.revokeObjectURL(imagePreviews.value[index] || "");
 
@@ -98,12 +98,15 @@ function removeImage(index: number) {
 }
 
 // Change listing type
-function handleListingTypeChange() {
-  if (listingType.value !== "sale") {
+function handleListingTypeChange(type: "sale" | "donation" | "wanted") {
+  listingType.value = type;
+
+  if (type !== "sale") {
     price.value = null;
   }
 }
 
+// Cancel form
 function cancelForm() {
   if (props.embedded) {
     emit("close");
@@ -128,8 +131,12 @@ function submitListing() {
   }
 
   if (listingType.value === "sale") {
-    if (price.value === null || price.value < 0) {
-      errorMessage.value = "Please enter a valid price for sale listings.";
+    if (
+      price.value === null ||
+      !Number.isInteger(price.value) ||
+      price.value < 0
+    ) {
+      errorMessage.value = "Please enter a valid whole number price.";
       return;
     }
   }
@@ -188,13 +195,17 @@ function submitListing() {
   });
 }
 
+// Cleanup image previews
 onBeforeUnmount(() => {
   imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
 });
 </script>
 
 <template>
-  <main class="create-listing-page" :class="{ 'create-listing-page--modal': embedded }">
+  <main
+    class="create-listing-page"
+    :class="{ 'create-listing-page--modal': embedded }"
+  >
     <PageHero
       v-if="!embedded"
       title="Create a listing"
@@ -207,6 +218,55 @@ onBeforeUnmount(() => {
       <!-- Error Message -->
       <div v-if="errorMessage" class="alert error-alert">
         {{ errorMessage }}
+      </div>
+
+      <!-- Listing Type - TOP -->
+      <div class="listing-type-section">
+        <div class="listing-type-heading">
+          <div>
+            <label>What would you like to do?</label>
+            <p>Choose your listing type to get started.</p>
+          </div>
+        </div>
+
+        <div
+          class="listing-type-toggle-container"
+          role="group"
+          aria-label="Listing type"
+        >
+          <button
+            type="button"
+            class="toggle-tab-btn"
+            :class="{ active: listingType === 'sale' }"
+            :aria-pressed="listingType === 'sale'"
+            @click="handleListingTypeChange('sale')"
+          >
+            <ShoppingBag :size="17" />
+            <span>For Sale</span>
+          </button>
+
+          <button
+            type="button"
+            class="toggle-tab-btn"
+            :class="{ active: listingType === 'donation' }"
+            :aria-pressed="listingType === 'donation'"
+            @click="handleListingTypeChange('donation')"
+          >
+            <Gift :size="17" />
+            <span>Donation</span>
+          </button>
+
+          <button
+            type="button"
+            class="toggle-tab-btn"
+            :class="{ active: listingType === 'wanted' }"
+            :aria-pressed="listingType === 'wanted'"
+            @click="handleListingTypeChange('wanted')"
+          >
+            <Search :size="17" />
+            <span>Wanted</span>
+          </button>
+        </div>
       </div>
 
       <!-- Title -->
@@ -265,22 +325,6 @@ onBeforeUnmount(() => {
         </small>
       </div>
 
-      <!-- Listing Type -->
-      <div class="form-group">
-        <label for="listingType">Listing Type *</label>
-
-        <select
-          id="listingType"
-          v-model="listingType"
-          required
-          @change="handleListingTypeChange"
-        >
-          <option value="sale">For Sale</option>
-          <option value="donation">Donation</option>
-          <option value="wanted">Wanted</option>
-        </select>
-      </div>
-
       <!-- Price -->
       <div v-if="listingType === 'sale'" class="form-group">
         <label for="price">Price (MMK) *</label>
@@ -290,8 +334,8 @@ onBeforeUnmount(() => {
           v-model.number="price"
           type="number"
           min="0"
-          step="0.01"
-          placeholder="Enter price"
+          step="1"
+          placeholder="Enter price (MMK)"
           required
         />
       </div>
@@ -313,14 +357,20 @@ onBeforeUnmount(() => {
       <!-- Images -->
       <div class="form-group">
         <label for="images">
-          Item Images {{ listingType === "wanted" ? "(Optional)" : "*" }}
+          Item Images
+          {{ listingType === "wanted" ? "(Optional)" : "*" }}
         </label>
 
         <label class="upload-area" for="images">
           <span class="upload-icon">＋</span>
+
           <strong>Click to upload images</strong>
-          <span>JPG, PNG, WEBP · Maximum 5 images · 5 MB each</span>
-          <span v-if="listingType === 'wanted'">Photos are optional for wanted listings.</span>
+
+          <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
+
+          <span v-if="listingType === 'wanted'">
+            Photos are optional for wanted listings.
+          </span>
         </label>
 
         <input
@@ -351,17 +401,16 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <small>{{ selectedImages.length }} / 5 images selected</small>
+        <small> {{ selectedImages.length }} / 5 images selected </small>
       </div>
 
       <!-- Submit -->
       <div class="form-actions">
-        <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
+        <BaseButton type="button" variant="outline" @click="cancelForm">
+          Cancel
+        </BaseButton>
 
-        <BaseButton
-          type="submit"
-          :disabled="isSubmitting || categoriesLoading"
-        >
+        <BaseButton type="submit" :disabled="isSubmitting || categoriesLoading">
           {{ isSubmitting ? "Creating..." : "Create Listing" }}
         </BaseButton>
       </div>
@@ -389,39 +438,86 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
-.page-header {
-  margin-bottom: 25px;
-}
-
-.eyebrow {
-  color: var(--purple);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2px;
-}
-
-.page-header h1 {
-  margin: 9px 0;
-  color: var(--text);
-  font-size: 28px;
-  font-weight: 800;
-}
-
-.page-header p {
-  color: var(--muted);
-  font-size: 14px;
-}
-
+/* Form */
 .listing-form {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
   padding: 28px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: #fff;
 }
 
+/* Listing Type */
+.listing-type-section {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.listing-type-heading label {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.listing-type-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.listing-type-toggle-container {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  width: 100%;
+  box-sizing: border-box;
+  background: #f5f3fa;
+  border: 1px solid #e9e5f2;
+  border-radius: 13px;
+}
+
+.toggle-tab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #64748b;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toggle-tab-btn:hover:not(.active) {
+  background: #ebe7f5;
+  color: var(--purple);
+}
+
+.toggle-tab-btn.active {
+  background: #fff;
+  border-color: #e7defd;
+  color: var(--purple);
+  box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
+}
+
+.toggle-tab-btn:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+/* Form Groups */
 .form-group {
   display: flex;
   flex-direction: column;
@@ -453,14 +549,13 @@ onBeforeUnmount(() => {
 .form-group textarea:focus {
   border-color: var(--purple);
   box-shadow: 0 0 0 3px #7246db1c;
-  outline: none;
-  background: #fff;
 }
 
 .form-group textarea {
   resize: vertical;
 }
 
+/* Upload */
 .upload-area {
   display: flex;
   flex-direction: column;
@@ -498,6 +593,7 @@ onBeforeUnmount(() => {
   display: none;
 }
 
+/* Image Preview */
 .image-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -536,6 +632,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* Messages */
 .form-group small {
   color: var(--muted);
   font-size: 11px;
@@ -556,11 +653,7 @@ onBeforeUnmount(() => {
   color: #dc2626;
 }
 
-.success-alert {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
+/* Actions */
 .form-actions {
   display: flex;
   justify-content: flex-end;
@@ -569,32 +662,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--line);
 }
 
-.cancel-button,
-.submit-button {
-  padding: 12px 20px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.cancel-button {
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--muted);
-}
-
-.submit-button {
-  border: none;
-  background: var(--purple);
-  color: #fff;
-}
-
-.submit-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
+/* Responsive */
 @media (max-width: 600px) {
   .listing-form {
     padding: 18px;
@@ -602,6 +670,17 @@ onBeforeUnmount(() => {
 
   .image-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .toggle-tab-btn {
+    flex-direction: column;
+    gap: 5px;
+    padding: 11px 4px;
+    font-size: 11px;
+  }
+
+  .listing-type-section {
+    gap: 11px;
   }
 }
 </style>

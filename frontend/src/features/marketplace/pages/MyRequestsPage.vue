@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 import { useToast } from "@/composables/useToast";
+
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
@@ -24,7 +25,19 @@ import type {
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 
 const statusFilter = ref<ListingRequestStatus | "">("");
-const { data: requestsResponse, isLoading, isError, error } = useMyRequests(statusFilter);
+const searchQuery = ref("");
+
+const requestFilters = computed(() => ({
+  status: statusFilter.value,
+  search: searchQuery.value.trim(),
+}));
+
+const {
+  data: requestsResponse,
+  isLoading,
+  isError,
+  error,
+} = useMyRequests(requestFilters);
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
@@ -32,16 +45,51 @@ const toast = useToast();
 
 const requests = computed(() => requestsResponse.value?.data ?? []);
 
-const searchQuery = ref("");
+const filteredRequests = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase();
+
+  if (!query) return requests.value;
+
+  return requests.value.filter((request) =>
+    [
+      request.id,
+      request.listing?.title,
+      request.listing?.listing_type,
+      request.listing?.status,
+      request.status,
+      request.message,
+      request.seller_message,
+    ]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query)),
+  );
+});
+
+const hasActiveFilters = computed(() =>
+  Boolean(statusFilter.value || searchQuery.value.trim()),
+);
+
+function clearFilters() {
+  statusFilter.value = "";
+  searchQuery.value = "";
+}
 
 const selectedListing = ref<MarketplaceListing | null>(null);
 const showListingDetails = ref(false);
 
 const selectedScheduleRequest = ref<ListingRequest | null>(null);
 const showScheduleModal = ref(false);
+const selectedRequest = ref<ListingRequest | null>(null);
+const showRequestActions = ref(false);
 
-function openListingDetails(listing: MarketplaceListing) {
+function openListingDetails(
+  listing: MarketplaceListing,
+  request: ListingRequest,
+  showActions = false,
+) {
   selectedListing.value = listing;
+  selectedRequest.value = request;
+  showRequestActions.value = showActions;
   showListingDetails.value = true;
 }
 
@@ -55,31 +103,13 @@ function closeScheduleModal() {
   selectedScheduleRequest.value = null;
 }
 
-const filteredRequests = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  if (!query) return requests.value;
-
-  return requests.value.filter((request) => {
-    return [
-      request.id,
-      request.listing.title,
-      request.listing.listing_type,
-      request.status,
-      request.message,
-      request.seller_message,
-    ]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query));
-  });
-});
-
 function formatPrice(
   price: string | number | null,
   listingType: "sale" | "donation" | "wanted",
 ): string {
   if (listingType === "donation") return "Free";
   if (listingType === "wanted") return "Open to offers";
+
   if (price === null || price === "") {
     return "Contact for price";
   }
@@ -114,7 +144,11 @@ function formatDateTime(date: string | null | undefined): string {
   });
 }
 
-function formatStatus(status: string): string {
+function formatStatus(status: string, listingStatus?: string): string {
+  if (status === "accepted" && listingStatus === "sold") {
+    return "Completed";
+  }
+
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
@@ -129,15 +163,33 @@ async function cancelRequest(request: ListingRequest) {
   if (!confirmed) return;
 
   cancelMutation.mutate(request.id, {
-    onSuccess: () => toast.success("Marketplace request cancelled."),
-    onError: () => toast.error("The marketplace request could not be cancelled."),
+    onSuccess: () => {
+      showListingDetails.value = false;
+      selectedListing.value = null;
+      selectedRequest.value = null;
+      showRequestActions.value = false;
+
+      toast.success("Marketplace request cancelled.");
+    },
+    onError: () => {
+      toast.error("The marketplace request could not be cancelled.");
+    },
   });
 }
 
 function handleConfirmRequest(requestId: number) {
   confirmRequestMutation.mutate(requestId, {
-    onSuccess: () => toast.success("Updated listing confirmed."),
-    onError: () => toast.error("The updated listing could not be confirmed."),
+    onSuccess: () => {
+      showListingDetails.value = false;
+      selectedListing.value = null;
+      selectedRequest.value = null;
+      showRequestActions.value = false;
+
+      toast.success("Updated listing confirmed.");
+    },
+    onError: () => {
+      toast.error("The updated listing could not be confirmed.");
+    },
   });
 }
 </script>
@@ -151,32 +203,43 @@ function handleConfirmRequest(requestId: number) {
       :icon="ClipboardList"
     />
 
-    <!-- Request count and search, aligned like the marketplace toolbars -->
-    <BaseCard as="section" padded class="requests-toolbar-card" aria-label="Filter your requests">
+    <!-- Request count and search -->
+    <BaseCard
+      as="section"
+      padded
+      class="requests-toolbar-card"
+      aria-label="Filter your requests"
+    >
       <div class="table-toolbar">
         <div class="toolbar-left">
           <div class="total-count">
             <ClipboardList :size="18" aria-hidden="true" />
-            <span>{{ filteredRequests.length }} {{ filteredRequests.length === 1 ? "request" : "requests" }}</span>
+            <span>
+              {{ filteredRequests.length }}
+              {{ filteredRequests.length === 1 ? "request" : "requests" }}
+            </span>
           </div>
 
           <label class="search-wrapper">
             <Search :size="18" class="search-icon" aria-hidden="true" />
+
             <span class="sr-only">Search requests</span>
+
             <input
               v-model="searchQuery"
               type="search"
               class="search-input"
               placeholder="Search requests..."
             />
-            <button
-              v-if="searchQuery"
+
+            <!-- <button
+              v-if="searchQuery.trim()"
               type="button"
               class="clear-search"
               @click="searchQuery = ''"
             >
               Clear
-            </button>
+            </button> -->
           </label>
         </div>
 
@@ -189,13 +252,20 @@ function handleConfirmRequest(requestId: number) {
             <option value="cancelled">Cancelled</option>
           </select>
         </label>
+        <BaseButton
+          v-if="hasActiveFilters"
+          type="button"
+          variant="outline"
+          size="sm"
+          @click="clearFilters"
+        >
+          Clear Filters
+        </BaseButton>
       </div>
     </BaseCard>
 
     <!-- Loading -->
-    <div v-if="isLoading" class="state-message">
-      Loading your requests...
-    </div>
+    <div v-if="isLoading" class="state-message">Loading your requests...</div>
 
     <!-- Error -->
     <div v-else-if="isError" class="state-message error">
@@ -206,9 +276,11 @@ function handleConfirmRequest(requestId: number) {
     <BaseEmptyState
       v-else-if="requests.length === 0"
       :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
-      :description="statusFilter
-        ? 'No requests match this status. Choose another status to see more.'
-        : 'You have not sent any listing requests yet. Explore the marketplace and find something you need.'"
+      :description="
+        statusFilter
+          ? 'No requests match this status. Choose another status to see more.'
+          : 'You have not sent any listing requests yet. Explore the marketplace and find something you need.'
+      "
     >
       <template #icon>
         <ClipboardList :size="30" />
@@ -222,9 +294,7 @@ function handleConfirmRequest(requestId: number) {
 
       <template v-else #action>
         <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
-          <BaseButton @click="navigate">
-            Explore Marketplace
-          </BaseButton>
+          <BaseButton @click="navigate"> Explore Marketplace </BaseButton>
         </RouterLink>
       </template>
     </BaseEmptyState>
@@ -237,222 +307,140 @@ function handleConfirmRequest(requestId: number) {
             <tr>
               <th>Request</th>
               <th>Listing</th>
+              <th>Message</th>
               <th>Type</th>
               <th>Price</th>
               <th>Status</th>
+
               <th>Requested Date</th>
               <th class="actions-heading">Actions</th>
             </tr>
           </thead>
 
           <tbody>
-            <!-- No Search Results -->
+            <!-- No matching requests -->
             <tr v-if="filteredRequests.length === 0">
-              <td colspan="7" class="no-results">
+              <td colspan="8" class="no-results">
                 <div class="no-results-content">
                   <Search :size="25" />
-
                   <span>No matching requests found.</span>
 
                   <button
                     type="button"
                     class="clear-search-button"
-                    @click="searchQuery = ''"
+                    @click="clearFilters"
                   >
-                    Clear search
+                    Clear filters
                   </button>
                 </div>
               </td>
             </tr>
 
+            <!-- Request rows -->
             <template v-for="request in filteredRequests" :key="request.id">
-              <!-- Main Request Row -->
               <tr>
-                <!-- Request ID -->
                 <td class="request-id-cell">
-                  <span class="request-id">
-                    {{ request.id }}
-                  </span>
+                  <span class="request-id">{{ request.id }}</span>
                 </td>
 
-                <!-- Listing -->
                 <td class="listing-cell">
                   <RouterLink
+                    v-if="request.listing"
                     :to="`/marketplace/${request.listing.id}`"
                     class="listing-title-link"
                   >
                     {{ request.listing.title }}
                   </RouterLink>
-
-                  <div class="request-message">
-                    {{ request.message || "No message provided." }}
-                  </div>
+                  <span v-else>Listing unavailable</span>
                 </td>
 
-                <!-- Listing Type -->
+                <td class="request-message-cell">
+                  {{ request.message || "No message provided." }}
+                </td>
+
                 <td>
                   <span class="listing-type">
-                    {{ request.listing.listing_type }}
+                    {{ request.listing?.listing_type || "—" }}
                   </span>
                 </td>
 
-                <!-- Price -->
                 <td class="price-cell">
                   {{
-                    formatPrice(
-                      request.listing.price,
-                      request.listing.listing_type,
-                    )
+                    request.listing
+                      ? formatPrice(
+                          request.listing.price,
+                          request.listing.listing_type,
+                        )
+                      : "—"
                   }}
                 </td>
 
-                <!-- Status -->
                 <td>
-                  <span
-                    :class="[
-                      'status-badge',
-                      `status-${request.status}`,
-                    ]"
-                  >
-                    {{ formatStatus(request.status) }}
+                  <span :class="['status-badge', `status-${request.status}`]">
+                    {{ formatStatus(request.status, request.listing?.status) }}
                   </span>
                 </td>
 
-                <!-- Requested Date -->
                 <td class="date-cell">
                   {{ formatDate(request.created_at) }}
                 </td>
 
-                <!-- Actions when listing is updated -->
-                <td
-                  v-if="request.status === 'pending' && !request.confirmation"
-                  class="actions-cell"
-                >
-                  <div class="action-button-group">
+                <td class="actions-cell">
+                  <template
+                    v-if="request.status === 'pending' && !request.confirmation"
+                  >
                     <button
                       type="button"
                       class="review-button"
-                      @click="openListingDetails(request.listing)"
+                      :disabled="!request.listing"
+                      @click="
+                        request.listing &&
+                        openListingDetails(request.listing, request, true)
+                      "
                     >
                       Review Listing
                     </button>
+                  </template>
 
-                    <button
-                      type="button"
-                      class="cancel-button"
-                      :disabled="cancelMutation.isPending.value"
-                      @click="cancelRequest(request)"
-                    >
-                      {{
-                        cancelMutation.isPending.value
-                          ? "Cancelling..."
-                          : "Cancel"
-                      }}
-                    </button>
-                  </div>
-                </td>
+                  <template
+                    v-else-if="
+                      request.status === 'pending' && request.confirmation
+                    "
+                  >
+                    <div class="action-button-group">
+                      <button
+                        type="button"
+                        class="view-button"
+                        :disabled="!request.listing"
+                        @click="
+                          request.listing &&
+                          openListingDetails(request.listing, request, false)
+                        "
+                      >
+                        View Listing
+                      </button>
 
-                <!-- Actions after buyer confirmation -->
-                <td
-                  v-else-if="
-                    request.status === 'pending' && request.confirmation
-                  "
-                  class="actions-cell"
-                >
-                  <div class="action-button-group">
-                    <button
-                      type="button"
-                      class="view-button"
-                      @click="openListingDetails(request.listing)"
-                    >
-                      View Listing
-                    </button>
+                      <button
+                        type="button"
+                        class="cancel-button"
+                        :disabled="cancelMutation.isPending.value"
+                        @click="cancelRequest(request)"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </template>
 
-                    <button
-                      type="button"
-                      class="cancel-button"
-                      :disabled="cancelMutation.isPending.value"
-                      @click="cancelRequest(request)"
-                    >
-                      {{
-                        cancelMutation.isPending.value
-                          ? "Cancelling..."
-                          : "Cancel"
-                      }}
-                    </button>
-                  </div>
-                </td>
-
-                <!-- Accepted Request: Seller Schedule Modal Button -->
-                <td
-                  v-else-if="request.status === 'accepted'"
-                  class="actions-cell"
-                >
                   <button
+                    v-else-if="request.status === 'accepted'"
                     type="button"
                     class="view-schedule-button"
                     @click="openScheduleModal(request)"
                   >
                     View Schedule
                   </button>
-                </td>
 
-                <!-- Other statuses -->
-                <td v-else class="actions-cell">
-                  <span class="no-action-text">
-                    No actions
-                  </span>
-                </td>
-              </tr>
-
-              <!-- Listing Updated Confirmation - Full Table Width -->
-              <tr
-                v-if="request.status === 'pending' && !request.confirmation"
-                class="listing-updated-row"
-              >
-                <td colspan="7">
-                  <div class="confirmation-panel">
-                    <div class="confirmation-content">
-                      <div class="confirmation-text">
-                        <h4>Listing Updated</h4>
-
-                        <p>
-                          The seller has updated this listing.
-                          Please review the updated post and confirm
-                          if you are still interested.
-                        </p>
-                      </div>
-
-                      <div class="confirmation-actions">
-                        <button
-                          type="button"
-                          class="confirm-button"
-                          :disabled="confirmRequestMutation.isPending.value"
-                          @click="handleConfirmRequest(request.id)"
-                        >
-                          {{
-                            confirmRequestMutation.isPending.value
-                              ? "Confirming..."
-                              : "Confirm Updated Listing"
-                          }}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-
-              <!-- Buyer Confirmation Success -->
-              <tr
-                v-else-if="
-                  request.status === 'pending' && request.confirmation
-                "
-                class="confirmation-success-row"
-              >
-                <td colspan="7">
-                  <div class="confirmation-success">
-                    You confirmed this listing.
-                  </div>
+                  <span v-else class="no-action-text">No actions</span>
                 </td>
               </tr>
             </template>
@@ -477,13 +465,9 @@ function handleConfirmRequest(requestId: number) {
           <!-- Modal Header -->
           <div class="schedule-modal-header">
             <div class="schedule-header-content">
-              <span class="schedule-label">
-                CAMPUS MARKETPLACE
-              </span>
+              <span class="schedule-label"> CAMPUS MARKETPLACE </span>
 
-              <h3 id="schedule-modal-title">
-                Seller Schedule
-              </h3>
+              <h3 id="schedule-modal-title">Seller Schedule</h3>
 
               <p class="schedule-subtitle">
                 Meeting details for your accepted request
@@ -502,16 +486,12 @@ function handleConfirmRequest(requestId: number) {
 
           <!-- Meeting Details -->
           <div class="schedule-section">
-            <h4 class="schedule-section-title">
-              Meeting Information
-            </h4>
+            <h4 class="schedule-section-title">Meeting Information</h4>
 
             <div class="schedule-details">
               <!-- Seller Phone -->
               <div class="schedule-item">
-                <span class="detail-label">
-                  Seller Phone
-                </span>
+                <span class="detail-label"> Seller Phone </span>
 
                 <a
                   v-if="selectedScheduleRequest.seller_phone"
@@ -521,16 +501,12 @@ function handleConfirmRequest(requestId: number) {
                   {{ selectedScheduleRequest.seller_phone }}
                 </a>
 
-                <span v-else class="detail-value">
-                  Not provided
-                </span>
+                <span v-else class="detail-value"> Not provided </span>
               </div>
 
               <!-- Campus Location -->
               <div class="schedule-item">
-                <span class="detail-label">
-                  Meeting Location
-                </span>
+                <span class="detail-label"> Meeting Location </span>
 
                 <span class="detail-value">
                   {{
@@ -543,9 +519,7 @@ function handleConfirmRequest(requestId: number) {
 
               <!-- Meeting Date -->
               <div class="schedule-item">
-                <span class="detail-label">
-                  Meeting Date & Time
-                </span>
+                <span class="detail-label"> Meeting Date & Time </span>
 
                 <span class="detail-value">
                   {{ formatDateTime(selectedScheduleRequest.meeting_at) }}
@@ -554,20 +528,14 @@ function handleConfirmRequest(requestId: number) {
             </div>
           </div>
 
-          <!-- Messages -->
+          <!-- Seller Message -->
           <div class="schedule-section">
-            <!-- Seller Message -->
             <div class="schedule-message-box seller-message-box">
               <div class="message-heading">
-                <span class="message-avatar seller-avatar">
-                  <icon-placeholder />
-                  S
-                </span>
+                <span class="message-avatar seller-avatar"> S </span>
 
                 <div>
-                  <span class="message-title">
-                    Message from Seller
-                  </span>
+                  <span class="message-title"> Message from Seller </span>
 
                   <span class="message-subtitle">
                     Seller's message about your meeting
@@ -595,9 +563,8 @@ function handleConfirmRequest(requestId: number) {
           <!-- Footer -->
           <div class="schedule-modal-footer">
             <p class="schedule-notice">
-              Your request has been accepted. Please contact the seller
-              using the phone number above if you need to discuss
-              the meeting details.
+              Your request has been accepted. Please contact the seller using
+              the phone number above if you need to discuss the meeting details.
             </p>
 
             <button
@@ -612,19 +579,19 @@ function handleConfirmRequest(requestId: number) {
       </div>
     </Teleport>
 
-    <!-- Listing Details Modal -->
     <ListingDetailsModal
       v-model="showListingDetails"
       :listing="selectedListing"
+      :request="selectedRequest"
+      :show-actions="showRequestActions"
+      @confirm="handleConfirmRequest"
+      @cancel="selectedRequest && cancelRequest(selectedRequest)"
     />
   </main>
 </template>
 
 <style scoped>
-/* ============================================
-   Main Page
-============================================ */
-
+/* Main Page */
 .my-requests-page {
   display: grid;
   gap: 22px;
@@ -633,10 +600,7 @@ function handleConfirmRequest(requestId: number) {
   margin: 0 auto;
 }
 
-/* ============================================
-   Table Toolbar
-============================================ */
-
+/* Table Toolbar */
 .table-toolbar {
   display: flex;
   justify-content: space-between;
@@ -710,7 +674,9 @@ function handleConfirmRequest(requestId: number) {
   border: 1px solid #ded7f2;
   border-radius: 8px;
   background: #fff;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .search-wrapper:focus-within {
@@ -760,15 +726,7 @@ function handleConfirmRequest(requestId: number) {
   color: #4e1db8;
 }
 
-/* ============================================
-   Table
-============================================ */
-
-.requests-header {
-  display: flex;
-  justify-content: flex-end;
-}
-
+/* Table */
 .requests-table-container {
   display: grid;
   gap: 24px;
@@ -813,10 +771,6 @@ function handleConfirmRequest(requestId: number) {
   vertical-align: top;
 }
 
-.requests-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
 .requests-table tbody tr {
   transition: background 0.2s ease;
 }
@@ -825,10 +779,7 @@ function handleConfirmRequest(requestId: number) {
   background: #fcfbff;
 }
 
-/* ============================================
-   Request Information
-============================================ */
-
+/* Request Information */
 .request-id-cell {
   white-space: nowrap;
 }
@@ -845,8 +796,8 @@ function handleConfirmRequest(requestId: number) {
 }
 
 .listing-cell {
-  min-width: 240px;
-  max-width: 350px;
+  min-width: 200px;
+  max-width: 300px;
 }
 
 .listing-title-link {
@@ -872,10 +823,59 @@ function handleConfirmRequest(requestId: number) {
   overflow-wrap: anywhere;
 }
 
-/* ============================================
-   Listing Type and Price
-============================================ */
+.request-message-cell {
+  min-width: 160px;
+  max-width: 230px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 
+/* Seller Action Messages */
+.seller-notice-row td {
+  padding: 10px 16px !important;
+  background: #fcfbff;
+}
+
+.seller-notice {
+  padding: 15px 18px;
+  border: 1px solid;
+  border-radius: 10px;
+}
+
+.seller-notice strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.seller-notice p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.seller-notice-rejected {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.seller-notice-completed {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.seller-notice-info {
+  border-color: #d7c7ff;
+  background: #faf8ff;
+  color: #6c2dea;
+}
+
+/* Listing Type and Price */
 .listing-type {
   display: inline-flex;
   width: fit-content;
@@ -894,10 +894,7 @@ function handleConfirmRequest(requestId: number) {
   white-space: nowrap;
 }
 
-/* ============================================
-   Status
-============================================ */
-
+/* Status */
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -934,10 +931,7 @@ function handleConfirmRequest(requestId: number) {
   color: #6b7280;
 }
 
-/* ============================================
-   Date
-============================================ */
-
+/* Date */
 .date-cell {
   min-width: 110px;
   color: #8b8ba3 !important;
@@ -945,10 +939,7 @@ function handleConfirmRequest(requestId: number) {
   white-space: nowrap;
 }
 
-/* ============================================
-   Actions
-============================================ */
-
+/* Actions */
 .actions-cell {
   min-width: 250px;
   vertical-align: middle !important;
@@ -989,83 +980,9 @@ function handleConfirmRequest(requestId: number) {
   text-align: left !important;
 }
 
-/* Review Listing */
-.review-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 145px;
-  min-width: 145px;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #f5d58b;
-  border-radius: 9px;
-  background: #fffbeb;
-  color: #92400e;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.review-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
-/* View Listing */
-.view-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 145px;
-  min-width: 145px;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #d7c7ff;
-  border-radius: 9px;
-  background: #faf8ff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.view-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
-/* View Schedule */
-.view-schedule-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 145px;
-  min-width: 145px;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #d7c7ff;
-  border-radius: 9px;
-  background: #faf8ff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.view-schedule-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
+.review-button,
+.view-button,
+.view-schedule-button,
 .cancel-button {
   display: inline-flex;
   align-items: center;
@@ -1074,14 +991,44 @@ function handleConfirmRequest(requestId: number) {
   min-width: 145px;
   box-sizing: border-box;
   padding: 10px 12px;
-  border: 1px solid #fecaca;
   border-radius: 9px;
-  background: #fff;
-  color: #dc2626;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+.review-button {
+  border: 1px solid #f5d58b;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.review-button:hover {
+  border-color: #6c2dea;
+  background: #6c2dea;
+  color: #fff;
+}
+
+.view-button,
+.view-schedule-button {
+  border: 1px solid #d7c7ff;
+  background: #faf8ff;
+  color: #6c2dea;
+}
+
+.view-button:hover,
+.view-schedule-button:hover {
+  border-color: #6c2dea;
+  background: #6c2dea;
+  color: #fff;
+}
+
+.cancel-button {
+  border: 1px solid #fecaca;
+  background: #fff;
+  color: #dc2626;
+  font-weight: 650;
 }
 
 .cancel-button:hover:not(:disabled) {
@@ -1100,10 +1047,7 @@ function handleConfirmRequest(requestId: number) {
   font-size: 12px;
 }
 
-/* ============================================
-   No Search Results
-============================================ */
-
+/* No Search Results */
 .no-results {
   padding: 40px 20px !important;
   text-align: center;
@@ -1138,91 +1082,7 @@ function handleConfirmRequest(requestId: number) {
   color: #fff;
 }
 
-/* ============================================
-   Listing Updated - Full Table Width
-============================================ */
-
-.listing-updated-row td {
-  padding: 14px 16px !important;
-  background: #fcfbff;
-  border-bottom: 1px solid #fcfbff;
-}
-
-.confirmation-panel {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 18px 20px;
-  border: 1px solid #f5b58b;
-  border-radius: 12px;
-  background: #fffbeb;
-}
-
-.confirmation-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  width: 100%;
-}
-
-.confirmation-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.confirmation-panel h4 {
-  margin: 0 0 8px;
-  color: #92400e;
-  font-size: 14px;
-  font-weight: 750;
-}
-
-.confirmation-panel p {
-  margin: 0;
-  color: #92400e;
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.confirmation-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-  flex-shrink: 0;
-}
-
-.confirm-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 190px;
-  padding: 10px 14px;
-  border: 1px solid #6c2dea;
-  border-radius: 9px;
-  background: #6c2dea;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.confirm-button:hover:not(:disabled) {
-  border-color: #5820c9;
-  background: #5820c9;
-}
-
-.confirm-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-/* ============================================
-   Buyer Confirmation Success
-============================================ */
-
+/* Buyer Confirmation Success */
 .confirmation-success-row td {
   padding: 10px 16px !important;
   background: #fcfbff;
@@ -1240,10 +1100,7 @@ function handleConfirmRequest(requestId: number) {
   font-weight: 650;
 }
 
-/* ============================================
-   Seller Schedule Modal
-============================================ */
-
+/* Seller Schedule Modal */
 .schedule-modal-overlay {
   position: fixed;
   inset: 0;
@@ -1333,73 +1190,7 @@ function handleConfirmRequest(requestId: number) {
   color: #6c2dea;
 }
 
-/* Listing Card */
-
-.schedule-listing-card {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-top: 20px;
-  padding: 16px;
-  border: 1px solid #e5dcff;
-  border-radius: 12px;
-  background: linear-gradient(120deg, #faf8ff, #fff);
-}
-
-.schedule-listing-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 43px;
-  height: 43px;
-  flex-shrink: 0;
-  border-radius: 11px;
-  background: #eee7ff;
-  color: #6c2dea;
-}
-
-.schedule-listing-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.schedule-listing-label {
-  color: #9292a8;
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.8px;
-}
-
-.schedule-listing-info h4 {
-  margin: 4px 0;
-  color: #101132;
-  font-size: 14px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-}
-
-.schedule-listing-info p {
-  margin: 0;
-  color: #9292a8;
-  font-size: 11px;
-}
-
-.schedule-confirmed {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 11px;
-  border: 1px solid #bbf7d0;
-  border-radius: 20px;
-  background: #f0fdf4;
-  color: #15803d;
-  font-size: 11px;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
 /* Modal Sections */
-
 .schedule-section {
   margin-top: 22px;
 }
@@ -1412,7 +1203,6 @@ function handleConfirmRequest(requestId: number) {
 }
 
 /* Meeting Details */
-
 .schedule-details {
   display: grid;
   gap: 10px;
@@ -1426,7 +1216,9 @@ function handleConfirmRequest(requestId: number) {
   border: 1px solid #e8e7f0;
   border-radius: 10px;
   background: #fff;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
 }
 
 .schedule-item:hover {
@@ -1458,17 +1250,12 @@ function handleConfirmRequest(requestId: number) {
   text-decoration: underline;
 }
 
-/* Message Boxes */
-
+/* Seller Message */
 .schedule-message-box {
   padding: 15px;
   border: 1px solid #e5dcff;
   border-radius: 12px;
   background: #faf8ff;
-}
-
-.schedule-message-box + .schedule-message-box {
-  margin-top: 12px;
 }
 
 .seller-message-box {
@@ -1493,11 +1280,6 @@ function handleConfirmRequest(requestId: number) {
   border-radius: 50%;
   font-size: 12px;
   font-weight: 800;
-}
-
-.student-avatar {
-  background: #eee7ff;
-  color: #6c2dea;
 }
 
 .seller-avatar {
@@ -1542,7 +1324,6 @@ function handleConfirmRequest(requestId: number) {
 }
 
 /* Completed Notice */
-
 .completed-notice {
   margin-top: 18px;
   padding: 13px 15px;
@@ -1556,7 +1337,6 @@ function handleConfirmRequest(requestId: number) {
 }
 
 /* Modal Footer */
-
 .schedule-modal-footer {
   display: grid;
   gap: 16px;
@@ -1596,10 +1376,7 @@ function handleConfirmRequest(requestId: number) {
   color: #fff;
 }
 
-/* ============================================
-   Loading / Error
-============================================ */
-
+/* Loading / Error */
 .state-message {
   padding: 50px 20px;
   text-align: center;
@@ -1610,10 +1387,7 @@ function handleConfirmRequest(requestId: number) {
   color: #dc2626;
 }
 
-/* ============================================
-   Responsive
-============================================ */
-
+/* Responsive */
 @media (max-width: 768px) {
   .my-requests-page {
     gap: 16px;
@@ -1649,19 +1423,6 @@ function handleConfirmRequest(requestId: number) {
     flex-shrink: 0;
   }
 
-  .confirmation-content {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .confirmation-actions {
-    justify-content: flex-start;
-  }
-
-  .confirm-button {
-    width: 100%;
-  }
-
   .schedule-modal {
     padding: 19px;
     border-radius: 14px;
@@ -1669,15 +1430,6 @@ function handleConfirmRequest(requestId: number) {
 
   .schedule-modal-header h3 {
     font-size: 19px;
-  }
-
-  .schedule-listing-card {
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .schedule-confirmed {
-    margin-left: 54px;
   }
 
   .schedule-close-button {
@@ -1693,14 +1445,6 @@ function handleConfirmRequest(requestId: number) {
   .schedule-modal {
     max-height: 94vh;
     padding: 16px;
-  }
-
-  .schedule-listing-card {
-    gap: 10px;
-  }
-
-  .schedule-listing-info h4 {
-    font-size: 13px;
   }
 }
 </style>

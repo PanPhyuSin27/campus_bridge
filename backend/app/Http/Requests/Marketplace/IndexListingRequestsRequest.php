@@ -20,6 +20,13 @@ class IndexListingRequestsRequest extends FormRequest
                 'string',
                 Rule::in(['pending', 'accepted', 'rejected', 'cancelled']),
             ],
+
+            'search' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:255',
+            ],
         ];
     }
 }

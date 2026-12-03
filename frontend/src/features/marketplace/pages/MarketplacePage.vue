@@ -12,16 +12,25 @@ import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import CreateListingView from "./CreateListingView.vue";
 import type { MarketplaceListing } from "../types/marketplace";
-import { useMarketplaceCategories, useMarketplaceListings } from "../composables/useMarketplace";
+import {
+  useMarketplaceCategories,
+  useMarketplaceListings,
+} from "../composables/useMarketplace";
 
 const searchQuery = ref("");
 const route = useRoute();
 const router = useRouter();
 const selectedCategory = ref("");
 const selectedType = ref("");
+
 const hasActiveFilters = computed(() =>
-  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
+  Boolean(
+    searchQuery.value.trim() ||
+      selectedCategory.value ||
+      selectedType.value,
+  ),
 );
+
 const isCreateModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
 const selectedListing = ref<MarketplaceListing | null>(null);
@@ -34,31 +43,31 @@ watch(
   { immediate: true },
 );
 
-const { data, isLoading, isError, error, refetch } = useMarketplaceListings();
+const listingFilters = computed(() => ({
+  page: 1,
+  search: searchQuery.value.trim(),
+  category_id: selectedCategory.value || undefined,
+  listing_type: selectedType.value || undefined,
+}));
+
+const {
+  data,
+  isLoading,
+  isError,
+  error,
+  refetch,
+} = useMarketplaceListings(listingFilters);
+
 const { data: categoryResponse } = useMarketplaceCategories();
 
 const listings = computed(() => data.value?.data ?? []);
 const categories = computed(() => categoryResponse.value?.data ?? []);
 
-const filteredListings = computed(() => {
-  const keyword = searchQuery.value.trim().toLowerCase();
-
-  return listings.value.filter((listing) => {
-    const matchesSearch = !keyword ||
-      listing.title.toLowerCase().includes(keyword) ||
-      (listing.description ?? "").toLowerCase().includes(keyword) ||
-      (listing.user?.name ?? "").toLowerCase().includes(keyword);
-    const matchesCategory = !selectedCategory.value ||
-      String(listing.category?.id ?? "") === selectedCategory.value;
-    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
-
-    return matchesSearch && matchesCategory && matchesType;
-  });
-});
-
-const errorMessage = computed(() => error.value instanceof Error
-  ? error.value.message
-  : "Something went wrong while loading marketplace listings.");
+const errorMessage = computed(() =>
+  error.value instanceof Error
+    ? error.value.message
+    : "Something went wrong while loading marketplace listings.",
+);
 
 function clearFilters() {
   searchQuery.value = "";
@@ -91,12 +100,22 @@ function closeCreateModal() {
       :icon="Store"
     />
 
-    <BaseCard as="section" padded class="marketplace-panel" aria-label="Browse marketplace listings">
-      <div class="marketplace-toolbar" role="search" aria-label="Filter marketplace listings">
+    <BaseCard
+      as="section"
+      padded
+      class="marketplace-panel"
+      aria-label="Browse marketplace listings"
+    >
+      <div
+        class="marketplace-toolbar"
+        role="search"
+        aria-label="Filter marketplace listings"
+      >
         <span class="result-summary">
-          <strong>{{ filteredListings.length }}</strong>
-          {{ filteredListings.length === 1 ? "listing" : "listings" }}
+          <strong>{{ listings.length }}</strong>
+          {{ listings.length === 1 ? "listing" : "listings" }}
         </span>
+
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />
           <span class="sr-only">Search marketplace listings</span>
@@ -106,17 +125,23 @@ function closeCreateModal() {
             placeholder="Search items..."
           />
         </label>
+
         <div class="marketplace-toolbar-actions">
           <div class="filter-controls">
             <label>
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                <option
+                  v-for="category in categories"
+                  :key="category.id"
+                  :value="String(category.id)"
+                >
                   {{ category.name }}
                 </option>
               </select>
             </label>
+
             <label>
               <span class="sr-only">Listing type</span>
               <select v-model="selectedType">
@@ -126,38 +151,76 @@ function closeCreateModal() {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+
+            <BaseButton
+              v-if="hasActiveFilters"
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearFilters"
+            >
               Clear Filters
             </BaseButton>
           </div>
-          <BaseButton type="button" @click="isCreateModalOpen = true">
+
+          <BaseButton
+            type="button"
+            @click="isCreateModalOpen = true"
+          >
             <Plus :size="17" aria-hidden="true" />
             Create Listing
           </BaseButton>
         </div>
       </div>
 
-      <BaseEmptyState v-if="isLoading" title="Loading marketplace..." description="Please wait while we fetch the listings.">
-        <template #icon><span class="spinner" aria-hidden="true" /></template>
-      </BaseEmptyState>
-
-      <BaseEmptyState v-else-if="isError" title="Unable to load listings" :description="errorMessage">
-        <template #icon><Store :size="30" aria-hidden="true" /></template>
-        <template #action>
-          <BaseButton type="button" size="sm" @click="refetch()">Try Again</BaseButton>
+      <BaseEmptyState
+        v-if="isLoading"
+        title="Loading marketplace..."
+        description="Please wait while we fetch the listings."
+      >
+        <template #icon>
+          <span class="spinner" aria-hidden="true" />
         </template>
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="filteredListings.length === 0"
-        title="No listings found"
-        :description="listings.length === 0
-          ? 'There are no marketplace listings available yet.'
-          : 'Try changing your search or filters.'"
+        v-else-if="isError"
+        title="Unable to load listings"
+        :description="errorMessage"
       >
-        <template #icon><Store :size="30" aria-hidden="true" /></template>
-        <template v-if="listings.length > 0" #action>
-          <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+        <template #icon>
+          <Store :size="30" aria-hidden="true" />
+        </template>
+        <template #action>
+          <BaseButton
+            type="button"
+            size="sm"
+            @click="refetch()"
+          >
+            Try Again
+          </BaseButton>
+        </template>
+      </BaseEmptyState>
+
+      <BaseEmptyState
+        v-else-if="listings.length === 0"
+        title="No listings found"
+        :description="
+          hasActiveFilters
+            ? 'Try changing your search or filters.'
+            : 'There are no marketplace listings available yet.'
+        "
+      >
+        <template #icon>
+          <Store :size="30" aria-hidden="true" />
+        </template>
+        <template v-if="hasActiveFilters" #action>
+          <BaseButton
+            type="button"
+            variant="outline"
+            size="sm"
+            @click="clearFilters"
+          >
             Clear Filters
           </BaseButton>
         </template>
@@ -165,7 +228,7 @@ function closeCreateModal() {
 
       <div v-else class="listing-grid">
         <ListingCard
-          v-for="listing in filteredListings"
+          v-for="listing in listings"
           :key="listing.id"
           :listing="listing"
           @view-details="openListingDetails"
@@ -184,6 +247,7 @@ function closeCreateModal() {
         @created="closeCreateModal"
       />
     </BaseModal>
+
     <ListingDetailsModal
       v-model="isDetailsModalOpen"
       :listing="selectedListing"
@@ -317,16 +381,26 @@ function closeCreateModal() {
   border: 3px solid #e8e1f7;
   border-top-color: var(--purple);
   border-radius: 50%;
-  animation: spin .8s linear infinite;
+  animation: spin 0.8s linear infinite;
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-:deep(.modal-container) { max-width: 820px; }
-:deep(.modal-header) { background: linear-gradient(100deg, #f2ecff, #e5dbff); }
-:deep(.modal-heading h2) { color: var(--text); }
+:deep(.modal-container) {
+  max-width: 820px;
+}
+
+:deep(.modal-header) {
+  background: linear-gradient(100deg, #f2ecff, #e5dbff);
+}
+
+:deep(.modal-heading h2) {
+  color: var(--text);
+}
 
 @media (max-width: 1000px) {
   .marketplace-toolbar {

@@ -2,8 +2,6 @@
 
 namespace App\Models;
 
-
-
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class ListingRequest extends Model
 {
+    /**
+     * Cast attributes to native types.
+     */
     protected function casts(): array
     {
         return [
@@ -29,6 +30,9 @@ class ListingRequest extends Model
         ];
     }
 
+    /**
+     * Listing associated with this request.
+     */
     public function listing(): BelongsTo
     {
         return $this->belongsTo(
@@ -37,6 +41,9 @@ class ListingRequest extends Model
         );
     }
 
+    /**
+     * Buyer who submitted this request.
+     */
     public function requester(): BelongsTo
     {
         return $this->belongsTo(
@@ -45,6 +52,9 @@ class ListingRequest extends Model
         );
     }
 
+    /**
+     * Campus meeting location.
+     */
     public function campusLocation(): BelongsTo
     {
         return $this->belongsTo(

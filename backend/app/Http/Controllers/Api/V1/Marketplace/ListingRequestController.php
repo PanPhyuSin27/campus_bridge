@@ -48,6 +48,7 @@ class ListingRequestController extends Controller
 
         return new ListingRequestResource($acceptedRequest);
     }
+
     public function releaseSchedule(
         MarketplaceListing $listing
     ): JsonResponse {
@@ -61,6 +62,7 @@ class ListingRequestController extends Controller
             'data' => new ListingRequestResource($releasedRequest),
         ]);
     }
+
     public function complete(
         MarketplaceListing $listing
     ): JsonResponse {
@@ -84,11 +86,11 @@ class ListingRequestController extends Controller
      */
     public function myRequests(
         IndexListingRequestsRequest $request
-    ): AnonymousResourceCollection
-    {
+    ): AnonymousResourceCollection {
         $requests = $this->listingRequestService->getMyRequests(
             $request->user(),
             $request->validated('status'),
+            $request->validated('search'),
         );
 
         return ListingRequestResource::collection($requests);
@@ -105,6 +107,7 @@ class ListingRequestController extends Controller
             $request->user(),
             $listing,
             $request->validated('status'),
+            $request->validated('search'),
         );
 
         return ListingRequestResource::collection($requests);
@@ -113,6 +116,7 @@ class ListingRequestController extends Controller
     /**
      * Seller accepts or rejects a request.
      */
+
     public function updateStatus(
         UpdateListingRequestStatusRequest $request,
         ListingRequest $listingRequest
@@ -120,11 +124,12 @@ class ListingRequestController extends Controller
         $updatedRequest = $this->listingRequestService->updateRequestStatus(
             $request->user(),
             $listingRequest,
-            $request->validated('status')
+            $request->validated()
         );
 
         return new ListingRequestResource($updatedRequest);
     }
+
 
     /**
      * Buyer cancels their pending request.
@@ -142,7 +147,6 @@ class ListingRequestController extends Controller
             'data' => new ListingRequestResource($cancelledRequest),
         ]);
     }
-
 
     /**
      * Buyer confirms an updated listing.
