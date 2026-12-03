@@ -4,6 +4,7 @@ import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 import { useToast } from "@/composables/useToast";
 
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -151,8 +152,15 @@ function formatStatus(status: string, listingStatus?: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-function cancelRequest(request: ListingRequest) {
+async function cancelRequest(request: ListingRequest) {
   if (request.status !== "pending") return;
+
+  const confirmed = await requestConfirmation({
+    title: "Cancel marketplace request?",
+    message: `Are you sure you want to cancel your request for "${request.listing.title}"?`,
+    confirmLabel: "Cancel request",
+  });
+  if (!confirmed) return;
 
   cancelMutation.mutate(request.id, {
     onSuccess: () => {

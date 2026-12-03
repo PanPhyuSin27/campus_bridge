@@ -20,6 +20,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
 import { useCreatePeerLearningRequest } from '../mutations/useCreatePeerLearningRequest'
 import type {
@@ -272,18 +273,19 @@ function handleFormSubmit(payload: CreatePeerLearningRequestPayload): void {
   createRequest(payload)
 }
 
-function handleDelete(request: PeerLearningRequest): void {
+async function handleDelete(request: PeerLearningRequest): Promise<void> {
   // Keep the guard on the handler too: the server refuses matched requests.
   if (!canDelete(request)) return
 
-  const shouldDelete = window.confirm(
-    `Delete "${request.title}"? This cannot be undone.`,
-  )
+  const shouldDelete = await requestConfirmation({
+    title: 'Delete learning request?',
+    message: `Delete "${request.title}"? This cannot be undone.`,
+    confirmLabel: 'Delete request',
+  })
+  if (!shouldDelete) return
 
-  if (shouldDelete) {
-    resetDeleteMutation()
-    deleteRequest(request.id)
-  }
+  resetDeleteMutation()
+  deleteRequest(request.id)
 }
 
 function formatDate(value: string | null): string {

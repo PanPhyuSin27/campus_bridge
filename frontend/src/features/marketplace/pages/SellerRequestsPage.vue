@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -173,6 +174,17 @@ function deleteListing(listing: MarketplaceListing) {
   if (!window.confirm(`Close "${listing.title}"?`)) {
     return;
   }
+async function deleteListing(listing: MarketplaceListing) {
+  if (["reserved", "sold"].includes(listing.status)) {
+    return;
+  }
+
+  const confirmed = await requestConfirmation({
+    title: "Delete marketplace listing?",
+    message: `Delete "${listing.title}"? This action cannot be undone.`,
+    confirmLabel: "Delete listing",
+  });
+  if (!confirmed) return;
 
   deleteListingMutation.mutate(listing.id, {
     onSuccess: () => {

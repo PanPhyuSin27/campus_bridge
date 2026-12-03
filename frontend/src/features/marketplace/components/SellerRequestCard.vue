@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 
 import {
   useUpdateRequestStatus,
@@ -89,11 +90,12 @@ function closeScheduleModal() {
 }
 
 // Reject request
-function rejectRequest() {
-  const confirmed = window.confirm(
-    "Are you sure you want to reject this request?",
-  );
-
+async function rejectRequest() {
+  const confirmed = await requestConfirmation({
+    title: "Reject marketplace request?",
+    message: "Are you sure you want to reject this request?",
+    confirmLabel: "Reject request",
+  });
   if (!confirmed) return;
 
   statusMutation.mutate({
@@ -155,11 +157,12 @@ function submitSchedule() {
 }
 
 // Release schedule
-function releaseCurrentSchedule() {
-  const confirmed = window.confirm(
-    "Are you sure the meeting was unsuccessful and you want to release this schedule?",
-  );
-
+async function releaseCurrentSchedule() {
+  const confirmed = await requestConfirmation({
+    title: "Release meeting schedule?",
+    message: "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    confirmLabel: "Release schedule",
+  });
   if (!confirmed) return;
 
   releaseMutation.mutate(props.request.listing.id, {
@@ -173,11 +176,12 @@ function releaseCurrentSchedule() {
 }
 
 // Complete listing
-function markAsDone() {
-  const confirmed = window.confirm(
-    "Confirm that the transaction is completed and this item has been sold?",
-  );
-
+async function markAsDone() {
+  const confirmed = await requestConfirmation({
+    title: "Mark listing as sold?",
+    message: "Confirm that the transaction is completed and this item has been sold?",
+    confirmLabel: "Mark as sold",
+  });
   if (!confirmed) return;
 
   completeMutation.mutate(props.request.listing.id, {

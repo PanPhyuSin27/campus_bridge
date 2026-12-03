@@ -605,7 +605,7 @@ function sendRequest(): void {
 
 .post-note {
   margin: 0;
-  color: #817998;
+  color: #6335c5;
   font-size: 11px;
   text-align: center;
 }

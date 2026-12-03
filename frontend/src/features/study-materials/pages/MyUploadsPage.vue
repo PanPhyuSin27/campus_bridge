@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Inbox, Search, Upload, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -122,8 +123,13 @@ function submitEdit(payload: Parameters<typeof updateMaterial>[0]): void {
   })
 }
 
-function deleteUpload(material: StudyMaterial): void {
-  if (!window.confirm(`Delete "${material.title}"? This cannot be undone.`)) return
+async function deleteUpload(material: StudyMaterial): Promise<void> {
+  const confirmed = await requestConfirmation({
+    title: 'Delete study material?',
+    message: `Delete "${material.title}"? This cannot be undone.`,
+    confirmLabel: 'Delete material',
+  })
+  if (!confirmed) return
 
   deleteMaterial(material.id, {
     onSuccess: () => {
