@@ -52,6 +52,15 @@ const router = createRouter({
           },
         },
         {
+          path: 'notifications',
+          name: 'notifications',
+          component: () =>
+            import('../features/notifications/pages/NotificationsPage.vue'),
+          meta: {
+            title: 'Notifications',
+          },
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () =>
@@ -263,6 +272,15 @@ const router = createRouter({
             import('../features/admin/pages/AdminDashboardView.vue'),
           meta: {
             title: 'Admin Dashboard',
+          },
+        },
+        {
+          path: 'notifications',
+          name: 'admin-notifications',
+          component: () =>
+            import('../features/notifications/pages/NotificationsPage.vue'),
+          meta: {
+            title: 'Notifications',
           },
         },
         {

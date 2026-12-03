@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use App\Notifications\PeerLearning\MentorRequestReceived;
 
 class PeerLearningMatchService
 {
@@ -101,7 +102,15 @@ class PeerLearningMatchService
                     'arrangement_confirmed_at' => now(),
                 ]);
 
-                return $this->repository->loadForResponse($match);
+                $match = $this->repository->loadForResponse($match);
+
+                $mentor = $match->mentorProfile?->user;
+
+                if ($mentor !== null) {
+                    $mentor->notify(new MentorRequestReceived($match));
+                }
+
+                return $match;
             });
         } catch (QueryException $exception) {
             if ($this->isUniqueViolation($exception)) {
@@ -406,7 +415,15 @@ class PeerLearningMatchService
                 'arrangement_confirmed_at' => now(),
             ]);
 
-            return $this->repository->loadForResponse($match);
+           $match = $this->repository->loadForResponse($match);
+
+            $mentor = $match->mentorProfile?->user;
+
+            if ($mentor !== null) {
+                $mentor->notify(new MentorRequestReceived($match));
+            }
+
+            return $match;
         });
     }
 

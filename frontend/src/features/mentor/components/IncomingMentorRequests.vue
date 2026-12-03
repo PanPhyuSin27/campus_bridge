@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Inbox, Search } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -14,6 +15,7 @@ import {
 import type { IncomingMentorRequest } from '../interfaces/mentorIncomingRequest.interface'
 
 const toast = useToast()
+const route = useRoute()
 const requestsQuery = useIncomingMentorRequests()
 const respondMutation = useRespondToMentorRequest()
 const search = ref('')
@@ -51,6 +53,42 @@ function canAccept(request: IncomingMentorRequest): boolean {
 }
 
 const pendingRequests = computed(() => requestsQuery.data.value?.data ?? [])
+const focusedMatchId = computed<number | null>(() => {
+  const raw = route.query.request
+  const value = Array.isArray(raw) ? raw[0] : raw
+
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
+
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+})
+
+let lastScrolledMatchId: number | null = null
+
+watch(focusedMatchId, () => {
+  lastScrolledMatchId = null
+})
+
+watch(
+  [focusedMatchId, pendingRequests],
+  async ([matchId, requests]) => {
+    if (
+      matchId === null
+      || matchId === lastScrolledMatchId
+      || !requests.some((request) => request.id === matchId)
+    ) {
+      return
+    }
+
+    lastScrolledMatchId = matchId
+    await nextTick()
+    document
+      .getElementById(`incoming-request-${matchId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  },
+  { immediate: true },
+)
+
 const postOptions = computed(() => {
   const counts = new Map<number, { id: number; title: string; count: number }>()
 
@@ -186,7 +224,12 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
       <template #icon><Inbox :size="36" /></template>
     </BaseEmptyState>
     <ul v-else class="request-list">
-      <li v-for="request in visibleRequests" :key="request.id">
+      <li
+        v-for="request in visibleRequests"
+        :id="`incoming-request-${request.id}`"
+        :key="request.id"
+        :class="{ 'request-list-item--focused': request.id === focusedMatchId }"
+      >
         <div class="request-copy">
           <strong>{{ request.peer_learning_request?.title ?? 'Learning request' }}</strong>
           <p>
@@ -354,6 +397,13 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.incoming-requests :deep(.request-list li.request-list-item--focused) {
+  border-color: #8b5cf6;
+  background: #faf7ff;
+  box-shadow: 0 0 0 3px rgb(139 92 246 / 13%);
 }
 
 .incoming-requests :deep(.request-copy) {

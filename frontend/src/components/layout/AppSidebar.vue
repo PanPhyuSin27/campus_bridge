@@ -33,6 +33,7 @@ import {
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
+import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
 
 // ==========================================
 // PROPS
@@ -63,6 +64,15 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const unreadNotificationQuery = useUnreadNotificationCount()
+
+function notificationBadge(): string | undefined {
+  const count = unreadNotificationQuery.data.value ?? 0
+
+  if (count <= 0) return undefined
+
+  return count > 99 ? '99+' : String(count)
+}
 
 // ==========================================
 // ROUTE VALIDATION
@@ -140,7 +150,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Bell,
         label: 'Notifications',
-        badge: '3',
+        routeName: 'notifications',
       },
     ],
   },
@@ -253,6 +263,11 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-dashboard',
     },
     {
+      icon: Bell,
+      label: 'Notifications',
+      routeName: 'admin-notifications',
+    },
+    {
       icon: Users,
       label: 'Student Management',
       routeName: 'admin-students',
@@ -360,10 +375,10 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </RouterLink>
 
@@ -385,10 +400,10 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </span>
           </template>

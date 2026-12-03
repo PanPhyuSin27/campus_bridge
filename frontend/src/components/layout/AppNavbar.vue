@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Bell, GraduationCap, Menu } from '@lucide/vue'
+import { GraduationCap, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
 
 withDefaults(
   defineProps<{
@@ -51,10 +52,7 @@ onMounted(async () => {
     </div>
 
     <div class="userbar">
-      <button class="bell" type="button" title="Open notifications" aria-label="Open notifications">
-        <Bell :size="21" aria-hidden="true" />
-        <span>3</span>
-      </button>
+      <NotificationBell />
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
@@ -114,31 +112,6 @@ onMounted(async () => {
   gap: 13px;
   margin-left: auto;
   white-space: nowrap;
-}
-
-.bell {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--notification-radius);
-  background: #f3efff;
-  font-size: 21px;
-}
-
-.bell span {
-  position: absolute;
-  top: -5px;
-  right: -4px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: #ff405c;
-  color: #fff;
-  font-size: 10px;
 }
 
 @media (max-width: 760px) {
