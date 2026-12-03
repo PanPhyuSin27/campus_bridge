@@ -18,7 +18,8 @@ class MentoringBookingService
     public function __construct(
         protected MentoringBookingRepositoryInterface $repository,
         protected PeerLearningMatchRepositoryInterface $matchRepository,
-        protected MentorMatchRules $rules
+        protected MentorMatchRules $rules,
+        protected PeerLearningRequestLifecycle $lifecycle
     ) {}
 
     /**
@@ -58,6 +59,12 @@ class MentoringBookingService
 
             // Verify mentor owns this post
             $this->assertMentorOwnsPost($post, $mentorUserId);
+
+            // Scheduling is allowed on published posts, on paused posts whose
+            // learner already accepted, and on a legacy archived post for an
+            // existing accepted learner. The match list is validated right
+            // after this so the archived case is confirmed to be pre-existing.
+            $this->assertPostAllowsScheduling($post, $data['match_ids']);
 
             // Validate and lock each selected match
             $matches = $this->validateAndLockMatches($post, $data['match_ids']);
@@ -109,6 +116,19 @@ class MentoringBookingService
     public function confirmBooking(int $learnerUserId, int $bookingId): MentoringBooking
     {
         return DB::transaction(function () use ($learnerUserId, $bookingId): MentoringBooking {
+            // Same lock order as cancellation and completion: post -> booking.
+            $peek = $this->repository->findForResponse($bookingId);
+
+            if ($peek === null) {
+                throw new ApiException('This mentoring booking could not be found.', 'booking_not_found', 404);
+            }
+
+            $postId = $peek->peerLearningMatch?->mentor_post_id;
+
+            if ($postId !== null) {
+                $this->matchRepository->lockMentorPost((int) $postId);
+            }
+
             $booking = $this->repository->lockForUpdate($bookingId);
 
             // Verify learner owns this booking
@@ -183,6 +203,19 @@ class MentoringBookingService
     public function rejectBooking(int $learnerUserId, int $bookingId): MentoringBooking
     {
         return DB::transaction(function () use ($learnerUserId, $bookingId): MentoringBooking {
+            // Same lock order as cancellation and completion: post -> booking.
+            $peek = $this->repository->findForResponse($bookingId);
+
+            if ($peek === null) {
+                throw new ApiException('This mentoring booking could not be found.', 'booking_not_found', 404);
+            }
+
+            $postId = $peek->peerLearningMatch?->mentor_post_id;
+
+            if ($postId !== null) {
+                $this->matchRepository->lockMentorPost((int) $postId);
+            }
+
             $booking = $this->repository->lockForUpdate($bookingId);
 
             $this->assertLearnerOwnsBooking($booking, $learnerUserId);
@@ -203,15 +236,57 @@ class MentoringBookingService
 
     /**
      * Mentor or learner cancels a pending or confirmed booking.
+     *
+     * Cancelling a booking ends that participant's mentoring commitment: the
+     * booking becomes cancelled AND its match becomes cancelled, which releases
+     * the participant's occupied seat. The match can no longer be scheduled, so
+     * continuing requires a new mentoring request.
+     *
+     * Only this participant's rows are touched. Other participants in the same
+     * group session keep their bookings, matches and confirmations untouched.
+     *
+     * Both actors share this single path, so their semantics cannot drift.
      */
     public function cancelBooking(int $userId, int $bookingId): MentoringBooking
     {
         return DB::transaction(function () use ($userId, $bookingId): MentoringBooking {
+            // Consistent lock order, shared with acceptance, proposal,
+            // confirmation, completion and capacity edits:
+            //   mentor post -> booking -> match -> parent request.
+            //
+            // The post id is discovered with an unlocked read first purely to
+            // acquire the shared post lock before anything else. Every mutating
+            // read below is a locking read, so the unlocked peek cannot act on
+            // stale state.
+            $peek = $this->repository->findForResponse($bookingId);
+
+            if ($peek === null) {
+                throw new ApiException('This mentoring booking could not be found.', 'booking_not_found', 404);
+            }
+
+            $postId = $peek->peerLearningMatch?->mentor_post_id;
+
+            if ($postId !== null) {
+                $this->matchRepository->lockMentorPost((int) $postId);
+            }
+
+            // Booking lock.
             $booking = $this->repository->lockForUpdate($bookingId);
 
-            $match = $booking->peerLearningMatch;
+            // Match lock.
+            $match = PeerLearningMatch::query()
+                ->whereKey((int) $booking->peer_learning_match_id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($match === null) {
+                throw new ApiException('This mentoring booking could not be found.', 'booking_not_found', 404);
+            }
+
+            $request = $match->peerLearningRequest;
+
             $isMentor = (int) ($match->mentorProfile?->user_id) === $userId;
-            $isLearner = (int) ($match->peerLearningRequest?->learner_id) === $userId;
+            $isLearner = (int) ($request?->learner_id) === $userId;
 
             if (! $isMentor && ! $isLearner) {
                 throw new ApiException(
@@ -221,6 +296,9 @@ class MentoringBookingService
                 );
             }
 
+            // Terminal states win. Cancellation must never overwrite a completed
+            // booking, and a repeated cancellation must never release the seat
+            // twice.
             if (! in_array($booking->status, ['pending', 'confirmed'], true)) {
                 throw new ApiException(
                     'Only pending or confirmed bookings can be cancelled.',
@@ -230,6 +308,17 @@ class MentoringBookingService
 
             $booking->status = 'cancelled';
             $booking->save();
+
+            // A cancelled match releases its seat: OCCUPYING_STATUSES no longer
+            // includes it, so occupied capacity drops by exactly one. A completed
+            // match stays completed, so cancelling an outdated booking can never
+            // invalidate a newer terminal outcome.
+            if (in_array($match->status, ['accepted', 'pending'], true)) {
+                $match->status = 'cancelled';
+                $match->save();
+            }
+
+            $this->lifecycle->reconcileAfterMatchChange($request);
 
             return $this->loadForResponse($booking);
         });
@@ -241,6 +330,19 @@ class MentoringBookingService
     public function completeBooking(int $mentorUserId, int $bookingId): MentoringBooking
     {
         return DB::transaction(function () use ($mentorUserId, $bookingId): MentoringBooking {
+            // Same lock order as cancellation: post -> booking -> match.
+            $peek = $this->repository->findForResponse($bookingId);
+
+            if ($peek === null) {
+                throw new ApiException('This mentoring booking could not be found.', 'booking_not_found', 404);
+            }
+
+            $postId = $peek->peerLearningMatch?->mentor_post_id;
+
+            if ($postId !== null) {
+                $this->matchRepository->lockMentorPost((int) $postId);
+            }
+
             $booking = $this->repository->lockForUpdate($bookingId);
 
             $match = $booking->peerLearningMatch;
@@ -254,6 +356,13 @@ class MentoringBookingService
                 );
             }
 
+            $lockedMatch = PeerLearningMatch::query()
+                ->whereKey((int) $booking->peer_learning_match_id)
+                ->lockForUpdate()
+                ->first();
+
+            // Manual completion reports the precise reason instead of silently
+            // skipping, unlike the automatic sweep which simply leaves the row.
             if ($booking->status !== 'confirmed') {
                 throw new ApiException(
                     'Only confirmed bookings can be marked as completed.',
@@ -261,28 +370,129 @@ class MentoringBookingService
                 );
             }
 
-            // Verify session time has passed (in Asia/Yangon)
-            $now = AvailabilityWindow::now();
-            $sessionEnd = CarbonImmutable::parse($booking->scheduled_at, 'UTC')
-                ->addMinutes($booking->duration_minutes)
-                ->setTimezone(AvailabilityWindow::TIMEZONE);
+            if ($lockedMatch === null || $lockedMatch->status !== 'accepted') {
+                throw new ApiException(
+                    'This mentoring match is no longer active.',
+                    'match_not_active',
+                    409
+                );
+            }
 
-            if ($sessionEnd > $now) {
+            if (! $this->repository->sessionHasEnded($booking, AvailabilityWindow::now()->utc())) {
                 throw new ApiException(
                     'The session has not ended yet.',
                     'session_not_ended'
                 );
             }
 
-            $booking->status = 'completed';
-            $booking->save();
-
-            // Transition the accepted match to completed
-            $match->status = 'completed';
-            $match->save();
+            $this->applyCompletion($booking, $lockedMatch, AvailabilityWindow::now()->utc());
 
             return $this->loadForResponse($booking);
         });
+    }
+
+    /**
+     * The single domain transition used by manual and automatic completion.
+     *
+     * Requirements:
+     * - the booking must still be `confirmed` (a cancellation always wins),
+     * - the associated match must still be `accepted` (a cancelled or already
+     *   completed match is an inconsistent state and is left untouched),
+     * - the session must actually have ended.
+     *
+     * Returns false when nothing was transitioned.
+     */
+    private function applyCompletion(
+        MentoringBooking $booking,
+        ?PeerLearningMatch $match,
+        CarbonImmutable $nowUtc
+    ): bool {
+        if ($booking->status !== 'confirmed') {
+            return false;
+        }
+
+        if ($match === null || $match->status !== 'accepted') {
+            return false;
+        }
+
+        if (! $this->repository->sessionHasEnded($booking, $nowUtc)) {
+            return false;
+        }
+
+        $booking->status = 'completed';
+        $booking->save();
+
+        $match->status = 'completed';
+        $match->save();
+
+        return true;
+    }
+
+    /**
+     * Automatically completes every confirmed booking whose session has ended.
+     *
+     * This represents elapsed scheduled time, not verified attendance.
+     *
+     * - Only `confirmed` bookings are candidates; pending, rejected and
+     *   cancelled bookings are never completed.
+     * - Each booking is processed in its own transaction with the booking row
+     *   locked, so a scheduler run that fires late can never overwrite a
+     *   cancellation that committed first: the status is re-read under the lock
+     *   and a booking that is no longer confirmed is skipped.
+     * - Idempotent: a completed booking never matches the candidate query again,
+     *   so repeated runs produce no duplicate transitions.
+     * - A cancelled participant in a group session never becomes a candidate,
+     *   so the other participants complete independently.
+     *
+     * @return int number of bookings completed by this run
+     */
+    public function completeElapsedBookings(?CarbonImmutable $nowUtc = null, int $limit = 100): int
+    {
+        $nowUtc = ($nowUtc ?? AvailabilityWindow::now())->utc();
+
+        $candidates = $this->repository->confirmedBookingsEndedBefore($nowUtc, $limit);
+
+        $completed = 0;
+
+        foreach ($candidates as $candidate) {
+            $didComplete = DB::transaction(function () use ($candidate, $nowUtc): bool {
+                // Same lock order as cancellation and manual completion:
+                // post -> booking -> match.
+                $peek = MentoringBooking::query()->whereKey((int) $candidate->id)->first();
+
+                if ($peek === null) {
+                    return false;
+                }
+
+                $postId = $peek->peerLearningMatch?->mentor_post_id;
+
+                if ($postId !== null) {
+                    $this->matchRepository->lockMentorPost((int) $postId);
+                }
+
+                $booking = MentoringBooking::query()
+                    ->whereKey((int) $candidate->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                // Re-check under the lock. A concurrent cancellation, or a
+                // previous run of this command, wins and the row is skipped.
+                if ($booking === null || $booking->status !== 'confirmed') {
+                    return false;
+                }
+
+                $match = PeerLearningMatch::query()
+                    ->whereKey((int) $booking->peer_learning_match_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                return $this->applyCompletion($booking, $match, $nowUtc);
+            });
+
+            $completed += (int) $didComplete;
+        }
+
+        return $completed;
     }
 
     /**
@@ -350,6 +560,10 @@ class MentoringBookingService
     {
         $post = $this->matchRepository->lockMentorPost($mentorPostId);
         $this->assertMentorOwnsPost($post, $mentorUserId);
+        // Reading the candidates is the same decision the propose endpoint
+        // makes. A draft (or otherwise retired) post must not advertise
+        // learners that proposing would then refuse.
+        $this->assertPostAllowsScheduling($post);
 
         return $this->repository->acceptedMatchesWithoutActiveBooking($mentorPostId)
             ->map(fn ($m) => $this->loadMatchForResponse($m))
@@ -394,6 +608,66 @@ class MentoringBookingService
                 403
             );
         }
+    }
+
+    /**
+     * Post-state gate for creating a new session proposal.
+     *
+     * - Published: normal scheduling.
+     * - Paused: pausing only stops recruitment. Learners who were already
+     *   accepted keep their commitment and must still be schedulable.
+     * - Archived: permanent retirement, with one narrow compatibility exception
+     *   for a learner who was already accepted on that post before it was
+     *   archived. That exception releases no new commitment: it only lets the
+     *   mentor fulfil an obligation the archive would otherwise strand. Every
+     *   other rule (ownership, candidacy, capacity, conflicts, availability and
+     *   reconfirmation) still applies unchanged.
+     * - Anything else (draft): never schedulable.
+     *
+     * @param  array<int, int|string>|null  $matchIds
+     */
+    private function assertPostAllowsScheduling(MentorPost $post, ?array $matchIds = null): void
+    {
+        if (in_array($post->status, ['published', 'paused'], true)) {
+            return;
+        }
+
+        if ($post->status === 'archived') {
+            // The candidate-list endpoint passes no match ids: listing the
+            // legacy accepted learners is allowed, and the propose endpoint's
+            // selection check below is what actually restricts scheduling.
+            if ($matchIds === null) {
+                return;
+            }
+
+            $requested = array_values(array_unique(array_map('intval', $matchIds)));
+
+            // Every requested match must already be an accepted match on this
+            // archived post. Anything else would be a new commitment, which an
+            // archived post can never receive.
+            $allAccepted = $requested !== []
+                && PeerLearningMatch::query()
+                    ->whereIn('id', $requested)
+                    ->where('mentor_post_id', (int) $post->id)
+                    ->where('status', 'accepted')
+                    ->count() === count($requested);
+
+            if ($allAccepted) {
+                return;
+            }
+
+            throw new ApiException(
+                'This mentor post is archived. Sessions can only be proposed for learners who were already accepted before it was archived.',
+                'mentor_post_archived',
+                409
+            );
+        }
+
+        throw new ApiException(
+            'This mentor post cannot be scheduled in its current state. Publish it first.',
+            'mentor_post_not_schedulable',
+            409
+        );
     }
 
     /**
@@ -481,6 +755,21 @@ class MentoringBookingService
                 'One or more selected matches are not accepted or do not belong to this post.',
                 'invalid_match_selection'
             );
+        }
+
+        // A learner who has not acknowledged the latest arrangement cannot be
+        // scheduled: the session would be proposed against terms they have not
+        // reviewed.
+        foreach ($matches as $match) {
+            $match->setRelation('mentorPost', $post);
+
+            if ($match->requiresReconfirmation()) {
+                throw new ApiException(
+                    'One or more selected learners must confirm the updated mentor post arrangements before a session can be proposed.',
+                    'arrangement_confirmation_required',
+                    409
+                );
+            }
         }
 
         return $matches->all();

@@ -3,6 +3,8 @@
 namespace Tests\Feature\PeerLearning;
 
 use App\Models\Availability;
+use App\Models\CampusLocation;
+use App\Models\CustomTopic;
 use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
@@ -547,9 +549,12 @@ class MentoringBookingTest extends TestCase
             'id' => $secondBooking->id,
             'status' => 'confirmed',
         ]);
+
+        // Cancelling ends this participant's commitment: the match is cancelled
+        // too, so its seat is released. The other participant is untouched.
         $this->assertDatabaseHas('peer_learning_matches', [
             'id' => $firstMatch->id,
-            'status' => 'accepted',
+            'status' => 'cancelled',
         ]);
         $this->assertDatabaseHas('peer_learning_matches', [
             'id' => $secondMatch->id,
@@ -561,15 +566,18 @@ class MentoringBookingTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.location_or_link', null);
 
+        // The cancelled match can no longer be scheduled: a new mentoring request
+        // is required to continue.
         $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$firstMatch->id}/bookings/propose", [
             'match_ids' => [$firstMatch->id],
             'scheduled_at' => $this->date(11).'T10:00:00+06:30',
             'duration_minutes' => 60,
             'mode' => 'online',
-        ])->assertStatus(201);
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'invalid_match_selection');
 
         $this->assertSame(
-            1,
+            0,
             MentoringBooking::query()
                 ->where('peer_learning_match_id', $firstMatch->id)
                 ->where('status', 'pending')
@@ -1115,6 +1123,155 @@ class MentoringBookingTest extends TestCase
         ]);
     }
 
+    // --- Integration: search/filter + lifecycle compatibility ----------------
+
+    /**
+     * The mentor booking list accepts filter parameters. Filtering must narrow
+     * the result, and an unfiltered call must still return everything: the
+     * filter is additive and never replaces the default list.
+     */
+    public function test_mentor_booking_list_supports_filtering_without_losing_the_default_list(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $onlinePost = $this->publishedPost($profile, ['title' => 'Online post']);
+        $inPersonLocation = CampusLocation::query()->create([
+            'name' => 'Main Library',
+            'building' => 'Block A',
+            'is_active' => true,
+        ]);
+        $campusPost = $this->publishedPost($profile, [
+            'title' => 'Campus post',
+            'teaching_mode' => 'both',
+            'campus_location_id' => $inPersonLocation->id,
+        ]);
+        $this->addWideSlot($onlinePost, $this->date(10), $this->date(20));
+        $this->addWideSlot($campusPost, $this->date(10), $this->date(20));
+
+        $first = $this->student(['name' => 'Alice Filter']);
+        $second = $this->student(['name' => 'Bob Filter']);
+        $this->proposeOn($mentor, $this->acceptedMatch($onlinePost, $first), $this->date(11).'T10:00:00+06:30', 'online');
+        $this->proposeOn($mentor, $this->acceptedMatch($campusPost, $second), $this->date(12).'T10:00:00+06:30', 'in_person');
+
+        // Unfiltered: both bookings remain visible.
+        $this->actingAs($mentor)
+            ->getJson('/api/v1/peer-learning/mentor-bookings')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        // Filter by mode narrows to the matching booking only.
+        $filtered = $this->actingAs($mentor)
+            ->getJson('/api/v1/peer-learning/mentor-bookings?mode=online')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        $this->assertSame('online', $filtered->json('data.0.mode'));
+
+        // Filter by learner name narrows to the matching booking only.
+        $this->actingAs($mentor)
+            ->getJson('/api/v1/peer-learning/mentor-bookings?search=alice')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.learner.name', 'Alice Filter');
+    }
+
+    /**
+     * A learner's filtered booking list must never leak another learner's
+     * bookings. Ownership is applied server-side before filtering, so a filter
+     * can only narrow what the caller already owns.
+     */
+    public function test_learner_booking_filters_respect_ownership(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addWideSlot($post, $this->date(10), $this->date(20));
+
+        $owner = $this->student();
+        $stranger = $this->student();
+        $this->proposeOn($mentor, $this->acceptedMatch($post, $owner), $this->date(11).'T10:00:00+06:30');
+        $this->proposeOn($mentor, $this->acceptedMatch($post, $stranger), $this->date(12).'T10:00:00+06:30');
+
+        $this->actingAs($owner)
+            ->getJson('/api/v1/peer-learning/my-bookings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        // A filter the caller has no data for yields an empty list, not
+        // somebody else's booking.
+        $this->actingAs($owner)
+            ->getJson('/api/v1/peer-learning/my-bookings?status=confirmed')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    /**
+     * The booking resource exposes both the teammate's topic titles and the
+     * lifecycle status of the mentor post, so the UI can distinguish a paused
+     * or archived post from a cancelled booking.
+     */
+    public function test_booking_resource_exposes_topic_titles_and_post_status(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $topic = CustomTopic::query()->create(['user_id' => $mentor->id, 'title' => 'Linear Algebra']);
+        $post = $this->publishedPost($profile, [
+            'subject_offering_id' => null,
+            'custom_topic_id' => $topic->id,
+        ]);
+        $post->customTopics()->attach($topic->id);
+        $this->addWideSlot($post, $this->date(10), $this->date(20));
+
+        $match = $this->acceptedMatch($post, $this->student());
+        $booking = $this->proposeOn($mentor, $match, $this->date(11).'T10:00:00+06:30');
+
+        $this->actingAs($mentor)
+            ->getJson("/api/v1/peer-learning/bookings/{$booking->id}")
+            ->assertOk()
+            ->assertJsonPath('data.mentor_post.status', 'published')
+            ->assertJsonPath('data.mentor_post.topic_titles', ['Linear Algebra']);
+
+        // Pausing the post does not invalidate the booking, but the lifecycle
+        // state is now visible on it.
+        DB::table('mentor_posts')->where('id', $post->id)->update(['status' => 'paused']);
+
+        $this->actingAs($mentor)
+            ->getJson("/api/v1/peer-learning/bookings/{$booking->id}")
+            ->assertOk()
+            ->assertJsonPath('data.mentor_post.status', 'paused')
+            ->assertJsonPath('data.status', 'pending');
+    }
+
+    private function addWideSlot(MentorPost $post, string $startDate, string $endDate): Availability
+    {
+        return Availability::query()->create([
+            'mentor_profile_id' => $post->mentor_profile_id,
+            'mentor_post_id' => $post->id,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'start_time' => '00:00:00',
+            'end_time' => '23:59:00',
+            'is_default' => false,
+            'day_of_week' => null,
+        ]);
+    }
+
+    private function proposeOn(
+        User $mentor,
+        PeerLearningMatch $match,
+        string $scheduledAt,
+        string $mode = 'online',
+        int $durationMinutes = 60
+    ): MentoringBooking {
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $scheduledAt,
+            'duration_minutes' => $durationMinutes,
+            'mode' => $mode,
+        ])->assertStatus(201);
+
+        return MentoringBooking::query()
+            ->where('peer_learning_match_id', $match->id)
+            ->firstOrFail();
+    }
+
     private function travelToYangon(string $dateTime): void
     {
         Carbon::setTestNow(Carbon::parse($dateTime, 'Asia/Yangon'));
@@ -1154,6 +1311,24 @@ class MentoringBookingTest extends TestCase
             $table->unsignedBigInteger('subject_id')->nullable();
             $table->timestamps();
         });
+        Schema::create('campus_locations', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('building')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+        });
+
+        Schema::create('custom_topics', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('user_id');
+            $table->string('title');
+            $table->string('subtitle')->nullable();
+            $table->text('description')->nullable();
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
         Schema::create('mentor_posts', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('mentor_profile_id');
@@ -1167,7 +1342,18 @@ class MentoringBookingTest extends TestCase
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->string('status')->default('draft');
             $table->unsignedSmallInteger('max_participants')->default(1);
+            $table->unsignedInteger('arrangement_version')->default(1);
             $table->timestamps();
+        });
+
+        // The booking resource resolves a post's topic titles through the
+        // custom-topic pivot as well as the legacy single-topic column, so both
+        // tables must exist for the resource to render under test. This fixture
+        // previously omitted them because nothing read those relations.
+        Schema::create('mentor_post_topics', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('mentor_post_id');
+            $table->unsignedBigInteger('custom_topic_id');
         });
         Schema::create('availability', function (Blueprint $table): void {
             $table->id();
@@ -1207,6 +1393,9 @@ class MentoringBookingTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
             $table->unique(['peer_learning_request_id', 'mentor_post_id'], 'uq_peer_learning_matches_request_post');
         });

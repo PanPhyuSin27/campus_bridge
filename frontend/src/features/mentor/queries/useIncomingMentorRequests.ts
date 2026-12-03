@@ -9,6 +9,9 @@ export function useIncomingMentorRequests() {
   return useQuery({
     queryKey: incomingRequestsKey,
     queryFn: fetchIncomingMentorRequests,
+    // New learner requests arrive while the mentor keeps this tab open.
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   })
 }
 

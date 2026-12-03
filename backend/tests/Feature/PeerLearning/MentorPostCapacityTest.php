@@ -8,6 +8,7 @@ use App\Models\MentorProfile;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\User;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\Matching\MatchingService;
 use App\Services\Matching\Strategies\MentorMatchingStrategy;
 use Carbon\Carbon;
@@ -403,7 +404,7 @@ class MentorPostCapacityTest extends TestCase
         // Counted once, so one seat of two is still free.
         $this->assertSame(
             1,
-            app(\App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface::class)
+            app(PeerLearningMatchRepositoryInterface::class)
                 ->occupiedParticipantCount((int) $post->id)
         );
     }
@@ -677,6 +678,7 @@ class MentorPostCapacityTest extends TestCase
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->string('status')->default('draft');
             $table->unsignedSmallInteger('max_participants')->default(1);
+            $table->unsignedInteger('arrangement_version')->default(1);
             $table->timestamps();
         });
 
@@ -726,6 +728,9 @@ class MentorPostCapacityTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
             $table->unique(
                 ['peer_learning_request_id', 'mentor_post_id'],

@@ -3,12 +3,15 @@
 namespace App\Services\PeerLearning;
 
 use App\Exceptions\ApiException;
+use App\Models\Availability;
+use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
+use App\Services\Mentor\MentorPostArrangement;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -19,7 +22,8 @@ class PeerLearningMatchService
     public function __construct(
         protected PeerLearningMatchRepositoryInterface $repository,
         protected MentorMatchRules $rules,
-        protected PeerLearningRequestRepositoryInterface $requests
+        protected PeerLearningRequestRepositoryInterface $requests,
+        protected PeerLearningRequestLifecycle $lifecycle
     ) {}
 
     /**
@@ -90,6 +94,11 @@ class PeerLearningMatchService
                     'mentor_post_id' => $post->id,
                     'message' => $data['message'] ?? null,
                     'status' => 'pending',
+                    // A brand-new match has seen the current arrangement by
+                    // definition, so it never starts requiring reconfirmation.
+                    'confirmed_arrangement_version' => (int) $post->arrangement_version,
+                    'confirmed_arrangement_snapshot' => MentorPostArrangement::snapshot($post),
+                    'arrangement_confirmed_at' => now(),
                 ]);
 
                 return $this->repository->loadForResponse($match);
@@ -110,6 +119,21 @@ class PeerLearningMatchService
         int $mentorUserId,
         PeerLearningMatch $match
     ): PeerLearningMatch {
+        // A learner who has not yet acknowledged the current arrangement must
+        // not be accepted: the mentor would be committing them to terms they
+        // have not reviewed. Enforced here, not only in the UI.
+        $match->loadMissing('mentorPost');
+
+        $this->assertPostAcceptsNewCommitments($match->mentorPost);
+
+        if ($match->requiresReconfirmation()) {
+            throw new ApiException(
+                'This learner must confirm the updated mentor post arrangements before the request can be accepted.',
+                'arrangement_confirmation_required',
+                409
+            );
+        }
+
         return $this->respondToMatch($mentorUserId, $match, 'accepted');
     }
 
@@ -118,6 +142,94 @@ class PeerLearningMatchService
         PeerLearningMatch $match
     ): PeerLearningMatch {
         return $this->respondToMatch($mentorUserId, $match, 'rejected');
+    }
+
+    /**
+     * A learner withdraws one of their own pending or accepted mentor requests.
+     *
+     * Cancelling releases the seat at most once because capacity is derived from
+     * the match status. Any active booking on the match is cancelled with it, so
+     * no pending/confirmed session is left pointing at a dead commitment.
+     *
+     * Lock order matches booking cancellation: mentor post -> match -> parent
+     * request -> bookings. Both cancellation paths therefore serialize on the
+     * same post row before touching a match, which rules out the two paths
+     * deadlocking on each other.
+     */
+    public function cancelForLearner(
+        int $learnerUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return DB::transaction(function () use ($learnerUserId, $match): PeerLearningMatch {
+            // Unlocked peek only to discover the shared post lock and to check
+            // ownership before taking any lock. The authoritative ownership
+            // check is repeated below on locked rows.
+            $peek = PeerLearningMatch::query()
+                ->with('peerLearningRequest')
+                ->find($match->id);
+
+            if ($peek === null || $peek->peerLearningRequest === null) {
+                throw new ApiException(
+                    'This mentor request could not be found.',
+                    'match_not_found',
+                    404
+                );
+            }
+
+            if ((int) $peek->peerLearningRequest->learner_id !== $learnerUserId) {
+                throw new ApiException(
+                    'You are not authorized to cancel this mentor request.',
+                    'forbidden',
+                    403
+                );
+            }
+
+            if ($peek->mentor_post_id !== null) {
+                $this->repository->lockMentorPost((int) $peek->mentor_post_id);
+            }
+
+            $locked = PeerLearningMatch::query()
+                ->whereKey($match->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                throw new ApiException(
+                    'This mentor request could not be found.',
+                    'match_not_found',
+                    404
+                );
+            }
+
+            $request = $this->repository->findRequestForUpdate(
+                $learnerUserId,
+                (int) $locked->peer_learning_request_id
+            );
+
+            // Terminal states win. A completed match must never be rewritten,
+            // and a repeated cancellation must never release the seat again.
+            if (! in_array($locked->status, PeerLearningMatch::CONFIRMABLE_STATUSES, true)) {
+                throw new ApiException(
+                    'Only pending or accepted mentor requests can be cancelled.',
+                    'match_not_cancellable',
+                    409
+                );
+            }
+
+            $locked->status = 'cancelled';
+            $locked->save();
+
+            // End any session that still depended on this commitment. Terminal
+            // bookings (completed, rejected, cancelled) are left untouched.
+            MentoringBooking::query()
+                ->where('peer_learning_match_id', $locked->id)
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->update(['status' => 'cancelled']);
+
+            $this->lifecycle->reconcileAfterMatchChange($request);
+
+            return $this->repository->loadForResponse($locked->fresh());
+        });
     }
 
     private function respondToMatch(
@@ -182,6 +294,11 @@ class PeerLearningMatchService
             }
 
             if ($decision === 'accepted') {
+                // Paused posts stop recruiting; archived posts are read-only.
+                // The status is read from the row locked above, so an archive or
+                // pause that committed first is always observed here.
+                $this->assertPostAcceptsNewCommitments($lockedPost ?? $post);
+
                 // The learner lock serializes one learner's own requests. Two
                 // different learners can still race for the final seat, so the
                 // mentor post row (already locked above) is the shared
@@ -283,6 +400,10 @@ class PeerLearningMatchService
                 'mentor_post_id' => $post->id,
                 'message' => $message,
                 'status' => 'pending',
+                // Direct requests acknowledge the current arrangement on creation.
+                'confirmed_arrangement_version' => (int) $post->arrangement_version,
+                'confirmed_arrangement_snapshot' => MentorPostArrangement::snapshot($post),
+                'arrangement_confirmed_at' => now(),
             ]);
 
             return $this->repository->loadForResponse($match);
@@ -379,6 +500,44 @@ class PeerLearningMatchService
     }
 
     /**
+     * Only a published post may gain a new learner commitment.
+     *
+     * Pausing stops recruitment but preserves everything already agreed, so a
+     * pending match may not be accepted until the mentor resumes. Archiving
+     * retires the post permanently, so acceptance is refused outright. Both
+     * refusals leave the match exactly as it was, and a rejection or learner
+     * cancellation remains available as the resolution path.
+     */
+    private function assertPostAcceptsNewCommitments(MentorPost $post): void
+    {
+        if ($post->status === 'published') {
+            return;
+        }
+
+        if ($post->status === 'paused') {
+            throw new ApiException(
+                'This mentor post is paused. Resume the post before accepting new learners.',
+                'mentor_post_paused',
+                409
+            );
+        }
+
+        if ($post->status === 'archived') {
+            throw new ApiException(
+                'This mentor post is archived and can no longer accept learners.',
+                'mentor_post_archived',
+                409
+            );
+        }
+
+        throw new ApiException(
+            'This mentor post is not currently accepting learners.',
+            'mentor_post_unavailable',
+            409
+        );
+    }
+
+    /**
      * Enforce Option B capacity using current database state. The caller must
      * already hold the mentor post row lock so the count cannot be stale.
      *
@@ -466,7 +625,7 @@ class PeerLearningMatchService
      * Compare every usable candidate slot with every usable slot on each active
      * match belonging to the learner, across all of the learner's requests.
      *
-     * @param  array<int, \App\Models\Availability>  $candidateSlots
+     * @param  array<int, Availability>  $candidateSlots
      */
     private function assertNoAvailabilityConflict(
         int $learnerId,
@@ -495,7 +654,7 @@ class PeerLearningMatchService
     }
 
     /**
-     * @param  array<int, \App\Models\Availability>  $candidateSlots
+     * @param  array<int, Availability>  $candidateSlots
      */
     private function assertNoBookingConflict(
         int $learnerId,
@@ -513,7 +672,7 @@ class PeerLearningMatchService
     }
 
     /**
-     * @return array<int, \App\Models\Availability>
+     * @return array<int, Availability>
      */
     private function usableSlots(iterable $availabilities, CarbonImmutable $now): array
     {

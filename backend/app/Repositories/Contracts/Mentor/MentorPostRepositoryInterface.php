@@ -31,5 +31,14 @@ interface MentorPostRepositoryInterface
 
     public function reload(MentorPost $post): MentorPost;
 
+    /**
+     * Unresolved learner commitments that must be cleared before a post may be
+     * archived. Read from current committed state; the caller is expected to
+     * hold the post row lock so the counts cannot be stale.
+     *
+     * @return array<string, int>|null null when the schema cannot answer
+     */
+    public function unresolvedCommitments(int $postId): ?array;
+
     public function pauseExpiredPublishedPosts(CarbonImmutable $now): int;
 }

@@ -11,6 +11,7 @@ import {
   useIncomingMentorRequests,
   useRespondToMentorRequest,
 } from '../queries/useIncomingMentorRequests'
+import type { IncomingMentorRequest } from '../interfaces/mentorIncomingRequest.interface'
 
 const toast = useToast()
 const requestsQuery = useIncomingMentorRequests()
@@ -18,6 +19,36 @@ const respondMutation = useRespondToMentorRequest()
 const search = ref('')
 const selectedPostId = ref('all')
 const lastError = ref('')
+
+/**
+ * Whether a pending request can be accepted right now.
+ *
+ * Pausing a post stops recruitment without cancelling anything that already
+ * exists, so pending requests stay visible but cannot be accepted until the
+ * post is resumed. An archived post is retired permanently. Rejecting remains
+ * available in both cases, which is the intended resolution path.
+ */
+function acceptBlocker(request: IncomingMentorRequest): string | null {
+  if (request.requires_confirmation === true) {
+    return 'The learner must confirm the updated mentor post arrangements first.'
+  }
+
+  const status = request.mentor_post?.status
+
+  if (status === 'paused') {
+    return 'This mentor post is paused. Resume the post before accepting new learners.'
+  }
+
+  if (status === 'archived') {
+    return 'This mentor post is archived and can no longer accept learners.'
+  }
+
+  return null
+}
+
+function canAccept(request: IncomingMentorRequest): boolean {
+  return acceptBlocker(request) === null
+}
 
 const pendingRequests = computed(() => requestsQuery.data.value?.data ?? [])
 const postOptions = computed(() => {
@@ -166,10 +197,26 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
           </p>
           <p>For mentor post: {{ request.mentor_post?.title ?? 'Mentor post' }}</p>
           <p v-if="request.message">{{ request.message }}</p>
+          <p v-if="request.requires_confirmation" class="awaiting-confirmation">
+            Awaiting Learner Confirmation
+          </p>
+          <p
+            v-else-if="request.mentor_post?.status === 'paused'"
+            class="post-state-note post-state-note--paused"
+          >
+            This post is paused. Resume it before accepting this learner. You can still reject the request.
+          </p>
+          <p
+            v-else-if="request.mentor_post?.status === 'archived'"
+            class="post-state-note post-state-note--archived"
+          >
+            This post is archived and can no longer accept learners. You can still reject the request.
+          </p>
         </div>
         <div class="request-actions">
           <BaseButton
-            :disabled="respondMutation.isPending.value"
+            :disabled="respondMutation.isPending.value || !canAccept(request)"
+            :title="acceptBlocker(request) ?? undefined"
             @click="respond(request.id, 'accept')"
           >
             {{ respondMutation.isPending.value ? 'Accepting...' : 'Accept' }}
@@ -337,6 +384,16 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
   color: #b4233a;
 }
 
+
+.incoming-requests :deep(.post-state-note) {
+  font-weight: 650;
+}
+.incoming-requests :deep(.post-state-note--paused) {
+  color: #8a5a00;
+}
+.incoming-requests :deep(.post-state-note--archived) {
+  color: #6b6478;
+}
 @media (max-width: 640px) {
   .incoming-requests :deep(.requests-heading) {
     align-items: flex-start;

@@ -627,6 +627,7 @@ class MentorRecommendationApiTest extends TestCase
             $table->unsignedBigInteger('campus_location_id')->nullable();
             $table->string('status')->default('draft');
             $table->unsignedSmallInteger('max_participants')->default(1);
+            $table->unsignedInteger('arrangement_version')->default(1);
             $table->timestamps();
         });
 
@@ -676,6 +677,9 @@ class MentorRecommendationApiTest extends TestCase
             $table->unsignedBigInteger('mentor_post_id')->nullable();
             $table->text('message')->nullable();
             $table->string('status')->default('pending');
+            $table->unsignedInteger('confirmed_arrangement_version')->default(1);
+            $table->json('confirmed_arrangement_snapshot')->nullable();
+            $table->timestamp('arrangement_confirmed_at')->nullable();
             $table->timestamps();
             $table->unique(
                 ['peer_learning_request_id', 'mentor_post_id'],

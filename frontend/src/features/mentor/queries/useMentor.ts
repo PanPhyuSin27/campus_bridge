@@ -19,6 +19,7 @@ import type {
   MentorProfilePayload,
 } from '../interfaces/mentor.interface'
 import { mentorQueryKeys } from './mentorQueryKeys'
+import { invalidateMentorPostLifecycleSurfaces } from '../utils/mentorPostLifecycle'
 
 export function useMentorProfile() {
   return useQuery({
@@ -113,8 +114,16 @@ export function useTransitionMentorPost() {
       id: number
       action: 'publish' | 'pause' | 'resume' | 'archive'
     }) => transitionMentorPost(id, action),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+    onSuccess: async (_data, variables) => {
+      // Pause / resume / archive change discovery, recommendations, inbound
+      // requests, accepted learners and the learner-facing match and feed
+      // surfaces, not just the post list. Publishing has no such side effects.
+      if (variables.action === 'publish') {
+        await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+        return
+      }
+
+      await invalidateMentorPostLifecycleSurfaces(queryClient)
     },
   })
 }
