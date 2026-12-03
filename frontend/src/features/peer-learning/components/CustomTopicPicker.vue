@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Plus, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import type { CustomTopic } from '../interfaces/customTopic.interface'
 import { useCreateCustomTopic } from '../mutations/useCreateCustomTopic'
 import { useDeleteCustomTopic } from '../mutations/useDeleteCustomTopic'
@@ -95,14 +96,15 @@ function clearSelection(): void {
   emit('update:modelValue', null)
 }
 
-function removeTopic(topic: CustomTopic, event: Event): void {
+async function removeTopic(topic: CustomTopic, event: Event): Promise<void> {
   event.stopPropagation() 
   if (!topic.is_mine || props.disabled || isDeletingTopic.value) return
 
-  const shouldDelete = window.confirm(
-    `Delete your custom topic "${topic.title}"?`,
-  )
-
+  const shouldDelete = await requestConfirmation({
+    title: 'Delete custom topic?',
+    message: `Delete your custom topic "${topic.title}"?`,
+    confirmLabel: 'Delete topic',
+  })
   if (!shouldDelete) return
 
   resetDeleteTopic()

@@ -20,6 +20,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
 import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
@@ -563,10 +564,15 @@ async function savePost(): Promise<void> {
   )
 }
 
-function transitionPost(post: MentorPost, action: 'publish' | 'pause' | 'resume' | 'archive'): void {
-  if (action === 'archive' && !window.confirm(
-    `Archive "${post.title}" permanently? Archived posts cannot be edited or restored.`,
-  )) return
+async function transitionPost(post: MentorPost, action: 'publish' | 'pause' | 'resume' | 'archive'): Promise<void> {
+  if (action === 'archive') {
+    const confirmed = await requestConfirmation({
+      title: 'Archive mentor post?',
+      message: `Archive "${post.title}" permanently? Archived posts cannot be edited or restored.`,
+      confirmLabel: 'Archive post',
+    })
+    if (!confirmed) return
+  }
 
   postTransition.mutate(
     { id: post.id, action },

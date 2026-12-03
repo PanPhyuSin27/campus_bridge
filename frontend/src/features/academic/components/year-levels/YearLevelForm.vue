@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 
 import type {
   YearLevelFormData,
@@ -48,7 +49,7 @@ const wasAlreadyFinal = computed(() => {
   return /\bfinal\b/i.test(props.originalName.trim())
 })
 
-function handleSubmit() {
+async function handleSubmit() {
   const name = formData.value.name.trim()
   const normalizedName = name.toLowerCase()
 
@@ -75,9 +76,12 @@ function handleSubmit() {
   }
 
   // Ask confirmation when creating or changing to a Final Year.
-  const confirmed = window.confirm(
-    'Confirm that this is the final year of your university?',
-  )
+  const confirmed = await requestConfirmation({
+    title: 'Confirm final year?',
+    message: 'Confirm that this is the final year of your university?',
+    confirmLabel: 'Confirm year level',
+    confirmVariant: 'primary',
+  })
 
   if (!confirmed) {
     return

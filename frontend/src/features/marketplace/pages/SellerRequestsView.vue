@@ -8,6 +8,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import { useToast } from "@/composables/useToast";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 
 import {
   useListingRequests,
@@ -133,11 +134,12 @@ function closeScheduleModal() {
   selectedRequest.value = null;
 }
 
-function rejectRequest(request: ListingRequest) {
-  const confirmed = window.confirm(
-    `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
-  );
-
+async function rejectRequest(request: ListingRequest) {
+  const confirmed = await requestConfirmation({
+    title: "Reject marketplace request?",
+    message: `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
+    confirmLabel: "Reject request",
+  });
   if (!confirmed) return;
 
   statusMutation.mutate(
@@ -215,11 +217,12 @@ function submitSchedule() {
 }
 
 // Release schedule
-function releaseSchedule(request: ListingRequest) {
-  const confirmed = window.confirm(
-    "Are you sure the meeting was unsuccessful and you want to release this schedule?",
-  );
-
+async function releaseSchedule(request: ListingRequest) {
+  const confirmed = await requestConfirmation({
+    title: "Release meeting schedule?",
+    message: "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    confirmLabel: "Release schedule",
+  });
   if (!confirmed) return;
 
   releaseMutation.mutate(request.listing.id, {
@@ -234,11 +237,12 @@ function releaseSchedule(request: ListingRequest) {
 }
 
 // Complete listing
-function markAsDone(request: ListingRequest) {
-  const confirmed = window.confirm(
-    "Confirm that the transaction is completed and this item has been sold?",
-  );
-
+async function markAsDone(request: ListingRequest) {
+  const confirmed = await requestConfirmation({
+    title: "Mark listing as sold?",
+    message: "Confirm that the transaction is completed and this item has been sold?",
+    confirmLabel: "Mark as sold",
+  });
   if (!confirmed) return;
 
   completeMutation.mutate(request.listing.id, {
