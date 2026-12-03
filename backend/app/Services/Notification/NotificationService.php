@@ -1,0 +1,36 @@
+<?php
+
+namespace App\Services\Notification;
+
+use App\Models\User;
+use App\Repositories\Contracts\Notification\NotificationRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+class NotificationService
+{
+    public function __construct(
+        protected NotificationRepositoryInterface $repository
+    ) {}
+
+    public function paginateForUser(
+        User $user,
+        ?int $perPage = null
+    ): LengthAwarePaginator {
+        return $this->repository->paginateForUser($user, $perPage);
+    }
+
+    public function unreadCountForUser(User $user): int
+    {
+        return $this->repository->unreadCountForUser($user);
+    }
+
+    public function markAsRead(User $user, string $notificationId): void
+    {
+        $this->repository->markAsReadForUser($user, $notificationId);
+    }
+
+    public function markAllAsRead(User $user): int
+    {
+        return $this->repository->markAllAsReadForUser($user);
+    }
+}

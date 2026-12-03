@@ -62,6 +62,8 @@ use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
+use App\Repositories\Contracts\Notification\NotificationRepositoryInterface;
+
 
 // Eloquent Repositories
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
@@ -83,6 +85,7 @@ use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
+use App\Repositories\Eloquent\Notification\NotificationRepository;
 
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -197,6 +200,12 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             MentorRecommendationRepositoryInterface::class,
             MentorRecommendationRepository::class
+        );
+
+        // Notification Repository
+        $this->app->bind(
+            NotificationRepositoryInterface::class,
+            NotificationRepository::class
         );
     }
 

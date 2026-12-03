@@ -56,6 +56,10 @@ use App\Http\Controllers\Api\V1\StudyMaterial\StudyMaterialController;
 use Illuminate\Support\Facades\Route;
 
 // ==================================================
+// NOTIFICATION CONTROLLERS
+// ==================================================
+use App\Http\Controllers\Api\V1\Notification\NotificationController;
+// ==================================================
 // API V1
 // ==================================================
 
@@ -205,6 +209,7 @@ Route::prefix('v1')->group(function () {
                 'studentacademicenrollments',
                 StudentEnrollmentController::class
             );
+
         });
 
     // ==================================================
@@ -471,6 +476,30 @@ Route::prefix('v1')->group(function () {
         CustomTopicController::class,
         'destroy',
     ]);
+
+    Route::prefix('notifications')
+        ->middleware(['auth:sanctum', 'active'])
+        ->group(function () {
+            Route::get('/', [
+                NotificationController::class,
+                'index',
+            ]);
+
+            Route::get('/unread-count', [
+                NotificationController::class,
+                'unreadCount',
+            ]);
+
+            Route::patch('/read-all', [
+                NotificationController::class,
+                'markAllAsRead',
+            ]);
+
+            Route::patch('/{notificationId}/read', [
+                NotificationController::class,
+                'markRead',
+            ]);
+        });
 });
 
 Route::prefix('v1/profile')
