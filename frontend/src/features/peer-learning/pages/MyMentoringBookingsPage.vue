@@ -101,7 +101,13 @@
       </BaseEmptyState>
 
       <ul v-else class="booking-list">
-        <li v-for="booking in bookings" :key="booking.id" class="booking-card">
+        <li
+          v-for="booking in bookings"
+          :id="`learner-booking-${booking.id}`"
+          :key="booking.id"
+          class="booking-card"
+          :class="{ 'booking-card--focused': booking.id === focusedBookingId }"
+        >
           <div class="booking-card-top">
             <div class="booking-topic">
               <span class="booking-topic-title">{{ booking.mentor_post?.title ?? 'Mentoring session' }}</span>
@@ -201,7 +207,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   CalendarDays,
   Clock3,
@@ -232,6 +239,11 @@ import type {
 } from '../interfaces/mentoringBooking.interface'
 
 const searchInput = ref('')
+const route = useRoute()
+const focusedBookingId = computed(() => {
+  const value = Number(route.query.booking)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
 const searchTerm = ref('')
 const mentorPostId = ref<number | null>(null)
 const modeFilter = ref<BookingMode | ''>('')
@@ -312,6 +324,23 @@ const confirmDialogCancelLabel = computed(() => (
 
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
+)
+let lastScrolledBookingId: number | null = null
+
+watch(
+  [focusedBookingId, bookings],
+  async ([bookingId, currentBookings]) => {
+    if (!bookingId || bookingId === lastScrolledBookingId) return
+    if (!currentBookings.some((booking) => booking.id === bookingId)) return
+
+    await nextTick()
+    document.getElementById(`learner-booking-${bookingId}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+    lastScrolledBookingId = bookingId
+  },
+  { immediate: true },
 )
 const postFilterOptions = computed(() => {
   const options = new Map<number, string>()
@@ -584,6 +613,12 @@ function onCancel(id: number) {
   border-radius: 15px;
   background: linear-gradient(160deg, #fff, #fcfaff);
   box-shadow: 0 7px 20px #2617480a;
+}
+
+.booking-card--focused {
+  border-color: var(--primary, #7137e8);
+  background: #fbf8ff;
+  box-shadow: 0 0 0 3px #7137e81a, 0 8px 22px #26174812;
 }
 
 .booking-card-top {
