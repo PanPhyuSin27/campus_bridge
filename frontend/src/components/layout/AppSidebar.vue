@@ -214,17 +214,17 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: GraduationCap,
-        label: 'Become / Manage Mentor',
+        label: 'Mentor Space',
         routeName: 'mentor-center',
       },
       {
         icon: FileText,
-        label: 'My Learning Requests',
+        label: 'My Learning Needs',
         routeName: 'peer-learning-requests',
       },
       {
         icon: Sparkles,
-        label: 'Matched Mentors',
+        label: 'Learning Requests',
         routeName: 'matched-mentors',
       },
       {
@@ -237,10 +237,6 @@ const studentGroups: NavigationGroup[] = [
   {
     label: 'MY ACCOUNT',
     items: [
-      {
-        icon: Flag,
-        label: 'My Reports',
-      },
       {
         icon: UserRound,
         label: 'My Profile',

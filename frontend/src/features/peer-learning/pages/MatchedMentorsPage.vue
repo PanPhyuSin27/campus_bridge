@@ -1,21 +1,14 @@
 <template>
   <section class="matched-mentors" aria-labelledby="matched-mentors-title">
     <PageHero
-      title="Matched Mentors"
+      title="Learning Requests"
       title-id="matched-mentors-title"
-      description="Mentors you have been matched with, your session status, and whether a session has been scheduled yet."
+      description="Mentors you have been requested to learn with, your session status, and whether a session has been scheduled yet."
       :icon="Sparkles"
     />
 
     <BaseCard as="section" padded class="panel" aria-labelledby="matches-heading">
       <div class="panel-heading">
-        <span class="heading-icon" aria-hidden="true">
-          <Sparkles :size="20" />
-        </span>
-        <div>
-          <h2 id="matches-heading">My mentor matches</h2>
-          <p>Accepted and completed matches, plus any pending request whose arrangement changed.</p>
-        </div>
         <span v-if="matches.length" class="total-count">{{ matches.length }} total</span>
       </div>
 

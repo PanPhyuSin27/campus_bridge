@@ -146,18 +146,14 @@ function formatDate(value: string | null): string {
     <PageHero
       title="Learning Needs Feed"
       title-id="feed-title"
-      description="Find learners who are looking to study the same topics as you."
+      description="Browse learning needs of learners who are looking to study the topics and help each other."
       :icon="Search"
     />
 
     <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
       <div class="feed-toolbar">
         <div>
-          <h2 id="feed-list-title">
-            Open learning requests
-            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }}</span>
-          </h2>
-          <p>Browse requests shared by other active learners.</p>
+            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
         </div>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
