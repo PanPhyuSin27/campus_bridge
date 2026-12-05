@@ -6,9 +6,12 @@ use App\Exceptions\ApiException;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Notifications\PeerLearning\MentorArrangementChanged;
+use App\Notifications\PeerLearning\MentorPostStatusChanged;
+use App\Notifications\PeerLearning\MentorPostUpdated;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\PeerLearning\MentorMatchRules;
+use App\Services\PeerLearning\MentorPostMatchNotifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -32,7 +35,8 @@ class MentorPostService
     public function __construct(
         protected MentorPostRepositoryInterface $repository,
         protected PeerLearningMatchRepositoryInterface $matches,
-        protected MentorMatchRules $rules
+        protected MentorMatchRules $rules,
+        protected MentorPostMatchNotifier $matchNotifier
     ) {}
 
     public function listForUser(int $userId, array $filters = []): Collection
@@ -83,6 +87,11 @@ class MentorPostService
             $post = $this->repository->findOwnedPostForUpdate($userId, $postId);
             $this->ensureEditable($post);
             $profile = $this->repository->findProfileForUser($userId, true);
+            $beforePostDetails = $post->only([
+                'title',
+                'description',
+                'max_participants',
+            ]);
 
             // Capture the arrangement the learners currently rely on BEFORE any
             // mutation. `load()` will NOT refresh an already-loaded relation, so
@@ -187,6 +196,24 @@ class MentorPostService
             // produces no changed fields and must not bump the version.
             $after = MentorPostArrangement::snapshot($post);
             $changed = MentorPostArrangement::changedFields($before, $after);
+            $detailsChanged = $beforePostDetails !== $post->only([
+                'title',
+                'description',
+                'max_participants',
+            ]);
+            $capacityChanged = $beforePostDetails['max_participants'] !== $post->max_participants;
+
+            if ($topicChanged) {
+                $changedDetails = ['topics'];
+            } else {
+                $changedDetails = [];
+            }
+
+            foreach (['title', 'description', 'max_participants'] as $field) {
+                if ($beforePostDetails[$field] !== $post->{$field}) {
+                    $changedDetails[] = $field;
+                }
+            }
 
             if ($changed !== []) {
                 $post->arrangement_version = (int) $post->arrangement_version + 1;
@@ -194,6 +221,17 @@ class MentorPostService
                 $post->refresh();
 
                 $this->notifyLearnersOfArrangementChange($post, $changed);
+            } elseif ($detailsChanged || $topicChanged) {
+                $this->notifyAcceptedLearnersOfPostUpdate($post, $changedDetails);
+            }
+
+            $matchingEligibilityChanged = $topicChanged
+                || $capacityChanged
+                || in_array('availability', $changed, true)
+                || in_array('teaching_mode', $changed, true);
+
+            if ($post->status === 'published' && $matchingEligibilityChanged) {
+                $this->notifyForNewPostMatchesAfterCommit((int) $post->id);
             }
 
             return $post;
@@ -264,8 +302,65 @@ class MentorPostService
             $post->status = $targetStatus;
             $post->save();
 
+            if (in_array($action, ['pause', 'resume'], true)) {
+                $this->notifyAcceptedLearnersOfStatusChange($post, $targetStatus);
+            }
+
+            if (in_array($action, ['publish', 'resume'], true)) {
+                $this->notifyForNewPostMatchesAfterCommit((int) $post->id);
+            }
+
             return $this->repository->reload($post);
         });
+    }
+
+    private function notifyForNewPostMatchesAfterCommit(int $postId): void
+    {
+        DB::afterCommit(fn () => $this->matchNotifier->notifyForPublishedPost($postId));
+    }
+
+    /**
+     * Notify accepted learners when non-arrangement post details are edited.
+     * Meaningful arrangement changes use the reconfirmation notification above.
+     *
+     * @param  array<int, string>  $changedFields
+     */
+    private function notifyAcceptedLearnersOfPostUpdate(MentorPost $post, array $changedFields): void
+    {
+        $matches = PeerLearningMatch::query()
+            ->where('mentor_post_id', $post->id)
+            ->where('status', 'accepted')
+            ->with(['peerLearningRequest.learner', 'mentorPost'])
+            ->get();
+
+        foreach ($matches as $match) {
+            $learner = $match->peerLearningRequest?->learner;
+
+            if ($learner !== null) {
+                $learner->notify(new MentorPostUpdated($match, $changedFields));
+            }
+        }
+    }
+
+    /**
+     * Pause and resume only affect existing accepted learners; pending learners
+     * are not yet approved and don't receive these status updates.
+     */
+    private function notifyAcceptedLearnersOfStatusChange(MentorPost $post, string $status): void
+    {
+        $matches = PeerLearningMatch::query()
+            ->where('mentor_post_id', $post->id)
+            ->where('status', 'accepted')
+            ->with(['peerLearningRequest.learner', 'mentorPost'])
+            ->get();
+
+        foreach ($matches as $match) {
+            $learner = $match->peerLearningRequest?->learner;
+
+            if ($learner !== null) {
+                $learner->notify(new MentorPostStatusChanged($match, $status));
+            }
+        }
     }
 
     private function transitionFrom(

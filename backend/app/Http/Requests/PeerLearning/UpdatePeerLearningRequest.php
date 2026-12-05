@@ -44,7 +44,7 @@ class UpdatePeerLearningRequest extends FormRequest
             ],
 
             'title' => ['sometimes', 'required', 'string', 'max:180'],
-            'description' => ['sometimes', 'nullable', 'string'],
+            'description' => ['sometimes', 'required', 'string'],
             'learning_goal' => ['sometimes', 'nullable', 'string'],
             'preferred_mode' => [
                 'sometimes',

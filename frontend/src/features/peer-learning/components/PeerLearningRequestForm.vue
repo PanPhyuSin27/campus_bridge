@@ -319,7 +319,8 @@ function addOneHourToTimeString(timeStr: string): string {
 }
 
 function submitForm(): void {
-  if (!title.value.trim() || !description.value.trim()) return
+  if (!title.value.trim()) return
+  if (!description.value.trim()) return
   if (topicSource.value === 'subject_offering' && !subjectOfferingId.value) return
   if (topicSource.value === 'custom_topic' && !customTopicId.value) return
   if (
@@ -519,7 +520,7 @@ function submitForm(): void {
           v-model="description"
           class="field-control description-control"
           rows="4"
-          placeholder="Explain your learning goals"
+          placeholder="Add extra context about what you want to learn"
           required
           :disabled="props.submitting"
         />
@@ -802,6 +803,12 @@ function submitForm(): void {
 
 .required-mark {
   color: #dc4860;
+}
+
+.optional-mark {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .field-control {
