@@ -9,6 +9,7 @@ use App\Models\PeerLearningMatch;
 use App\Models\User;
 use App\Notifications\PeerLearning\MentoringSessionProposed;
 use App\Notifications\PeerLearning\LearnerRespondedToSession;
+use App\Notifications\PeerLearning\MentorCancelledConfirmedSession;
 use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
@@ -325,6 +326,8 @@ class MentoringBookingService
                 );
             }
 
+            $wasConfirmed = $booking->status === 'confirmed';
+
             $booking->status = 'cancelled';
             $booking->save();
 
@@ -343,6 +346,12 @@ class MentoringBookingService
 
             if ($isLearner) {
                 $this->notifyMentorOfLearnerResponse($booking, 'cancelled');
+            } elseif ($isMentor && $wasConfirmed) {
+                $learner = $booking->peerLearningMatch?->peerLearningRequest?->learner;
+
+                if ($learner !== null) {
+                    $learner->notify(new MentorCancelledConfirmedSession($booking));
+                }
             }
 
             return $booking;

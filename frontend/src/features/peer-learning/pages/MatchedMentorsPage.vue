@@ -209,8 +209,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarCheck,
   CalendarDays,
@@ -234,6 +234,7 @@ import ReviewArrangementDialog from '../components/ReviewArrangementDialog.vue'
 import type { LearnerMatch } from '../interfaces/mentoringBooking.interface'
 
 const router = useRouter()
+const route = useRoute()
 const query = useLearnerMatches()
 const confirmArrangement = useConfirmArrangement()
 const cancelLearnerMatch = useCancelLearnerMatch()
@@ -349,6 +350,37 @@ function onConfirmCancel(): void {
 }
 
 const matches = computed<LearnerMatch[]>(() => query.data.value ?? [])
+
+const deepLinkedMatchId = computed<number | null>(() => {
+  const raw = route.query.match
+  const value = Array.isArray(raw) ? raw[0] : raw
+
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
+
+  const id = Number(value)
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+})
+let lastOpenedDeepLinkedMatchId: number | null = null
+
+watch(
+  [deepLinkedMatchId, matches],
+  ([matchId, currentMatches]) => {
+    if (matchId === null) {
+      lastOpenedDeepLinkedMatchId = null
+      return
+    }
+    if (matchId === lastOpenedDeepLinkedMatchId) return
+
+    const match = currentMatches.find((item) => item.id === matchId)
+    if (!match) return
+
+    lastOpenedDeepLinkedMatchId = matchId
+    if (match.requires_confirmation) {
+      openReview(match)
+    }
+  },
+  { immediate: true },
+)
 const loading = computed(() => query.isPending.value)
 const error = computed(() => query.isError.value)
 

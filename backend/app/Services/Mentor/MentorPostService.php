@@ -5,6 +5,7 @@ namespace App\Services\Mentor;
 use App\Exceptions\ApiException;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
+use App\Notifications\PeerLearning\MentorArrangementChanged;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\PeerLearning\MentorMatchRules;
@@ -191,10 +192,40 @@ class MentorPostService
                 $post->arrangement_version = (int) $post->arrangement_version + 1;
                 $post->save();
                 $post->refresh();
+
+                $this->notifyLearnersOfArrangementChange($post, $changed);
             }
 
             return $post;
         });
+    }
+
+    /**
+     * Notify pending and accepted learners whose acknowledged version is now
+     * behind the updated post arrangement.
+     *
+     * @param  array<int, string>  $changedFields
+     */
+    private function notifyLearnersOfArrangementChange(MentorPost $post, array $changedFields): void
+    {
+        $matches = PeerLearningMatch::query()
+            ->where('mentor_post_id', $post->id)
+            ->whereIn('status', PeerLearningMatch::CONFIRMABLE_STATUSES)
+            ->where('confirmed_arrangement_version', '<', (int) $post->arrangement_version)
+            ->with([
+                'peerLearningRequest.learner',
+                'mentorProfile.user',
+                'mentorPost',
+            ])
+            ->get();
+
+        foreach ($matches as $match) {
+            $learner = $match->peerLearningRequest?->learner;
+
+            if ($learner !== null) {
+                $learner->notify(new MentorArrangementChanged($match, $changedFields));
+            }
+        }
     }
 
     /**
