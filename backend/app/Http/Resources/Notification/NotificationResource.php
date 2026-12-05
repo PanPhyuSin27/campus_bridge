@@ -14,8 +14,12 @@ class NotificationResource extends JsonResource
             'id' => (string) $this->id,
             'type' => $this->type,
             'data' => $this->data ?? [],
-            'read_at' => $this->read_at ? Carbon::parse($this->read_at)->toISOString() : null,
-            'created_at' => $this->created_at ? Carbon::parse($this->created_at)->toISOString() : null,
+            'read_at' => $this->read_at
+                ? Carbon::parse($this->read_at, 'UTC')->utc()->toISOString()
+                : null,
+            'created_at' => $this->created_at
+                ? Carbon::parse($this->created_at, 'UTC')->utc()->toISOString()
+                : null,
         ];
     }
 }

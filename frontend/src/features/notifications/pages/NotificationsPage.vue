@@ -44,6 +44,7 @@ function formatDate(value: string | null): string {
   if (Number.isNaN(date.getTime())) return 'Date unavailable'
 
   return new Intl.DateTimeFormat(undefined, {
+    timeZone: 'Asia/Yangon',
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
