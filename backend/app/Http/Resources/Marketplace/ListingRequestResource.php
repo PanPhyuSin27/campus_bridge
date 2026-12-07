@@ -20,7 +20,8 @@ class ListingRequestResource extends JsonResource
 
             // Buyer's original request
             'message' => $this->message,
-            'status' => $this->status,
+            'status' => $this->status === 'completed' ? 'accepted' : $this->status,
+            'state_version' => $this->state_version,
 
             // Seller's schedule and response information
             'seller_phone' => $this->seller_phone,

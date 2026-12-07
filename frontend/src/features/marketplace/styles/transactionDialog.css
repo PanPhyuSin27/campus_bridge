@@ -1,0 +1,36 @@
+.transaction-dialog {
+  display: grid;
+  gap: 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.transaction-dialog p { margin: 0; overflow-wrap: anywhere; }
+.transaction-field { display: grid; min-width: 0; gap: 5px; font-weight: 650; }
+
+.transaction-field :is(input, textarea, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+
+.transaction-field textarea { resize: vertical; }
+.transaction-error { color: #92283e; }
+
+.transaction-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+@media (max-width: 400px) {
+  .transaction-buttons > * { flex: 1; }
+}

@@ -16,3 +16,5 @@ Schedule::command('mentor-posts:pause-expired')->everyMinute();
 Schedule::command('mentoring-bookings:complete-elapsed')
     ->everyFiveMinutes()
     ->withoutOverlapping();
+
+Schedule::command('marketplace:prune-expired-embeddings')->daily();

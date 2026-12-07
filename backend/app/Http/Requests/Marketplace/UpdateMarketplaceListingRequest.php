@@ -14,6 +14,9 @@ class UpdateMarketplaceListingRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'user_id' => ['prohibited'],
+            'status' => ['prohibited'],
+            'terms_version' => ['prohibited'],
             'title' => ['sometimes', 'string', 'max:180'],
             'description' => ['sometimes', 'nullable', 'string'],
             'category_id' => [

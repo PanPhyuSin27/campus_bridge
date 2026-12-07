@@ -111,6 +111,7 @@ trait InteractsWithIsolatedMySql
             'password' => $password,
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
+            'timezone' => config('database.connections.mysql.timezone'),
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
@@ -177,6 +178,7 @@ trait InteractsWithIsolatedMySql
     protected function createIsolatedSchema(): void
     {
         $schema = Schema::connection($this->isolatedConnection);
+        (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
 
         $schema->create('users', function (Blueprint $table): void {
             $table->id();

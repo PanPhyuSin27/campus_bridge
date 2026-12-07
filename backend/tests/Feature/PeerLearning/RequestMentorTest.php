@@ -29,6 +29,7 @@ class RequestMentorTest extends TestCase
         parent::setUp();
 
         $this->createTestSchema();
+        (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
         $this->subjectOfferingId = $this->createSubjectOffering('Mathematics');
     }
 
@@ -66,6 +67,12 @@ class RequestMentorTest extends TestCase
             'mentor_post_id' => $post->id,
             'status' => 'pending',
         ]);
+
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.data.event', 'peer_learning.mentor_request_received')
+            ->assertJsonPath('data.0.data.action_url', '/peer-learning/mentor?section=incoming&request='.$response->json('data.id'));
     }
 
     public function test_rejects_a_learning_request_owned_by_another_learner(): void

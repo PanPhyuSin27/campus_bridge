@@ -43,3 +43,18 @@ Thumbs.db
 # Environment files
 .env.*
 !.env.example
+
+# Local AI benchmark artifacts.
+/eval/marketplace_matching_ai/.venv/
+/eval/marketplace_matching_ai/.venv-*/
+/eval/marketplace_matching_ai/__pycache__/
+/eval/marketplace_matching_ai/*.py[cod]
+/eval/marketplace_matching_ai/.cache/
+/eval/marketplace_matching_ai/hf-cache/
+/eval/marketplace_matching_ai/huggingface/
+/eval/marketplace_matching_ai/models/
+/eval/marketplace_matching_ai/results/
+/eval/marketplace_matching_ai/**/*.onnx
+/eval/marketplace_matching_ai/**/*.safetensors
+/eval/marketplace_matching_ai/**/*.npy
+/eval/marketplace_matching_ai/**/*.npz

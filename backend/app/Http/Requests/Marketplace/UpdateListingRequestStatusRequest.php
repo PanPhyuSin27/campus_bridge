@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Marketplace;
 
-
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +20,7 @@ class UpdateListingRequestStatusRequest extends FormRequest
                 'string',
                 Rule::in(['accepted', 'rejected']),
             ],
+            'seller_message' => ['sometimes', 'nullable', 'string', 'max:2000'],
         ];
     }
 }

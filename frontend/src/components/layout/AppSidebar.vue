@@ -21,6 +21,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  PackageSearch,
   Search,
   ShieldAlert,
   ShoppingCart,
@@ -166,6 +167,11 @@ const studentGroups: NavigationGroup[] = [
         icon: Package,
         label: 'My Listings',
         routeName: 'seller-requests-list',
+      },
+      {
+        icon: PackageSearch,
+        label: 'Matched Items',
+        routeName: 'marketplace-matched-items',
       },
       {
         icon: Inbox,

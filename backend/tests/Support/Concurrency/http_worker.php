@@ -39,6 +39,24 @@ config(['database.default' => 'concurrency']);
 DB::purge('concurrency');
 DB::setDefaultConnection('concurrency');
 
+$connectionId = null;
+if (isset($config['expected_server_uuid'])) {
+    $database = DB::connection();
+    if ($database->getDriverName() !== 'mysql'
+        || $database->getConfig('host') !== '127.0.0.1'
+        || $database->getConfig('port') !== 13307) {
+        throw new RuntimeException('Worker database configuration is outside the isolated MySQL endpoint.');
+    }
+
+    $identity = $database->selectOne('SELECT DATABASE() AS name, @@server_uuid AS uuid, CONNECTION_ID() AS connection_id');
+    if ($identity->uuid !== $config['expected_server_uuid']
+        || $identity->name !== $database->getDatabaseName()
+        || ! preg_match('/^cb_migtest_resume_concurrency_\d{14}_[a-f0-9]{6}$/D', $identity->name)) {
+        throw new RuntimeException('Worker connected to an unexpected MySQL server or test schema.');
+    }
+    $connectionId = $identity->connection_id;
+}
+
 $gateConfig = $config['gate'] ?? null;
 
 if (is_array($gateConfig) && isset($gateConfig['repository'])) {
@@ -105,7 +123,7 @@ try {
         [
             'HTTP_ACCEPT' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer '.$config['token'],
-        ]
+        ] + ($config['headers'] ?? [])
     );
 
     $response = $app->make(HttpKernel::class)->handle($request);
@@ -117,6 +135,7 @@ try {
         'status' => $status,
         'body' => $body,
         'pid' => getmypid(),
+        'connection_id' => $connectionId,
     ];
 } catch (Throwable $exception) {
     $result = [

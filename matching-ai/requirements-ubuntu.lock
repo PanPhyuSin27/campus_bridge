@@ -1,0 +1,2 @@
+# CPython 3.12, Ubuntu x86-64.
+-r requirements-common.lock

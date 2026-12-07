@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { currentCampusDate, formatTransactionDate, parseCampusMeeting } from "../utils/marketplaceTransactionMessages";
+import { authSession } from "@/modules/auth/authToken";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { computed, ref } from "vue";
 
 import {
   useUpdateRequestStatus,
@@ -44,6 +46,7 @@ const completeMutation = useCompleteListing();
 
 // Modal state
 const showScheduleModal = ref(false);
+const scheduleRevision = ref<number | null>(null);
 
 // Form fields
 const sellerPhone = ref("");
@@ -53,7 +56,7 @@ const meetingDate = ref("");
 const meetingTime = ref("");
 
 // Minimum date = today
-const today = new Date().toLocaleDateString("en-CA");
+const today = currentCampusDate();
 
 const isSubmitting = computed(
   () =>
@@ -79,6 +82,7 @@ function openScheduleModal() {
   meetingDate.value = "";
   meetingTime.value = "";
 
+  scheduleRevision.value = props.request.state_version;
   showScheduleModal.value = true;
 }
 
@@ -87,25 +91,32 @@ function closeScheduleModal() {
   if (acceptMutation.isPending.value) return;
 
   showScheduleModal.value = false;
+  scheduleRevision.value = null;
 }
 
 // Reject request
 async function rejectRequest() {
+  const request = props.request;
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Reject marketplace request?",
-    message: "Are you sure you want to reject this request?",
+    title: "Marketplace request",
+    message: "Reject this request?",
     confirmLabel: "Reject request",
   });
-  if (!confirmed) return;
+
+  if (!confirmed || session !== authSession.value.version) return;
 
   statusMutation.mutate({
-    requestId: props.request.id,
+    requestId: request.id,
     status: "rejected",
+      seller_message: "The seller declined this request.",
+      expected_state_version: request.state_version,
   });
 }
 
 // Submit schedule
 function submitSchedule() {
+  if (scheduleRevision.value === null) return;
   // 1. Check buyer confirmation
   if (!props.request.confirmation) {
     window.alert(
@@ -126,10 +137,11 @@ function submitSchedule() {
   }
 
   // 3. Combine date and time
-  const meetingAt = `${meetingDate.value}T${meetingTime.value}:00`;
+  const meetingAt = parseCampusMeeting(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
 
   // 4. Prepare API payload
   const payload: AcceptListingRequestPayload = {
+    expected_state_version: scheduleRevision.value,
     seller_phone: sellerPhone.value.trim(),
     campus_location_id: Number(campusLocationId.value),
     seller_message: sellerMessage.value.trim(),
@@ -158,14 +170,17 @@ function submitSchedule() {
 
 // Release schedule
 async function releaseCurrentSchedule() {
+  const request = props.request;
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Release meeting schedule?",
-    message: "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    title: "Marketplace request",
+    message: "Release the reservation and make the listing available again?",
     confirmLabel: "Release schedule",
   });
-  if (!confirmed) return;
 
-  releaseMutation.mutate(props.request.listing.id, {
+  if (!confirmed || session !== authSession.value.version) return;
+
+  releaseMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Schedule released successfully.");
     },
@@ -177,14 +192,22 @@ async function releaseCurrentSchedule() {
 
 // Complete listing
 async function markAsDone() {
-  const confirmed = await requestConfirmation({
-    title: "Mark listing as sold?",
-    message: "Confirm that the transaction is completed and this item has been sold?",
-    confirmLabel: "Mark as sold",
-  });
-  if (!confirmed) return;
+  const request = props.request;
+  if (!props.request.meeting_at || new Date(props.request.meeting_at).getTime() > Date.now()) {
+    window.alert("Mark the listing done at or after the scheduled meeting time.");
+    return;
+  }
 
-  completeMutation.mutate(props.request.listing.id, {
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Marketplace request",
+    message: "Record that the handover is complete?",
+    confirmLabel: "Record completion",
+  });
+
+  if (!confirmed || session !== authSession.value.version) return;
+
+  completeMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Listing marked as completed.");
     },
@@ -197,7 +220,7 @@ async function markAsDone() {
 const formattedMeetingDate = computed(() => {
   if (!props.request.meeting_at) return "";
 
-  return new Date(props.request.meeting_at).toLocaleString();
+  return formatTransactionDate(props.request.meeting_at);
 });
 
 const isReserved = computed(() => props.request.listing.status === "reserved");
@@ -210,11 +233,11 @@ const isSold = computed(() => props.request.listing.status === "sold");
     <div class="request-header">
       <div class="request-user">
         <div class="user-avatar">
-          {{ request.requester.name.charAt(0).toUpperCase() }}
+          {{ (request.requester?.name || "Buyer").charAt(0).toUpperCase() }}
         </div>
 
         <div>
-          <h3>{{ request.requester.name }}</h3>
+          <h3>{{ (request.requester?.name || "Buyer") }}</h3>
           <p class="listing-title">{{ request.listing.title }}</p>
         </div>
       </div>
@@ -335,7 +358,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
-            <p>Arrange a meeting with {{ request.requester.name }}.</p>
+            <p>Arrange a meeting with {{ (request.requester?.name || "Buyer") }}.</p>
           </div>
 
           <button
@@ -425,7 +448,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
           </div>
 
           <div class="form-group">
-            <label for="meeting-time">Meeting Time *</label>
+            <label for="meeting-time">Meeting Time (Yangon time) *</label>
 
             <input
               id="meeting-time"
