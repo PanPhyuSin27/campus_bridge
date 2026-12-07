@@ -7,6 +7,8 @@ use Illuminate\Notifications\Notification;
 
 class MentorPostUpdated extends Notification
 {
+    use BroadcastsDatabaseNotification;
+
     /**
      * @param  array<int, string>  $changedFields
      */
@@ -14,11 +16,6 @@ class MentorPostUpdated extends Notification
         private readonly PeerLearningMatch $match,
         private readonly array $changedFields
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toDatabase(object $notifiable): array
     {

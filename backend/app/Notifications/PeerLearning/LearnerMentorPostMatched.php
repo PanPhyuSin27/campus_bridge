@@ -8,15 +8,12 @@ use Illuminate\Notifications\Notification;
 
 class LearnerMentorPostMatched extends Notification
 {
+    use BroadcastsDatabaseNotification;
+
     public function __construct(
         private readonly PeerLearningRequest $request,
         private readonly MentorPost $post
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toDatabase(object $notifiable): array
     {
