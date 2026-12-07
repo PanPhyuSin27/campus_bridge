@@ -4,6 +4,7 @@ namespace App\Http\Resources\Notification;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 class NotificationResource extends JsonResource
 {
@@ -13,8 +14,12 @@ class NotificationResource extends JsonResource
             'id' => (string) $this->id,
             'type' => $this->type,
             'data' => $this->data ?? [],
-            'read_at' => $this->read_at?->toISOString(),
-            'created_at' => $this->created_at?->toISOString(),
+            'read_at' => $this->read_at
+                ? Carbon::parse($this->read_at)->toISOString()
+                : null,
+            'created_at' => $this->created_at
+                ? Carbon::parse($this->created_at)->toISOString()
+                : null,
         ];
     }
 }

@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Component } from 'vue'
@@ -140,7 +139,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Bell,
         label: 'Notifications',
-        badge: '3',
+        routeName: 'marketplace-notifications',
       },
     ],
   },

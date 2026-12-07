@@ -61,6 +61,16 @@ const router = createRouter({
           },
         },
 
+        {
+          path: 'notifications',
+          name: 'marketplace-notifications',
+          component: () =>
+            import('../features/marketplace/pages/MarketplaceNotificationsPage.vue'),
+          meta: {
+            title: 'Notifications',
+          },
+        },
+
         // PEER LEARNING ROUTES
         {
           path: 'peer-learning/requests',

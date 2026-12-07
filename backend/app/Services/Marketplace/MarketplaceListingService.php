@@ -10,12 +10,15 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
+use App\Models\User;
+use App\Services\Notification\NotificationService;
 
 class MarketplaceListingService
 {
     public function __construct(
         protected MarketplaceListingRepositoryInterface $listingRepository,
-        protected CloudinaryService $cloudinaryService
+        protected CloudinaryService $cloudinaryService,
+        protected NotificationService $notificationService
     ) {}
 
     public function getAll(array $filters = []): LengthAwarePaginator
@@ -95,13 +98,17 @@ class MarketplaceListingService
     ): MarketplaceListing {
         $uploadedPublicIds = [];
         $removedPublicIds = [];
+        $uploadedPublicIds = [];
+        $removedPublicIds = [];
+        $pendingRequests = collect();
 
         try {
             $updatedListing = DB::transaction(function () use (
                 $listing,
                 $data,
                 &$uploadedPublicIds,
-                &$removedPublicIds
+                &$removedPublicIds,
+                &$pendingRequests
             ) {
                 // 1. Lock listing.
                 $lockedListing = MarketplaceListing::query()
@@ -194,8 +201,13 @@ class MarketplaceListingService
                     ]);
                 }
 
-                // 8. Reset confirmation for pending requests.
-                // Buyers must review and confirm the updated listing again.
+                // 8. Get pending requests before resetting confirmation.
+                $pendingRequests = ListingRequest::query()
+                    ->where('listing_id', $lockedListing->id)
+                    ->where('status', 'pending')
+                    ->get(['id', 'requester_id']);
+
+                // Reset confirmation for pending requests.
                 ListingRequest::query()
                     ->where('listing_id', $lockedListing->id)
                     ->where('status', 'pending')
@@ -257,61 +269,131 @@ class MarketplaceListingService
                 ]);
             });
 
-            // 14. Delete removed Cloudinary images after transaction succeeds.
-            foreach ($removedPublicIds as $publicId) {
-                try {
-                    $this->cloudinaryService->deleteImage($publicId);
+                // 14. Delete removed Cloudinary images after transaction succeeds.
+                foreach ($removedPublicIds as $publicId) {
+                    try {
+                        $this->cloudinaryService->deleteImage($publicId);
+                    } catch (Throwable $exception) {
+                        report($exception);
+                    }
+                }
+
+                // 15. Notify requesters about the updated listing.
+                if ($pendingRequests->isNotEmpty()) {
+                    $requesters = User::query()
+                        ->whereIn(
+                            'id',
+                            $pendingRequests->pluck('requester_id')->unique()
+                        )
+                        ->get(['id', 'name'])
+                        ->keyBy('id');
+
+                    foreach ($pendingRequests as $request) {
+                        $requester = $requesters->get($request->requester_id);
+
+                        if (! $requester) {
+                            continue;
+                        }
+
+                        $this->notificationService->sendToUser(
+                            $requester,
+                            'Listing Updated - Confirmation Required',
+                            "{$updatedListing->title} has been updated by the seller. Please review the changes and confirm or reject your request.",
+                            [
+                                'type' => 'marketplace_listing_updated',
+                                'listing_id' => $updatedListing->id,
+                                'request_id' => $request->id,
+                                'actor_id' => $updatedListing->user_id,
+                                'actor_name' => $updatedListing->user?->name,
+                            ]
+                        );
+                    }
+                }
+
+                return $updatedListing;
                 } catch (Throwable $exception) {
-                    report($exception);
-                }
-            }
+                    // Clean up newly uploaded images if transaction fails.
+                    foreach ($uploadedPublicIds as $publicId) {
+                        try {
+                            $this->cloudinaryService->deleteImage($publicId);
+                        } catch (Throwable $cleanupException) {
+                            report($cleanupException);
+                        }
+                    }
 
-            return $updatedListing;
-        } catch (Throwable $exception) {
-            // Clean up newly uploaded images if transaction fails.
-            foreach ($uploadedPublicIds as $publicId) {
-                try {
-                    $this->cloudinaryService->deleteImage($publicId);
-                } catch (Throwable $cleanupException) {
-                    report($cleanupException);
+                    throw $exception;
                 }
-            }
-
-            throw $exception;
-        }
     }
-
-
-
 
     public function delete(MarketplaceListing $listing): void
     {
-        DB::transaction(function () use ($listing) {
+        $pendingRequests = collect();
+
+        $closedListing = DB::transaction(function () use (
+            $listing,
+            &$pendingRequests
+        ) {
             // 1. Lock listing.
             $lockedListing = MarketplaceListing::query()
                 ->whereKey($listing->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // 2. Reject pending requests only.
-            ListingRequest::query()
+            // 2. Get pending requests before rejecting them.
+            $pendingRequests = ListingRequest::query()
                 ->where('listing_id', $lockedListing->id)
                 ->where('status', 'pending')
+                ->get(['id', 'requester_id']);
+
+            // 3. Reject pending requests.
+            ListingRequest::query()
+                ->whereIn('id', $pendingRequests->pluck('id'))
                 ->update([
                     'status' => 'rejected',
                     'seller_message' =>
-                    'This listing has been closed by the seller. Your request is no longer available.',
+                        'This listing has been closed by the seller. Your request is no longer available.',
                 ]);
 
-            // 3. Close listing instead of deleting it.
+            // 4. Close listing instead of deleting it.
             $lockedListing->update([
                 'status' => 'closed',
             ]);
+
+            return $lockedListing->fresh(['user']);
         });
+
+        // 5. Notify requesters after the transaction succeeds.
+        if ($pendingRequests->isNotEmpty()) {
+            $requesters = User::query()
+                ->whereIn(
+                    'id',
+                    $pendingRequests->pluck('requester_id')->unique()
+                )
+                ->get(['id', 'name'])
+                ->keyBy('id');
+
+            foreach ($pendingRequests as $request) {
+                $requester = $requesters->get($request->requester_id);
+
+                if (! $requester) {
+                    continue;
+                }
+
+                $this->notificationService->sendToUser(
+                    $requester,
+                    'Listing Closed',
+                    "{$closedListing->title} has been closed by the seller. Your request is no longer available.",
+                    [
+                        'type' => 'marketplace_listing_closed',
+                        'listing_id' => $closedListing->id,
+                        'request_id' => $request->id,
+                        'actor_id' => $closedListing->user_id,
+                        'actor_name' => $closedListing->user?->name,
+                    ]
+                );
+            }
+        }
     }
-
-
-
 
     private function validatePrice(
         string $listingType,

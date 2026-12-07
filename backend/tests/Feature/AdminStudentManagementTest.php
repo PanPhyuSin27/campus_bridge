@@ -168,16 +168,18 @@ class AdminStudentManagementTest extends TestCase
     public function test_admin_provisioned_student_can_log_in_and_login_creates_one_token(): void
     {
         $admin = $this->makeUser('admin');
+
         $this->actingAs($admin)
             ->postJson('/api/v1/admin/students', $this->studentPayload())
             ->assertCreated();
 
         $response = $this->postJson('/api/v1/auth/login', [
-            'email' => 'student@ucspyay.edu.mm',
+            'email' => 'student@gmail.com',
             'password' => 'safe-password',
         ])->assertOk()->assertJsonStructure(['user', 'token', 'token_type']);
 
-        $student = User::where('email', 'student@ucspyay.edu.mm')->firstOrFail();
+        $student = User::where('email', 'student@gmail.com')->firstOrFail();
+
         $this->assertSame(1, $student->tokens()->count());
         $this->assertNotEmpty($response->json('token'));
     }
@@ -314,8 +316,8 @@ class AdminStudentManagementTest extends TestCase
     {
         return array_merge([
             'name' => 'New Student',
-            'email' => 'student@ucspyay.edu.mm',
-            'student_number' => 'STU-NEW',
+            'email' => 'student@gmail.com',
+            'student_number' => 'TEST001',
             'password' => 'safe-password',
             'password_confirmation' => 'safe-password',
         ], $overrides);

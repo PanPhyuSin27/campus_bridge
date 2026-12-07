@@ -5,11 +5,16 @@ import axios from "axios";
 import { authApi } from "../api/authApi";
 import { clearToken } from "../authToken";
 
+import { disconnectEcho } from "../../../services/echo";
+
 export function useLogout() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
   async function finishLogout() {
+    // Disconnect Reverb before removing the token
+    disconnectEcho();
+
     // Remove Bearer Token from localStorage
     clearToken();
 

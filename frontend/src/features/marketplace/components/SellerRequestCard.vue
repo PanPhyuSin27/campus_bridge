@@ -100,7 +100,9 @@ async function rejectRequest() {
 
   statusMutation.mutate({
     requestId: props.request.id,
-    status: "rejected",
+    payload: {
+      status: "rejected",
+    },
   });
 }
 
@@ -210,11 +212,11 @@ const isSold = computed(() => props.request.listing.status === "sold");
     <div class="request-header">
       <div class="request-user">
         <div class="user-avatar">
-          {{ request.requester.name.charAt(0).toUpperCase() }}
+          {{ request.requester?.name?.charAt(0).toUpperCase() ?? "?" }}
         </div>
 
         <div>
-          <h3>{{ request.requester.name }}</h3>
+          <h3>{{ request.requester?.name ?? "Unknown user" }}</h3>
           <p class="listing-title">{{ request.listing.title }}</p>
         </div>
       </div>
@@ -335,7 +337,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
-            <p>Arrange a meeting with {{ request.requester.name }}.</p>
+            <p>Arrange a meeting with {{ request.requester?.name ?? "the requester" }}.</p>
           </div>
 
           <button

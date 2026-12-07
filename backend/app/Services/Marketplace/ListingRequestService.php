@@ -9,13 +9,15 @@ use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
+use App\Services\Notification\NotificationService;
 
 class ListingRequestService
 {
     public function __construct(
-        protected ListingRequestRepositoryInterface $listingRequestRepository
+        protected ListingRequestRepositoryInterface $listingRequestRepository,
+        protected NotificationService $notificationService
     ) {}
-
+    
     /**
      * Buyer sends a request for a listing.
      */
@@ -55,7 +57,7 @@ class ListingRequestService
 
         // Reuse rejected or cancelled request.
         if ($existingRequest) {
-            return $this->listingRequestRepository->update(
+            $request = $this->listingRequestRepository->update(
                 $existingRequest,
                 [
                     'message' => $data['message'] ?? null,
@@ -67,14 +69,35 @@ class ListingRequestService
                     'confirmation' => true,
                 ]
             );
+        } else {
+            // Create a new request.
+            $request = $this->listingRequestRepository->create([
+                'listing_id' => $listing->id,
+                'requester_id' => $requester->id,
+                'message' => $data['message'] ?? null,
+                'status' => 'pending',
+            ]);
         }
 
-        return $this->listingRequestRepository->create([
-            'listing_id' => $listing->id,
-            'requester_id' => $requester->id,
-            'message' => $data['message'] ?? null,
-            'status' => 'pending',
-        ]);
+        // Notify the listing owner.
+        $owner = $listing->user;
+
+        if ($owner) {
+            $this->notificationService->sendToUser(
+                $owner,
+                'New Listing Request',
+                "{$requester->name} requested your marketplace listing.",
+                [
+                    'type' => 'marketplace_listing_requested',
+                    'listing_id' => $listing->id,
+                    'request_id' => $request->id,
+                    'actor_id' => $requester->id,
+                    'actor_name' => $requester->name,
+                ]
+            );
+        }
+
+        return $request;
     }
 
     /**
@@ -107,7 +130,7 @@ class ListingRequestService
         User $seller,
         MarketplaceListing $listing
     ): ListingRequest {
-        return DB::transaction(function () use ($seller, $listing) {
+        $releasedRequest = DB::transaction(function () use ($seller, $listing) {
 
             // Lock listing to prevent concurrent operations.
             $lockedListing = MarketplaceListing::query()
@@ -141,7 +164,7 @@ class ListingRequestService
                 ]);
             }
 
-            // Reject the previously accepted request and inform the buyer.
+            // Reject the previously accepted request.
             $acceptedRequest->update([
                 'status' => 'rejected',
                 'seller_message' => 'The seller has released the scheduled meeting. You can submit a new request if the listing is still available.',
@@ -158,6 +181,27 @@ class ListingRequestService
                 'campusLocation',
             ]);
         });
+
+        // Notify the previously scheduled buyer.
+        $buyer = $releasedRequest->requester;
+        $releasedListing = $releasedRequest->listing;
+
+        if ($buyer && $releasedListing) {
+            $this->notificationService->sendToUser(
+                $buyer,
+                'Schedule Released',
+                "{$seller->name} has released the scheduled meeting for your {$releasedListing->title} request.",
+                [
+                    'type' => 'marketplace_schedule_released',
+                    'listing_id' => $releasedListing->id,
+                    'request_id' => $releasedRequest->id,
+                    'actor_id' => $seller->id,
+                    'actor_name' => $seller->name,
+                ]
+            );
+        }
+
+        return $releasedRequest;
     }
 
     /**
@@ -167,7 +211,7 @@ class ListingRequestService
         User $seller,
         MarketplaceListing $listing
     ): MarketplaceListing {
-        return DB::transaction(function () use ($seller, $listing) {
+        [$completedListing, $acceptedRequest] = DB::transaction(function () use ($seller, $listing) {
 
             // Lock listing.
             $lockedListing = MarketplaceListing::query()
@@ -206,7 +250,7 @@ class ListingRequestService
                 'status' => 'sold',
             ]);
 
-            // Reject all other pending requests and inform those buyers.
+            // Reject all other pending requests.
             ListingRequest::query()
                 ->where('listing_id', $lockedListing->id)
                 ->where('status', 'pending')
@@ -215,14 +259,37 @@ class ListingRequestService
                     'seller_message' => 'This listing has been marked as sold. Your request is no longer available.',
                 ]);
 
-            return $lockedListing->fresh([
-                'user',
-                'category',
-                'listingRequests.requester',
-            ]);
+            return [
+                $lockedListing->fresh([
+                    'user',
+                    'category',
+                    'listingRequests.requester',
+                ]),
+                $acceptedRequest->fresh(['requester']),
+            ];
         });
-    }
 
+        // Notify the scheduled buyer.
+        $buyer = $acceptedRequest->requester;
+
+        if ($buyer) {
+            $this->notificationService->sendToUser(
+                $buyer,
+                'Listing Completed',
+                "{$seller->name} has marked the {$completedListing->title} listing as completed.",
+                [
+                    'type' => 'marketplace_listing_completed',
+                    'listing_id' => $completedListing->id,
+                    'request_id' => $acceptedRequest->id,
+                    'actor_id' => $seller->id,
+                    'actor_name' => $seller->name,
+                ]
+            );
+        }
+
+        return $completedListing;
+    }
+    
     /**
      * Buyer confirms that they accept the updated listing.
      */
@@ -230,7 +297,7 @@ class ListingRequestService
         User $buyer,
         ListingRequest $listingRequest
     ): ListingRequest {
-        return DB::transaction(function () use ($buyer, $listingRequest) {
+        $confirmedRequest = DB::transaction(function () use ($buyer, $listingRequest) {
 
             MarketplaceListing::query()
                 ->whereKey($listingRequest->listing_id)
@@ -271,8 +338,32 @@ class ListingRequestService
                 'listing',
                 'requester',
                 'campusLocation',
+                'listing.user',
             ]);
         });
+
+        // Notify the seller after successful confirmation.
+        if ($confirmedRequest->confirmation) {
+            $listing = $confirmedRequest->listing;
+            $seller = $listing?->user;
+
+            if ($seller) {
+                $this->notificationService->sendToUser(
+                    $seller,
+                    'Listing Update Confirmed',
+                    "{$buyer->name} confirmed the updated {$listing->title} listing.",
+                    [
+                        'type' => 'marketplace_listing_update_confirmed',
+                        'listing_id' => $listing->id,
+                        'request_id' => $confirmedRequest->id,
+                        'actor_id' => $buyer->id,
+                        'actor_name' => $buyer->name,
+                    ]
+                );
+            }
+        }
+
+        return $confirmedRequest;
     }
 
     /**
@@ -303,8 +394,7 @@ class ListingRequestService
         ListingRequest $listingRequest,
         array $data
     ): ListingRequest {
-        return DB::transaction(function () use ($seller, $listingRequest, $data) {
-
+        $rejectedRequest = DB::transaction(function () use ($seller, $listingRequest, $data) {
             $listing = MarketplaceListing::query()
                 ->whereKey($listingRequest->listing_id)
                 ->lockForUpdate()
@@ -346,6 +436,27 @@ class ListingRequestService
                 'campusLocation',
             ]);
         });
+
+        // Notify requester.
+        $requester = $rejectedRequest->requester;
+        $listing = $rejectedRequest->listing;
+
+        if ($requester && $listing) {
+            $this->notificationService->sendToUser(
+                $requester,
+                'Listing Request Rejected',
+                "{$seller->name} has rejected your request for the {$listing->title} listing.",
+                [
+                    'type' => 'marketplace_request_rejected',
+                    'listing_id' => $listing->id,
+                    'request_id' => $rejectedRequest->id,
+                    'actor_id' => $seller->id,
+                    'actor_name' => $seller->name,
+                ]
+            );
+        }
+
+        return $rejectedRequest;
     }
 
     /**
@@ -367,10 +478,32 @@ class ListingRequestService
             ]);
         }
 
-        return $this->listingRequestRepository->update(
+        $cancelledRequest = $this->listingRequestRepository->update(
             $listingRequest,
             ['status' => 'cancelled']
         );
+
+        // Find listing owner.
+        $listing = MarketplaceListing::with('user')
+            ->find($cancelledRequest->listing_id);
+
+        // Notify seller.
+        if ($listing && $listing->user) {
+            $this->notificationService->sendToUser(
+                $listing->user,
+                'Listing Request Cancelled',
+                "{$requester->name} has cancelled their request for your {$listing->title} listing.",
+                [
+                    'type' => 'marketplace_request_cancelled',
+                    'listing_id' => $listing->id,
+                    'request_id' => $cancelledRequest->id,
+                    'actor_id' => $requester->id,
+                    'actor_name' => $requester->name,
+                ]
+            );
+        }
+
+        return $cancelledRequest;
     }
 
     /**
@@ -381,7 +514,7 @@ class ListingRequestService
         ListingRequest $listingRequest,
         array $data
     ): ListingRequest {
-        return DB::transaction(function () use ($seller, $listingRequest, $data) {
+        $scheduledRequest = DB::transaction(function () use ($seller, $listingRequest, $data) {
 
             // 1. Lock the listing row first.
             $listing = MarketplaceListing::query()
@@ -446,5 +579,27 @@ class ListingRequestService
                 'campusLocation',
             ]);
         });
+
+        // 10. Notify the scheduled buyer after the transaction succeeds.
+        $buyer = $scheduledRequest->requester;
+        $listing = $scheduledRequest->listing;
+
+        if ($buyer && $listing) {
+            $this->notificationService->sendToUser(
+                $buyer,
+                'Listing Scheduled',
+                "{$seller->name} has scheduled a meeting for your {$listing->title} request.",
+                [
+                    'type' => 'marketplace_listing_scheduled',
+                    'listing_id' => $listing->id,
+                    'request_id' => $scheduledRequest->id,
+                    'actor_id' => $seller->id,
+                    'actor_name' => $seller->name,
+                    'meeting_at' => $scheduledRequest->meeting_at,
+                ]
+            );
+        }
+
+        return $scheduledRequest;
     }
 }
