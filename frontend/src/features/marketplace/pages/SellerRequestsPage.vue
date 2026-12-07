@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
+import { ChevronDown, Pencil, Plus, Search, Store, Archive } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -17,7 +18,7 @@ import CreateListingView from "./CreateListingView.vue";
 import EditListingPage from "./EditListingPage.vue";
 
 import {
-  useDeleteListing,
+  useWithdrawListing,
   useMyListings,
 } from "../composables/useMarketplace";
 
@@ -26,15 +27,8 @@ import type { MarketplaceListing } from "../types/marketplace";
 const router = useRouter();
 const toast = useToast();
 
-const {
-  data,
-  isLoading,
-  isError,
-  error,
-  refetch,
-} = useMyListings();
 
-const deleteListingMutation = useDeleteListing();
+const withdrawListingMutation = useWithdrawListing();
 
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
@@ -45,6 +39,13 @@ const selectedType = ref("");
 const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
+const listingFilters = computed(() => ({
+  search: searchQuery.value.trim(),
+  category_id: selectedCategory.value,
+  listing_type: selectedType.value,
+  status: selectedStatus.value,
+}));
+const { data, isLoading, isError, error, refetch } = useMyListings(listingFilters);
 
 watch(authSession, () => {
   isCreateModalOpen.value = false;
@@ -53,7 +54,7 @@ watch(authSession, () => {
   editingListingId.value = null;
   selectedListing.value = null;
   clearFilters();
-  deleteListingMutation.reset();
+  withdrawListingMutation.reset();
 }, { flush: "sync" });
 
 const listings = computed(() => data.value?.data ?? []);
@@ -144,29 +145,29 @@ function viewRequests(listing: MarketplaceListing) {
   });
 }
 
-function deleteListing(listing: MarketplaceListing) {
-  if (["reserved", "sold"].includes(listing.status)) {
+async function withdrawListing(listing: MarketplaceListing) {
+  if (["reserved", "sold", "closed"].includes(listing.status)) {
     return;
   }
 
-  if (
-    !window.confirm(
-      'Delete "' + listing.title + '"? This action cannot be undone.',
-    )
-  ) {
-    return;
-  }
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Close listing",
+    message: `Close "${listing.title}"? Existing request history will be kept.`,
+    confirmLabel: "Close listing",
+  });
+  if (!confirmed || session !== authSession.value.version) return;
 
-  deleteListingMutation.mutate(listing.id, {
+  withdrawListingMutation.mutate(listing.id, {
     onSuccess: () => {
-      toast.success("Marketplace listing deleted successfully.");
+      toast.success("Marketplace listing closed.");
       void refetch();
     },
     onError: (mutationError) => {
       toast.error(
         mutationError instanceof Error
           ? mutationError.message
-          : "The listing could not be deleted. Please try again.",
+          : "The listing could not be closed. Please try again.",
       );
     },
   });
@@ -348,15 +349,15 @@ function deleteListing(listing: MarketplaceListing) {
               variant="danger"
               size="sm"
               class="icon-only-action"
-              :aria-label="'Delete ' + cardListing.title"
-              :title="'Delete ' + cardListing.title"
+              :aria-label="'Close ' + cardListing.title"
+              :title="'Close ' + cardListing.title"
               :disabled="
-                deleteListingMutation.isPending.value ||
-                ['reserved', 'sold'].includes(cardListing.status)
+                withdrawListingMutation.isPending.value ||
+                ['reserved', 'sold', 'closed'].includes(cardListing.status)
               "
-              @click.stop="deleteListing(cardListing)"
+              @click.stop="withdrawListing(cardListing)"
             >
-              <Trash2 :size="16" aria-hidden="true" />
+              <Archive :size="16" aria-hidden="true" />
             </BaseButton>
           </template>
         </ListingCard>

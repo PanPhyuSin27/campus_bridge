@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { parseCampusMeeting } from '../utils/marketplaceTransactionMessages'
 import { useCampusLocations } from '../composables/useMarketplace'
 import type { MarketplaceTransaction, TransactionAction, TransactionActionPayload } from '../types/marketplaceTransactions'
 
@@ -46,7 +47,7 @@ function submit() {
   if (props.saving) return
   const revision = { expected_state_version: props.transaction.state_version }
   if (props.action === 'accept') {
-    const date = new Date(meeting.value)
+    const date = parseCampusMeeting(meeting.value)
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
       validation.value = 'Choose a future meeting date and time.'
       return
@@ -86,7 +87,7 @@ function submit() {
         <BaseButton variant="outline" size="sm" @click="refetch()">Retry</BaseButton>
       </div>
       <label class="transaction-field">
-        <span>Meeting date and time (local time)</span>
+        <span>Meeting date and time (Yangon time)</span>
         <input v-model="meeting" type="datetime-local" required :disabled="saving" @change="validation = ''" />
       </label>
       <label class="transaction-field">

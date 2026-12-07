@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Marketplace;
 
-
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Marketplace\MarketplaceListingResource;
 use App\Models\MarketplaceListing;
@@ -64,13 +63,20 @@ class SavedListingController extends Controller
     }
 
     /**
-     * Get authenticated user's saved listings.
+     * Get authenticated user's saved listings with search and filters.
      */
     public function index(
         Request $request
     ): AnonymousResourceCollection {
+        $filters = $request->only([
+            'search',
+            'category_id',
+            'listing_type',
+        ]);
+
         $listings = $this->saveService->getSavedListings(
-            $request->user()
+            $request->user(),
+            $filters
         );
 
         return MarketplaceListingResource::collection($listings);

@@ -78,7 +78,7 @@ async function toggleSave() {
     <div class="listing-content">
       <div class="listing-meta-row">
         <span class="listing-category">{{ listing.category?.name || "Uncategorized" }}</span>
-        <span v-if="badgeMode === 'status'" class="listing-status-badge">
+        <span v-if="badgeMode === 'status'" :class="['listing-status-badge', `status-${listing.status}`]">
           {{ listing.status }}
         </span>
       </div>
@@ -325,6 +325,37 @@ async function toggleSave() {
   margin-top: auto;
   padding-top: 9px;
   border-top: 1px solid #efedf2;
+}
+
+.listing-status-badge.status-active {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.listing-status-badge.status-pending {
+  border-color: #fde2a3;
+  background: #fff8e8;
+  color: #a16207;
+}
+
+.listing-status-badge.status-reserved {
+  border-color: #d7c7ff;
+  background: #faf8ff;
+  color: #6c2dea;
+}
+
+.listing-status-badge.status-sold,
+.listing-status-badge.status-closed {
+  border-color: #e5e7eb;
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.listing-status-badge.status-rejected {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .listing-price {

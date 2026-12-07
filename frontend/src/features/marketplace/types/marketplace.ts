@@ -1,4 +1,3 @@
-
 export interface MarketplaceUser {
   id: number;
   name: string;
@@ -31,6 +30,7 @@ export interface CampusLocation {
 
 // Listing information included in a request
 export interface ListingRequestListing {
+  images?: MarketplaceImage[];
   id: number;
   title: string;
   price: string | null;
@@ -56,7 +56,7 @@ export interface ListingRequest {
   // Changed to full MarketplaceListing
   listing: MarketplaceListing;
 
-  requester: ListingRequestRequester;
+  requester: ListingRequestRequester | null;
   message: string | null;
   status: ListingRequestStatus;
 
@@ -105,7 +105,8 @@ export interface ListingReservationRevision extends ListingRequestRevision {
 }
 
 export interface UpdateListingRequestStatusPayload extends ListingRequestRevision {
-  status: "accepted" | "rejected";
+  status: "rejected";
+  seller_message?: string;
 }
 
 export interface AcceptListingRequestPayload extends ListingRequestRevision {

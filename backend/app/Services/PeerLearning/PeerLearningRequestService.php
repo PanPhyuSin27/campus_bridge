@@ -9,7 +9,8 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 class PeerLearningRequestService
 {
     public function __construct(
-        protected PeerLearningRequestRepositoryInterface $repository
+        protected PeerLearningRequestRepositoryInterface $repository,
+        protected MentorPostMatchNotifier $matchNotifier
     ) {}
 
     public function getAllForLearner(
@@ -47,7 +48,11 @@ class PeerLearningRequestService
         int $learnerId,
         array $data
     ): PeerLearningRequest {
-        return $this->repository->createForLearner($learnerId, $data);
+        $request = $this->repository->createForLearner($learnerId, $data);
+
+        $this->matchNotifier->notifyForRequest($request);
+
+        return $request;
     }
 
     public function updateForLearner(
@@ -60,7 +65,11 @@ class PeerLearningRequestService
             $requestId
         );
 
-        return $this->repository->update($request, $data);
+        $request = $this->repository->update($request, $data);
+
+        $this->matchNotifier->notifyForRequest($request);
+
+        return $request;
     }
 
     /**

@@ -37,10 +37,12 @@ import type {
 const route = useRoute()
 const queryClient = useQueryClient()
 const toast = useToast()
+const STUDENTS_PER_PAGE = 10
 
 // PAGE STATE
 const searchQuery = ref('')
 const statusFilter = ref('all')
+const currentPage = ref(1)
 
 const allowedStatusFilters = [
   'all',
@@ -170,6 +172,30 @@ const filteredStudents = computed(() => {
 
     return matchesSearch && matchesStatus
   })
+})
+
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredStudents.value.length / STUDENTS_PER_PAGE)),
+)
+const paginatedStudents = computed(() => {
+  const start = (currentPage.value - 1) * STUDENTS_PER_PAGE
+  return filteredStudents.value.slice(start, start + STUDENTS_PER_PAGE)
+})
+const firstVisibleStudent = computed(() =>
+  filteredStudents.value.length === 0
+    ? 0
+    : (currentPage.value - 1) * STUDENTS_PER_PAGE + 1,
+)
+const lastVisibleStudent = computed(() =>
+  Math.min(currentPage.value * STUDENTS_PER_PAGE, filteredStudents.value.length),
+)
+
+watch([searchQuery, statusFilter], () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pageCount) => {
+  if (currentPage.value > pageCount) currentPage.value = pageCount
 })
 
 const selectedStudent = computed(
@@ -629,7 +655,7 @@ const statusOptions = [
 
           <tbody>
             <tr
-              v-for="student in filteredStudents"
+              v-for="student in paginatedStudents"
               :key="student.id"
               :class="{ active: selectedStudentId === student.id }"
             >
@@ -656,6 +682,40 @@ const statusOptions = [
           </tbody>
         </table>
       </div>
+
+      <nav
+        v-if="filteredStudents.length > 0"
+        class="student-pagination"
+        aria-label="Student list pagination"
+      >
+        <p class="student-pagination__summary" aria-live="polite">
+          Showing {{ firstVisibleStudent }}-{{ lastVisibleStudent }} of
+          {{ filteredStudents.length }} students
+        </p>
+        <div class="student-pagination__controls">
+          <BaseButton
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="currentPage <= 1"
+            @click="currentPage--"
+          >
+            Previous
+          </BaseButton>
+          <span class="student-pagination__page">
+            Page {{ currentPage }} of {{ totalPages }}
+          </span>
+          <BaseButton
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="currentPage >= totalPages"
+            @click="currentPage++"
+          >
+            Next
+          </BaseButton>
+        </div>
+      </nav>
     </div>
 
     <!-- CREATE STUDENT MODAL -->
@@ -1074,6 +1134,35 @@ h1 {
   background: #f6f0ff;
 }
 
+.student-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 12px 2px 2px;
+}
+
+.student-pagination__summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.student-pagination__controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.student-pagination__page {
+  min-width: 88px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
 .row-action {
   padding: 8px 12px;
   border: 1px solid #ddd6f7;
@@ -1218,6 +1307,16 @@ h1 {
 
   .actions {
     flex-direction: column;
+  }
+
+  .student-pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .student-pagination__controls {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .edit-dialog__card {

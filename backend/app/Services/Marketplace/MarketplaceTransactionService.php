@@ -192,7 +192,7 @@ final class MarketplaceTransactionService
                     'accept' => $this->accept($request, $listings, $locked, $data, $scheduledAt, $location),
                     'complete' => $this->complete($request, $listings, $locked),
                     'release', 'cancel' => $this->close($request, $listings, $accounts, $action, $other),
-                    'reject' => $this->rejectPending($request),
+                    'reject' => $this->rejectPending($request, $data['seller_message'] ?? null),
                     'resolve_unavailable' => $this->resolveUnavailable($request, $listings, $accounts),
                 };
 
@@ -516,10 +516,11 @@ final class MarketplaceTransactionService
         return $owned;
     }
 
-    private function rejectPending(ListingRequest $request): void
+    private function rejectPending(ListingRequest $request, ?string $message): void
     {
         $this->assertStatus($request, 'pending');
-        $this->reject($request, 'recipient_declined', [(int) $request->requester_id]);
+        $values = ! $request->isMatched() && $message !== null ? ['seller_message' => $message] : [];
+        $this->reject($request, 'recipient_declined', [(int) $request->requester_id], $values);
     }
 
     private function rejectCompetitors(Collection $locked, ?ListingRequest $winner, bool $includeBrowse, string $reason): void
@@ -531,9 +532,9 @@ final class MarketplaceTransactionService
         }
     }
 
-    private function reject(ListingRequest $request, string $reason, array $recipients): void
+    private function reject(ListingRequest $request, string $reason, array $recipients, array $values = []): void
     {
-        $this->updateState($request, ['status' => 'rejected', 'rejection_reason' => $reason]);
+        $this->updateState($request, ['status' => 'rejected', 'rejection_reason' => $reason] + $values);
         $this->notify($request, 'rejected', $recipients);
     }
 

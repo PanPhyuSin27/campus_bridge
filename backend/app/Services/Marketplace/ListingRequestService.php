@@ -30,18 +30,18 @@ class ListingRequestService
         }
     }
 
-    public function getMyRequests(User $requester, ?string $status = null): Collection
+    public function getMyRequests(User $requester, ?string $status = null, ?string $search = null): Collection
     {
-        return $this->repository->getMyRequests($requester->id, $status);
+        return $this->repository->getMyRequests($requester->id, $status, $search);
     }
 
-    public function getListingRequests(User $owner, MarketplaceListing $listing, ?string $status = null): Collection
+    public function getListingRequests(User $owner, MarketplaceListing $listing, ?string $status = null, ?string $search = null): Collection
     {
         if ((int) $listing->user_id !== (int) $owner->id) {
             throw ValidationException::withMessages(['listing' => 'You are not allowed to view these requests.']);
         }
 
-        return $this->repository->getListingRequests($listing->id, $status);
+        return $this->repository->getListingRequests($listing->id, $status, $search);
     }
 
     public function act(User $user, ListingRequest $request, string $action, array $data): ListingRequest

@@ -7,6 +7,7 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -127,6 +128,62 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertSame(['id', 'transaction_id', 'intent', 'event', 'created_at'], array_keys($event));
         $this->getJson(self::ROOT.'/transactions/'.$id)->assertOk()
             ->assertJsonPath('data.viewer_side', 'incoming');
+    }
+
+    public function test_shared_inbox_displays_marketplace_events_and_guards_read_ownership(): void
+    {
+        $id = $this->match($this->provider, $this->supply, $this->wanted, Str::uuid()->toString(), [
+            'message' => 'Private transaction note',
+        ])->assertCreated()->json('data.id');
+        $inbox = '/api/v1/notifications';
+
+        Sanctum::actingAs($this->buyer);
+        $response = $this->getJson($inbox)->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.data.title', 'New Marketplace offer')
+            ->assertJsonPath('data.0.data.action_url', '/my-requests?transaction='.$id)
+            ->assertJsonMissing(['message' => 'Private transaction note'])
+            ->assertJsonPath('data.0.read_at', null);
+        $event = $response->json('data.0.id');
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 1);
+
+        Sanctum::actingAs($this->other);
+        $this->getJson($inbox)->assertJsonCount(0, 'data');
+        $this->patchJson($inbox.'/'.$event.'/read')->assertNotFound();
+
+        Sanctum::actingAs($this->buyer);
+        $this->patchJson($inbox.'/'.$event.'/read')->assertOk();
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 0);
+        $this->assertDatabaseCount('notifications', 1);
+    }
+
+    public function test_unified_search_remains_scoped_to_the_transaction_participants(): void
+    {
+        $id = $this->match($this->provider, $this->supply, $this->wanted, Str::uuid()->toString(), [
+            'message' => 'One hundred percent',
+        ])->assertCreated()->json('data.id');
+        $path = self::ROOT.'/transactions';
+
+        Sanctum::actingAs($this->buyer);
+        $this->getJson($path.'?box=incoming&search=hundred')->assertOk()
+            ->assertJsonPath('data.0.id', $id);
+        $this->getJson($path.'?box=incoming&search=%25')->assertOk()->assertJsonCount(0, 'data');
+        Sanctum::actingAs($this->other);
+        $this->getJson($path.'?box=incoming&search=hundred')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_meeting_offsets_are_persisted_as_utc_and_completion_checks_the_same_instant(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-07 03:00:00', 'UTC'));
+        $id = $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated()->json('data.id');
+        $this->action($this->provider, $id, 'accept', 1, [
+            'meeting_at' => '2026-12-07T10:30:00+06:30',
+        ] + $this->schedule())->assertOk()
+            ->assertJsonPath('data.schedule.meeting_at', '2026-12-07T04:00:00.000000Z');
+        $this->assertDatabaseHas('listing_requests', ['id' => $id, 'meeting_at' => '2026-12-07 04:00:00']);
+        $this->action($this->provider, $id, 'complete', 2)->assertConflict()->assertJsonPath('code', 'meeting_not_reached');
+        $this->travel(1)->hour();
+        $this->action($this->provider, $id, 'complete', 2)->assertOk()->assertJsonPath('data.status', 'completed');
     }
 
     public function test_request_allocates_two_listings_rejects_competitors_and_releases_only_owned_reservations(): void

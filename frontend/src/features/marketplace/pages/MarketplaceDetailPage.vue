@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 
 import {
   useMarketplaceListing,
@@ -153,9 +154,11 @@ function goToEdit() {
 }
 
 async function deleteListing() {
-  const confirmed = window.confirm(
-    "Are you sure you want to delete this listing?",
-  );
+  const confirmed = await requestConfirmation({
+    title: "Delete marketplace listing?",
+    message: "Are you sure you want to delete this listing?",
+    confirmLabel: "Delete listing",
+  });
 
   if (!confirmed) return;
 

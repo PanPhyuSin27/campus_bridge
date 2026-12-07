@@ -82,9 +82,14 @@ class MarketplaceListingController extends Controller
      */
     public function myListings(Request $request)
     {
-        $filters = [
-            'user_id' => $request->user()->id,
-        ];
+        $filters = $request->only([
+            'category_id',
+            'listing_type',
+            'status',
+            'search',
+        ]);
+
+        $filters['user_id'] = $request->user()->id;
 
         $listings = $this->listingService->getAll($filters);
 

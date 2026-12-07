@@ -7,7 +7,9 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use App\Notifications\PeerLearning\MentorRequestReceived;
 use App\Services\Marketplace\MarketplaceTransactionService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -345,10 +347,16 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $wantedId = $this->legacyRequest($wanted, $buyer, 'pending');
         $rejectedId = $this->legacyRequest($wanted, $other, 'rejected');
         $cancelledId = $this->legacyRequest($cancelled, $buyer, 'cancelled');
+        $legacyNotification = $buyer->notifications()->create([
+            'id' => Str::uuid()->toString(),
+            'type' => MentorRequestReceived::class,
+            'data' => ['event' => 'peer_learning.mentor_request_received'],
+        ]);
 
         $expand->up();
         $backfill->up();
 
+        $this->assertModelExists($legacyNotification);
         $this->assertDatabaseHas('marketplace_listing_reservations', [
             'listing_id' => $reserved->id, 'listing_request_id' => $reservedId, 'reopen_status' => 'pending',
         ]);
@@ -373,6 +381,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $backfill->down();
         $expand->down();
 
+        $this->assertModelExists($legacyNotification);
         $this->assertTrue(Schema::hasIndex('listing_requests', 'uq_listing_requests_listing_requester', 'unique'));
         $this->assertFalse(Schema::hasColumn('listing_requests', 'source_listing_id'));
         $this->assertFalse(Schema::hasTable('marketplace_listing_reservations'));
@@ -487,6 +496,112 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertSame('pending', $match->fresh()->status);
         $this->assertSame('pending', $wanted->fresh()->status);
         $this->assertSame('pending', $supply->fresh()->status);
+    }
+
+    public function test_mysql_shared_inbox_keeps_peer_learning_and_marketplace_events_with_ownership(): void
+    {
+        $buyer = $this->student();
+        $provider = $this->student();
+        $wanted = $this->listing($buyer, 'wanted');
+        $supply = $this->listing($provider, 'sale');
+        $buyer->notifications()->create([
+            'id' => Str::uuid()->toString(),
+            'type' => MentorRequestReceived::class,
+            'data' => [
+                'event' => 'peer_learning.mentor_request_received',
+                'title' => 'New learner request',
+                'action_url' => '/peer-learning/mentor?section=incoming&request=7',
+            ],
+            'created_at' => now()->subMinute(),
+        ]);
+        $offer = $this->matchedCreation($provider, $supply, $wanted);
+        $body = $offer['body'] + ['message' => 'Private offer note'];
+        $headers = ['Idempotency-Key' => $offer['headers']['HTTP_IDEMPOTENCY_KEY']];
+        $inbox = '/api/v1/notifications';
+
+        $this->actingAs($provider, 'sanctum');
+        $id = $this->postJson(self::ROOT.'/transactions', $body, $headers)->assertCreated()->json('data.id');
+        $this->postJson(self::ROOT.'/transactions', $body, $headers)->assertOk()->assertJsonPath('data.id', $id);
+        $this->assertDatabaseCount('notifications', 2);
+        $this->getJson($inbox)->assertOk()->assertJsonCount(0, 'data');
+
+        $this->actingAs($buyer, 'sanctum');
+        $notifications = $this->getJson($inbox)->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.data.action_url', '/my-requests?transaction='.$id)
+            ->assertJsonPath('data.1.data.action_url', '/peer-learning/mentor?section=incoming&request=7')
+            ->assertJsonMissing(['message' => 'Private offer note']);
+        $noticeId = $notifications->json('data.0.id');
+        $this->getJson(self::ROOT.'/transaction-notifications')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $noticeId);
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 2);
+
+        $this->actingAs($provider, 'sanctum')->patchJson($inbox.'/'.$noticeId.'/read')->assertNotFound();
+        $this->actingAs($buyer, 'sanctum')->patchJson($inbox.'/'.$noticeId.'/read')->assertOk();
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 1);
+    }
+
+    public function test_mysql_rolls_back_shared_inbox_events_when_scheduling_fails_after_notification_insert(): void
+    {
+        $buyer = $this->student();
+        $provider = $this->student();
+        $wanted = $this->listing($buyer, 'wanted');
+        $supply = $this->listing($provider, 'sale');
+        $match = $this->createMatched($buyer, $wanted, $supply);
+        $schedule = $this->schedule(1);
+        $this->isolatedDb()->unprepared(<<<'SQL'
+            CREATE TRIGGER fail_scheduled_notice AFTER INSERT ON notifications
+            FOR EACH ROW
+            BEGIN
+                IF JSON_UNQUOTE(JSON_EXTRACT(NEW.data, '$.event')) = 'scheduled' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced notification rollback';
+                END IF;
+            END
+            SQL);
+
+        try {
+            app(MarketplaceTransactionService::class)->act($provider, $match, 'accept', $schedule);
+            $this->fail('Scheduling should fail after attempting to insert the notification.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('forced notification rollback', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+        $this->assertDatabaseHas('listing_requests', [
+            'id' => $match->id, 'status' => 'pending', 'state_version' => 1, 'meeting_at' => null,
+        ]);
+        $this->assertSame('pending', $wanted->fresh()->status);
+        $this->assertSame('pending', $supply->fresh()->status);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->actingAs($buyer, 'sanctum')->getJson('/api/v1/notifications')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($provider, 'sanctum')->getJson('/api/v1/notifications')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.data.event', 'request_created');
+    }
+
+    public function test_mysql_stores_yangon_meeting_and_notification_times_in_utc(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07T03:00:00Z'));
+        $this->assertSame('+00:00', $this->isolatedDb()->selectOne('SELECT @@session.time_zone AS zone')->zone);
+        $provider = $this->student();
+        $buyer = $this->student();
+        $match = $this->createMatched($buyer, $this->listing($buyer, 'wanted'), $this->listing($provider, 'sale'));
+        $path = self::ROOT.'/transactions/'.$match->id;
+
+        $this->actingAs($provider, 'sanctum')->postJson($path.'/accept', [
+            'meeting_at' => '2026-12-07T10:30:00+06:30',
+        ] + $this->schedule(1))->assertOk()
+            ->assertJsonPath('data.schedule.meeting_at', '2026-12-07T04:00:00.000000Z');
+        $this->assertDatabaseHas('listing_requests', ['id' => $match->id, 'meeting_at' => '2026-12-07 04:00:00']);
+        $this->actingAs($buyer, 'sanctum')->getJson('/api/v1/notifications')->assertOk()
+            ->assertJsonPath('data.0.data.event', 'scheduled')
+            ->assertJsonPath('data.0.created_at', '2026-12-07T03:00:00.000000Z');
+
+        $this->actingAs($provider, 'sanctum')->patchJson($path.'/complete', ['expected_state_version' => 2])
+            ->assertConflict()->assertJsonPath('code', 'meeting_not_reached');
+        $this->travel(1)->hour();
+        $this->patchJson($path.'/complete', ['expected_state_version' => 2])->assertOk()
+            ->assertJsonPath('data.status', 'completed');
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
     }
 
     private function student(): User

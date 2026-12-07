@@ -39,6 +39,7 @@ class MarketplaceTransactionController extends Controller
             'box' => ['sometimes', Rule::in(['incoming', 'outgoing'])],
             'intent' => ['sometimes', Rule::in([ListingRequest::BROWSE, ListingRequest::MATCHED_REQUEST, ListingRequest::MATCHED_OFFER])],
             'status' => ['sometimes', Rule::in(['pending', 'accepted', 'rejected', 'cancelled', 'completed'])],
+            'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'page' => ['sometimes', 'integer', 'between:1,2147483647'],
         ]);
         $userId = $request->user()->id;
@@ -52,6 +53,20 @@ class MarketplaceTransactionController extends Controller
             if (isset($data[$field])) {
                 $query->where($field, $data[$field]);
             }
+        }
+        $search = trim($data['search'] ?? '');
+        if ($search !== '') {
+            $term = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(function (Builder $matches) use ($search, $term): void {
+                $matches->whereRaw("message LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('listing', fn (Builder $listing) => $listing->whereRaw("title LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('sourceListing', fn (Builder $listing) => $listing->whereRaw("title LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('requester', fn (Builder $user) => $user->whereRaw("name LIKE ? ESCAPE '!'", [$term]))
+                    ->orWhereHas('listing.user', fn (Builder $user) => $user->whereRaw("name LIKE ? ESCAPE '!'", [$term]));
+                if (ctype_digit($search) && strlen($search) <= 18) {
+                    $matches->orWhereKey((int) $search);
+                }
+            });
         }
 
         return MarketplaceTransactionResource::collection(

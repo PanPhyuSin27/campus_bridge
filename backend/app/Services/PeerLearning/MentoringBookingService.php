@@ -7,6 +7,9 @@ use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\User;
+use App\Notifications\PeerLearning\MentoringSessionProposed;
+use App\Notifications\PeerLearning\LearnerRespondedToSession;
+use App\Notifications\PeerLearning\MentorCancelledConfirmedSession;
 use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
@@ -102,11 +105,22 @@ class MentoringBookingService
 
             $bookings = $this->repository->createBatch($bookingData);
 
-            // Load relations for response
-            return array_map(
+            // Load relations for response and notify each learner separately.
+            // The notification links to that learner's own booking.
+            $bookings = array_map(
                 fn (MentoringBooking $b) => $this->loadForResponse($b),
                 $bookings
             );
+
+            foreach ($bookings as $booking) {
+                $learner = $booking->peerLearningMatch?->peerLearningRequest?->learner;
+
+                if ($learner !== null) {
+                    $learner->notify(new MentoringSessionProposed($booking));
+                }
+            }
+
+            return $bookings;
         });
     }
 
@@ -193,7 +207,10 @@ class MentoringBookingService
             $booking->status = 'confirmed';
             $booking->save();
 
-            return $this->loadForResponse($booking);
+            return $this->notifyMentorOfLearnerResponse(
+                $this->loadForResponse($booking),
+                'confirmed'
+            );
         });
     }
 
@@ -230,7 +247,10 @@ class MentoringBookingService
             $booking->status = 'rejected';
             $booking->save();
 
-            return $this->loadForResponse($booking);
+            return $this->notifyMentorOfLearnerResponse(
+                $this->loadForResponse($booking),
+                'rejected'
+            );
         });
     }
 
@@ -306,6 +326,8 @@ class MentoringBookingService
                 );
             }
 
+            $wasConfirmed = $booking->status === 'confirmed';
+
             $booking->status = 'cancelled';
             $booking->save();
 
@@ -320,7 +342,19 @@ class MentoringBookingService
 
             $this->lifecycle->reconcileAfterMatchChange($request);
 
-            return $this->loadForResponse($booking);
+            $booking = $this->loadForResponse($booking);
+
+            if ($isLearner) {
+                $this->notifyMentorOfLearnerResponse($booking, 'cancelled');
+            } elseif ($isMentor && $wasConfirmed) {
+                $learner = $booking->peerLearningMatch?->peerLearningRequest?->learner;
+
+                if ($learner !== null) {
+                    $learner->notify(new MentorCancelledConfirmedSession($booking));
+                }
+            }
+
+            return $booking;
         });
     }
 
@@ -987,6 +1021,24 @@ class MentoringBookingService
             'mentorPost',
             'mentorProfile.user',
         ]);
+    }
+
+    /**
+     * Notify the mentor after a learner responds to a proposed session.
+     *
+     * @param  'confirmed'|'rejected'|'cancelled'  $response
+     */
+    private function notifyMentorOfLearnerResponse(
+        MentoringBooking $booking,
+        string $response
+    ): MentoringBooking {
+        $mentor = $booking->peerLearningMatch?->mentorProfile?->user;
+
+        if ($mentor !== null) {
+            $mentor->notify(new LearnerRespondedToSession($booking, $response));
+        }
+
+        return $booking;
     }
 
     private function assertLearnerOwnsBooking(MentoringBooking $booking, int $learnerUserId): void

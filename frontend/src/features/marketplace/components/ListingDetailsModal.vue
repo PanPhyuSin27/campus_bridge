@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
@@ -14,7 +13,7 @@ import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListing
 import ListingRequestForm from "./ListingRequestForm.vue";
 
 import { authApi } from "../../../modules/auth/api/authApi";
-import { getToken } from "../../../modules/auth/authToken";
+import { authSession } from "@/modules/auth/authToken";
 
 import { useMyRequests } from "../composables/useMarketplace";
 
@@ -80,9 +79,9 @@ const {
   data: currentUser,
   isLoading: isUserLoading,
 } = useQuery({
-  queryKey: ["auth", "me"],
+  queryKey: computed(() => ["auth", "me", authSession.value.version]),
   queryFn: authApi.me,
-  enabled: computed(() => !props.readOnly && !!getToken()),
+  enabled: computed(() => !props.readOnly && authSession.value.authenticated),
   retry: false,
 });
 

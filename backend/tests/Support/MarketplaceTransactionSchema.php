@@ -85,14 +85,7 @@ final class MarketplaceTransactionSchema
             $table->index(['requester_id', 'status'], 'idx_listing_requests_requester_status');
             $table->timestamps();
         });
-        Schema::create('notifications', function (Blueprint $table): void {
-            $table->uuid('id')->primary();
-            $table->string('type');
-            $table->morphs('notifiable');
-            $table->json('data');
-            $table->timestamp('read_at')->nullable();
-            $table->timestamp('created_at')->nullable()->useCurrent();
-        });
+        (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
     }
 
     public static function migrations(): array

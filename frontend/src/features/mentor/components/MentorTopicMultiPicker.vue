@@ -2,13 +2,16 @@
 import { computed, ref } from 'vue'
 import { Plus, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import type { CustomTopic } from '@/features/peer-learning/interfaces/customTopic.interface'
 import { useCreateCustomTopic } from '@/features/peer-learning/mutations/useCreateCustomTopic'
+import { useDeleteCustomTopic } from '@/features/peer-learning/mutations/useDeleteCustomTopic'
 import { useRecentCustomTopics } from '@/features/peer-learning/queries/useRecentCustomTopics'
 import { getPeerLearningApiErrorMessage } from '@/features/peer-learning/utils/apiErrorMessage'
 import { removeTopicId, toggleTopicId } from '../utils/topicSelection'
 
 type TopicOption = Pick<CustomTopic, 'id' | 'title' | 'subtitle'>
+  & Partial<Pick<CustomTopic, 'description' | 'is_mine'>>
 
 const props = withDefaults(
   defineProps<{
@@ -50,8 +53,17 @@ const {
   error: createTopicError,
   reset: resetCreateTopic,
 } = useCreateCustomTopic()
+const {
+  mutate: deleteTopic,
+  isPending: isDeletingTopic,
+  isError: isDeleteTopicError,
+  error: deleteTopicError,
+  reset: resetDeleteTopic,
+} = useDeleteCustomTopic()
 
 const normalizedSearch = computed(() => searchText.value.trim().toLocaleLowerCase())
+const deletingTopicId = ref<number | null>(null)
+const deleteTopicNotice = ref('')
 
 const knownTopics = computed(() => {
   const topics = new Map<number, TopicOption>()
@@ -62,6 +74,7 @@ const knownTopics = computed(() => {
       id: topic.id,
       title: topic.title,
       subtitle: topic.subtitle,
+      is_mine: topic.is_mine,
     })
   }
   for (const topic of Object.values(locallyCreatedTopics.value)) {
@@ -82,7 +95,14 @@ const selectedTopics = computed(() => {
 })
 
 const visibleTopics = computed(() => {
-  const topics = recentTopics.value ?? []
+  const topicsById = new Map<number, TopicOption>()
+
+  for (const topic of recentTopics.value ?? []) topicsById.set(topic.id, topic)
+  for (const topic of Object.values(locallyCreatedTopics.value)) {
+    topicsById.set(topic.id, topic)
+  }
+
+  const topics = [...topicsById.values()]
   if (!normalizedSearch.value) return topics
 
   return topics.filter((topic) => {
@@ -101,6 +121,9 @@ const recentTopicsErrorMessage = computed(() =>
 const createTopicErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(createTopicError.value, 'suggest this topic'),
 )
+const deleteTopicErrorMessage = computed(() =>
+  getPeerLearningApiErrorMessage(deleteTopicError.value, 'delete this topic'),
+)
 
 function isSelected(topicId: number): boolean {
   return props.modelValue.includes(topicId)
@@ -114,6 +137,36 @@ function toggleTopic(topic: TopicOption): void {
 function removeTopic(topicId: number): void {
   if (props.disabled) return
   emit('update:modelValue', removeTopicId(props.modelValue, topicId))
+}
+
+async function deleteCustomTopic(topic: TopicOption, event: MouseEvent): Promise<void> {
+  event.stopPropagation()
+  if (!topic.is_mine || props.disabled || isDeletingTopic.value) return
+
+  const confirmed = await requestConfirmation({
+    title: 'Delete custom topic?',
+    message: `Delete your custom topic "${topic.title}"?`,
+    confirmLabel: 'Delete topic',
+  })
+  if (!confirmed) return
+
+  resetDeleteTopic()
+  deleteTopicNotice.value = ''
+  deletingTopicId.value = topic.id
+
+  deleteTopic(topic.id, {
+    onSuccess: () => {
+      deleteTopicNotice.value = 'Your custom topic was deleted.'
+      locallyCreatedTopics.value = Object.fromEntries(
+        Object.entries(locallyCreatedTopics.value)
+          .filter(([id]) => Number(id) !== topic.id),
+      )
+      emit('update:modelValue', removeTopicId(props.modelValue, topic.id))
+    },
+    onSettled: () => {
+      deletingTopicId.value = null
+    },
+  })
 }
 
 function openSuggestForm(): void {
@@ -136,6 +189,7 @@ function suggestTopic(): void {
             id: topic.id,
             title: topic.title,
             subtitle: topic.subtitle,
+            is_mine: true,
           },
         }
         if (!isSelected(topic.id)) {
@@ -168,18 +222,41 @@ function suggestTopic(): void {
     />
 
     <div v-if="visibleTopics.length" class="topic-chip-list" aria-label="Recent topics">
-      <button
+      <div
         v-for="topic in visibleTopics"
         :key="topic.id"
-        class="topic-chip"
-        :class="{ 'topic-chip--selected': isSelected(topic.id) }"
-        type="button"
-        :aria-pressed="isSelected(topic.id)"
-        :disabled="props.disabled"
-        @click="toggleTopic(topic)"
+        class="topic-chip-group"
+        :class="{
+          'topic-chip-group--owned': topic.is_mine,
+          'topic-chip-group--selected': isSelected(topic.id),
+        }"
       >
-        {{ topic.title }}
-      </button>
+        <button
+          class="topic-chip"
+          :class="{
+            'topic-chip--selected': isSelected(topic.id),
+            'topic-chip--mine': topic.is_mine,
+            'topic-chip--pending': deletingTopicId === topic.id,
+          }"
+          type="button"
+          :aria-pressed="isSelected(topic.id)"
+          :disabled="props.disabled || deletingTopicId === topic.id"
+          @click="toggleTopic(topic)"
+        >
+          {{ topic.title }}
+        </button>
+        <button
+          v-if="topic.is_mine"
+          class="topic-chip-remove"
+          type="button"
+          :aria-label="`Delete your topic ${topic.title}`"
+          :title="`Delete ${topic.title}`"
+          :disabled="props.disabled || isDeletingTopic"
+          @click="deleteCustomTopic(topic, $event)"
+        >
+          <X :size="13" aria-hidden="true" />
+        </button>
+      </div>
     </div>
     <p v-else-if="isTopicsPending" class="field-hint" role="status">
       Loading the five newest shared topics...
@@ -188,6 +265,13 @@ function suggestTopic(): void {
       {{ recentTopicsErrorMessage }}
     </p>
     <p v-else class="field-hint">No matching recent topics. You can suggest a new one.</p>
+
+    <p v-if="deleteTopicNotice" class="field-message field-message--success" role="status">
+      {{ deleteTopicNotice }}
+    </p>
+    <p v-if="isDeleteTopicError" class="field-message field-message--error" role="alert">
+      {{ deleteTopicErrorMessage }}
+    </p>
 
     <div class="selected-topics">
       <span class="field-label">Your Selected Topics</span>
@@ -286,6 +370,10 @@ function suggestTopic(): void {
   color: var(--danger);
 }
 
+.field-message--success {
+  color: var(--success);
+}
+
 .field-control {
   width: 100%;
   min-width: 0;
@@ -319,15 +407,29 @@ function suggestTopic(): void {
   gap: 9px;
 }
 
+.topic-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .topic-chip {
+  display: inline-flex;
+  align-items: center;
   min-height: 42px;
-  padding: 8px 15px;
+  padding: 8px 14px;
   border: 1px solid #ded6fa;
   border-radius: 12px;
   background: #fff;
   color: #51447b;
   font: inherit;
   cursor: pointer;
+}
+
+.topic-chip--mine:not(.topic-chip--selected) {
+  border-color: #ded6fa;
+  background: #f1ddf8;
+  color: #5727ce;
 }
 
 .topic-chip:hover:not(:disabled) {
@@ -339,6 +441,76 @@ function suggestTopic(): void {
   border-color: #6d35df;
   background: #6d35df;
   color: #fff;
+}
+
+.topic-chip-group--owned {
+  min-height: 42px;
+  gap: 4px;
+  padding: 0 7px 0 0;
+  border: 1px solid #ded6fa;
+  border-radius: 12px;
+  background: #f1ddf8;
+  color: #5727ce;
+}
+
+.topic-chip-group--owned:hover:not(:has(.topic-chip:disabled)) {
+  border-color: #8c5bea;
+  background: #f8f4ff;
+}
+
+.topic-chip-group--owned .topic-chip {
+  min-height: 40px;
+  padding: 8px 6px 8px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+}
+
+.topic-chip-group--owned .topic-chip--selected {
+  border: 0;
+  background: transparent;
+  color: #fff;
+}
+
+.topic-chip-group--owned.topic-chip-group--selected {
+  border-color: #6d35df;
+  background: #6d35df;
+  color: #fff;
+}
+
+.topic-chip-remove {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  transition: background 0.2s;
+  cursor: pointer;
+}
+
+.topic-chip-remove:hover:not(:disabled) {
+  background: rgba(87, 39, 206, 0.12);
+  color: #c22d48;
+}
+
+.topic-chip-remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.topic-chip-remove:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid #6c2dea;
+  outline-offset: 2px;
+}
+
+.topic-chip--pending {
+  opacity: 0.5;
 }
 
 .topic-chip:disabled {

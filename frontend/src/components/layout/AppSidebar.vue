@@ -34,6 +34,7 @@ import {
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
+import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
 
 // ==========================================
 // PROPS
@@ -56,7 +57,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   navigate: []
-  openNotifications: []
 }>()
 
 // ==========================================
@@ -65,6 +65,15 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const unreadNotificationQuery = useUnreadNotificationCount()
+
+function notificationBadge(): string | undefined {
+  const count = unreadNotificationQuery.data.value ?? 0
+
+  if (count <= 0) return undefined
+
+  return count > 99 ? '99+' : String(count)
+}
 
 // ==========================================
 // ROUTE VALIDATION
@@ -110,11 +119,6 @@ function handleNavigation() {
   emit('navigate')
 }
 
-function openNotifications() {
-  emit('openNotifications')
-  handleNavigation()
-}
-
 // ==========================================
 // NAVIGATION TYPES
 // ==========================================
@@ -124,7 +128,6 @@ type NavigationItem = {
   label: string
   routeName?: string
   badge?: string
-  notifications?: boolean
 }
 
 type NavigationGroup = {
@@ -148,7 +151,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Bell,
         label: 'Notifications',
-        notifications: true,
+        routeName: 'notifications',
       },
     ],
   },
@@ -217,17 +220,17 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: GraduationCap,
-        label: 'Become / Manage Mentor',
+        label: 'Mentor Space',
         routeName: 'mentor-center',
       },
       {
         icon: FileText,
-        label: 'My Learning Requests',
+        label: 'My Learning Needs',
         routeName: 'peer-learning-requests',
       },
       {
         icon: Sparkles,
-        label: 'Matched Mentors',
+        label: 'Learning Requests',
         routeName: 'matched-mentors',
       },
       {
@@ -240,10 +243,6 @@ const studentGroups: NavigationGroup[] = [
   {
     label: 'MY ACCOUNT',
     items: [
-      {
-        icon: Flag,
-        label: 'My Reports',
-      },
       {
         icon: UserRound,
         label: 'My Profile',
@@ -264,6 +263,11 @@ const adminGroup: NavigationGroup = {
       icon: LayoutDashboard,
       label: 'Admin Dashboard',
       routeName: 'admin-dashboard',
+    },
+    {
+      icon: Bell,
+      label: 'Notifications',
+      routeName: 'admin-notifications',
     },
     {
       icon: Users,
@@ -373,23 +377,12 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </RouterLink>
-
-            <button
-              v-else-if="item.notifications"
-              type="button"
-              class="side-nav sidebar-notifications"
-              aria-haspopup="dialog"
-              @click="openNotifications"
-            >
-              <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
-              <span class="nav-text">{{ item.label }}</span>
-            </button>
 
             <!-- STATIC NAVIGATION ITEM -->
             <span
@@ -409,10 +402,10 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </span>
           </template>
@@ -577,11 +570,6 @@ const dashboardRouteName = computed(() =>
   justify-content: center;
 
   width: 24px;
-}
-
-.sidebar-notifications {
-  font: inherit;
-  cursor: pointer;
 }
 
 .nav-text {

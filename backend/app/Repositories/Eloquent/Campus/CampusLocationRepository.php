@@ -6,7 +6,7 @@ use App\Models\CampusLocation;
 use Illuminate\Database\Eloquent\Collection;
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
 
-class EloquentCampusLocationRepository implements CampusLocationRepositoryInterface
+class CampusLocationRepository implements CampusLocationRepositoryInterface
 {
     public function all(): Collection
     {

@@ -71,6 +71,12 @@ rehearsal. The approved local cutover preserved 274 existing business rows
 and recorded the two new migrations. Keep individual backup and audit records
 with the verified development database rather than in the repository.
 
+### Outstanding security review
+
+The incoming student provisioning code uses a hard-coded default password.
+Its credential handling and first-login flow require security review before
+deployment.
+
 ### Recovery after partial MySQL DDL or rollout failure
 
 Disable matched creation and stop Marketplace writers while assessing the
@@ -255,12 +261,11 @@ IDs derive from transaction, revision, event, and recipient. A failed transition
 rolls back notifications with its other writes. Notification payloads exclude
 private messages and contact details.
 
-`GET /transaction-notifications` returns the latest 12 Marketplace transaction
-events for the authenticated active student. Events contain a notification ID,
-transaction ID, intent, event name and creation time. The navigation bell links
-to `/my-requests?transaction={id}`. The page reads the authorized transaction
-again, including for terminal history. A missing or concealed transaction shows
-an unavailable state.
+The shared notifications inbox shows Marketplace events alongside Peer Learning
+notifications. Reading an event updates the same account-specific unread count.
+Marketplace events link to `/my-requests?transaction={id}`, where Laravel checks
+participant access again. The compatibility feed at
+`GET /transaction-notifications` still reads the same stored events.
 
 The Vue client uses the recommendation response's
 `meta.matched_creation_enabled` for Request Item and Offer Item. History and

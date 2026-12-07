@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Heart, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
@@ -7,46 +7,51 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import { authSession } from "@/modules/auth/authToken";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
 import type { MarketplaceListing } from "../types/marketplace";
 
-const { data, isLoading, isError, refetch } = useSavedListings();
 const selectedListing = ref<MarketplaceListing | null>(null);
 const isDetailsModalOpen = ref(false);
 const searchQuery = ref("");
 const selectedCategory = ref("");
 const selectedType = ref("");
 
+watch(authSession, () => {
+  selectedListing.value = null;
+  isDetailsModalOpen.value = false;
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+}, { flush: "sync" });
+
+const filters = computed(() => ({
+  search: searchQuery.value.trim() || undefined,
+  category_id: selectedCategory.value || undefined,
+  listing_type: selectedType.value || undefined,
+}));
+
+const { data, isLoading, isError, refetch } = useSavedListings(true, filters);
+
 const savedListings = computed(() => data.value?.data ?? []);
+
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
 
   for (const listing of savedListings.value) {
-    if (listing.category) uniqueCategories.set(listing.category.id, listing.category.name);
+    if (listing.category) {
+      uniqueCategories.set(listing.category.id, listing.category.name);
+    }
   }
 
   return [...uniqueCategories].map(([id, name]) => ({ id, name }));
 });
+
 const hasActiveFilters = computed(() =>
   Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
 );
-const filteredListings = computed(() => {
-  const keyword = searchQuery.value.trim().toLowerCase();
-
-  return savedListings.value.filter((listing) => {
-    const matchesSearch = !keyword ||
-      listing.title.toLowerCase().includes(keyword) ||
-      (listing.description ?? "").toLowerCase().includes(keyword) ||
-      (listing.user?.name ?? "").toLowerCase().includes(keyword);
-    const matchesCategory = !selectedCategory.value ||
-      String(listing.category?.id ?? "") === selectedCategory.value;
-    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
-
-    return matchesSearch && matchesCategory && matchesType;
-  });
-});
 
 function clearFilters() {
   searchQuery.value = "";
@@ -72,8 +77,8 @@ function openListingDetails(listing: MarketplaceListing) {
     <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse saved listings">
       <div class="wishlist-toolbar" role="search" aria-label="Search and filter saved listings">
         <span class="saved-count">
-          <strong>{{ filteredListings.length }}</strong>
-          {{ filteredListings.length === 1 ? "saved item" : "saved items" }}
+          <strong>{{ savedListings.length }}</strong>
+          {{ savedListings.length === 1 ? "saved item" : "saved items" }}
         </span>
 
         <label class="wishlist-search">
@@ -88,11 +93,16 @@ function openListingDetails(listing: MarketplaceListing) {
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                <option
+                  v-for="category in categories"
+                  :key="category.id"
+                  :value="String(category.id)"
+                >
                   {{ category.name }}
                 </option>
               </select>
             </label>
+
             <label>
               <span class="sr-only">Listing type</span>
               <select v-model="selectedType">
@@ -102,7 +112,14 @@ function openListingDetails(listing: MarketplaceListing) {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+
+            <BaseButton
+              v-if="hasActiveFilters"
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearFilters"
+            >
               Clear Filters
             </BaseButton>
           </div>
@@ -133,7 +150,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!savedListings.length"
+        v-else-if="!savedListings.length && !hasActiveFilters"
         title="Your wishlist is empty"
         description="Save listings from Browse Marketplace and they’ll be collected here."
       >
@@ -146,7 +163,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length"
+        v-else-if="!savedListings.length"
         title="No saved listings found"
         description="Try changing your search or filters, or clear them to see your saved listings."
       >
@@ -160,7 +177,7 @@ function openListingDetails(listing: MarketplaceListing) {
 
       <div v-else class="wishlist-grid">
         <ListingCard
-          v-for="listing in filteredListings"
+          v-for="listing in savedListings"
           :key="listing.id"
           :listing="listing"
           @view-details="openListingDetails"

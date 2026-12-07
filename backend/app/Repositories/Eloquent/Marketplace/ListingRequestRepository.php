@@ -34,7 +34,8 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
 
     public function getMyRequests(
         int $requesterId,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection {
         return ListingRequest::query()->browse()
             ->with([
@@ -46,13 +47,26 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
             ])
             ->where('requester_id', $requesterId)
             ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($search !== null && $search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('id', $search)
+                        ->orWhere('message', 'like', "%{$search}%")
+                        ->orWhere('seller_message', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('listing', function ($listingQuery) use ($search) {
+                            $listingQuery->where('title', 'like', "%{$search}%")
+                                ->orWhere('listing_type', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->latest()
             ->get();
     }
 
     public function getListingRequests(
         int $listingId,
-        ?string $status = null
+        ?string $status = null,
+        ?string $search = null
     ): Collection {
         return ListingRequest::query()->browse()
             ->with([
@@ -64,6 +78,19 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
             ])
             ->where('listing_id', $listingId)
             ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($search !== null && $search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->where('id', $search)
+                        ->orWhere('message', 'like', "%{$search}%")
+                        ->orWhere('seller_message', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('requester', function ($requesterQuery) use ($search) {
+                            $requesterQuery
+                                ->where('name', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->latest()
             ->get();
     }

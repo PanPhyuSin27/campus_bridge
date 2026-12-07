@@ -19,8 +19,17 @@ export function transactionStatusLabel(transaction: MarketplaceTransaction): str
   return transaction.status[0]!.toUpperCase() + transaction.status.slice(1)
 }
 
+export function parseCampusMeeting(localDateTime: string): Date {
+  return new Date(`${localDateTime}+06:30`)
+}
+
+export function currentCampusDate(): string {
+  return new Date(Date.now() + (6 * 60 + 30) * 60_000).toISOString().slice(0, 10)
+}
+
 export function formatTransactionDate(date: string): string {
   return new Date(date).toLocaleString('en-GB', {
+    timeZone: 'Asia/Yangon',
     day: '2-digit', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: true,
   })

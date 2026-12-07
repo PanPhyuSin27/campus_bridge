@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { currentCampusDate, formatTransactionDate, parseCampusMeeting } from "../utils/marketplaceTransactionMessages";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, Inbox } from "@lucide/vue";
 import { RouterLink, useRoute } from "vue-router";
@@ -75,7 +77,7 @@ watch(authSession, () => {
   sellerMessage.value = "";
 }, { flush: "sync" });
 
-const today = new Date().toLocaleDateString("en-CA");
+const today = currentCampusDate();
 
 const isSubmitting = computed(
   () =>
@@ -94,13 +96,7 @@ function formatDate(date: string | null | undefined): string {
     return "—";
   }
 
-  return parsedDate.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatTransactionDate(date);
 }
 
 function statusClass(status: string): string {
@@ -141,17 +137,21 @@ function closeScheduleModal() {
   selectedRequest.value = null;
 }
 
-function rejectRequest(request: ListingRequest) {
-  const confirmed = window.confirm(
-    `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
-  );
+async function rejectRequest(request: ListingRequest) {
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Marketplace request",
+    message: "Reject this request?",
+    confirmLabel: "Reject request",
+  });
 
-  if (!confirmed) return;
+  if (!confirmed || session !== authSession.value.version) return;
 
   statusMutation.mutate(
     {
       requestId: request.id,
       status: "rejected",
+      seller_message: "The seller declined this request.",
       expected_state_version: request.state_version,
     },
     {
@@ -193,7 +193,7 @@ function submitSchedule() {
     return;
   }
 
-  const meetingAt = new Date(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
+  const meetingAt = parseCampusMeeting(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
 
   const payload: AcceptListingRequestPayload = {
     expected_state_version: request.state_version,
@@ -225,12 +225,15 @@ function submitSchedule() {
 }
 
 // Release schedule
-function releaseSchedule(request: ListingRequest) {
-  const confirmed = window.confirm(
-    "Are you sure the meeting was unsuccessful and you want to release this schedule?",
-  );
+async function releaseSchedule(request: ListingRequest) {
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Marketplace request",
+    message: "Release the reservation and make the listing available again?",
+    confirmLabel: "Release schedule",
+  });
 
-  if (!confirmed) return;
+  if (!confirmed || session !== authSession.value.version) return;
 
   releaseMutation.mutate(request, {
     onSuccess: () => {
@@ -244,17 +247,20 @@ function releaseSchedule(request: ListingRequest) {
 }
 
 // Complete listing
-function markAsDone(request: ListingRequest) {
+async function markAsDone(request: ListingRequest) {
   if (!request.meeting_at || new Date(request.meeting_at).getTime() > Date.now()) {
     toast.error("Mark the listing done at or after the scheduled meeting time.");
     return;
   }
 
-  const confirmed = window.confirm(
-    "Confirm that the transaction is completed and this item has been sold?",
-  );
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Marketplace request",
+    message: "Record that the handover is complete?",
+    confirmLabel: "Record completion",
+  });
 
-  if (!confirmed) return;
+  if (!confirmed || session !== authSession.value.version) return;
 
   completeMutation.mutate(request, {
     onSuccess: () => {
@@ -648,7 +654,7 @@ function markAsDone(request: ListingRequest) {
           <!-- MEETING TIME -->
           <div class="form-group">
             <label for="meeting-time">
-              Meeting Time *
+              Meeting Time (Yangon time) *
             </label>
 
             <input

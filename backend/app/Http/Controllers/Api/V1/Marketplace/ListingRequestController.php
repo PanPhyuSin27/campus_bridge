@@ -30,12 +30,12 @@ class ListingRequestController extends Controller
 
     public function myRequests(IndexListingRequestsRequest $request): AnonymousResourceCollection
     {
-        return ListingRequestResource::collection($this->service->getMyRequests($request->user(), $request->validated('status')));
+        return ListingRequestResource::collection($this->service->getMyRequests($request->user(), $request->validated('status'), $request->validated('search')));
     }
 
     public function index(IndexListingRequestsRequest $request, MarketplaceListing $listing): AnonymousResourceCollection
     {
-        return ListingRequestResource::collection($this->service->getListingRequests($request->user(), $listing, $request->validated('status')));
+        return ListingRequestResource::collection($this->service->getListingRequests($request->user(), $listing, $request->validated('status'), $request->validated('search')));
     }
 
     public function accept(AcceptListingRequestRequest $request, ListingRequest $listingRequest): ListingRequestResource
@@ -51,7 +51,7 @@ class ListingRequestController extends Controller
             throw ValidationException::withMessages(['status' => 'Use the schedule form to accept a request.']);
         }
 
-        return new ListingRequestResource($this->service->act($request->user(), $listingRequest, 'reject', $this->revision($request)));
+        return new ListingRequestResource($this->service->act($request->user(), $listingRequest, 'reject', $request->validated() + $this->revision($request)));
     }
 
     public function cancel(Request $request, ListingRequest $listingRequest): JsonResponse

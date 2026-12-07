@@ -56,6 +56,7 @@ export interface MatchedCreatePayload {
 
 export interface TransactionFilters {
   box: TransactionBox
+  search?: string
   status?: TransactionStatus
   intent?: TransactionIntent
 }
@@ -71,11 +72,3 @@ export type TransactionActionPayload = { expected_state_version: number } &
     source_terms_version: number
     target_terms_version: number
   })
-
-export interface TransactionNotification {
-  id: string
-  transaction_id: number
-  intent: TransactionIntent
-  event: string
-  created_at: string | null
-}

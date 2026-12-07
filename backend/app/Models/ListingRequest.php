@@ -48,6 +48,7 @@ class ListingRequest extends Model
         ];
     }
 
+    /** Target listing associated with this request. */
     public function listing(): BelongsTo
     {
         return $this->belongsTo(
@@ -56,6 +57,7 @@ class ListingRequest extends Model
         );
     }
 
+    /** Account that initiated the request or offer. */
     public function requester(): BelongsTo
     {
         return $this->belongsTo(
@@ -96,6 +98,7 @@ class ListingRequest extends Model
         return $this->intent === self::MATCHED_OFFER ? (int) $this->requester_id : (int) $this->listing->user_id;
     }
 
+    /** Campus meeting location. */
     public function campusLocation(): BelongsTo
     {
         return $this->belongsTo(

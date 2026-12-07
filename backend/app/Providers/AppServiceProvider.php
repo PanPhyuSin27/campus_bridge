@@ -54,6 +54,7 @@ use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
 use App\Repositories\Contracts\Mentor\MentorRecommendationRepositoryInterface;
+use App\Repositories\Contracts\Notification\NotificationRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
@@ -67,14 +68,15 @@ use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
 use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\YearLevelRepository;
-use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
+use App\Repositories\Eloquent\Campus\CampusLocationRepository;
 use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
+use App\Repositories\Eloquent\Marketplace\MarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\MarketplaceListingRepository;
 use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
 use App\Repositories\Eloquent\Mentor\MentorPostRepository;
 use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
 use App\Repositories\Eloquent\Mentor\MentorRecommendationRepository;
+use App\Repositories\Eloquent\Notification\NotificationRepository;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
 use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
@@ -130,12 +132,12 @@ class AppServiceProvider extends ServiceProvider
         // Marketplace Repositories
         $this->app->bind(
             MarketplaceListingRepositoryInterface::class,
-            EloquentMarketplaceListingRepository::class
+            MarketplaceListingRepository::class
         );
 
         $this->app->bind(
             MarketplaceCategoryRepositoryInterface::class,
-            EloquentMarketplaceCategoryRepository::class
+            MarketplaceCategoryRepository::class
         );
 
         $this->app->bind(
@@ -146,7 +148,7 @@ class AppServiceProvider extends ServiceProvider
         // Campus Location Repository
         $this->app->bind(
             CampusLocationRepositoryInterface::class,
-            EloquentCampusLocationRepository::class
+            CampusLocationRepository::class
         );
 
         // Peer Learning Repositories
@@ -196,10 +198,13 @@ class AppServiceProvider extends ServiceProvider
             MentorRecommendationRepository::class
         );
 
-        // Matching strategies. Registered explicitly so the Marketplace engine
-        // shares the same container conventions as every other service. The
-        // existing Mentor strategy is untouched.
         $this->app->singleton(MarketplaceMatchingStrategy::class);
+
+        // Notification Repository
+        $this->app->bind(
+            NotificationRepositoryInterface::class,
+            NotificationRepository::class
+        );
     }
 
     /**

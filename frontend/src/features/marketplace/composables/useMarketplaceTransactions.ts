@@ -2,12 +2,12 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey 
 import { computed } from 'vue'
 import axios from 'axios'
 import { authSession } from '@/modules/auth/authToken'
+import { notificationQueryKeys } from '@/features/notifications/queries/notificationQueryKeys'
 import { marketplaceTransactionsApi } from '../api/marketplaceTransactionsApi'
 import { marketplaceKeys } from './useMarketplace'
 import type { MatchedCreatePayload, TransactionAction, TransactionActionPayload, TransactionFilters } from '../types/marketplaceTransactions'
 
 const transactionsKey = marketplaceKeys.transactions()
-const notificationsKey = marketplaceKeys.transactionNotifications()
 
 function retryRead(failures: number, error: unknown) {
   const status = axios.isAxiosError(error) ? error.response?.status : undefined
@@ -36,21 +36,12 @@ export function useTransactionDetail(id: () => number | null) {
   })
 }
 
-export function useTransactionNotifications(enabled: () => boolean) {
-  return useQuery({
-    queryKey: computed(() => [...notificationsKey, authSession.value.version] as const),
-    queryFn: ({ signal }) => marketplaceTransactionsApi.notifications(signal),
-    enabled: computed(() => authSession.value.authenticated && enabled()),
-    retry: retryRead,
-  })
-}
-
 export function useRefreshMarketplaceTransactions() {
   const client = useQueryClient()
   return (ids: readonly (number | undefined)[]) => {
     const keys: QueryKey[] = [
       marketplaceKeys.matches(), marketplaceKeys.listings(), marketplaceKeys.myListings(),
-      marketplaceKeys.myRequests(), transactionsKey, notificationsKey,
+      marketplaceKeys.myRequests(), transactionsKey, notificationQueryKeys.all,
     ]
     for (const id of new Set(ids)) {
       if (id !== undefined) keys.push(marketplaceKeys.listing(id), marketplaceKeys.listingRequests(id))

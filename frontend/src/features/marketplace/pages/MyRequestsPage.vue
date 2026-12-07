@@ -40,7 +40,7 @@ const actionError = ref('')
 const saving = ref(false)
 
 const history = useTransactionHistory(() => ({
-  box: box.value, status: status.value || undefined, intent: intent.value || undefined,
+  box: box.value, status: status.value || undefined, intent: intent.value || undefined, search: search.value.trim() || undefined,
 }))
 const detail = useTransactionDetail(() => linkedId.value)
 const refresh = useRefreshMarketplaceTransactions()
@@ -59,13 +59,6 @@ const requests = computed(() => {
     seen.add(transaction.id)
     return true
   })
-})
-const filtered = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase()
-  return requests.value.filter((item) => [
-    item.id, item.source_listing?.title, item.target_listing.title,
-    item.initiator.name, item.recipient.name, item.message,
-  ].some((value) => String(value ?? '').toLocaleLowerCase().includes(term)))
 })
 
 const labels: Record<TransactionAction, string> = {
@@ -217,13 +210,13 @@ watch(authSession, () => {
     <template v-else>
       <p v-if="history.isRefetchError.value" role="alert" class="history-error">The history refresh failed. Open a transaction to check its current status.</p>
       <BaseEmptyState
-        v-if="!filtered.length"
-        :title="search ? 'No results in loaded requests' : `No ${box} transactions`"
-        :description="search ? 'Try a different search or load more requests.' : status || intent ? 'Change the type or status to see more.' : 'New requests and offers will appear here.'"
+        v-if="!requests.length"
+        :title="search ? 'No matching requests' : `No ${box} transactions`"
+        :description="search ? 'Try a different search.' : status || intent ? 'Change the type or status to see more.' : 'New requests and offers will appear here.'"
       >
         <template #icon><ClipboardList :size="24" aria-hidden="true" /></template>
       </BaseEmptyState>
-      <BaseCard v-for="transaction in filtered" :key="transaction.id" as="article" padded class="transaction-card">
+      <BaseCard v-for="transaction in requests" :key="transaction.id" as="article" padded class="transaction-card">
         <header class="transaction-header">
           <div>
             <h2>{{ transactionIntentLabels[transaction.intent] }} #{{ transaction.id }}</h2>

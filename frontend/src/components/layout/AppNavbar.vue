@@ -1,16 +1,10 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { Bell, GraduationCap, Menu } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { GraduationCap, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
-import BaseModal from '../ui/BaseModal.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
-import { authSession } from '@/modules/auth/authToken'
-import { useTransactionNotifications } from '@/features/marketplace/composables/useMarketplaceTransactions'
-import {
-  formatTransactionDate, transactionIntentLabels,
-} from '@/features/marketplace/utils/marketplaceTransactionMessages'
+import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
 
 withDefaults(
   defineProps<{
@@ -27,34 +21,14 @@ defineEmits<{
 }>()
 
 const currentUser = ref<AuthUser | null>(null)
-const inboxOpen = defineModel<boolean>('inboxOpen', { required: true })
-const inbox = useTransactionNotifications(() => inboxOpen.value)
 
-watch(authSession, async (session, _, onCleanup) => {
-  inboxOpen.value = false
-  currentUser.value = null
-  if (!session.authenticated) return
-  let superseded = false
-  onCleanup(() => { superseded = true })
+onMounted(async () => {
   try {
-    const user = await authApi.me()
-    if (!superseded) currentUser.value = user
+    currentUser.value = await authApi.me()
   } catch {
-    if (!superseded) currentUser.value = null
+    currentUser.value = null
   }
-}, { immediate: true, flush: 'sync' })
-
-const eventLabels: Record<string, string> = {
-  request_created: 'New matched request',
-  offer_created: 'New offer',
-  buyer_confirmed: 'Buyer confirmed the listing terms',
-  scheduled: 'Meeting scheduled',
-  completed: 'Completion recorded',
-  listing_changed: 'Listing terms changed',
-  rejected: 'Transaction declined or closed',
-  cancelled: 'Transaction cancelled',
-  schedule_released: 'Reservation released',
-}
+})
 </script>
 
 <template>
@@ -78,13 +52,7 @@ const eventLabels: Record<string, string> = {
     </div>
 
     <div class="userbar">
-      <button
-        v-if="currentUser?.role === 'student'"
-        class="bell" type="button" title="Open notifications" aria-label="Open notifications"
-        :aria-expanded="inboxOpen" aria-haspopup="dialog" @click="inboxOpen = true"
-      >
-        <Bell :size="21" aria-hidden="true" />
-      </button>
+      <NotificationBell />
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
@@ -92,26 +60,6 @@ const eventLabels: Record<string, string> = {
       />
     </div>
   </header>
-  <BaseModal v-if="inboxOpen" :model-value="true" title="Marketplace notifications" manage-focus @close="inboxOpen = false">
-    <p v-if="inbox.isPending.value" role="status">Loading notifications…</p>
-    <div v-else-if="inbox.isError.value" role="alert">
-      Couldn’t load notifications.
-      <BaseButton variant="outline" size="sm" @click="inbox.refetch()">Retry</BaseButton>
-    </div>
-    <p v-else-if="!inbox.data.value?.length">No Marketplace notifications yet.</p>
-    <ul v-else class="inbox-list">
-      <li v-for="entry in inbox.data.value" :key="entry.id">
-        <RouterLink
-          :to="{ name: 'my-requests', query: { transaction: String(entry.transaction_id) } }"
-          @click="inboxOpen = false"
-        >
-          <strong>{{ eventLabels[entry.event] ?? 'Transaction updated' }}</strong>
-          <span>{{ transactionIntentLabels[entry.intent] }} #{{ entry.transaction_id }}</span>
-          <time v-if="entry.created_at" :datetime="entry.created_at">{{ formatTransactionDate(entry.created_at) }}</time>
-        </RouterLink>
-      </li>
-    </ul>
-  </BaseModal>
 </template>
 
 <style scoped>
@@ -164,45 +112,6 @@ const eventLabels: Record<string, string> = {
   gap: 13px;
   margin-left: auto;
   white-space: nowrap;
-}
-
-.bell {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--notification-radius);
-  background: #f3efff;
-  font-size: 21px;
-}
-
-.inbox-list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.inbox-list a {
-  display: grid;
-  gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.inbox-list a:hover { background: #fbf9ff; }
-.inbox-list a :is(span, time) { color: var(--muted); font-size: 12px; }
-.bell:focus-visible, .inbox-list a:focus-visible {
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {

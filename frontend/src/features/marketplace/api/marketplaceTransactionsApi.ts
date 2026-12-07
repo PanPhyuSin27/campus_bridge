@@ -5,7 +5,6 @@ import type {
   TransactionAction,
   TransactionActionPayload,
   TransactionFilters,
-  TransactionNotification,
   TransactionPage,
 } from '../types/marketplaceTransactions'
 
@@ -37,8 +36,7 @@ export const marketplaceTransactionsApi = {
     return data.data
   },
 
-  async notifications(signal: AbortSignal) {
-    const { data } = await http.get<{ data: TransactionNotification[] }>('/marketplace/transaction-notifications', { signal })
-    return data.data
+  async withdraw(listingId: number) {
+    return http.patch(`/marketplace/listings/${listingId}/withdraw`)
   },
 }

@@ -3,6 +3,19 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
+import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
+import { useConfirmationDialog } from '../composables/useConfirmationDialog'
+
+const {
+  isOpen: confirmationOpen,
+  title: confirmationTitle,
+  message: confirmationMessage,
+  confirmLabel: confirmationConfirmLabel,
+  cancelLabel: confirmationCancelLabel,
+  confirmVariant: confirmationConfirmVariant,
+  accept: acceptConfirmation,
+  cancel: cancelConfirmation,
+} = useConfirmationDialog()
 
 const route = useRoute()
 const mobileBreakpoint = '(max-width: 760px)'
@@ -26,7 +39,6 @@ withDefaults(
 )
 
 const sidebarOpen = ref(false)
-const inboxOpen = ref(false)
 const isMobile = ref(false)
 let mobileMediaQuery: MediaQueryList | undefined
 
@@ -55,11 +67,9 @@ onBeforeUnmount(() => {
     :inert="sidebarInert"
     :aria-hidden="sidebarInert"
     @navigate="sidebarOpen = false"
-    @open-notifications="inboxOpen = true"
   />
   <div class="shell">
     <AppNavbar
-      v-model:inbox-open="inboxOpen"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
       @toggle-sidebar="sidebarOpen = !sidebarOpen"
@@ -68,4 +78,14 @@ onBeforeUnmount(() => {
       <RouterView />
     </main>
   </div>
+  <ConfirmDialog
+    :open="confirmationOpen"
+    :title="confirmationTitle"
+    :message="confirmationMessage"
+    :confirm-label="confirmationConfirmLabel"
+    :cancel-label="confirmationCancelLabel"
+    :confirm-variant="confirmationConfirmVariant"
+    @confirm="acceptConfirmation"
+    @cancel="cancelConfirmation"
+  />
 </template>

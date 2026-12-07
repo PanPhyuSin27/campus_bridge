@@ -28,6 +28,7 @@ class MentoringBookingTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-11-27 09:00:00', 'Asia/Yangon'));
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-27 09:00:00', 'Asia/Yangon'));
         $this->createTestSchema();
+        (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
         $this->subjectOfferingId = $this->createSubjectOffering('Mathematics');
     }
 
