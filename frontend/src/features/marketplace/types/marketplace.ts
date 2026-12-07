@@ -1,3 +1,5 @@
+import type { MarketplaceTransaction } from "./marketplaceTransactions";
+
 export interface MarketplaceUser {
   id: number;
   name: string;
@@ -88,6 +90,16 @@ export interface ListingRequestsResponse {
   meta?: PaginationMeta;
 }
 
+export type MarketplaceRequestHistoryRow =
+  | (ListingRequest & { intent: "browse_request" })
+  | (MarketplaceTransaction & { intent: "matched_request" });
+
+export interface MarketplaceRequestHistoryFilters {
+  status?: ListingRequestStatus | "";
+  search?: string;
+  requestId?: number | null;
+}
+
 export interface ListingRequestForm {
   message?: string;
 }
@@ -104,12 +116,12 @@ export interface ListingReservationRevision extends ListingRequestRevision {
   listing_request_id: number;
 }
 
-export interface UpdateListingRequestStatusPayload extends ListingRequestRevision {
+export interface UpdateListingRequestStatusPayload {
   status: "rejected";
   seller_message?: string;
 }
 
-export interface AcceptListingRequestPayload extends ListingRequestRevision {
+export interface AcceptListingRequestPayload {
   seller_phone: string;
   campus_location_id: number;
   seller_message: string;
@@ -124,6 +136,7 @@ export interface ScheduleDetails {
 }
 
 export interface MarketplaceListing {
+  has_legacy_requests?: boolean;
   id: number;
   title: string;
   description: string;

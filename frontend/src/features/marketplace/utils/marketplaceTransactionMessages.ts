@@ -7,6 +7,12 @@ export const transactionIntentLabels: Record<TransactionIntent, string> = {
   matched_offer: 'Offer',
 }
 
+export function requestLinkId(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) ? id : null
+}
+
 export function transactionStatusLabel(transaction: MarketplaceTransaction): string {
   if (transaction.status === 'pending') {
     if (transaction.intent === 'browse_request' && transaction.target_listing.status === 'reserved') {
@@ -51,7 +57,7 @@ const conflictMessages: Record<string, string> = {
   precondition_required: 'The transaction needs to be refreshed before you can act.',
 }
 
-export function transactionError(error: unknown, creating = false) {
+export function transactionError(error: unknown, creating = false, history = 'Item Requests') {
   const response = axios.isAxiosError<{ code?: string; message?: string; errors?: Record<string, string[]> }>(error)
     ? error.response
     : undefined
@@ -62,7 +68,7 @@ export function transactionError(error: unknown, creating = false) {
     return {
       uncertain, refresh: !creating,
       text: creating
-        ? 'The submission outcome is unknown. Retry this same submission or check Item Requests.'
+        ? `The submission outcome is unknown. Retry this same submission or check ${history}.`
         : 'The action outcome is unknown. Check the refreshed transaction before continuing.',
     }
   }

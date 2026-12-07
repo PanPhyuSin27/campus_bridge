@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Notification\IndexNotificationsRequest;
 use App\Http\Resources\Notification\NotificationResource;
 use App\Models\User;
+use App\Services\Marketplace\MarketplaceNotificationDestination;
 use App\Services\Notification\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,16 +17,20 @@ class NotificationController extends Controller
         protected NotificationService $service
     ) {}
 
-    public function index(IndexNotificationsRequest $request)
+    public function index(IndexNotificationsRequest $request, MarketplaceNotificationDestination $marketplaceDestinations)
     {
         /** @var User $user */
         $user = $request->user();
 
         $perPage = $request->validated()['per_page'] ?? null;
 
-        return NotificationResource::collection(
-            $this->service->paginateForUser($user, $perPage)
+        $page = $this->service->paginateForUser($user, $perPage);
+        request()->attributes->set(
+            MarketplaceNotificationDestination::REQUEST_ATTRIBUTE,
+            $marketplaceDestinations->forInboxPage($user, $page->items())
         );
+
+        return NotificationResource::collection($page);
     }
 
     public function unreadCount(Request $request): JsonResponse

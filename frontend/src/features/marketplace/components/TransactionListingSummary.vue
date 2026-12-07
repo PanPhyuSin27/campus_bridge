@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Package } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
 import { formatMarketplaceListingPrice } from '../utils/formatMarketplaceListingPrice'
 import type { TransactionListing } from '../types/marketplaceTransactions'
 
 defineProps<{
   listing: Pick<TransactionListing, 'title' | 'listing_type' | 'price'>
+  listingId?: number
   label: string
   image?: string
   showImage?: boolean
@@ -19,7 +21,8 @@ defineProps<{
     </span>
     <div class="transaction-listing-copy">
       <span class="transaction-label">{{ label }}</span>
-      <strong>{{ listing.title }}</strong>
+      <RouterLink v-if="listingId" :to="`/marketplace/${listingId}`"><strong>{{ listing.title }}</strong></RouterLink>
+      <strong v-else>{{ listing.title }}</strong>
       <span class="transaction-terms">
         <span class="listing-type">{{ listing.listing_type }}</span>
         <span v-if="listing.listing_type !== 'wanted'"> · {{ formatMarketplaceListingPrice(listing) }}</span>

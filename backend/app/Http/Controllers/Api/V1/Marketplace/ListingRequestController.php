@@ -9,97 +9,188 @@ use App\Http\Requests\Marketplace\IndexListingRequestsRequest;
 use App\Http\Requests\Marketplace\StoreListingRequestRequest;
 use App\Http\Requests\Marketplace\UpdateListingRequestStatusRequest;
 use App\Http\Resources\Marketplace\ListingRequestResource;
+use App\Http\Resources\Marketplace\MarketplaceRequestHistoryResource;
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Services\Marketplace\ListingRequestService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Validation\ValidationException;
 
 class ListingRequestController extends Controller
 {
-    public function __construct(private readonly ListingRequestService $service) {}
+    public function __construct(
+        protected ListingRequestService $listingRequestService
+    ) {}
 
-    public function store(StoreListingRequestRequest $request, MarketplaceListing $listing): ListingRequestResource
-    {
-        return new ListingRequestResource(
-            $this->service->createRequest($request->user(), $listing, $request->validated()),
+    /**
+     * Buyer sends a request.
+     */
+    public function store(
+        StoreListingRequestRequest $request,
+        MarketplaceListing $listing
+    ): ListingRequestResource {
+        $listingRequest = $this->listingRequestService->createRequest(
+            $request->user(),
+            $listing,
+            $request->validated()
         );
+
+        return new ListingRequestResource($listingRequest);
     }
 
-    public function myRequests(IndexListingRequestsRequest $request): AnonymousResourceCollection
-    {
-        return ListingRequestResource::collection($this->service->getMyRequests($request->user(), $request->validated('status'), $request->validated('search')));
+    public function accept(
+        AcceptListingRequestRequest $request,
+        ListingRequest $listingRequest
+    ): ListingRequestResource {
+        $acceptedRequest = $this->listingRequestService->acceptRequest(
+            $request->user(),
+            $listingRequest,
+            $request->validated()
+        );
+
+        return new ListingRequestResource($acceptedRequest);
     }
 
-    public function index(IndexListingRequestsRequest $request, MarketplaceListing $listing): AnonymousResourceCollection
-    {
-        return ListingRequestResource::collection($this->service->getListingRequests($request->user(), $listing, $request->validated('status'), $request->validated('search')));
-    }
-
-    public function accept(AcceptListingRequestRequest $request, ListingRequest $listingRequest): ListingRequestResource
-    {
-        $data = $request->validated() + $this->revision($request);
-
-        return new ListingRequestResource($this->service->act($request->user(), $listingRequest, 'accept', $data));
-    }
-
-    public function updateStatus(UpdateListingRequestStatusRequest $request, ListingRequest $listingRequest): ListingRequestResource
-    {
-        if ($request->validated('status') !== 'rejected') {
-            throw ValidationException::withMessages(['status' => 'Use the schedule form to accept a request.']);
-        }
-
-        return new ListingRequestResource($this->service->act($request->user(), $listingRequest, 'reject', $request->validated() + $this->revision($request)));
-    }
-
-    public function cancel(Request $request, ListingRequest $listingRequest): JsonResponse
-    {
-        $cancelled = $this->service->act($request->user(), $listingRequest, 'cancel', $this->revision($request));
-
-        return response()->json([
-            'message' => 'Listing request cancelled successfully.',
-            'data' => new ListingRequestResource($cancelled),
-        ]);
-    }
-
-    public function confirm(Request $request, ListingRequest $listingRequest): ListingRequestResource
-    {
-        return new ListingRequestResource($this->service->act($request->user(), $listingRequest, 'confirm', $this->revision($request)));
-    }
-
-    public function releaseSchedule(Request $request, MarketplaceListing $listing): JsonResponse
-    {
-        $released = $this->service->actOnListing($request->user(), $listing, 'release', $this->revision($request, listingScoped: true));
+    public function releaseSchedule(
+        Request $request,
+        MarketplaceListing $listing
+    ): JsonResponse {
+        $data = $this->validateReservationAction($request);
+        $releasedRequest = $this->listingRequestService->releaseSchedule(
+            $request->user(),
+            $listing,
+            (int) $data['listing_request_id'],
+            (int) $data['expected_state_version']
+        );
 
         return response()->json([
             'message' => 'Schedule released successfully. The listing is available for new requests.',
-            'data' => new ListingRequestResource($released),
+            'data' => new ListingRequestResource($releasedRequest),
         ]);
     }
 
-    public function complete(Request $request, MarketplaceListing $listing): JsonResponse
-    {
-        $completed = $this->service->actOnListing($request->user(), $listing, 'complete', $this->revision($request, listingScoped: true));
+    public function complete(
+        Request $request,
+        MarketplaceListing $listing
+    ): JsonResponse {
+        $data = $this->validateReservationAction($request);
+        $completedListing = $this->listingRequestService->completeListing(
+            $request->user(),
+            $listing,
+            (int) $data['listing_request_id'],
+            (int) $data['expected_state_version']
+        );
 
         return response()->json([
             'message' => 'Listing marked as completed successfully.',
-            'data' => $completed->listing->only(['id', 'title', 'status']),
+            'data' => [
+                'id' => $completedListing->id,
+                'title' => $completedListing->title,
+                'status' => $completedListing->status,
+            ],
         ]);
     }
 
-    private function revision(Request $request, bool $listingScoped = false): array
+    /**
+     * Buyer views their own requests.
+     */
+    public function myRequests(
+        IndexListingRequestsRequest $request
+    ): AnonymousResourceCollection {
+        $includeMatched = $request->boolean('include_matched');
+        $requests = $this->listingRequestService->getMyRequests(
+            $request->user(),
+            $request->validated('status'),
+            $request->validated('search'),
+            $includeMatched,
+            $request->has('request_id') ? (int) $request->validated('request_id') : null,
+        );
+
+        return $includeMatched ? MarketplaceRequestHistoryResource::collection($requests) : ListingRequestResource::collection($requests);
+    }
+
+    /**
+     * Seller views requests for their listing.
+     */
+    public function index(
+        IndexListingRequestsRequest $request,
+        MarketplaceListing $listing
+    ): AnonymousResourceCollection {
+        $includeMatched = $request->boolean('include_matched');
+        $requests = $this->listingRequestService->getListingRequests(
+            $request->user(),
+            $listing,
+            $request->validated('status'),
+            $request->validated('search'),
+            $includeMatched,
+            $request->has('request_id') ? (int) $request->validated('request_id') : null,
+        );
+
+        return $includeMatched ? MarketplaceRequestHistoryResource::collection($requests) : ListingRequestResource::collection($requests);
+    }
+
+    /**
+     * Seller accepts or rejects a request.
+     */
+    public function updateStatus(
+        UpdateListingRequestStatusRequest $request,
+        ListingRequest $listingRequest
+    ): ListingRequestResource {
+        $updatedRequest = $this->listingRequestService->updateRequestStatus(
+            $request->user(),
+            $listingRequest,
+            $request->validated()
+        );
+
+        return new ListingRequestResource($updatedRequest);
+    }
+
+    /**
+     * Buyer cancels their pending request.
+     */
+    public function cancel(
+        ListingRequest $listingRequest
+    ): JsonResponse {
+        $cancelledRequest = $this->listingRequestService->cancelRequest(
+            request()->user(),
+            $listingRequest
+        );
+
+        return response()->json([
+            'message' => 'Listing request cancelled successfully.',
+            'data' => new ListingRequestResource($cancelledRequest),
+        ]);
+    }
+
+    /**
+     * Buyer confirms an updated listing.
+     */
+    public function confirm(
+        ListingRequest $listingRequest
+    ): ListingRequestResource {
+        $confirmedRequest = $this->listingRequestService->confirmRequest(
+            request()->user(),
+            $listingRequest
+        );
+
+        return new ListingRequestResource($confirmedRequest);
+    }
+
+    /** @return array{listing_request_id: int|string, expected_state_version: int|string} */
+    private function validateReservationAction(Request $request): array
     {
-        if (! $request->exists('expected_state_version') || ($listingScoped && ! $request->exists('listing_request_id'))) {
-            throw new ApiException('Refresh and submit the intended request and revision.', 'precondition_required', 428);
+        if (! $request->has(['listing_request_id', 'expected_state_version'])) {
+            throw new ApiException(
+                'Refresh and submit the expected request identity and revision.',
+                'precondition_required',
+                428
+            );
         }
 
-        $rules = ['expected_state_version' => ['required', 'integer', 'min:1']];
-        if ($listingScoped) {
-            $rules['listing_request_id'] = ['required', 'integer', 'min:1'];
-        }
-
-        return $request->validate($rules);
+        return $request->validate([
+            'listing_request_id' => ['required', 'integer', 'min:1'],
+            'expected_state_version' => ['required', 'integer', 'min:1'],
+        ]);
     }
 }
