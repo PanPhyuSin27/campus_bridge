@@ -160,6 +160,23 @@ function viewRequests(listing: MarketplaceListing) {
   });
 }
 
+
+// function deleteListing(listing: MarketplaceListing) {
+//   // Reserved listings cannot be closed.
+//   if (listing.status === "reserved") {
+//     return;
+//   }
+
+//   // Already closed listings cannot be closed again.
+//   if (listing.status === "closed") {
+//     return;
+//   }
+
+//   if (!window.confirm(`Close "${listing.title}"?`)) {
+//     return;
+//   }
+// }
+
 async function deleteListing(listing: MarketplaceListing) {
   if (["reserved", "sold"].includes(listing.status)) {
     return;

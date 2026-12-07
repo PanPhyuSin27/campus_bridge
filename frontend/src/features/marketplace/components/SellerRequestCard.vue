@@ -30,9 +30,7 @@ const {
 } = useCampusLocations();
 
 const activeLocations = computed(() =>
-  (campusResponse.value?.data ?? []).filter(
-    (location) => location.is_active,
-  ),
+  (campusResponse.value?.data ?? []).filter((location) => location.is_active),
 );
 
 // Accept + Schedule
@@ -162,7 +160,8 @@ function submitSchedule() {
 async function releaseCurrentSchedule() {
   const confirmed = await requestConfirmation({
     title: "Release meeting schedule?",
-    message: "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    message:
+      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
     confirmLabel: "Release schedule",
   });
   if (!confirmed) return;
@@ -181,7 +180,8 @@ async function releaseCurrentSchedule() {
 async function markAsDone() {
   const confirmed = await requestConfirmation({
     title: "Mark listing as sold?",
-    message: "Confirm that the transaction is completed and this item has been sold?",
+    message:
+      "Confirm that the transaction is completed and this item has been sold?",
     confirmLabel: "Mark as sold",
   });
   if (!confirmed) return;
@@ -337,7 +337,14 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
+
             <p>Arrange a meeting with {{ request.requester?.name ?? "the requester" }}.</p>
+
+            <p>
+              Arrange a meeting with
+              {{ request.requester?.name ?? "the requester" }}.
+            </p>
+>>>>>>> 3f9ce421c20bd2916fefcf785e7d87cf24f53c1d
           </div>
 
           <button
@@ -610,7 +617,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 .form-group textarea:focus {
   outline: none;
   border-color: var(--purple);
-  box-shadow: 0 0 0 3px var(--purple)1a;
+  box-shadow: 0 0 0 3px var(--purple) 1a;
 }
 
 .form-group textarea {
