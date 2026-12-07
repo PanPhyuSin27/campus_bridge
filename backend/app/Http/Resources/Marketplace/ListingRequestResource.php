@@ -18,7 +18,8 @@ class ListingRequestResource extends JsonResource
             ],
 
             'message' => $this->message,
-            'status' => $this->status,
+            'status' => $this->status === 'completed' ? 'accepted' : $this->status,
+            'state_version' => $this->state_version,
 
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

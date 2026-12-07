@@ -43,6 +43,7 @@ const completeMutation = useCompleteListing();
 
 // Modal state
 const showScheduleModal = ref(false);
+const scheduleRevision = ref<number | null>(null);
 
 // Form fields
 const sellerPhone = ref("");
@@ -78,6 +79,7 @@ function openScheduleModal() {
   meetingDate.value = "";
   meetingTime.value = "";
 
+  scheduleRevision.value = props.request.state_version;
   showScheduleModal.value = true;
 }
 
@@ -86,6 +88,7 @@ function closeScheduleModal() {
   if (acceptMutation.isPending.value) return;
 
   showScheduleModal.value = false;
+  scheduleRevision.value = null;
 }
 
 // Reject request
@@ -99,11 +102,13 @@ function rejectRequest() {
   statusMutation.mutate({
     requestId: props.request.id,
     status: "rejected",
+      expected_state_version: props.request.state_version,
   });
 }
 
 // Submit schedule
 function submitSchedule() {
+  if (scheduleRevision.value === null) return;
   // 1. Check buyer confirmation
   if (!props.request.confirmation) {
     window.alert(
@@ -124,10 +129,11 @@ function submitSchedule() {
   }
 
   // 3. Combine date and time
-  const meetingAt = `${meetingDate.value}T${meetingTime.value}:00`;
+  const meetingAt = new Date(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
 
   // 4. Prepare API payload
   const payload: AcceptListingRequestPayload = {
+    expected_state_version: scheduleRevision.value,
     seller_phone: sellerPhone.value.trim(),
     campus_location_id: Number(campusLocationId.value),
     seller_message: sellerMessage.value.trim(),
@@ -162,7 +168,7 @@ function releaseCurrentSchedule() {
 
   if (!confirmed) return;
 
-  releaseMutation.mutate(props.request.listing.id, {
+  releaseMutation.mutate(props.request, {
     onSuccess: () => {
       window.alert("Schedule released successfully.");
     },
@@ -174,13 +180,18 @@ function releaseCurrentSchedule() {
 
 // Complete listing
 function markAsDone() {
+  if (!props.request.meeting_at || new Date(props.request.meeting_at).getTime() > Date.now()) {
+    window.alert("Mark the listing done at or after the scheduled meeting time.");
+    return;
+  }
+
   const confirmed = window.confirm(
     "Confirm that the transaction is completed and this item has been sold?",
   );
 
   if (!confirmed) return;
 
-  completeMutation.mutate(props.request.listing.id, {
+  completeMutation.mutate(props.request, {
     onSuccess: () => {
       window.alert("Listing marked as completed.");
     },

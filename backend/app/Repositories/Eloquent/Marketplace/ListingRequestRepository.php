@@ -12,7 +12,7 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         int $listingId,
         int $requesterId
     ): ?ListingRequest {
-        return ListingRequest::query()
+        return ListingRequest::query()->browse()
             ->where('listing_id', $listingId)
             ->where('requester_id', $requesterId)
             ->first();
@@ -35,16 +35,17 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
     public function getMyRequests(
         int $requesterId,
         ?string $status = null
-    ): Collection
-    {
-        return ListingRequest::query()
+    ): Collection {
+        return ListingRequest::query()->browse()
             ->with([
                 'listing.user',
                 'listing.category',
+                'listing.images',
                 'requester',
+                'campusLocation',
             ])
             ->where('requester_id', $requesterId)
-            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
             ->latest()
             ->get();
     }
@@ -52,15 +53,17 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
     public function getListingRequests(
         int $listingId,
         ?string $status = null
-    ): Collection
-    {
-        return ListingRequest::query()
+    ): Collection {
+        return ListingRequest::query()->browse()
             ->with([
-                'listing',
+                'listing.user',
+                'listing.category',
+                'listing.images',
                 'requester',
+                'campusLocation',
             ])
             ->where('listing_id', $listingId)
-            ->when($status, fn ($query) => $query->where('status', $status))
+            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
             ->latest()
             ->get();
     }

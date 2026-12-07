@@ -1,16 +1,19 @@
 
 <script setup lang="ts">
 import { X } from '@lucide/vue'
-import { watch, onBeforeUnmount } from 'vue'
+import { nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
     modelValue: boolean
     title: string
     subtitle?: string
+    manageFocus?: boolean
+    dismissible?: boolean
   }>(),
   {
     subtitle: '',
+    dismissible: true,
   },
 )
 
@@ -19,13 +22,55 @@ const emit = defineEmits<{
   close: []
 }>()
 
+const dialog = useTemplateRef<HTMLElement>('dialog')
+const closeButton = useTemplateRef<HTMLButtonElement>('close-button')
+let opener: HTMLElement | null = null
+
+function restoreFocus() {
+  if (opener?.isConnected) opener.focus()
+  opener = null
+}
+
+function onDialogKeydown(event: KeyboardEvent) {
+  if (!props.manageFocus) return
+
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeModal()
+  }
+
+  if (event.key === 'Tab' && dialog.value) {
+    const buttons = dialog.value.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
+    )
+    const first = buttons[0]
+    const last = buttons[buttons.length - 1]
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
+}
+
 watch(
   () => props.modelValue,
-  (isOpen) => {
+  async (isOpen) => {
     if (typeof document === 'undefined') return
 
     document.documentElement.classList.toggle('modal-open', isOpen)
     document.body.classList.toggle('modal-open', isOpen)
+
+    if (!props.manageFocus) return
+    if (isOpen) {
+      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      await nextTick()
+      closeButton.value?.focus()
+    } else {
+      restoreFocus()
+    }
   },
   { immediate: true },
 )
@@ -35,9 +80,11 @@ onBeforeUnmount(() => {
 
   document.documentElement.classList.remove('modal-open')
   document.body.classList.remove('modal-open')
+  restoreFocus()
 })
 
 function closeModal() {
+  if (!props.dismissible) return
   emit('update:modelValue', false)
   emit('close')
 }
@@ -52,10 +99,12 @@ function closeModal() {
         @click.self="closeModal"
       >
         <section
+          ref="dialog"
           class="modal-container"
           role="dialog"
           aria-modal="true"
           aria-labelledby="base-modal-title"
+          @keydown="onDialogKeydown"
         >
           <header class="modal-header">
             <div class="modal-heading">
@@ -69,9 +118,11 @@ function closeModal() {
             </div>
 
             <button
+              ref="close-button"
               type="button"
               class="close-button"
               aria-label="Close modal"
+              :disabled="!dismissible"
               @click="closeModal"
             >
               <X :size="20" />

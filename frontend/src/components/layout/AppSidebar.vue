@@ -21,6 +21,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  PackageSearch,
   Search,
   ShieldAlert,
   ShoppingCart,
@@ -55,6 +56,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   navigate: []
+  openNotifications: []
 }>()
 
 // ==========================================
@@ -108,6 +110,11 @@ function handleNavigation() {
   emit('navigate')
 }
 
+function openNotifications() {
+  emit('openNotifications')
+  handleNavigation()
+}
+
 // ==========================================
 // NAVIGATION TYPES
 // ==========================================
@@ -117,6 +124,7 @@ type NavigationItem = {
   label: string
   routeName?: string
   badge?: string
+  notifications?: boolean
 }
 
 type NavigationGroup = {
@@ -140,7 +148,7 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Bell,
         label: 'Notifications',
-        badge: '3',
+        notifications: true,
       },
     ],
   },
@@ -156,6 +164,11 @@ const studentGroups: NavigationGroup[] = [
         icon: Package,
         label: 'My Listings',
         routeName: 'seller-requests-list',
+      },
+      {
+        icon: PackageSearch,
+        label: 'Matched Items',
+        routeName: 'marketplace-matched-items',
       },
       {
         icon: Inbox,
@@ -367,6 +380,17 @@ const dashboardRouteName = computed(() =>
               </span>
             </RouterLink>
 
+            <button
+              v-else-if="item.notifications"
+              type="button"
+              class="side-nav sidebar-notifications"
+              aria-haspopup="dialog"
+              @click="openNotifications"
+            >
+              <span class="icon"><component :is="item.icon" :size="18" aria-hidden="true" /></span>
+              <span class="nav-text">{{ item.label }}</span>
+            </button>
+
             <!-- STATIC NAVIGATION ITEM -->
             <span
               v-else
@@ -553,6 +577,11 @@ const dashboardRouteName = computed(() =>
   justify-content: center;
 
   width: 24px;
+}
+
+.sidebar-notifications {
+  font: inherit;
+  cursor: pointer;
 }
 
 .nav-text {

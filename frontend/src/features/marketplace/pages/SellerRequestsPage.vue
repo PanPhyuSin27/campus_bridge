@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { authSession } from "@/modules/auth/authToken";
 
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -45,6 +46,16 @@ const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
 
+watch(authSession, () => {
+  isCreateModalOpen.value = false;
+  isEditModalOpen.value = false;
+  isDetailsModalOpen.value = false;
+  editingListingId.value = null;
+  selectedListing.value = null;
+  clearFilters();
+  deleteListingMutation.reset();
+}, { flush: "sync" });
+
 const listings = computed(() => data.value?.data ?? []);
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
@@ -86,9 +97,12 @@ function handleListingCreated() {
   void refetch();
 }
 
-function editListing(listing: MarketplaceListing) {
-  if (listing.status === "sold") return;
+function canEditListing(listing: MarketplaceListing) {
+  return ["pending", "active"].includes(listing.status);
+}
 
+function editListing(listing: MarketplaceListing) {
+  if (!canEditListing(listing)) return;
   editingListingId.value = listing.id;
   isEditModalOpen.value = true;
 }
@@ -321,13 +335,9 @@ function deleteListing(listing: MarketplaceListing) {
               variant="ghost"
               size="sm"
               class="icon-only-action"
-              :aria-label="cardListing.status === 'sold'
-                ? 'Cannot edit sold listing ' + cardListing.title
-                : 'Edit ' + cardListing.title"
-              :title="cardListing.status === 'sold'
-                ? 'Sold listings cannot be edited'
-                : 'Edit ' + cardListing.title"
-              :disabled="cardListing.status === 'sold'"
+              :aria-label="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Cannot edit ' + cardListing.title"
+              :title="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Only available listings can be edited'"
+              :disabled="!canEditListing(cardListing)"
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />

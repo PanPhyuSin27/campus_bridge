@@ -1,17 +1,20 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends MarketplaceListing | MarketplaceMatchListing">
 import { computed } from "vue";
 import { GraduationCap, Heart } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import type { MarketplaceListing } from "../types/marketplace";
+import type { MarketplaceMatchListing } from "../types/marketplaceMatches";
 import { useSavedListings, useSaveListing, useUnsaveListing } from "../composables/useMarketplace";
+import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
 const props = withDefaults(
   defineProps<{
-    listing: MarketplaceListing;
+    listing: T;
     showSave?: boolean;
     selected?: boolean;
     badgeMode?: "type" | "status";
+    readOnly?: boolean;
   }>(),
   {
     showSave: true,
@@ -19,8 +22,8 @@ const props = withDefaults(
     badgeMode: "type",
   },
 );
-const emit = defineEmits<{ viewDetails: [listing: MarketplaceListing] }>();
-const { data: savedListings } = useSavedListings();
+const emit = defineEmits<{ viewDetails: [listing: T] }>();
+const { data: savedListings } = useSavedListings(computed(() => props.showSave && !props.readOnly));
 const saveMutation = useSaveListing();
 const unsaveMutation = useUnsaveListing();
 
@@ -33,15 +36,7 @@ const isSaved = computed(() =>
 const isSaving = computed(() =>
   saveMutation.isPending.value || unsaveMutation.isPending.value,
 );
-const formattedPrice = computed(() => {
-  if (props.listing.listing_type === "donation") return "Free";
-  if (props.listing.listing_type === "wanted") return "Open to Offers";
-  if (props.listing.price === null) return "Contact for price";
-  const price = Number(props.listing.price);
-  return Number.isNaN(price)
-    ? "Contact for price"
-    : new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(price) + " MMK";
-});
+const formattedPrice = computed(() => formatMarketplaceListingPrice(props.listing));
 
 async function toggleSave() {
   if (isSaving.value) return;
@@ -67,7 +62,7 @@ async function toggleSave() {
         {{ listing.listing_type }}
       </span>
       <button
-        v-if="showSave"
+        v-if="showSave && !readOnly"
         type="button"
         class="save-button"
         :class="{ saved: isSaved }"
@@ -89,14 +84,15 @@ async function toggleSave() {
       </div>
       <h2 class="listing-title">{{ listing.title }}</h2>
       <p class="listing-description">{{ listing.description || "No description available." }}</p>
-      <div class="listing-condition">
+      <div v-if="!readOnly || listing.condition" class="listing-condition">
         <span>Condition</span>
         <strong>{{ listing.condition || "Not specified" }}</strong>
       </div>
+      <slot name="context" />
       <div class="listing-card-footer">
         <div>
-          <div class="listing-price">{{ formattedPrice }}</div>
-          <div class="seller-name">Posted by: {{ listing.user?.name || "Unknown Seller" }}</div>
+          <div v-if="!readOnly || listing.listing_type !== 'wanted'" class="listing-price">{{ formattedPrice }}</div>
+          <div class="seller-name">Posted by: {{ listing.user?.name || (readOnly ? "Marketplace member" : "Unknown Seller") }}</div>
         </div>
         <div class="card-actions">
           <slot name="management-actions" :listing="listing" />

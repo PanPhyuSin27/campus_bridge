@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { ArrowLeft, Inbox } from "@lucide/vue";
 import { RouterLink, useRoute } from "vue-router";
 
@@ -8,6 +8,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import { useToast } from "@/composables/useToast";
+import { authSession } from "@/modules/auth/authToken";
 
 import {
   useListingRequests,
@@ -66,6 +67,13 @@ const campusLocationId = ref<number | "">("");
 const sellerMessage = ref("");
 const meetingDate = ref("");
 const meetingTime = ref("");
+
+watch(authSession, () => {
+  showScheduleModal.value = false;
+  selectedRequest.value = null;
+  sellerPhone.value = "";
+  sellerMessage.value = "";
+}, { flush: "sync" });
 
 const today = new Date().toLocaleDateString("en-CA");
 
@@ -144,6 +152,7 @@ function rejectRequest(request: ListingRequest) {
     {
       requestId: request.id,
       status: "rejected",
+      expected_state_version: request.state_version,
     },
     {
       onSuccess: () => {
@@ -184,9 +193,10 @@ function submitSchedule() {
     return;
   }
 
-  const meetingAt = `${meetingDate.value}T${meetingTime.value}:00`;
+  const meetingAt = new Date(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
 
   const payload: AcceptListingRequestPayload = {
+    expected_state_version: request.state_version,
     seller_phone: sellerPhone.value.trim(),
     campus_location_id: Number(campusLocationId.value),
     seller_message: sellerMessage.value.trim(),
@@ -222,7 +232,7 @@ function releaseSchedule(request: ListingRequest) {
 
   if (!confirmed) return;
 
-  releaseMutation.mutate(request.listing.id, {
+  releaseMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Schedule released successfully.");
       refetch();
@@ -235,13 +245,18 @@ function releaseSchedule(request: ListingRequest) {
 
 // Complete listing
 function markAsDone(request: ListingRequest) {
+  if (!request.meeting_at || new Date(request.meeting_at).getTime() > Date.now()) {
+    toast.error("Mark the listing done at or after the scheduled meeting time.");
+    return;
+  }
+
   const confirmed = window.confirm(
     "Confirm that the transaction is completed and this item has been sold?",
   );
 
   if (!confirmed) return;
 
-  completeMutation.mutate(request.listing.id, {
+  completeMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Listing marked as completed.");
       refetch();

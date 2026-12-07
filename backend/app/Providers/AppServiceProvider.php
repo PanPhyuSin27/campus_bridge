@@ -6,12 +6,12 @@ namespace App\Providers;
 use App\Models\AcademicYear;
 use App\Models\CampusLocation;
 use App\Models\CustomTopic;
-use App\Models\MentorPost;
-use App\Models\MentorProfile;
 use App\Models\Major;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\MentoringBooking;
+use App\Models\MentorPost;
+use App\Models\MentorProfile;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\Semester;
@@ -20,7 +20,6 @@ use App\Models\StudyMaterial;
 use App\Models\Subject;
 use App\Models\SubjectOffering;
 use App\Models\YearLevel;
-
 // Policies
 use App\Policies\Academic\AcademicYearPolicy;
 use App\Policies\Academic\MajorPolicy;
@@ -30,16 +29,15 @@ use App\Policies\Academic\SubjectOfferingPolicy;
 use App\Policies\Academic\SubjectPolicy;
 use App\Policies\Academic\YearLevelPolicy;
 use App\Policies\CampusLocationPolicy;
-use App\Policies\Mentor\MentorPostPolicy;
-use App\Policies\Mentor\MentorProfilePolicy;
 use App\Policies\MarketplaceCategoryPolicy;
 use App\Policies\MarketplaceListingPolicy;
+use App\Policies\Mentor\MentorPostPolicy;
+use App\Policies\Mentor\MentorProfilePolicy;
 use App\Policies\PeerLearning\CustomTopicPolicy;
 use App\Policies\PeerLearning\MentoringBookingPolicy;
 use App\Policies\PeerLearning\PeerLearningMatchPolicy;
 use App\Policies\PeerLearning\PeerLearningRequestPolicy;
 use App\Policies\StudyMaterial\StudyMaterialPolicy;
-
 // Repository Interfaces
 use App\Repositories\Contracts\Academic\AcademicYearRepositoryInterface;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
@@ -49,22 +47,20 @@ use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use App\Repositories\Contracts\Academic\SubjectRepositoryInterface;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
-use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
-use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
-use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
-use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
-use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
-use App\Repositories\Contracts\Mentor\MentorRecommendationRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceCategoryRepositoryInterface;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorProfileRepositoryInterface;
+use App\Repositories\Contracts\Mentor\MentorRecommendationRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\CustomTopicRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\MentoringBookingRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Repositories\Contracts\StudyMaterial\StudyMaterialRepositoryInterface;
-
-// Eloquent Repositories
 use App\Repositories\Eloquent\Academic\AcademicYearRepository;
+// Eloquent Repositories
 use App\Repositories\Eloquent\Academic\MajorRepository;
 use App\Repositories\Eloquent\Academic\SemesterRepository;
 use App\Repositories\Eloquent\Academic\StudentAcademicEnrollmentRepository;
@@ -72,18 +68,19 @@ use App\Repositories\Eloquent\Academic\SubjectOfferingRepository;
 use App\Repositories\Eloquent\Academic\SubjectRepository;
 use App\Repositories\Eloquent\Academic\YearLevelRepository;
 use App\Repositories\Eloquent\Campus\EloquentCampusLocationRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
+use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
+use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
 use App\Repositories\Eloquent\Mentor\MentorDiscoveryRepository;
 use App\Repositories\Eloquent\Mentor\MentorPostRepository;
 use App\Repositories\Eloquent\Mentor\MentorProfileRepository;
 use App\Repositories\Eloquent\Mentor\MentorRecommendationRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceCategoryRepository;
-use App\Repositories\Eloquent\Marketplace\EloquentMarketplaceListingRepository;
-use App\Repositories\Eloquent\Marketplace\ListingRequestRepository;
 use App\Repositories\Eloquent\PeerLearning\CustomTopicRepository;
+use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
-
+use App\Services\Matching\Strategies\MarketplaceMatchingStrategy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -198,6 +195,11 @@ class AppServiceProvider extends ServiceProvider
             MentorRecommendationRepositoryInterface::class,
             MentorRecommendationRepository::class
         );
+
+        // Matching strategies. Registered explicitly so the Marketplace engine
+        // shares the same container conventions as every other service. The
+        // existing Mentor strategy is untouched.
+        $this->app->singleton(MarketplaceMatchingStrategy::class);
     }
 
     /**

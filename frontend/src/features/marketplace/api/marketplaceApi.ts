@@ -1,4 +1,10 @@
 import { http } from "../../../services/http";
+import {
+  marketplaceMatchDetailsSchema,
+  marketplaceMatchResponseSchema,
+  type MarketplaceMatchDetails,
+  type MarketplaceMatchResponse,
+} from "../types/marketplaceMatches";
 
 import type {
   MarketplaceListing,
@@ -8,6 +14,8 @@ import type {
   ListingRequestResponse,
   ListingRequestsResponse,
   ListingRequestStatus,
+  ListingRequestRevision,
+  ListingReservationRevision,
   UpdateListingRequestStatusPayload,
 } from "../types/marketplace";
 import type {
@@ -16,6 +24,26 @@ import type {
 } from "../types/marketplace";
 
 export const marketplaceApi = {
+  async getMatchingItems(page: number, limit: number, signal?: AbortSignal): Promise<MarketplaceMatchResponse> {
+    const response = await http.get<unknown>("/marketplace/matches/items", { params: { page, limit }, signal });
+    return marketplaceMatchResponseSchema.parse(response.data);
+  },
+
+  async getMatchingWantedPosts(page: number, limit: number, signal?: AbortSignal): Promise<MarketplaceMatchResponse> {
+    const response = await http.get<unknown>("/marketplace/matches/wanted", { params: { page, limit }, signal });
+    return marketplaceMatchResponseSchema.parse(response.data);
+  },
+
+  async getMatchesForListing(id: number, limit: number, signal?: AbortSignal): Promise<MarketplaceMatchResponse> {
+    const response = await http.get<unknown>(`/marketplace/matches/listings/${id}`, { params: { limit }, signal });
+    return marketplaceMatchResponseSchema.parse(response.data);
+  },
+
+  async getMatchedListingDetails(id: number, signal?: AbortSignal): Promise<MarketplaceMatchDetails> {
+    const response = await http.get<unknown>(`/marketplace/listings/${id}`, { signal });
+    return marketplaceMatchDetailsSchema.parse(response.data).data;
+  },
+
   // ============================================
   // Browse all listings
   // GET /marketplace/listings
@@ -101,11 +129,11 @@ export const marketplaceApi = {
   // PATCH /marketplace/requests/{id}/cancel
   // ============================================
 
-  async cancelRequest(requestId: number) {
+  async cancelRequest(requestId: number, revision: ListingRequestRevision) {
     const response = await http.patch<{
       message: string;
       data: ListingRequest;
-    }>(`/marketplace/requests/${requestId}/cancel`);
+    }>(`/marketplace/requests/${requestId}/cancel`, revision);
 
     return response.data;
   },
@@ -155,16 +183,17 @@ export const marketplaceApi = {
   },
 
   // Release scheduled meeting
-  async releaseSchedule(listingId: number) {
+  async releaseSchedule(listingId: number, revision: ListingReservationRevision) {
     const response = await http.patch<ListingRequestResponse>(
       `/marketplace/listings/${listingId}/release-schedule`,
+      revision,
     );
 
     return response.data;
   },
 
   // Mark listing as done
-  async completeListing(listingId: number) {
+  async completeListing(listingId: number, revision: ListingReservationRevision) {
     const response = await http.patch<{
       message: string;
       data: {
@@ -172,7 +201,7 @@ export const marketplaceApi = {
         title: string;
         status: string;
       };
-    }>(`/marketplace/listings/${listingId}/complete`);
+    }>(`/marketplace/listings/${listingId}/complete`, revision);
 
     return response.data;
   },
@@ -234,9 +263,10 @@ export const marketplaceApi = {
   // PATCH /marketplace/requests/{id}/confirm
   // ============================================
 
-  async confirmListingRequest(requestId: number): Promise<ListingRequest> {
+  async confirmListingRequest(requestId: number, revision: ListingRequestRevision): Promise<ListingRequest> {
     const response = await http.patch<ListingRequestResponse>(
       `/marketplace/requests/${requestId}/confirm`,
+      revision,
     );
 
     return response.data.data;

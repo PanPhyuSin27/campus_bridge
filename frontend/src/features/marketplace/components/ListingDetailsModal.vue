@@ -8,6 +8,8 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
 import type { MarketplaceListing } from "../types/marketplace";
+import type { MarketplaceMatchDetails } from "../types/marketplaceMatches";
+import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
 import ListingRequestForm from "./ListingRequestForm.vue";
 
@@ -18,11 +20,16 @@ import { useMyRequests } from "../composables/useMarketplace";
 
 const props = defineProps<{
   modelValue: boolean;
-  listing: MarketplaceListing | null;
+  listing: MarketplaceListing | MarketplaceMatchDetails | null;
+  readOnly?: boolean;
+  loading?: boolean;
+  errorMessage?: string;
+  retryable?: boolean;
 }>();
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
+  retry: [];
 }>();
 
 const selectedImageIndex = ref(0);
@@ -41,29 +48,7 @@ const currentImage = computed(
 // Price
 // ============================================
 
-const formattedPrice = computed(() => {
-  const listing = props.listing;
-
-  if (!listing || listing.listing_type === "donation") {
-    return "Free";
-  }
-
-  if (listing.listing_type === "wanted") {
-    return "Open to Offers";
-  }
-
-  if (listing.price === null) {
-    return "Contact for price";
-  }
-
-  const price = Number(listing.price);
-
-  return Number.isNaN(price)
-    ? "Contact for price"
-    : new Intl.NumberFormat("en-US", {
-        maximumFractionDigits: 0,
-      }).format(price) + " MMK";
-});
+const formattedPrice = computed(() => props.listing ? formatMarketplaceListingPrice(props.listing) : "");
 
 // ============================================
 // Date
@@ -97,7 +82,7 @@ const {
 } = useQuery({
   queryKey: ["auth", "me"],
   queryFn: authApi.me,
-  enabled: !!getToken(),
+  enabled: computed(() => !props.readOnly && !!getToken()),
   retry: false,
 });
 
@@ -109,7 +94,7 @@ const {
   data: myRequests,
   isLoading: isRequestsLoading,
   isError: isRequestsError,
-} = useMyRequests();
+} = useMyRequests(undefined, computed(() => !props.readOnly));
 
 // ============================================
 // Listing Owner
@@ -161,6 +146,7 @@ watch(
     v-if="listing"
     :model-value="modelValue"
     :title="listing.title"
+    :manage-focus="readOnly"
     :subtitle="
       (listing.category?.name || 'Marketplace item') +
       ' · ' +
@@ -168,7 +154,12 @@ watch(
     "
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div class="listing-details">
+    <div v-if="loading" class="request-message" role="status">Loading listing details…</div>
+    <div v-else-if="errorMessage" class="details-load-error">
+      <p class="request-message error-message" role="alert">{{ errorMessage }}</p>
+      <BaseButton v-if="retryable" variant="outline" size="sm" @click="emit('retry')">Retry</BaseButton>
+    </div>
+    <div v-else class="listing-details">
       <!-- ================================= -->
       <!-- IMAGE GALLERY -->
       <!-- ================================= -->
@@ -233,7 +224,7 @@ watch(
         class="details-copy"
         aria-label="Listing information"
       >
-        <div class="price">
+        <div v-if="!readOnly || listing.listing_type !== 'wanted'" class="price">
           {{ formattedPrice }}
         </div>
 
@@ -258,8 +249,8 @@ watch(
           </div>
 
           <div>
-            <dt>Seller</dt>
-            <dd>{{ listing.user?.name || "Unknown seller" }}</dd>
+            <dt>{{ readOnly ? "Posted by" : "Seller" }}</dt>
+            <dd>{{ listing.user?.name || (readOnly ? "Marketplace member" : "Unknown seller") }}</dd>
           </div>
 
           <div v-if="formattedDate">
@@ -273,7 +264,7 @@ watch(
       <!-- ACTIONS -->
       <!-- ================================= -->
 
-      <footer class="details-actions">
+      <footer v-if="!readOnly" class="details-actions">
         <div class="request-actions">
           <!-- Checking User -->
 
@@ -364,6 +355,12 @@ watch(
 </template>
 
 <style scoped>
+.details-load-error {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
 .listing-details {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(240px, .9fr);

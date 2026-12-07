@@ -5,8 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'user_id',
@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 ])]
 class MarketplaceListing extends Model
 {
+    public const AVAILABLE_STATUSES = ['pending', 'active'];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -29,6 +31,7 @@ class MarketplaceListing extends Model
     {
         return [
             'price' => 'decimal:2',
+            'terms_version' => 'integer',
         ];
     }
 
@@ -51,6 +54,7 @@ class MarketplaceListing extends Model
     {
         return $this->hasMany(ListingRequest::class, 'listing_id');
     }
+
     public function savedByUsers(): BelongsToMany
     {
         return $this->belongsToMany(

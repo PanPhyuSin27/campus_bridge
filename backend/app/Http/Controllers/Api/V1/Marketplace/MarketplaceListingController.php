@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Marketplace;
 
-
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Marketplace\StoreMarketplaceListingRequest;
 use App\Http\Requests\Marketplace\UpdateMarketplaceListingRequest;
@@ -119,7 +118,8 @@ class MarketplaceListingController extends Controller
 
         $updatedListing = $this->listingService->update(
             $listing,
-            $data
+            $data,
+            $request->user(),
         );
 
         return response()->json([
@@ -131,7 +131,7 @@ class MarketplaceListingController extends Controller
     /**
      * Delete listing and its images.
      */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $listing = $this->listingService->getById($id);
 
@@ -139,7 +139,7 @@ class MarketplaceListingController extends Controller
 
         Gate::authorize('delete', $listing);
 
-        $this->listingService->delete($listing);
+        $this->listingService->delete($listing, $request->user());
 
         return response()->json([
             'message' => 'Listing deleted successfully.',

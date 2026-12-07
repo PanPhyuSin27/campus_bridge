@@ -26,6 +26,7 @@ withDefaults(
 )
 
 const sidebarOpen = ref(false)
+const inboxOpen = ref(false)
 const isMobile = ref(false)
 let mobileMediaQuery: MediaQueryList | undefined
 
@@ -54,9 +55,11 @@ onBeforeUnmount(() => {
     :inert="sidebarInert"
     :aria-hidden="sidebarInert"
     @navigate="sidebarOpen = false"
+    @open-notifications="inboxOpen = true"
   />
   <div class="shell">
     <AppNavbar
+      v-model:inbox-open="inboxOpen"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
       @toggle-sidebar="sidebarOpen = !sidebarOpen"

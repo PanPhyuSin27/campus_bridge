@@ -160,6 +160,16 @@ const router = createRouter({
           },
         },
         {
+          path: 'marketplace/matched-items',
+          name: 'marketplace-matched-items',
+          component: () =>
+            import('../features/marketplace/pages/MatchedItemsPage.vue'),
+          meta: {
+            title: 'Matched Items',
+            requiresAuth: true,
+          },
+        },
+        {
           path: 'marketplace/:id',
           name: 'marketplace-detail',
           component: () =>
@@ -198,7 +208,7 @@ const router = createRouter({
           component: () =>
             import('../features/marketplace/pages/MyRequestsPage.vue'),
           meta: {
-            title: 'My Requests',
+            title: 'Item Requests',
           },
         },
         {

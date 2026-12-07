@@ -2,8 +2,6 @@
 
 namespace App\Http\Resources\Marketplace;
 
-
-
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,15 +17,16 @@ class MarketplaceListingResource extends JsonResource
             'price' => $this->price,
             'condition' => $this->condition,
             'status' => $this->status,
+            'terms_version' => $this->terms_version ?? 1,
 
             'user' => [
-                'id' => $this->whenLoaded('user', fn() => $this->user?->id),
-                'name' => $this->whenLoaded('user', fn() => $this->user?->name),
+                'id' => $this->whenLoaded('user', fn () => $this->user?->id),
+                'name' => $this->whenLoaded('user', fn () => $this->user?->name),
             ],
 
             'category' => [
-                'id' => $this->whenLoaded('category', fn() => $this->category?->id),
-                'name' => $this->whenLoaded('category', fn() => $this->category?->name),
+                'id' => $this->whenLoaded('category', fn () => $this->category?->id),
+                'name' => $this->whenLoaded('category', fn () => $this->category?->name),
             ],
 
             'images' => MarketplaceListingImageResource::collection(
