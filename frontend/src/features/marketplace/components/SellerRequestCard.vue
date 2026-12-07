@@ -96,6 +96,7 @@ function closeScheduleModal() {
 async function rejectRequest() {
   const request = props.request;
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Marketplace request",
     message: "Reject this request?",
@@ -104,24 +105,18 @@ async function rejectRequest() {
 
   if (!confirmed || session !== authSession.value.version) return;
 
-  statusMutation.mutate({
-<<<<<<< HEAD
-    requestId: props.request.id,
-    payload: {
-      status: "rejected",
-    },
-=======
-    requestId: request.id,
-    status: "rejected",
-      seller_message: "The seller declined this request.",
-      expected_state_version: request.state_version,
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
-  });
+statusMutation.mutate({
+  requestId: request.id,
+  status: "rejected",
+  seller_message: "The seller declined this request.",
+  expected_state_version: request.state_version,
+});
 }
 
 // Submit schedule
 function submitSchedule() {
   if (scheduleRevision.value === null) return;
+
   // 1. Check buyer confirmation
   if (!props.request.confirmation) {
     window.alert(
@@ -177,15 +172,10 @@ function submitSchedule() {
 async function releaseCurrentSchedule() {
   const request = props.request;
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
-<<<<<<< HEAD
-    title: "Release meeting schedule?",
-    message:
-      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
-=======
     title: "Marketplace request",
     message: "Release the reservation and make the listing available again?",
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     confirmLabel: "Release schedule",
   });
 
@@ -203,23 +193,18 @@ async function releaseCurrentSchedule() {
 
 // Complete listing
 async function markAsDone() {
-<<<<<<< HEAD
-  const confirmed = await requestConfirmation({
-    title: "Mark listing as sold?",
-    message:
-      "Confirm that the transaction is completed and this item has been sold?",
-    confirmLabel: "Mark as sold",
-  });
-  if (!confirmed) return;
-=======
   const request = props.request;
-  if (!props.request.meeting_at || new Date(props.request.meeting_at).getTime() > Date.now()) {
+
+  if (
+    !request.meeting_at ||
+    new Date(request.meeting_at).getTime() > Date.now()
+  ) {
     window.alert("Mark the listing done at or after the scheduled meeting time.");
     return;
   }
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
 
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Marketplace request",
     message: "Record that the handover is complete?",
@@ -254,19 +239,11 @@ const isSold = computed(() => props.request.listing.status === "sold");
     <div class="request-header">
       <div class="request-user">
         <div class="user-avatar">
-<<<<<<< HEAD
-          {{ request.requester?.name?.charAt(0).toUpperCase() ?? "?" }}
-        </div>
-
-        <div>
-          <h3>{{ request.requester?.name ?? "Unknown user" }}</h3>
-=======
           {{ (request.requester?.name || "Buyer").charAt(0).toUpperCase() }}
         </div>
 
         <div>
-          <h3>{{ (request.requester?.name || "Buyer") }}</h3>
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
+          <h3>{{ request.requester?.name || "Buyer" }}</h3>
           <p class="listing-title">{{ request.listing.title }}</p>
         </div>
       </div>
@@ -387,18 +364,11 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
-<<<<<<< HEAD
-
-            <p>Arrange a meeting with {{ request.requester?.name ?? "the requester" }}.</p>
 
             <p>
               Arrange a meeting with
-              {{ request.requester?.name ?? "the requester" }}.
+              {{ request.requester?.name || "Buyer" }}.
             </p>
->>>>>>> 3f9ce421c20bd2916fefcf785e7d87cf24f53c1d
-=======
-            <p>Arrange a meeting with {{ (request.requester?.name || "Buyer") }}.</p>
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
           </div>
 
           <button
@@ -724,6 +694,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
     padding: 18px;
   }
 }
+
 .seller-request-card {
   padding: 20px;
   border: 1px solid var(--line);
@@ -865,6 +836,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   color: var(--muted);
   font-size: 12px;
 }
+
 .requests-header {
   display: flex;
   align-items: center;
@@ -897,6 +869,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
+
 .confirmation-required {
   margin: 16px 0;
   padding: 14px;

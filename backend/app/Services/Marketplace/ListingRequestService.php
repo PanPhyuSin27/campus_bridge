@@ -7,22 +7,19 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
-use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Validation\ValidationException;
-<<<<<<< HEAD
-use Illuminate\Support\Facades\DB;
 use App\Services\Notification\NotificationService;
-=======
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ListingRequestService
 {
     public function __construct(
-<<<<<<< HEAD
         protected ListingRequestRepositoryInterface $listingRequestRepository,
-        protected NotificationService $notificationService
+        protected NotificationService $notificationService,
+        protected MarketplaceTransactionService $transactions,
     ) {}
-    
+
     /**
      * Buyer sends a request for a listing.
      */
@@ -31,119 +28,106 @@ class ListingRequestService
         MarketplaceListing $listing,
         array $data
     ): ListingRequest {
-        // Prevent users from requesting their own listing.
-        if ($listing->user_id === $requester->id) {
-            throw ValidationException::withMessages([
-                'listing' => 'You cannot send a request for your own listing.',
-            ]);
-        }
-
-        if (! in_array($listing->status, ['pending', 'active'], true)) {
-            throw ValidationException::withMessages([
-                'listing' => 'This listing is no longer available for requests.',
-            ]);
-        }
-
-        $existingRequest = $this->listingRequestRepository
-            ->findByListingAndRequester(
-                $listing->id,
-                $requester->id
-            );
-
-        // Prevent duplicate pending or accepted requests.
-        if (
-            $existingRequest &&
-            in_array($existingRequest->status, ['pending', 'accepted'], true)
-        ) {
-            throw ValidationException::withMessages([
-                'request' => 'You have already submitted a request for this listing.',
-            ]);
-        }
-
-        // Reuse rejected or cancelled request.
-        if ($existingRequest) {
-            $request = $this->listingRequestRepository->update(
-                $existingRequest,
-                [
-                    'message' => $data['message'] ?? null,
-                    'status' => 'pending',
-                    'seller_phone' => null,
-                    'campus_location_id' => null,
-                    'seller_message' => null,
-                    'meeting_at' => null,
-                    'confirmation' => true,
-                ]
-            );
-        } else {
-            // Create a new request.
-            $request = $this->listingRequestRepository->create([
-                'listing_id' => $listing->id,
-                'requester_id' => $requester->id,
-                'message' => $data['message'] ?? null,
-                'status' => 'pending',
-            ]);
-        }
-
-        // Notify the listing owner.
-        $owner = $listing->user;
-
-        if ($owner) {
-            $this->notificationService->sendToUser(
-                $owner,
-                'New Listing Request',
-                "{$requester->name} requested your marketplace listing.",
-                [
-                    'type' => 'marketplace_listing_requested',
-                    'listing_id' => $listing->id,
-                    'request_id' => $request->id,
-                    'actor_id' => $requester->id,
-                    'actor_name' => $requester->name,
-                ]
-            );
-        }
-
-        return $request;
-=======
-        private readonly ListingRequestRepositoryInterface $repository,
-        private readonly MarketplaceTransactionService $transactions,
-    ) {}
-
-    public function createRequest(User $requester, MarketplaceListing $listing, array $data): ListingRequest
-    {
         try {
-            return $this->transactions->createBrowse($requester, (int) $listing->id, $data['message'] ?? null);
+            return $this->transactions->createBrowse(
+                $requester,
+                (int) $listing->id,
+                $data['message'] ?? null
+            );
         } catch (ApiException $error) {
-            if (in_array($error->errorCode, ['listing_unavailable', 'listing_reserved', 'participant_unavailable'], true)) {
-                throw ValidationException::withMessages(['listing' => $error->getMessage()]);
+            if (in_array($error->errorCode, [
+                'listing_unavailable',
+                'listing_reserved',
+                'participant_unavailable',
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'listing' => $error->getMessage(),
+                ]);
             }
 
             throw $error;
         }
     }
 
-    public function getMyRequests(User $requester, ?string $status = null, ?string $search = null): Collection
-    {
-        return $this->repository->getMyRequests($requester->id, $status, $search);
+    /**
+     * Get requests submitted by a user.
+     */
+    public function getMyRequests(
+        User $requester,
+        ?string $status = null,
+        ?string $search = null
+    ): Collection {
+        return $this->listingRequestRepository->getMyRequests(
+            $requester->id,
+            $status,
+            $search
+        );
     }
 
-    public function getListingRequests(User $owner, MarketplaceListing $listing, ?string $status = null, ?string $search = null): Collection
-    {
-        if ((int) $listing->user_id !== (int) $owner->id) {
-            throw ValidationException::withMessages(['listing' => 'You are not allowed to view these requests.']);
+    /**
+     * Get requests received for a listing.
+     * Only the listing owner can view these requests.
+     */
+    public function getListingRequests(
+        User $seller,
+        MarketplaceListing $listing,
+        ?string $status = null,
+        ?string $search = null
+    ): Collection {
+        if ((int) $listing->user_id !== (int) $seller->id) {
+            throw ValidationException::withMessages([
+                'listing' => 'You are not allowed to view these requests.',
+            ]);
         }
 
-        return $this->repository->getListingRequests($listing->id, $status, $search);
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
+        return $this->listingRequestRepository->getListingRequests(
+            $listing->id,
+            $status,
+            $search
+        );
     }
 
-    public function act(User $user, ListingRequest $request, string $action, array $data): ListingRequest
-    {
+    /**
+     * Handle a listing request action through the transaction service.
+     */
+    public function act(
+        User $user,
+        ListingRequest $request,
+        string $action,
+        array $data
+    ): ListingRequest {
         abort_if($request->isMatched(), 404);
 
-        return $this->transactions->act($user, $request, $action, $data);
+        return $this->transactions->act(
+            $user,
+            $request,
+            $action,
+            $data
+        );
     }
 
-<<<<<<< HEAD
+    /**
+     * Handle an action on a request belonging to a listing.
+     */
+    public function actOnListing(
+        User $owner,
+        MarketplaceListing $listing,
+        string $action,
+        array $data
+    ): ListingRequest {
+        abort_unless(
+            (int) $listing->user_id === (int) $owner->id,
+            403
+        );
+
+        $request = ListingRequest::query()
+            ->browse()
+            ->where('listing_id', $listing->id)
+            ->findOrFail($data['listing_request_id']);
+
+        return $this->act($owner, $request, $action, $data);
+    }
+
     /**
      * Seller releases an accepted schedule.
      */
@@ -310,7 +294,7 @@ class ListingRequestService
 
         return $completedListing;
     }
-    
+
     /**
      * Buyer confirms that they accept the updated listing.
      */
@@ -385,26 +369,6 @@ class ListingRequestService
         }
 
         return $confirmedRequest;
-    }
-
-    /**
-     * Get requests received for a listing.
-     * Only the listing owner can view these requests.
-     */
-    public function getListingRequests(
-        User $seller,
-        MarketplaceListing $listing,
-        ?string $status = null,
-        ?string $search = null
-    ): Collection {
-        if ($listing->user_id !== $seller->id) {
-            throw ValidationException::withMessages([
-                'listing' => 'You are not allowed to view these requests.',
-            ]);
-        }
-
-        return $this->listingRequestRepository
-            ->getListingRequests($listing->id, $status, $search);
     }
 
     /**
@@ -622,13 +586,5 @@ class ListingRequestService
         }
 
         return $scheduledRequest;
-=======
-    public function actOnListing(User $owner, MarketplaceListing $listing, string $action, array $data): ListingRequest
-    {
-        abort_unless((int) $listing->user_id === (int) $owner->id, 403);
-        $request = ListingRequest::query()->browse()->where('listing_id', $listing->id)->findOrFail($data['listing_request_id']);
-
-        return $this->act($owner, $request, $action, $data);
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     }
 }

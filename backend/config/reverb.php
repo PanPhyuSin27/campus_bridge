@@ -82,14 +82,10 @@ return [
                     'scheme' => env('REVERB_SCHEME', 'https'),
                     'useTLS' => env('REVERB_SCHEME', 'https') === 'https',
                 ],
-<<<<<<< HEAD
-                'allowed_origins' => ['*'],
-=======
                 'allowed_origins' => array_values(array_filter(explode(
                     ',',
                     env('REVERB_ALLOWED_ORIGINS', '*')
                 ))),
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
                 'ping_interval' => env('REVERB_APP_PING_INTERVAL', 60),
                 'activity_timeout' => env('REVERB_APP_ACTIVITY_TIMEOUT', 30),
                 'max_connections' => env('REVERB_APP_MAX_CONNECTIONS'),

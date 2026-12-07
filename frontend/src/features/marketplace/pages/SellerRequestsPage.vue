@@ -27,7 +27,6 @@ import type { MarketplaceListing } from "../types/marketplace";
 const router = useRouter();
 const toast = useToast();
 
-
 const withdrawListingMutation = useWithdrawListing();
 
 const isCreateModalOpen = ref(false);
@@ -39,25 +38,32 @@ const selectedType = ref("");
 const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
+
 const listingFilters = computed(() => ({
   search: searchQuery.value.trim(),
   category_id: selectedCategory.value,
   listing_type: selectedType.value,
   status: selectedStatus.value,
 }));
+
 const { data, isLoading, isError, error, refetch } = useMyListings(listingFilters);
 
-watch(authSession, () => {
-  isCreateModalOpen.value = false;
-  isEditModalOpen.value = false;
-  isDetailsModalOpen.value = false;
-  editingListingId.value = null;
-  selectedListing.value = null;
-  clearFilters();
-  withdrawListingMutation.reset();
-}, { flush: "sync" });
+watch(
+  authSession,
+  () => {
+    isCreateModalOpen.value = false;
+    isEditModalOpen.value = false;
+    isDetailsModalOpen.value = false;
+    editingListingId.value = null;
+    selectedListing.value = null;
+    clearFilters();
+    withdrawListingMutation.reset();
+  },
+  { flush: "sync" },
+);
 
 const listings = computed(() => data.value?.data ?? []);
+
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
 
@@ -67,20 +73,41 @@ const categories = computed(() => {
 
   return [...uniqueCategories].map(([id, name]) => ({ id, name }));
 });
+
 const hasActiveFilters = computed(() =>
-  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+  Boolean(
+    searchQuery.value.trim() ||
+    selectedCategory.value ||
+    selectedType.value ||
+    selectedStatus.value,
+  ),
 );
+
 const filteredListings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
 
   return listings.value.filter((listing) => {
-    const matchesSearch = !query ||
-      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
+    const matchesSearch =
+      !query ||
+      [
+        listing.title,
+        listing.description,
+        listing.category?.name,
+        listing.listing_type,
+        listing.status,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
-    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
-    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
-    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
+
+    const matchesCategory =
+      !selectedCategory.value ||
+      String(listing.category.id) === selectedCategory.value;
+
+    const matchesType =
+      !selectedType.value || listing.listing_type === selectedType.value;
+
+    const matchesStatus =
+      !selectedStatus.value || listing.status === selectedStatus.value;
 
     return matchesSearch && matchesCategory && matchesType && matchesStatus;
   });
@@ -104,6 +131,7 @@ function canEditListing(listing: MarketplaceListing) {
 
 function editListing(listing: MarketplaceListing) {
   if (!canEditListing(listing)) return;
+
   editingListingId.value = listing.id;
   isEditModalOpen.value = true;
 }
@@ -128,12 +156,18 @@ function closeListingViewMenu(event: MouseEvent) {
     ?.removeAttribute("open");
 }
 
-function showListingDetailsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+function showListingDetailsFromMenu(
+  event: MouseEvent,
+  listing: MarketplaceListing,
+) {
   closeListingViewMenu(event);
   viewListingDetails(listing);
 }
 
-function showListingRequestsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+function showListingRequestsFromMenu(
+  event: MouseEvent,
+  listing: MarketplaceListing,
+) {
   closeListingViewMenu(event);
   viewRequests(listing);
 }
@@ -145,39 +179,20 @@ function viewRequests(listing: MarketplaceListing) {
   });
 }
 
-<<<<<<< HEAD
-
-// function deleteListing(listing: MarketplaceListing) {
-//   // Reserved listings cannot be closed.
-//   if (listing.status === "reserved") {
-//     return;
-//   }
-
-//   // Already closed listings cannot be closed again.
-//   if (listing.status === "closed") {
-//     return;
-//   }
-
-//   if (!window.confirm(`Close "${listing.title}"?`)) {
-//     return;
-//   }
-// }
-
-async function deleteListing(listing: MarketplaceListing) {
-  if (["reserved", "sold"].includes(listing.status)) {
-=======
+// Withdraw listing
 async function withdrawListing(listing: MarketplaceListing) {
   if (["reserved", "sold", "closed"].includes(listing.status)) {
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     return;
   }
 
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Close listing",
     message: `Close "${listing.title}"? Existing request history will be kept.`,
     confirmLabel: "Close listing",
   });
+
   if (!confirmed || session !== authSession.value.version) return;
 
   withdrawListingMutation.mutate(listing.id, {
@@ -226,17 +241,23 @@ async function withdrawListing(listing: MarketplaceListing) {
             placeholder="Search listings..."
           />
         </label>
+
         <div class="listings-toolbar-actions">
           <div class="listing-filters">
             <label>
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+                <option
+                  v-for="category in categories"
+                  :key="category.id"
+                  :value="String(category.id)"
+                >
                   {{ category.name }}
                 </option>
               </select>
             </label>
+
             <label>
               <span class="sr-only">Listing type</span>
               <select v-model="selectedType">
@@ -246,7 +267,14 @@ async function withdrawListing(listing: MarketplaceListing) {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
+
+            <BaseButton
+              v-if="hasActiveFilters"
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearFilters"
+            >
               Clear Filters
             </BaseButton>
           </div>
@@ -313,9 +341,16 @@ async function withdrawListing(listing: MarketplaceListing) {
         title="No matching listings"
         description="Try changing your search or filters, or clear them to see all your listings."
       >
-        <template #icon><Search :size="34" /></template>
+        <template #icon>
+          <Search :size="34" />
+        </template>
+
         <template #action>
-          <BaseButton type="button" variant="outline" @click="clearFilters">
+          <BaseButton
+            type="button"
+            variant="outline"
+            @click="clearFilters"
+          >
             Clear Filters
           </BaseButton>
         </template>
@@ -335,6 +370,7 @@ async function withdrawListing(listing: MarketplaceListing) {
                 View
                 <ChevronDown :size="15" aria-hidden="true" />
               </summary>
+
               <div class="listing-view-menu">
                 <button
                   type="button"
@@ -342,6 +378,7 @@ async function withdrawListing(listing: MarketplaceListing) {
                 >
                   View Details
                 </button>
+
                 <button
                   type="button"
                   @click.stop="showListingRequestsFromMenu($event, listing)"
@@ -358,8 +395,16 @@ async function withdrawListing(listing: MarketplaceListing) {
               variant="ghost"
               size="sm"
               class="icon-only-action"
-              :aria-label="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Cannot edit ' + cardListing.title"
-              :title="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Only available listings can be edited'"
+              :aria-label="
+                canEditListing(cardListing)
+                  ? 'Edit ' + cardListing.title
+                  : 'Cannot edit ' + cardListing.title
+              "
+              :title="
+                canEditListing(cardListing)
+                  ? 'Edit ' + cardListing.title
+                  : 'Only available listings can be edited'
+              "
               :disabled="!canEditListing(cardListing)"
               @click.stop="editListing(cardListing)"
             >
@@ -660,7 +705,6 @@ async function withdrawListing(listing: MarketplaceListing) {
   .listing-filters label {
     min-width: 0;
   }
-
 }
 
 @media (max-width: 760px) {

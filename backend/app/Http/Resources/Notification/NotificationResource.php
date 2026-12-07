@@ -13,14 +13,6 @@ class NotificationResource extends JsonResource
         return [
             'id' => (string) $this->id,
             'type' => $this->type,
-<<<<<<< HEAD
-            'data' => $this->data ?? [],
-            'read_at' => $this->read_at
-                ? Carbon::parse($this->read_at)->toISOString()
-                : null,
-            'created_at' => $this->created_at
-                ? Carbon::parse($this->created_at)->toISOString()
-=======
             'data' => $this->type === 'marketplace_transaction'
                 ? $this->marketplaceData()
                 : ($this->data ?? []),
@@ -29,7 +21,6 @@ class NotificationResource extends JsonResource
                 : null,
             'created_at' => $this->created_at
                 ? Carbon::parse($this->created_at, 'UTC')->utc()->toISOString()
->>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
                 : null,
         ];
     }
@@ -38,6 +29,7 @@ class NotificationResource extends JsonResource
     {
         $data = $this->data;
         $transactionId = (int) $data['transaction_id'];
+
         $title = match ($data['event']) {
             'offer_created' => 'New Marketplace offer',
             'request_created' => 'New Marketplace request',
