@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Heart, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
 
@@ -7,6 +7,7 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import { authSession } from "@/modules/auth/authToken";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
@@ -18,13 +19,21 @@ const searchQuery = ref("");
 const selectedCategory = ref("");
 const selectedType = ref("");
 
+watch(authSession, () => {
+  selectedListing.value = null;
+  isDetailsModalOpen.value = false;
+  searchQuery.value = "";
+  selectedCategory.value = "";
+  selectedType.value = "";
+}, { flush: "sync" });
+
 const filters = computed(() => ({
   search: searchQuery.value.trim() || undefined,
   category_id: selectedCategory.value || undefined,
   listing_type: selectedType.value || undefined,
 }));
 
-const { data, isLoading, isError, refetch } = useSavedListings(filters);
+const { data, isLoading, isError, refetch } = useSavedListings(true, filters);
 
 const savedListings = computed(() => data.value?.data ?? []);
 

@@ -51,8 +51,22 @@ const router = createRouter({
           },
         },
         {
+<<<<<<< HEAD
           path: "profile",
           name: "profile",
+=======
+          path: 'notifications',
+          name: 'notifications',
+          component: () =>
+            import('../features/notifications/pages/NotificationsPage.vue'),
+          meta: {
+            title: 'Notifications',
+          },
+        },
+        {
+          path: 'profile',
+          name: 'profile',
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
           component: () =>
             import("../features/profile/pages/MyProfilePage.vue"),
           meta: {
@@ -176,8 +190,23 @@ const router = createRouter({
           },
         },
         {
+<<<<<<< HEAD
           path: "marketplace/:id",
           name: "marketplace-detail",
+=======
+          path: 'marketplace/matched-items',
+          name: 'marketplace-matched-items',
+          component: () =>
+            import('../features/marketplace/pages/MatchedItemsPage.vue'),
+          meta: {
+            title: 'Matched Items',
+            requiresAuth: true,
+          },
+        },
+        {
+          path: 'marketplace/:id',
+          name: 'marketplace-detail',
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
           component: () =>
             import("../features/marketplace/pages/MarketplaceDetailPage.vue"),
           meta: {
@@ -204,7 +233,20 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/SellerRequestsView.vue"),
           meta: {
+<<<<<<< HEAD
             title: "Seller Requests",
+=======
+            title: 'Item Requests',
+          },
+        },
+        {
+          path: 'marketplace/create',
+          name: 'marketplace-create',
+          component: () =>
+            import('../features/marketplace/pages/CreateListingView.vue'),
+          meta: {
+            title: 'Create Listing',
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
             requiresAuth: true,
           },
         },
@@ -282,8 +324,22 @@ const router = createRouter({
           },
         },
         {
+<<<<<<< HEAD
           path: "students",
           name: "admin-students",
+=======
+          path: 'notifications',
+          name: 'admin-notifications',
+          component: () =>
+            import('../features/notifications/pages/NotificationsPage.vue'),
+          meta: {
+            title: 'Notifications',
+          },
+        },
+        {
+          path: 'students',
+          name: 'admin-students',
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
           component: () =>
             import("../features/admin/pages/AdminStudentsView.vue"),
           meta: {

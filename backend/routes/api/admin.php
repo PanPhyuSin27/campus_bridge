@@ -2,11 +2,14 @@
 
 use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
+use App\Http\Controllers\Api\V1\Marketplace\MarketplaceTransactionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'active', 'role:admin'])
     ->group(function () {
+        Route::patch('marketplace/transactions/{transaction}/resolve-unavailable', [MarketplaceTransactionController::class, 'resolveUnavailable'])
+            ->whereNumber('transaction')->name('api.v1.admin.marketplace.transactions.resolve-unavailable');
 
         Route::get('/students', [
             UserController::class,

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\Marketplace;
 
-
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Marketplace\MarketplaceListingResource;
 use App\Models\MarketplaceListing;
@@ -62,7 +61,7 @@ class SavedListingController extends Controller
             'message' => 'Listing removed from saved listings.',
         ]);
     }
-    
+
     /**
      * Get authenticated user's saved listings with search and filters.
      */

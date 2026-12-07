@@ -20,6 +20,7 @@ import {
   LogOut,
   MapPin,
   Package,
+  PackageSearch,
   Search,
   ShieldAlert,
   ShoppingCart,
@@ -32,6 +33,7 @@ import {
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
+import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
 
 // ==========================================
 // PROPS
@@ -62,6 +64,15 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const unreadNotificationQuery = useUnreadNotificationCount()
+
+function notificationBadge(): string | undefined {
+  const count = unreadNotificationQuery.data.value ?? 0
+
+  if (count <= 0) return undefined
+
+  return count > 99 ? '99+' : String(count)
+}
 
 // ==========================================
 // ROUTE VALIDATION
@@ -139,7 +150,9 @@ const studentGroups: NavigationGroup[] = [
       {
         icon: Bell,
         label: 'Notifications',
+
         routeName: 'marketplace-notifications',
+
       },
     ],
   },
@@ -155,6 +168,11 @@ const studentGroups: NavigationGroup[] = [
         icon: Package,
         label: 'My Listings',
         routeName: 'seller-requests-list',
+      },
+      {
+        icon: PackageSearch,
+        label: 'Matched Items',
+        routeName: 'marketplace-matched-items',
       },
       {
         icon: Inbox,
@@ -208,17 +226,17 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: GraduationCap,
-        label: 'Become / Manage Mentor',
+        label: 'Mentor Space',
         routeName: 'mentor-center',
       },
       {
         icon: FileText,
-        label: 'My Learning Requests',
+        label: 'My Learning Needs',
         routeName: 'peer-learning-requests',
       },
       {
         icon: Sparkles,
-        label: 'Matched Mentors',
+        label: 'Learning Requests',
         routeName: 'matched-mentors',
       },
       {
@@ -231,10 +249,6 @@ const studentGroups: NavigationGroup[] = [
   {
     label: 'MY ACCOUNT',
     items: [
-      {
-        icon: Flag,
-        label: 'My Reports',
-      },
       {
         icon: UserRound,
         label: 'My Profile',
@@ -255,6 +269,11 @@ const adminGroup: NavigationGroup = {
       icon: LayoutDashboard,
       label: 'Admin Dashboard',
       routeName: 'admin-dashboard',
+    },
+    {
+      icon: Bell,
+      label: 'Notifications',
+      routeName: 'admin-notifications',
     },
     {
       icon: Users,
@@ -364,10 +383,10 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </RouterLink>
 
@@ -389,10 +408,10 @@ const dashboardRouteName = computed(() =>
               <span class="nav-text">{{ item.label }}</span>
 
               <span
-                v-if="item.badge"
+                v-if="item.label === 'Notifications' ? notificationBadge() : item.badge"
                 class="sidenum"
               >
-                {{ item.badge }}
+                {{ item.label === 'Notifications' ? notificationBadge() : item.badge }}
               </span>
             </span>
           </template>

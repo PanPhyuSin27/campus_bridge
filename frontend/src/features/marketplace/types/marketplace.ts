@@ -23,22 +23,25 @@ export type ListingRequestStatus =
 export interface CampusLocation {
   id: number;
   name: string;
-  building: string;
-  display_name: string;
-  is_active: boolean | number;
+  building: string | null;
+  display_name: string | null;
+  is_active: boolean;
 }
 
+// Listing information included in a request
 export interface ListingRequestListing {
+  images?: MarketplaceImage[];
   id: number;
   title: string;
-  description: string;
   price: string | null;
   listing_type: "sale" | "donation" | "wanted";
-  condition: string;
-  status: "pending" | "active" | "reserved" | "sold" | "closed" | "rejected";
-  user?: MarketplaceUser;
-  category?: MarketplaceCategory;
-  images?: MarketplaceImage[];
+  status:
+    | "pending"
+    | "active"
+    | "reserved"
+    | "sold"
+    | "closed"
+    | "rejected";
 }
 
 export interface ListingRequestRequester {
@@ -48,15 +51,24 @@ export interface ListingRequestRequester {
 
 export interface ListingRequest {
   id: number;
+  state_version: number;
+
+  // Changed to full MarketplaceListing
   listing: MarketplaceListing;
+
   requester: ListingRequestRequester | null;
   message: string | null;
   status: ListingRequestStatus;
+
+  // Buyer confirmation
   confirmation: boolean;
+
+  // Seller schedule information
   seller_phone: string | null;
   seller_message: string | null;
   meeting_at: string | null;
   campus_location: CampusLocation | null;
+
   created_at: string;
   updated_at: string;
 }
@@ -84,12 +96,20 @@ export interface CreateListingRequestPayload {
   message?: string;
 }
 
-export interface UpdateListingRequestStatusPayload {
+export interface ListingRequestRevision {
+  expected_state_version: number;
+}
+
+export interface ListingReservationRevision extends ListingRequestRevision {
+  listing_request_id: number;
+}
+
+export interface UpdateListingRequestStatusPayload extends ListingRequestRevision {
   status: "rejected";
   seller_message?: string;
 }
 
-export interface AcceptListingRequestPayload {
+export interface AcceptListingRequestPayload extends ListingRequestRevision {
   seller_phone: string;
   campus_location_id: number;
   seller_message: string;

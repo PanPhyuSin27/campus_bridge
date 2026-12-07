@@ -40,3 +40,30 @@ npm run dev
 ```sh
 npm run build
 ```
+
+## Marketplace Matched Items
+
+Students can browse both matching directions at `/marketplace/matched-items`.
+The page loads source groups in server order and deduplicates source IDs across
+pages. Use Refresh to update the groups after listings change. The backend
+contract and examples are in the [Marketplace matching API guide](../backend/MARKETPLACE_MATCHING_API.md).
+
+Recommendation cards open the listing details modal. When the server enables
+matched creation, Matching Items offers Request Item and Matching Wanted Posts
+offers Offer Item. Both actions show the current source and target terms before
+sending. Retry an uncertain submission with the same identifier from the
+pending submission notice. After reloading the page, check Item Requests before
+starting another attempt.
+
+Item Requests at `/my-requests` includes Incoming and Outgoing Browse requests,
+matched requests, and offers. Open a transaction to see its latest details and
+permitted actions. A Wanted owner confirms an offer before the provider can
+schedule. Completion records the provider's report after the scheduled meeting.
+The existing Browse workflow and seller listing routes remain available. The
+navigation bell opens recent Marketplace events and their authorized transaction
+details.
+
+Run `npm run type-check` and `npm run build-only` to verify the client.
+Use isolated browser fixtures or a verified disposable database for testing.
+Follow the rollout and migration checklist before enabling creation in a shared
+environment. [Transaction API and rollout guide](../backend/MARKETPLACE_TRANSACTION_API.md)

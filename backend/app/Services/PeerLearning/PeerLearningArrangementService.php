@@ -5,6 +5,7 @@ namespace App\Services\PeerLearning;
 use App\Exceptions\ApiException;
 use App\Models\PeerLearningMatch;
 use App\Models\User;
+use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\Mentor\MentorPostArrangement;
 use Illuminate\Support\Facades\DB;
@@ -106,6 +107,17 @@ class PeerLearningArrangementService
             // status, the parent request and the occupied capacity are left
             // exactly as they were: confirming an arrangement is not accepting,
             // cancelling, or reserving anything.
+
+            $locked->load([
+                'peerLearningRequest.learner',
+                'mentorProfile.user',
+                'mentorPost',
+            ]);
+            $mentor = $locked->mentorProfile?->user;
+
+            if ($mentor !== null) {
+                $mentor->notify(new LearnerRespondedToArrangement($locked, 'confirmed'));
+            }
 
             return ['match' => $locked->fresh(), 'version' => $currentVersion];
         });

@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
+import { ChevronDown, Pencil, Plus, Search, Store, Archive } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { authSession } from "@/modules/auth/authToken";
 
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -16,91 +17,80 @@ import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import CreateListingView from "./CreateListingView.vue";
 import EditListingPage from "./EditListingPage.vue";
 
-import { useDeleteListing, useMyListings } from "../composables/useMarketplace";
+import {
+  useWithdrawListing,
+  useMyListings,
+} from "../composables/useMarketplace";
 
 import type { MarketplaceListing } from "../types/marketplace";
 
 const router = useRouter();
 const toast = useToast();
 
-const searchQuery = ref("");
-const selectedCategory = ref("");
-const selectedType = ref("");
 
-const listingFilters = computed(() => ({
-  search: searchQuery.value.trim(),
-  category_id: selectedCategory.value,
-  listing_type: selectedType.value,
-}));
-
-const { data, isLoading, isError, error, refetch } =
-  useMyListings(listingFilters);
-
-const deleteListingMutation = useDeleteListing();
+const withdrawListingMutation = useWithdrawListing();
 
 const isCreateModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
-
+const searchQuery = ref("");
+const selectedCategory = ref("");
+const selectedType = ref("");
+const selectedStatus = ref("");
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
+const listingFilters = computed(() => ({
+  search: searchQuery.value.trim(),
+  category_id: selectedCategory.value,
+  listing_type: selectedType.value,
+  status: selectedStatus.value,
+}));
+const { data, isLoading, isError, error, refetch } = useMyListings(listingFilters);
 
-const listings = computed(() =>
-  (data.value?.data ?? []).filter((listing) => listing.status !== "closed"),
-);
+watch(authSession, () => {
+  isCreateModalOpen.value = false;
+  isEditModalOpen.value = false;
+  isDetailsModalOpen.value = false;
+  editingListingId.value = null;
+  selectedListing.value = null;
+  clearFilters();
+  withdrawListingMutation.reset();
+}, { flush: "sync" });
 
+const listings = computed(() => data.value?.data ?? []);
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
 
   for (const listing of listings.value) {
-    if (listing.category) {
-      uniqueCategories.set(listing.category.id, listing.category.name);
-    }
+    uniqueCategories.set(listing.category.id, listing.category.name);
   }
 
-  return [...uniqueCategories].map(([id, name]) => ({
-    id,
-    name,
-  }));
+  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
 });
-
+const hasActiveFilters = computed(() =>
+  Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value || selectedStatus.value),
+);
 const filteredListings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
 
   return listings.value.filter((listing) => {
-    const matchesSearch =
-      !query ||
-      [
-        listing.title,
-        listing.description,
-        listing.category?.name,
-        listing.listing_type,
-        listing.status,
-      ]
+    const matchesSearch = !query ||
+      [listing.title, listing.description, listing.category?.name, listing.listing_type, listing.status]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
+    const matchesCategory = !selectedCategory.value || String(listing.category.id) === selectedCategory.value;
+    const matchesType = !selectedType.value || listing.listing_type === selectedType.value;
+    const matchesStatus = !selectedStatus.value || listing.status === selectedStatus.value;
 
-    const matchesCategory =
-      !selectedCategory.value ||
-      String(listing.category?.id) === selectedCategory.value;
-
-    const matchesType =
-      !selectedType.value || listing.listing_type === selectedType.value;
-
-    return matchesSearch && matchesCategory && matchesType;
+    return matchesSearch && matchesCategory && matchesType && matchesStatus;
   });
 });
-
-const hasActiveFilters = computed(() =>
-  Boolean(
-    searchQuery.value.trim() || selectedCategory.value || selectedType.value,
-  ),
-);
 
 function clearFilters() {
   searchQuery.value = "";
   selectedCategory.value = "";
   selectedType.value = "";
+  selectedStatus.value = "";
 }
 
 function handleListingCreated() {
@@ -108,11 +98,12 @@ function handleListingCreated() {
   void refetch();
 }
 
-function editListing(listing: MarketplaceListing) {
-  if (["reserved", "sold", "closed"].includes(listing.status)) {
-    return;
-  }
+function canEditListing(listing: MarketplaceListing) {
+  return ["pending", "active"].includes(listing.status);
+}
 
+function editListing(listing: MarketplaceListing) {
+  if (!canEditListing(listing)) return;
   editingListingId.value = listing.id;
   isEditModalOpen.value = true;
 }
@@ -137,18 +128,12 @@ function closeListingViewMenu(event: MouseEvent) {
     ?.removeAttribute("open");
 }
 
-function showListingDetailsFromMenu(
-  event: MouseEvent,
-  listing: MarketplaceListing,
-) {
+function showListingDetailsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
   closeListingViewMenu(event);
   viewListingDetails(listing);
 }
 
-function showListingRequestsFromMenu(
-  event: MouseEvent,
-  listing: MarketplaceListing,
-) {
+function showListingRequestsFromMenu(event: MouseEvent, listing: MarketplaceListing) {
   closeListingViewMenu(event);
   viewRequests(listing);
 }
@@ -160,6 +145,7 @@ function viewRequests(listing: MarketplaceListing) {
   });
 }
 
+<<<<<<< HEAD
 
 // function deleteListing(listing: MarketplaceListing) {
 //   // Reserved listings cannot be closed.
@@ -179,19 +165,24 @@ function viewRequests(listing: MarketplaceListing) {
 
 async function deleteListing(listing: MarketplaceListing) {
   if (["reserved", "sold"].includes(listing.status)) {
+=======
+async function withdrawListing(listing: MarketplaceListing) {
+  if (["reserved", "sold", "closed"].includes(listing.status)) {
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     return;
   }
 
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Delete marketplace listing?",
-    message: `Delete "${listing.title}"? This action cannot be undone.`,
-    confirmLabel: "Delete listing",
+    title: "Close listing",
+    message: `Close "${listing.title}"? Existing request history will be kept.`,
+    confirmLabel: "Close listing",
   });
-  if (!confirmed) return;
+  if (!confirmed || session !== authSession.value.version) return;
 
-  deleteListingMutation.mutate(listing.id, {
+  withdrawListingMutation.mutate(listing.id, {
     onSuccess: () => {
-      toast.success("Marketplace listing closed successfully.");
+      toast.success("Marketplace listing closed.");
       void refetch();
     },
     onError: (mutationError) => {
@@ -220,11 +211,7 @@ async function deleteListing(listing: MarketplaceListing) {
       class="seller-panel"
       aria-label="Your marketplace listings"
     >
-      <div
-        class="listings-toolbar"
-        role="search"
-        aria-label="Search your listings"
-      >
+      <div class="listings-toolbar" role="search" aria-label="Search your listings">
         <span class="listing-count">
           <strong>{{ filteredListings.length }}</strong>
           {{ filteredListings.length === 1 ? "listing" : "listings" }}
@@ -239,23 +226,17 @@ async function deleteListing(listing: MarketplaceListing) {
             placeholder="Search listings..."
           />
         </label>
-
         <div class="listings-toolbar-actions">
           <div class="listing-filters">
             <label>
               <span class="sr-only">Listing category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
-                <option
-                  v-for="category in categories"
-                  :key="category.id"
-                  :value="String(category.id)"
-                >
+                <option v-for="category in categories" :key="category.id" :value="String(category.id)">
                   {{ category.name }}
                 </option>
               </select>
             </label>
-
             <label>
               <span class="sr-only">Listing type</span>
               <select v-model="selectedType">
@@ -265,14 +246,7 @@ async function deleteListing(listing: MarketplaceListing) {
                 <option value="wanted">Wanted</option>
               </select>
             </label>
-
-            <BaseButton
-              v-if="hasActiveFilters"
-              type="button"
-              variant="outline"
-              size="sm"
-              @click="clearFilters"
-            >
+            <BaseButton v-if="hasActiveFilters" type="button" variant="outline" size="sm" @click="clearFilters">
               Clear Filters
             </BaseButton>
           </div>
@@ -308,12 +282,14 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
 
         <template #action>
-          <BaseButton size="sm" @click="refetch()"> Try Again </BaseButton>
+          <BaseButton size="sm" @click="refetch()">
+            Try Again
+          </BaseButton>
         </template>
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length && !hasActiveFilters"
+        v-else-if="!listings.length"
         title="No listings yet"
         description="Create a marketplace listing to receive requests from other students."
       >
@@ -322,7 +298,10 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
 
         <template #action>
-          <BaseButton type="button" @click="isCreateModalOpen = true">
+          <BaseButton
+            type="button"
+            @click="isCreateModalOpen = true"
+          >
             <Plus :size="17" aria-hidden="true" />
             Create Listing
           </BaseButton>
@@ -334,10 +313,7 @@ async function deleteListing(listing: MarketplaceListing) {
         title="No matching listings"
         description="Try changing your search or filters, or clear them to see all your listings."
       >
-        <template #icon>
-          <Search :size="34" />
-        </template>
-
+        <template #icon><Search :size="34" /></template>
         <template #action>
           <BaseButton type="button" variant="outline" @click="clearFilters">
             Clear Filters
@@ -359,7 +335,6 @@ async function deleteListing(listing: MarketplaceListing) {
                 View
                 <ChevronDown :size="15" aria-hidden="true" />
               </summary>
-
               <div class="listing-view-menu">
                 <button
                   type="button"
@@ -367,7 +342,6 @@ async function deleteListing(listing: MarketplaceListing) {
                 >
                   View Details
                 </button>
-
                 <button
                   type="button"
                   @click.stop="showListingRequestsFromMenu($event, listing)"
@@ -379,50 +353,33 @@ async function deleteListing(listing: MarketplaceListing) {
           </template>
 
           <template #management-actions="{ listing: cardListing }">
-            <!-- Edit Button -->
             <BaseButton
-              v-if="
-                !['reserved', 'sold', 'closed'].includes(cardListing.status)
-              "
               type="button"
               variant="ghost"
               size="sm"
               class="icon-only-action"
-              :aria-label="
-                cardListing.status === 'sold'
-                  ? 'Cannot edit sold listing ' + cardListing.title
-                  : 'Edit ' + cardListing.title
-              "
-              :title="
-                cardListing.status === 'sold'
-                  ? 'Sold listings cannot be edited'
-                  : 'Edit ' + cardListing.title
-              "
-              :disabled="cardListing.status === 'sold'"
+              :aria-label="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Cannot edit ' + cardListing.title"
+              :title="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Only available listings can be edited'"
+              :disabled="!canEditListing(cardListing)"
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />
             </BaseButton>
 
-            <!-- Delete Button -->
             <BaseButton
               type="button"
               variant="danger"
               size="sm"
               class="icon-only-action"
               :aria-label="'Close ' + cardListing.title"
-              :title="
-                ['reserved', 'closed'].includes(cardListing.status)
-                  ? 'Cannot close this listing'
-                  : 'Close ' + cardListing.title
-              "
+              :title="'Close ' + cardListing.title"
               :disabled="
-                deleteListingMutation.isPending.value ||
-                ['reserved', 'closed'].includes(cardListing.status)
+                withdrawListingMutation.isPending.value ||
+                ['reserved', 'sold', 'closed'].includes(cardListing.status)
               "
-              @click.stop="deleteListing(cardListing)"
+              @click.stop="withdrawListing(cardListing)"
             >
-              <Trash2 :size="16" aria-hidden="true" />
+              <Archive :size="16" aria-hidden="true" />
             </BaseButton>
           </template>
         </ListingCard>
@@ -703,6 +660,7 @@ async function deleteListing(listing: MarketplaceListing) {
   .listing-filters label {
     min-width: 0;
   }
+
 }
 
 @media (max-width: 760px) {

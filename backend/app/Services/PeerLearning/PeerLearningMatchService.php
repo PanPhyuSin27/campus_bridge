@@ -10,6 +10,9 @@ use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Notifications\PeerLearning\MentorRequestReceived;
+use App\Notifications\PeerLearning\MentorRequestResponded;
+use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
 use App\Services\Mentor\AvailabilityWindow;
 use App\Services\Mentor\MentorPostArrangement;
 use Carbon\CarbonImmutable;
@@ -101,7 +104,15 @@ class PeerLearningMatchService
                     'arrangement_confirmed_at' => now(),
                 ]);
 
-                return $this->repository->loadForResponse($match);
+                $match = $this->repository->loadForResponse($match);
+
+                $mentor = $match->mentorProfile?->user;
+
+                if ($mentor !== null) {
+                    $mentor->notify(new MentorRequestReceived($match));
+                }
+
+                return $match;
             });
         } catch (QueryException $exception) {
             if ($this->isUniqueViolation($exception)) {
@@ -216,6 +227,8 @@ class PeerLearningMatchService
                 );
             }
 
+            $wasAwaitingArrangementConfirmation = $locked->requiresReconfirmation();
+
             $locked->status = 'cancelled';
             $locked->save();
 
@@ -228,7 +241,17 @@ class PeerLearningMatchService
 
             $this->lifecycle->reconcileAfterMatchChange($request);
 
-            return $this->repository->loadForResponse($locked->fresh());
+            $updated = $this->repository->loadForResponse($locked->fresh());
+
+            if ($wasAwaitingArrangementConfirmation) {
+                $mentor = $updated->mentorProfile?->user;
+
+                if ($mentor !== null) {
+                    $mentor->notify(new LearnerRespondedToArrangement($updated, 'cancelled'));
+                }
+            }
+
+            return $updated;
         });
     }
 
@@ -345,7 +368,14 @@ class PeerLearningMatchService
                 $lockedMatch->save();
             }
 
-            return $this->repository->loadForResponse($lockedMatch);
+            $updatedMatch = $this->repository->loadForResponse($lockedMatch);
+            $learner = $updatedMatch->peerLearningRequest?->learner;
+
+            if ($learner !== null) {
+                $learner->notify(new MentorRequestResponded($updatedMatch, $decision));
+            }
+
+            return $updatedMatch;
         });
     }
 
@@ -406,7 +436,15 @@ class PeerLearningMatchService
                 'arrangement_confirmed_at' => now(),
             ]);
 
-            return $this->repository->loadForResponse($match);
+           $match = $this->repository->loadForResponse($match);
+
+            $mentor = $match->mentorProfile?->user;
+
+            if ($mentor !== null) {
+                $mentor->notify(new MentorRequestReceived($match));
+            }
+
+            return $match;
         });
     }
 

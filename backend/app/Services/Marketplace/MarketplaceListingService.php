@@ -2,12 +2,16 @@
 
 namespace App\Services\Marketplace;
 
-use App\Models\MarketplaceListing;
+use App\Exceptions\ApiException;
 use App\Models\ListingRequest;
+use App\Models\MarketplaceListing;
+use App\Models\User;
 use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface;
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 use App\Models\User;
@@ -18,7 +22,11 @@ class MarketplaceListingService
     public function __construct(
         protected MarketplaceListingRepositoryInterface $listingRepository,
         protected CloudinaryService $cloudinaryService,
+<<<<<<< HEAD
         protected NotificationService $notificationService
+=======
+        private readonly MarketplaceTransactionService $transactions,
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     ) {}
 
     public function getAll(array $filters = []): LengthAwarePaginator
@@ -48,10 +56,7 @@ class MarketplaceListingService
                 $data['user_id'] = $userId;
                 $data['status'] = 'pending';
 
-                $this->validatePrice(
-                    $data['listing_type'],
-                    $data['price'] ?? null
-                );
+                $this->validatePrice($data['listing_type'], $data['price'] ?? null);
 
                 $listing = $this->listingRepository->create($data);
 
@@ -92,6 +97,7 @@ class MarketplaceListingService
         }
     }
 
+<<<<<<< HEAD
     public function update(
         MarketplaceListing $listing,
         array $data
@@ -115,20 +121,44 @@ class MarketplaceListingService
                     ->whereKey($listing->id)
                     ->lockForUpdate()
                     ->firstOrFail();
+=======
+    public function update(MarketplaceListing $listing, array $data, User $actor): MarketplaceListing
+    {
+        $uploads = [];
+        $files = $data['images'] ?? [];
+        $removeIds = $data['removed_image_ids'] ?? [];
+        $attributes = Arr::only($data, ['title', 'description', 'listing_type', 'category_id', 'condition', 'price']);
 
-                // 2. Prevent editing unavailable or scheduled listings.
-                if (in_array(
-                    $lockedListing->status,
-                    ['reserved', 'sold', 'closed'],
-                    true
-                )) {
-                    throw ValidationException::withMessages([
-                        'listing' => [
-                            'This listing cannot be edited in its current status.',
-                        ],
-                    ]);
+        try {
+            foreach ($files as $file) {
+                $uploads[] = $this->cloudinaryService->uploadImage($file, 'campus_bridge/marketplace');
+            }
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
+
+            [$updated, $removed] = $this->transactions->transaction(function () use ($listing, $attributes, $actor, $uploads, $removeIds): array {
+                $listing = $this->lockForOwnerOperation($listing, $actor, 'update');
+                $listing->fill($attributes);
+                if (! $listing->isDirty() && $uploads === [] && $removeIds === []) {
+                    return [$listing->load(['user', 'category', 'images']), []];
+                }
+                if (! in_array($listing->status, MarketplaceListing::AVAILABLE_STATUSES, true)) {
+                    $code = $listing->status === 'reserved' ? 'listing_reserved' : 'listing_unavailable';
+                    throw new ApiException('Release the reservation before editing, or create a new listing.', $code);
+                }
+                $this->validatePrice($listing->listing_type, $listing->price);
+
+                $images = $listing->images()->orderBy('sort_order')->orderBy('id')->get();
+                $removed = $images->whereIn('id', $removeIds);
+                if ($removed->count() !== count($removeIds)) {
+                    throw ValidationException::withMessages(['removed_image_ids' => 'One or more selected images do not belong to this listing.']);
+                }
+                $remaining = $images->diff($removed)->values();
+                $imageCount = $remaining->count() + count($uploads);
+                if ($imageCount > 5 || ($imageCount === 0 && $listing->listing_type !== 'wanted')) {
+                    throw ValidationException::withMessages(['images' => 'Sale and Donation listings require at least one image. A listing can have up to five images.']);
                 }
 
+<<<<<<< HEAD
                 // Do not reset an accepted request to pending.
                 $hasAcceptedRequest = ListingRequest::query()
                     ->where('listing_id', $lockedListing->id)
@@ -223,52 +253,34 @@ class MarketplaceListingService
                     if ($image->cloudinary_public_id) {
                         $removedPublicIds[] = $image->cloudinary_public_id;
                     }
+=======
+                $this->transactions->editTerms($listing);
+                $listing->save();
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
 
+                foreach ($removed as $image) {
                     $image->delete();
                 }
-
-                // 11. Upload new images.
-                $nextSortOrder = (int) $lockedListing->images()
-                    ->max('sort_order') + 1;
-
-                foreach ($newImages as $file) {
-                    $uploaded = $this->cloudinaryService->uploadImage(
-                        $file,
-                        'campus_bridge/marketplace'
-                    );
-
-                    $uploadedPublicIds[] = $uploaded['public_id'];
-
-                    $lockedListing->images()->create([
-                        'cloudinary_public_id' => $uploaded['public_id'],
-                        'cloudinary_asset_id' => $uploaded['asset_id'],
-                        'url' => $uploaded['secure_url'],
-                        'cloudinary_resource_type' => $uploaded['resource_type'],
-                        'cloudinary_delivery_type' => $uploaded['delivery_type'],
-                        'sort_order' => $nextSortOrder++,
+                foreach ($remaining as $index => $image) {
+                    $image->update(['sort_order' => $index + 1]);
+                }
+                foreach ($uploads as $index => $upload) {
+                    $listing->images()->create([
+                        'cloudinary_public_id' => $upload['public_id'],
+                        'cloudinary_asset_id' => $upload['asset_id'],
+                        'url' => $upload['secure_url'],
+                        'cloudinary_resource_type' => $upload['resource_type'],
+                        'cloudinary_delivery_type' => $upload['delivery_type'],
+                        'sort_order' => $remaining->count() + $index + 1,
                     ]);
                 }
 
-                // 12. Reorder remaining images.
-                $remainingImages = $lockedListing->images()
-                    ->orderBy('sort_order')
-                    ->orderBy('id')
-                    ->get();
-
-                foreach ($remainingImages as $index => $image) {
-                    $image->update([
-                        'sort_order' => $index + 1,
-                    ]);
-                }
-
-                // 13. Return updated listing.
-                return $lockedListing->fresh([
-                    'user',
-                    'category',
-                    'images',
-                ]);
+                return [$listing->load(['user', 'category', 'images']), $removed->pluck('cloudinary_public_id')->all()];
             });
+        } catch (Throwable $error) {
+            $this->deleteImages(array_column($uploads, 'public_id'));
 
+<<<<<<< HEAD
                 // 14. Delete removed Cloudinary images after transaction succeeds.
                 foreach ($removedPublicIds as $publicId) {
                     try {
@@ -403,6 +415,64 @@ class MarketplaceListingService
             $listingType === 'sale' &&
             ($price === null || ! is_numeric($price) || $price < 0)
         ) {
+=======
+            throw $error;
+        }
+
+        $this->deleteImages($removed);
+
+        return $updated;
+    }
+
+    public function delete(MarketplaceListing $listing, User $actor): bool
+    {
+        [$deleted, $images] = $this->transactions->transaction(function () use ($listing, $actor): array {
+            $listing = $this->lockForOwnerOperation($listing, $actor, 'delete');
+            if ($listing->status === 'reserved' || DB::table('marketplace_listing_reservations')->where('listing_id', $listing->id)->exists()) {
+                throw new ApiException('Release the reservation before removing this listing.', 'listing_reserved');
+            }
+            if (ListingRequest::query()->touching([(int) $listing->id])->exists()) {
+                throw new ApiException('Withdraw this listing to preserve its transaction history.', 'listing_has_history');
+            }
+
+            $images = $listing->images()->pluck('cloudinary_public_id')->all();
+            $listing->images()->delete();
+
+            return [$this->listingRepository->delete($listing), $images];
+        });
+
+        if ($deleted) {
+            $this->deleteImages($images);
+        }
+
+        return $deleted;
+    }
+
+    private function lockForOwnerOperation(MarketplaceListing $listing, User $actor, string $ability): MarketplaceListing
+    {
+        $listing = MarketplaceListing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+        $currentActor = User::query()->whereKey($actor->id)->sharedLock()->first();
+        abort_unless($currentActor !== null, 403);
+        Gate::forUser($currentActor)->authorize($ability, $listing);
+
+        return $listing;
+    }
+
+    private function deleteImages(array $publicIds): void
+    {
+        foreach ($publicIds as $id) {
+            try {
+                $this->cloudinaryService->deleteImage($id);
+            } catch (Throwable $error) {
+                report($error);
+            }
+        }
+    }
+
+    private function validatePrice(string $listingType, mixed $price): void
+    {
+        if ($listingType === 'sale' && ($price === null || ! is_numeric($price) || $price < 0)) {
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
             throw ValidationException::withMessages([
                 'price' => [
                     'Price is required for sale listings and must be at least 0.',
@@ -410,10 +480,7 @@ class MarketplaceListingService
             ]);
         }
 
-        if (
-            in_array($listingType, ['donation', 'wanted'], true) &&
-            $price !== null
-        ) {
+        if (in_array($listingType, ['donation', 'wanted'], true) && $price !== null) {
             throw ValidationException::withMessages([
                 'price' => [
                     'Price must be null for donation and wanted listings.',

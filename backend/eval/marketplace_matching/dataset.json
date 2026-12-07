@@ -1,0 +1,1200 @@
+{
+    "schema_version": 1,
+    "description": "Synthetic CampusBridge Marketplace pairs. Only calibration may be used for tuning. Held-out pairs evaluate content matching. Diagnostics cover semantic relevance across categories, bilingual hard negatives, and description conflicts. A positive relevance label across categories is ineligible under the MVP policy.",
+    "categories": {
+        "electronics": 1,
+        "books": 2,
+        "furniture": 3,
+        "accessories": 4,
+        "stationery": 5,
+        "kitchen": 6,
+        "clothing": 7,
+        "sports": 8
+    },
+    "subgroups": [
+        "english_synonym",
+        "burmese_synonym",
+        "cross_language",
+        "mixed_language",
+        "different_model",
+        "main_vs_accessory",
+        "accessory_type",
+        "same_category_unrelated",
+        "ambiguous_title",
+        "misleading_description",
+        "short_title",
+        "spelling_variation",
+        "control",
+        "cross_category_relevant"
+    ],
+    "pairs": [
+        {
+            "id": "cal-01",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Dell Laptop",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-02",
+            "split": "calibration",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Laptop Charger",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-03",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Laptop Charger",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Dell Laptop Charger",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "cal-04",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Casio Calculator",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "cal-05",
+            "split": "calibration",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Calculator Case",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "cal-06",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Scientific Calculator",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Casio Scientific Calculator",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "cal-07",
+            "split": "calibration",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "iPhone 17",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "iPhone 16",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-08",
+            "split": "calibration",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "iPhone 17",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "iPhone 17 Case",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "cal-09",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "iPhone 17",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "iPhone 17 Pro Max",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-10",
+            "split": "calibration",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Programming Handbook",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "Networking Handbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "cal-11",
+            "split": "calibration",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Physics Textbook",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "Chemistry Textbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "cal-12",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Dell Inspiron 15 Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Dell Inspiron 15 Laptop",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-13",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "DDR4 RAM 8GB",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "8GB DDR4 RAM",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-14",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "ThinkPad T480",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Lenovo ThinkPad T480",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "cal-15",
+            "split": "calibration",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Physics Textbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "cal-16",
+            "split": "calibration",
+            "subgroup": "ambiguous_title",
+            "label": false,
+            "source": {
+                "title": "Wooden Chair",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "Study Desk Chair",
+                "description": null,
+                "category": "furniture"
+            }
+        },
+        {
+            "id": "cal-18",
+            "split": "calibration",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "USB-C Cable",
+                "description": "1m",
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "USB-C Cable",
+                "description": "2m",
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "cal-19",
+            "split": "calibration",
+            "subgroup": "burmese_synonym",
+            "label": true,
+            "source": {
+                "title": "ပလတ်စတစ် ကုတ်အင်္ကျီ",
+                "description": "အရောင်အမျိုးမျိုး",
+                "category": "clothing"
+            },
+            "candidate": {
+                "title": "ကုတ်အင်္ကျီ",
+                "description": "ပလတ်စတစ် ကုတ်အင်္ကျီ အရောင် အမျိုးမျိုး",
+                "category": "clothing"
+            }
+        },
+        {
+            "id": "cal-20",
+            "split": "calibration",
+            "subgroup": "mixed_language",
+            "label": true,
+            "source": {
+                "title": "Laptop အိတ်",
+                "description": "15 inch အတွက်",
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Laptop အိတ်",
+                "description": "15 inch အတွက်",
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-01",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Notebook Computer",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-02",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "ဂဏန်းတွက်စက်",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "ho-03",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Laptop Bag",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Laptop အိတ်",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-04",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Mobile Phone",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Smartphone",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-05",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Monitor",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Monitor Stand",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-06",
+            "split": "heldout",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "iPad Air 5",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "iPad Air 4",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-07",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Dell Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Dell Laptop Charger",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-08",
+            "split": "heldout",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Chemistry Lab Manual",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "Calculus Workbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "ho-09",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Earphone",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Headphone",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-10",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Refrigerator",
+                "description": null,
+                "category": "kitchen"
+            },
+            "candidate": {
+                "title": "Fridge",
+                "description": null,
+                "category": "kitchen"
+            }
+        },
+        {
+            "id": "ho-11",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Sofa",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "Couch",
+                "description": null,
+                "category": "furniture"
+            }
+        },
+        {
+            "id": "ho-12",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Bicycle",
+                "description": null,
+                "category": "sports"
+            },
+            "candidate": {
+                "title": "Bike",
+                "description": null,
+                "category": "sports"
+            }
+        },
+        {
+            "id": "ho-13",
+            "split": "heldout",
+            "subgroup": "burmese_synonym",
+            "label": true,
+            "source": {
+                "title": "ဖုန်း",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "မိုဘိုင်းဖုန်း",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-14",
+            "split": "heldout",
+            "subgroup": "burmese_synonym",
+            "label": true,
+            "source": {
+                "title": "ကွန်ပျူတာ",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "လက်တော့ပ်",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-15",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "စာအုပ်",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "စာအုပ်အိတ်",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-16",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "ဖိနပ်",
+                "description": null,
+                "category": "clothing"
+            },
+            "candidate": {
+                "title": "ဖိနပ်ဘူး",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-17",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "ကွန်ပျူတာ",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-18",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Chair",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "ကုလားထိုင်",
+                "description": null,
+                "category": "furniture"
+            }
+        },
+        {
+            "id": "ho-19",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Book",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "စာအုပ်",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "ho-20",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Phone",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "ဖုန်း",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-21",
+            "split": "heldout",
+            "subgroup": "mixed_language",
+            "label": true,
+            "source": {
+                "title": "Laptop 15 inch",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "လက်တော့ပ် 15 inch",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-22",
+            "split": "heldout",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "Samsung Galaxy S24",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Samsung Galaxy S23",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-23",
+            "split": "heldout",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "MacBook Air M2",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "MacBook Pro M2",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-24",
+            "split": "heldout",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "MacBook",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-25",
+            "split": "heldout",
+            "subgroup": "accessory_type",
+            "label": true,
+            "source": {
+                "title": "Laptop Sleeve",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Laptop Case",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-26",
+            "split": "heldout",
+            "subgroup": "accessory_type",
+            "label": false,
+            "source": {
+                "title": "Phone Charger",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Laptop Charger",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-27",
+            "split": "heldout",
+            "subgroup": "accessory_type",
+            "label": false,
+            "source": {
+                "title": "USB Cable",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "HDMI Cable",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-28",
+            "split": "heldout",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Study Desk",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "Office Desk",
+                "description": null,
+                "category": "furniture"
+            }
+        },
+        {
+            "id": "ho-29",
+            "split": "heldout",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Wooden Table",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "Plastic Chair",
+                "description": null,
+                "category": "furniture"
+            }
+        },
+        {
+            "id": "ho-30",
+            "split": "heldout",
+            "subgroup": "spelling_variation",
+            "label": true,
+            "source": {
+                "title": "Physics Book",
+                "description": null,
+                "category": "books"
+            },
+            "candidate": {
+                "title": "Physics Textbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "ho-31",
+            "split": "heldout",
+            "subgroup": "spelling_variation",
+            "label": true,
+            "source": {
+                "title": "Calculater",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "ho-32",
+            "split": "heldout",
+            "subgroup": "spelling_variation",
+            "label": true,
+            "source": {
+                "title": "Laptopp",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-33",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Phone",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Mobile",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-34",
+            "split": "heldout",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Pen",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Pencil",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "ho-35",
+            "split": "heldout",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Water Bottle",
+                "description": null,
+                "category": "kitchen"
+            },
+            "candidate": {
+                "title": "Bottle",
+                "description": null,
+                "category": "kitchen"
+            }
+        },
+        {
+            "id": "ho-36",
+            "split": "heldout",
+            "subgroup": "ambiguous_title",
+            "label": false,
+            "source": {
+                "title": "Blender",
+                "description": null,
+                "category": "kitchen"
+            },
+            "candidate": {
+                "title": "Mixer Grinder",
+                "description": null,
+                "category": "kitchen"
+            }
+        },
+        {
+            "id": "ho-37",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Laptop Stand",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-38",
+            "split": "heldout",
+            "subgroup": "english_synonym",
+            "label": true,
+            "source": {
+                "title": "Headphones",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Earbuds",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-39",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "ဖုန်း",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "ဖုန်းအိတ်",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-40",
+            "split": "heldout",
+            "subgroup": "cross_language",
+            "label": true,
+            "source": {
+                "title": "Laptop အိတ်",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Notebook Bag",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-41",
+            "split": "heldout",
+            "subgroup": "misleading_description",
+            "label": false,
+            "source": {
+                "title": "Laptop",
+                "description": "Charger only, laptop not included",
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Laptop",
+                "description": "Charger only, laptop not included",
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-42",
+            "split": "heldout",
+            "subgroup": "short_title",
+            "label": true,
+            "source": {
+                "title": "RAM",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "DDR4 RAM 8GB",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-43",
+            "split": "heldout",
+            "subgroup": "short_title",
+            "label": true,
+            "source": {
+                "title": "Bag",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "Laptop Bag",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-44",
+            "split": "heldout",
+            "subgroup": "control",
+            "label": true,
+            "source": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Calculator",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "ho-45",
+            "split": "heldout",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Laptop",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Laptop Bag",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "ho-46",
+            "split": "heldout",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "iPhone 15 Pro",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "iPhone 15",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "ho-47",
+            "split": "heldout",
+            "subgroup": "burmese_synonym",
+            "label": true,
+            "source": {
+                "title": "ဘောပင်",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "ဘောပင် အပြာ",
+                "description": null,
+                "category": "stationery"
+            }
+        },
+        {
+            "id": "ho-48",
+            "split": "heldout",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Notebook",
+                "description": null,
+                "category": "stationery"
+            },
+            "candidate": {
+                "title": "Textbook",
+                "description": null,
+                "category": "books"
+            }
+        },
+        {
+            "id": "diag-01",
+            "split": "diagnostic",
+            "subgroup": "cross_category_relevant",
+            "label": true,
+            "source": {
+                "title": "USB-C Charging Cable",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "USB Type-C Charging Cord",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "diag-02",
+            "split": "diagnostic",
+            "subgroup": "cross_category_relevant",
+            "label": true,
+            "source": {
+                "title": "Desk Lamp",
+                "description": null,
+                "category": "furniture"
+            },
+            "candidate": {
+                "title": "Study Desk Lamp",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "diag-03",
+            "split": "diagnostic",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Watch",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "နာရီကြိုး",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "diag-04",
+            "split": "diagnostic",
+            "subgroup": "main_vs_accessory",
+            "label": false,
+            "source": {
+                "title": "Camera",
+                "description": null,
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "ကင်မရာအိတ်",
+                "description": null,
+                "category": "electronics"
+            }
+        },
+        {
+            "id": "diag-05",
+            "split": "diagnostic",
+            "subgroup": "same_category_unrelated",
+            "label": false,
+            "source": {
+                "title": "Umbrella",
+                "description": null,
+                "category": "accessories"
+            },
+            "candidate": {
+                "title": "ပိုက်ဆံအိတ်",
+                "description": null,
+                "category": "accessories"
+            }
+        },
+        {
+            "id": "diag-06",
+            "split": "diagnostic",
+            "subgroup": "different_model",
+            "label": false,
+            "source": {
+                "title": "Graphing Calculator",
+                "description": "Texas Instruments TI-84 Plus. Suitable for a statistics course with graph plotting, memory functions, and a protective cover.",
+                "category": "electronics"
+            },
+            "candidate": {
+                "title": "Graphing Calculator",
+                "description": "Texas Instruments TI-83 Plus. Suitable for a statistics course with graph plotting, memory functions, and a protective cover.",
+                "category": "electronics"
+            }
+        }
+    ]
+}

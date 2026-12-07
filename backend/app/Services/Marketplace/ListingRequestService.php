@@ -2,18 +2,23 @@
 
 namespace App\Services\Marketplace;
 
+use App\Exceptions\ApiException;
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
+<<<<<<< HEAD
 use Illuminate\Support\Facades\DB;
 use App\Services\Notification\NotificationService;
+=======
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
 
 class ListingRequestService
 {
     public function __construct(
+<<<<<<< HEAD
         protected ListingRequestRepositoryInterface $listingRequestRepository,
         protected NotificationService $notificationService
     ) {}
@@ -98,31 +103,47 @@ class ListingRequestService
         }
 
         return $request;
+=======
+        private readonly ListingRequestRepositoryInterface $repository,
+        private readonly MarketplaceTransactionService $transactions,
+    ) {}
+
+    public function createRequest(User $requester, MarketplaceListing $listing, array $data): ListingRequest
+    {
+        try {
+            return $this->transactions->createBrowse($requester, (int) $listing->id, $data['message'] ?? null);
+        } catch (ApiException $error) {
+            if (in_array($error->errorCode, ['listing_unavailable', 'listing_reserved', 'participant_unavailable'], true)) {
+                throw ValidationException::withMessages(['listing' => $error->getMessage()]);
+            }
+
+            throw $error;
+        }
     }
 
-    /**
-     * Get requests submitted by the authenticated buyer.
-     */
-    public function getMyRequests(
-        User $requester,
-        ?string $status = null,
-        ?string $search = null
-    ): Collection {
-        $requests = $this->listingRequestRepository
-            ->getMyRequests($requester->id, $status, $search);
-
-        // Load complete listing information and related data.
-        $requests->load([
-            'listing.user',
-            'listing.category',
-            'listing.images',
-            'requester',
-            'campusLocation',
-        ]);
-
-        return $requests;
+    public function getMyRequests(User $requester, ?string $status = null, ?string $search = null): Collection
+    {
+        return $this->repository->getMyRequests($requester->id, $status, $search);
     }
 
+    public function getListingRequests(User $owner, MarketplaceListing $listing, ?string $status = null, ?string $search = null): Collection
+    {
+        if ((int) $listing->user_id !== (int) $owner->id) {
+            throw ValidationException::withMessages(['listing' => 'You are not allowed to view these requests.']);
+        }
+
+        return $this->repository->getListingRequests($listing->id, $status, $search);
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
+    }
+
+    public function act(User $user, ListingRequest $request, string $action, array $data): ListingRequest
+    {
+        abort_if($request->isMatched(), 404);
+
+        return $this->transactions->act($user, $request, $action, $data);
+    }
+
+<<<<<<< HEAD
     /**
      * Seller releases an accepted schedule.
      */
@@ -601,5 +622,13 @@ class ListingRequestService
         }
 
         return $scheduledRequest;
+=======
+    public function actOnListing(User $owner, MarketplaceListing $listing, string $action, array $data): ListingRequest
+    {
+        abort_unless((int) $listing->user_id === (int) $owner->id, 403);
+        $request = ListingRequest::query()->browse()->where('listing_id', $listing->id)->findOrFail($data['listing_request_id']);
+
+        return $this->act($owner, $request, $action, $data);
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
     }
 }

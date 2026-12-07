@@ -1,4 +1,5 @@
 <script setup lang="ts">
+<<<<<<< HEAD
 import { computed, onMounted, ref, watch } from 'vue'
 import { Bell, GraduationCap, Menu, X } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
@@ -10,6 +11,14 @@ import {
   useMarkMarketplaceNotificationAsRead,
 } from '@/features/marketplace/composables/useMarketplaceNotifications'
 import { useToast } from '@/composables/useToast'
+=======
+import { onMounted, ref } from 'vue'
+import { GraduationCap, Menu } from '@lucide/vue'
+import BaseButton from '../ui/BaseButton.vue'
+import ProfileDropdown from './ProfileDropdown.vue'
+import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
 
 withDefaults(
   defineProps<{
@@ -130,6 +139,7 @@ onMounted(async () => {
     </div>
 
     <div class="userbar">
+<<<<<<< HEAD
       <div class="notification-wrapper">
         <button
           class="bell"
@@ -203,6 +213,9 @@ onMounted(async () => {
         </section>
       </div>
 
+=======
+      <NotificationBell :user-id="currentUser?.id" />
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
@@ -264,6 +277,7 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
+<<<<<<< HEAD
 .notification-wrapper {
   position: relative;
 }
@@ -408,6 +422,8 @@ onMounted(async () => {
   font-size: 11px;
 }
 
+=======
+>>>>>>> 4f56b9447a2054fa47cbe52f64f7544deb8a67da
 @media (max-width: 760px) {
   .topbar {
     height: auto;

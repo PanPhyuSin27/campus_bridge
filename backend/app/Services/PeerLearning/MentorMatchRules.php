@@ -83,6 +83,10 @@ final class MentorMatchRules
         PeerLearningRequest $request,
         int $learnerId
     ): bool {
+        // Descriptions and learning goals help people understand each other's
+        // posts, but they are not matching criteria. Eligibility is determined
+        // by the shared topic and compatible learning mode; availability,
+        // capacity and conflicts are checked by the recommendation strategy.
         return $this->postIsRequestable($post)
             && ! $this->isSelfRequest($post, $learnerId)
             && $this->topicMatches($request, $post)
