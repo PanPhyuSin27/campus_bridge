@@ -41,6 +41,7 @@ class MentorPostCapacityTest extends TestCase
         );
 
         $this->createTestSchema();
+        (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
         $this->subjectOfferingId = $this->createSubjectOffering('Mathematics');
     }
 

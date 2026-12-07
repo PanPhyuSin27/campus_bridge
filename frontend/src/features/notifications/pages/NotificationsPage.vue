@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { authSession } from '@/modules/auth/authToken'
 import { Bell, Inbox } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -19,6 +20,11 @@ const notificationsQuery = useNotifications(50)
 const unreadCountQuery = useUnreadNotificationCount()
 const markReadMutation = useMarkNotificationAsRead()
 const markAllReadMutation = useMarkAllNotificationsAsRead()
+watch(authSession, () => {
+  selectedFilter.value = 'all'
+  markReadMutation.reset()
+  markAllReadMutation.reset()
+}, { flush: 'sync' })
 
 const notifications = computed(() => notificationsQuery.data.value?.data ?? [])
 const unreadCount = computed(() => unreadCountQuery.data.value ?? 0)
@@ -62,6 +68,7 @@ function notificationActionUrl(notification: NotificationItem): string | undefin
 }
 
 async function openNotification(notification: NotificationItem): Promise<void> {
+  const session = authSession.value.version
   if (!notification.read_at) {
     try {
       await markReadMutation.mutateAsync(notification.id)
@@ -70,6 +77,7 @@ async function openNotification(notification: NotificationItem): Promise<void> {
     }
   }
 
+  if (session !== authSession.value.version) return
   const actionUrl = notificationActionUrl(notification)
   if (actionUrl?.startsWith('/') && !actionUrl.startsWith('//')) {
     await router.push(actionUrl)

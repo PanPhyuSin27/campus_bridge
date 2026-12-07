@@ -1,21 +1,20 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends MarketplaceListing | MarketplaceMatchListing">
 import { computed } from "vue";
 import { GraduationCap, Heart } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import type { MarketplaceListing } from "../types/marketplace";
-import {
-  useSavedListings,
-  useSaveListing,
-  useUnsaveListing,
-} from "../composables/useMarketplace";
+import type { MarketplaceMatchListing } from "../types/marketplaceMatches";
+import { useSavedListings, useSaveListing, useUnsaveListing } from "../composables/useMarketplace";
+import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
 const props = withDefaults(
   defineProps<{
-    listing: MarketplaceListing;
+    listing: T;
     showSave?: boolean;
     selected?: boolean;
     badgeMode?: "type" | "status";
+    readOnly?: boolean;
   }>(),
   {
     showSave: true,
@@ -23,32 +22,21 @@ const props = withDefaults(
     badgeMode: "type",
   },
 );
-const emit = defineEmits<{ viewDetails: [listing: MarketplaceListing] }>();
-const { data: savedListings } = useSavedListings();
+const emit = defineEmits<{ viewDetails: [listing: T] }>();
+const { data: savedListings } = useSavedListings(computed(() => props.showSave && !props.readOnly));
 const saveMutation = useSaveListing();
 const unsaveMutation = useUnsaveListing();
 
 const imageUrl = computed(() => props.listing.images?.[0]?.url || "");
 
-const isSaved = computed(
-  () =>
-    savedListings.value?.data.some((item) => item.id === props.listing.id) ??
-    false,
+
+const isSaved = computed(() =>
+  savedListings.value?.data.some((item) => item.id === props.listing.id) ?? false,
 );
-const isSaving = computed(
-  () => saveMutation.isPending.value || unsaveMutation.isPending.value,
+const isSaving = computed(() =>
+  saveMutation.isPending.value || unsaveMutation.isPending.value,
 );
-const formattedPrice = computed(() => {
-  if (props.listing.listing_type === "donation") return "Free";
-  if (props.listing.listing_type === "wanted") return "Open to Offers";
-  if (props.listing.price === null) return "Contact for price";
-  const price = Number(props.listing.price);
-  return Number.isNaN(price)
-    ? "Contact for price"
-    : new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(
-        price,
-      ) + " MMK";
-});
+const formattedPrice = computed(() => formatMarketplaceListingPrice(props.listing));
 
 async function toggleSave() {
   if (isSaving.value) return;
@@ -64,33 +52,17 @@ async function toggleSave() {
 <template>
   <BaseCard as="article" class="listing-card" :class="{ selected }">
     <div class="listing-image-wrapper">
-      <img
-        v-if="imageUrl"
-        :src="imageUrl"
-        :alt="listing.title"
-        class="listing-image"
-        loading="lazy"
-      />
-      <div
-        v-else
-        class="image-placeholder"
-        aria-label="No listing photo uploaded"
-      >
-        <span class="placeholder-icon"
-          ><GraduationCap :size="29" aria-hidden="true"
-        /></span>
+      <img v-if="imageUrl" :src="imageUrl" :alt="listing.title" class="listing-image" loading="lazy" />
+      <div v-else class="image-placeholder" aria-label="No listing photo uploaded">
+        <span class="placeholder-icon"><GraduationCap :size="29" aria-hidden="true" /></span>
         <strong>Campus community</strong>
-        <span class="placeholder-caption">{{
-          listing.listing_type === "wanted"
-            ? "Wanted by a student"
-            : "Shared by a student"
-        }}</span>
+        <span class="placeholder-caption">{{ listing.listing_type === "wanted" ? "Wanted by a student" : "Shared by a student" }}</span>
       </div>
       <span :class="['listing-type-badge', listing.listing_type]">
         {{ listing.listing_type }}
       </span>
       <button
-        v-if="showSave"
+        v-if="showSave && !readOnly"
         type="button"
         class="save-button"
         :class="{ saved: isSaved }"
@@ -99,51 +71,33 @@ async function toggleSave() {
         :title="isSaved ? 'Unsave listing' : 'Save listing'"
         @click="toggleSave"
       >
-        <Heart
-          :size="18"
-          :fill="isSaved ? 'currentColor' : 'none'"
-          aria-hidden="true"
-        />
+        <Heart :size="18" :fill="isSaved ? 'currentColor' : 'none'" aria-hidden="true" />
       </button>
     </div>
 
     <div class="listing-content">
       <div class="listing-meta-row">
-        <span class="listing-category">{{
-          listing.category?.name || "Uncategorized"
-        }}</span>
-
-        <span
-          v-if="badgeMode === 'status'"
-          :class="['listing-status-badge', `status-${listing.status}`]"
-        >
+        <span class="listing-category">{{ listing.category?.name || "Uncategorized" }}</span>
+        <span v-if="badgeMode === 'status'" :class="['listing-status-badge', `status-${listing.status}`]">
           {{ listing.status }}
         </span>
       </div>
       <h2 class="listing-title">{{ listing.title }}</h2>
-      <p class="listing-description">
-        {{ listing.description || "No description available." }}
-      </p>
-      <div class="listing-condition">
+      <p class="listing-description">{{ listing.description || "No description available." }}</p>
+      <div v-if="!readOnly || listing.condition" class="listing-condition">
         <span>Condition</span>
         <strong>{{ listing.condition || "Not specified" }}</strong>
       </div>
+      <slot name="context" />
       <div class="listing-card-footer">
         <div>
-          <div class="listing-price">{{ formattedPrice }}</div>
-          <div class="seller-name">
-            Posted by: {{ listing.user?.name || "Unknown Seller" }}
-          </div>
+          <div v-if="!readOnly || listing.listing_type !== 'wanted'" class="listing-price">{{ formattedPrice }}</div>
+          <div class="seller-name">Posted by: {{ listing.user?.name || (readOnly ? "Marketplace member" : "Unknown Seller") }}</div>
         </div>
         <div class="card-actions">
           <slot name="management-actions" :listing="listing" />
           <slot name="primary-action" :listing="listing">
-            <BaseButton
-              type="button"
-              variant="outline"
-              size="sm"
-              @click="emit('viewDetails', listing)"
-            >
+            <BaseButton type="button" variant="outline" size="sm" @click="emit('viewDetails', listing)">
               View Details
             </BaseButton>
           </slot>
@@ -164,10 +118,7 @@ async function toggleSave() {
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 1px 3px rgb(25 20 45 / 5%);
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
 .listing-card:hover {
@@ -247,15 +198,9 @@ async function toggleSave() {
   text-transform: capitalize;
 }
 
-.listing-type-badge.sale {
-  color: #047857;
-}
-.listing-type-badge.donation {
-  color: #16734f;
-}
-.listing-type-badge.wanted {
-  color: var(--purple);
-}
+.listing-type-badge.sale { color: #047857; }
+.listing-type-badge.donation { color: #16734f; }
+.listing-type-badge.wanted { color: var(--purple); }
 
 .save-button {
   position: absolute;
@@ -271,10 +216,7 @@ async function toggleSave() {
   background: #fff;
   color: #77717f;
   cursor: pointer;
-  transition:
-    color 140ms ease,
-    border-color 140ms ease,
-    background 140ms ease;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
 }
 
 .save-button:hover,
@@ -285,7 +227,7 @@ async function toggleSave() {
 }
 
 .save-button:disabled {
-  opacity: 0.55;
+  opacity: .55;
   cursor: wait;
 }
 
@@ -345,6 +287,7 @@ async function toggleSave() {
   line-height: 1.3;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .listing-description {
@@ -357,6 +300,7 @@ async function toggleSave() {
   line-height: 1.4;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .listing-condition {
@@ -381,19 +325,6 @@ async function toggleSave() {
   margin-top: auto;
   padding-top: 9px;
   border-top: 1px solid #efedf2;
-}
-
-.listing-status-badge {
-  flex: none;
-  padding: 3px 6px;
-  border: 1px solid #e9e4f2;
-  border-radius: 5px;
-  background: #faf9fc;
-  color: #6e6878;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-transform: capitalize;
 }
 
 .listing-status-badge.status-active {

@@ -1,1450 +1,326 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { ClipboardList, Search } from "@lucide/vue";
-import { RouterLink } from "vue-router";
-import { useToast } from "@/composables/useToast";
-
-import { requestConfirmation } from "@/composables/useConfirmationDialog";
-import PageHero from "@/components/layout/PageHero.vue";
-import BaseCard from "@/components/ui/BaseCard.vue";
-import BaseButton from "@/components/ui/BaseButton.vue";
-import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
-
+import { computed, ref, shallowRef, watch } from 'vue'
+import { ClipboardList, RefreshCw } from '@lucide/vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import PageHero from '@/components/layout/PageHero.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
+import { useToast } from '@/composables/useToast'
+import { authSession } from '@/modules/auth/authToken'
+import TransactionActionForm from '../components/TransactionActionForm.vue'
+import TransactionDetails from '../components/TransactionDetails.vue'
 import {
-  useMyRequests,
-  useCancelListingRequest,
-  useConfirmListingRequest,
-} from "../composables/useMarketplace";
-
+  useActOnTransaction, useRefreshMarketplaceTransactions, useTransactionDetail, useTransactionHistory,
+} from '../composables/useMarketplaceTransactions'
 import type {
-  ListingRequest,
-  ListingRequestStatus,
-  MarketplaceListing,
-} from "../types/marketplace";
+  MarketplaceTransaction, TransactionAction, TransactionActionPayload, TransactionBox, TransactionIntent, TransactionStatus,
+} from '../types/marketplaceTransactions'
+import { formatTransactionDate, transactionError, transactionIntentLabels, transactionStatusLabel } from '../utils/marketplaceTransactionMessages'
 
-import ListingDetailsModal from "../components/ListingDetailsModal.vue";
+const route = useRoute()
+const router = useRouter()
+const toast = useToast()
+const box = computed<TransactionBox>(() => route.query.box === 'incoming' ? 'incoming' : 'outgoing')
+const linkedId = computed(() => {
+  const raw = route.query.transaction
+  if (typeof raw !== 'string' || !/^[1-9][0-9]*$/.test(raw)) return null
+  const id = Number(raw)
+  return Number.isSafeInteger(id) ? id : null
+})
+const status = ref<TransactionStatus | ''>('')
+const intent = ref<TransactionIntent | ''>('')
+const search = ref('')
+const statuses: TransactionStatus[] = ['pending', 'accepted', 'rejected', 'cancelled', 'completed']
+const boxes: TransactionBox[] = ['incoming', 'outgoing']
+const action = shallowRef<{ name: TransactionAction; reviewed: MarketplaceTransaction } | null>(null)
+const feedback = ref<{ text: string; type: 'status' | 'alert' } | null>(null)
+const actionError = ref('')
+const saving = ref(false)
 
-const statusFilter = ref<ListingRequestStatus | "">("");
-const searchQuery = ref("");
+const history = useTransactionHistory(() => ({
+  box: box.value, status: status.value || undefined, intent: intent.value || undefined, search: search.value.trim() || undefined,
+}))
+const detail = useTransactionDetail(() => linkedId.value)
+const refresh = useRefreshMarketplaceTransactions()
+const mutation = useActOnTransaction()
+const current = computed(() => !detail.isError.value && detail.data.value?.id === linkedId.value ? detail.data.value : undefined)
+const visibleTransaction = computed(() => action.value?.reviewed ?? current.value)
+const detailError = computed(() => {
+  const outcome = transactionError(detail.error.value)
+  return outcome.uncertain ? 'Couldn’t load the transaction. Refresh to try again.' : outcome.text
+})
 
-const requestFilters = computed(() => ({
-  status: statusFilter.value,
-  search: searchQuery.value.trim(),
-}));
+const requests = computed(() => {
+  const seen = new Set<number>()
+  return (history.data.value?.pages.flatMap((page) => page.data) ?? []).filter((transaction) => {
+    if (seen.has(transaction.id)) return false
+    seen.add(transaction.id)
+    return true
+  })
+})
 
-const {
-  data: requestsResponse,
-  isLoading,
-  isError,
-  error,
-} = useMyRequests(requestFilters);
-
-const cancelMutation = useCancelListingRequest();
-const confirmRequestMutation = useConfirmListingRequest();
-const toast = useToast();
-
-const requests = computed(() => requestsResponse.value?.data ?? []);
-
-const filteredRequests = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  if (!query) return requests.value;
-
-  return requests.value.filter((request) =>
-    [
-      request.id,
-      request.listing?.title,
-      request.listing?.listing_type,
-      request.listing?.status,
-      request.status,
-      request.message,
-      request.seller_message,
-    ]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase().includes(query)),
-  );
-});
-
-const hasActiveFilters = computed(() =>
-  Boolean(statusFilter.value || searchQuery.value.trim()),
-);
-
-function clearFilters() {
-  statusFilter.value = "";
-  searchQuery.value = "";
+const labels: Record<TransactionAction, string> = {
+  confirm: 'Confirm terms',
+  accept: 'Schedule meeting',
+  reject: 'Decline',
+  cancel: 'Cancel transaction',
+  release: 'Release reservation',
+  complete: 'Record completion',
 }
 
-const selectedListing = ref<MarketplaceListing | null>(null);
-const showListingDetails = ref(false);
-
-const selectedScheduleRequest = ref<ListingRequest | null>(null);
-const showScheduleModal = ref(false);
-const selectedRequest = ref<ListingRequest | null>(null);
-const showRequestActions = ref(false);
-
-function openListingDetails(
-  listing: MarketplaceListing,
-  request: ListingRequest,
-  showActions = false,
-) {
-  selectedListing.value = listing;
-  selectedRequest.value = request;
-  showRequestActions.value = showActions;
-  showListingDetails.value = true;
+const success: Record<TransactionAction, string> = {
+  confirm: 'Terms confirmed. The provider can schedule a meeting.',
+  accept: 'Meeting scheduled.',
+  reject: 'Transaction declined.',
+  cancel: 'Transaction cancelled.',
+  release: 'Reservation released.',
+  complete: 'Completion recorded.',
 }
 
-function openScheduleModal(request: ListingRequest) {
-  selectedScheduleRequest.value = request;
-  showScheduleModal.value = true;
+function counterparty(transaction: MarketplaceTransaction) {
+  return (transaction.viewer_side === 'incoming' ? transaction.initiator : transaction.recipient).name || 'Marketplace member'
 }
 
-function closeScheduleModal() {
-  showScheduleModal.value = false;
-  selectedScheduleRequest.value = null;
+function actionLabel(name: TransactionAction, transaction: MarketplaceTransaction) {
+  return name === 'confirm' && transaction.intent === 'matched_offer' ? 'Confirm offer' : labels[name]
 }
 
-function formatPrice(
-  price: string | number | null,
-  listingType: "sale" | "donation" | "wanted",
-): string {
-  if (listingType === "donation") return "Free";
-  if (listingType === "wanted") return "Open to offers";
+function changeBox(next: TransactionBox) {
+  void router.replace({ query: { box: next } })
+}
 
-  if (price === null || price === "") {
-    return "Contact for price";
+function closeDetails() {
+  if (saving.value) return
+  changeBox(current.value?.viewer_side ?? box.value)
+}
+
+function viewTransaction(transaction: MarketplaceTransaction) {
+  void router.push({ query: { box: transaction.viewer_side, transaction: String(transaction.id) } })
+}
+
+function chooseAction(name: TransactionAction) {
+  if (!current.value?.allowed_actions.includes(name) || detail.isFetching.value) return
+  actionError.value = ''
+  feedback.value = null
+  action.value = { name, reviewed: current.value }
+}
+
+async function submit(payload: TransactionActionPayload) {
+  const selection = action.value
+  if (!selection || saving.value) return
+  const { name, reviewed } = selection
+  const session = authSession.value.version
+  const ids = [reviewed.source_listing?.id, reviewed.target_listing.id]
+  saving.value = true
+  actionError.value = ''
+  try {
+    await mutation.mutateAsync({ id: reviewed.id, action: name, payload })
+    if (session !== authSession.value.version) return
+    if (action.value === selection) {
+      action.value = null
+      feedback.value = { text: success[name], type: 'status' }
+    }
+    toast.success(success[name])
+    await refresh(ids)
+  } catch (cause) {
+    if (session !== authSession.value.version) return
+    const outcome = transactionError(cause)
+    if (outcome.refresh) {
+      if (action.value === selection) {
+        action.value = null
+        feedback.value = { text: outcome.text, type: 'alert' }
+      }
+      await refresh(ids)
+    } else if (action.value === selection) {
+      actionError.value = outcome.text
+    }
+  } finally {
+    if (session === authSession.value.version) saving.value = false
   }
-
-  return `${Number(price).toLocaleString("en-US")} MMK`;
 }
 
-function formatDate(date: string): string {
-  return new Date(date).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
+watch(linkedId, () => {
+  action.value = null
+  feedback.value = null
+  actionError.value = ''
+})
 
-function formatDateTime(date: string | null | undefined): string {
-  if (!date) return "Not scheduled";
-
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Invalid date";
-  }
-
-  return parsedDate.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
-function formatStatus(status: string, listingStatus?: string): string {
-  if (status === "accepted" && listingStatus === "sold") {
-    return "Completed";
-  }
-
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-async function cancelRequest(request: ListingRequest) {
-  if (request.status !== "pending") return;
-
-  const confirmed = await requestConfirmation({
-    title: "Cancel marketplace request?",
-    message: `Are you sure you want to cancel your request for "${request.listing.title}"?`,
-    confirmLabel: "Cancel request",
-  });
-  if (!confirmed) return;
-
-  cancelMutation.mutate(request.id, {
-    onSuccess: () => {
-      showListingDetails.value = false;
-      selectedListing.value = null;
-      selectedRequest.value = null;
-      showRequestActions.value = false;
-
-      toast.success("Marketplace request cancelled.");
-    },
-    onError: () => {
-      toast.error("The marketplace request could not be cancelled.");
-    },
-  });
-}
-
-function handleConfirmRequest(requestId: number) {
-  confirmRequestMutation.mutate(requestId, {
-    onSuccess: () => {
-      showListingDetails.value = false;
-      selectedListing.value = null;
-      selectedRequest.value = null;
-      showRequestActions.value = false;
-
-      toast.success("Updated listing confirmed.");
-    },
-    onError: () => {
-      toast.error("The updated listing could not be confirmed.");
-    },
-  });
-}
+watch(authSession, () => {
+  action.value = null
+  saving.value = false
+  feedback.value = null
+  actionError.value = ''
+  search.value = ''
+  status.value = ''
+  intent.value = ''
+  mutation.reset()
+  if (linkedId.value !== null) changeBox('outgoing')
+}, { flush: 'sync' })
 </script>
 
 <template>
-  <main class="my-requests-page">
+  <section class="request-history" aria-labelledby="item-requests-title">
     <PageHero
-      title="Request History"
-      title-id="my-marketplace-requests-title"
-      description="Manage the requests you have sent to other students."
+      title="Item Requests"
+      title-id="item-requests-title"
+      description="Review Marketplace requests, offers and scheduled handovers."
       :icon="ClipboardList"
     />
 
-    <!-- Request count and search -->
-    <BaseCard
-      as="section"
-      padded
-      class="requests-toolbar-card"
-      aria-label="Filter your requests"
-    >
-      <div class="table-toolbar">
-        <div class="toolbar-left">
-          <div class="total-count">
-            <ClipboardList :size="18" aria-hidden="true" />
-            <span>
-              {{ filteredRequests.length }}
-              {{ filteredRequests.length === 1 ? "request" : "requests" }}
-            </span>
-          </div>
-
-          <label class="search-wrapper">
-            <Search :size="18" class="search-icon" aria-hidden="true" />
-
-            <span class="sr-only">Search requests</span>
-
-            <input
-              v-model="searchQuery"
-              type="search"
-              class="search-input"
-              placeholder="Search requests..."
-            />
-
-            <!-- <button
-              v-if="searchQuery.trim()"
-              type="button"
-              class="clear-search"
-              @click="searchQuery = ''"
-            >
-              Clear
-            </button> -->
-          </label>
-        </div>
-
-        <label class="request-status-filter">
-          <select v-model="statusFilter">
-            <option value="">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="accepted">Accepted</option>
-            <option value="rejected">Rejected</option>
-            <option value="cancelled">Cancelled</option>
+    <BaseCard class="history-controls" padded>
+      <div class="box-controls" role="group" aria-label="Request direction">
+        <BaseButton
+          v-for="entry in boxes" :key="entry" size="sm"
+          :variant="box === entry ? 'primary' : 'outline'"
+          :aria-pressed="box === entry" @click="changeBox(entry)"
+        >{{ entry === 'incoming' ? 'Incoming' : 'Outgoing' }}</BaseButton>
+      </div>
+      <div class="filters">
+        <label>
+          <span>Search loaded requests</span>
+          <input v-model="search" type="search" placeholder="Listing or student name" />
+        </label>
+        <label>
+          <span>Type</span>
+          <select v-model="intent">
+            <option value="">All types</option>
+            <option v-for="(label, value) in transactionIntentLabels" :key="value" :value="value">{{ label }}</option>
           </select>
         </label>
-        <BaseButton
-          v-if="hasActiveFilters"
-          type="button"
-          variant="outline"
-          size="sm"
-          @click="clearFilters"
-        >
-          Clear Filters
+        <label>
+          <span>Status</span>
+          <select v-model="status">
+            <option value="">All statuses</option>
+            <option v-for="entry in statuses" :key="entry" :value="entry">{{ entry[0]?.toUpperCase() }}{{ entry.slice(1) }}</option>
+          </select>
+        </label>
+        <BaseButton variant="outline" size="sm" :disabled="history.isFetching.value" @click="history.refetch()">
+          <RefreshCw :size="14" aria-hidden="true" /> Refresh
         </BaseButton>
       </div>
     </BaseCard>
 
-    <!-- Loading -->
-    <div v-if="isLoading" class="state-message">Loading your requests...</div>
-
-    <!-- Error -->
-    <div v-else-if="isError" class="state-message error">
-      {{ error?.message || "Failed to load your requests." }}
+    <p v-if="history.isPending.value" role="status">Loading item requests…</p>
+    <div v-else-if="history.isError.value && !history.data.value" role="alert" class="history-error">
+      Couldn’t load item requests.
+      <BaseButton variant="outline" size="sm" @click="history.refetch()">Retry</BaseButton>
     </div>
-
-    <!-- Empty -->
-    <BaseEmptyState
-      v-else-if="requests.length === 0"
-      :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
-      :description="
-        statusFilter
-          ? 'No requests match this status. Choose another status to see more.'
-          : 'You have not sent any listing requests yet. Explore the marketplace and find something you need.'
-      "
-    >
-      <template #icon>
-        <ClipboardList :size="30" />
-      </template>
-
-      <template v-if="statusFilter" #action>
-        <BaseButton variant="outline" @click="statusFilter = ''">
-          Show all requests
-        </BaseButton>
-      </template>
-
-      <template v-else #action>
-        <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
-          <BaseButton @click="navigate"> Explore Marketplace </BaseButton>
-        </RouterLink>
-      </template>
-    </BaseEmptyState>
-
-    <!-- Requests Table -->
-    <section v-else class="requests-table-container">
-      <div class="table-wrapper">
-        <table class="requests-table">
-          <thead>
-            <tr>
-              <th>Request</th>
-              <th>Listing</th>
-              <th>Message</th>
-              <th>Type</th>
-              <th>Price</th>
-              <th>Status</th>
-
-              <th>Requested Date</th>
-              <th class="actions-heading">Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            <!-- No matching requests -->
-            <tr v-if="filteredRequests.length === 0">
-              <td colspan="8" class="no-results">
-                <div class="no-results-content">
-                  <Search :size="25" />
-                  <span>No matching requests found.</span>
-
-                  <button
-                    type="button"
-                    class="clear-search-button"
-                    @click="clearFilters"
-                  >
-                    Clear filters
-                  </button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Request rows -->
-            <template v-for="request in filteredRequests" :key="request.id">
-              <tr>
-                <td class="request-id-cell">
-                  <span class="request-id">{{ request.id }}</span>
-                </td>
-
-                <td class="listing-cell">
-                  <RouterLink
-                    v-if="request.listing"
-                    :to="`/marketplace/${request.listing.id}`"
-                    class="listing-title-link"
-                  >
-                    {{ request.listing.title }}
-                  </RouterLink>
-                  <span v-else>Listing unavailable</span>
-                </td>
-
-                <td class="request-message-cell">
-                  {{ request.message || "No message provided." }}
-                </td>
-
-                <td>
-                  <span class="listing-type">
-                    {{ request.listing?.listing_type || "—" }}
-                  </span>
-                </td>
-
-                <td class="price-cell">
-                  {{
-                    request.listing
-                      ? formatPrice(
-                          request.listing.price,
-                          request.listing.listing_type,
-                        )
-                      : "—"
-                  }}
-                </td>
-
-                <td>
-                  <span :class="['status-badge', `status-${request.status}`]">
-                    {{ formatStatus(request.status, request.listing?.status) }}
-                  </span>
-                </td>
-
-                <td class="date-cell">
-                  {{ formatDate(request.created_at) }}
-                </td>
-
-                <td class="actions-cell">
-                  <template
-                    v-if="request.status === 'pending' && !request.confirmation"
-                  >
-                    <button
-                      type="button"
-                      class="review-button"
-                      :disabled="!request.listing"
-                      @click="
-                        request.listing &&
-                        openListingDetails(request.listing, request, true)
-                      "
-                    >
-                      Review Listing
-                    </button>
-                  </template>
-
-                  <template
-                    v-else-if="
-                      request.status === 'pending' && request.confirmation
-                    "
-                  >
-                    <div class="action-button-group">
-                      <button
-                        type="button"
-                        class="view-button"
-                        :disabled="!request.listing"
-                        @click="
-                          request.listing &&
-                          openListingDetails(request.listing, request, false)
-                        "
-                      >
-                        View Listing
-                      </button>
-
-                      <button
-                        type="button"
-                        class="cancel-button"
-                        :disabled="cancelMutation.isPending.value"
-                        @click="cancelRequest(request)"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </template>
-
-                  <button
-                    v-else-if="request.status === 'accepted'"
-                    type="button"
-                    class="view-schedule-button"
-                    @click="openScheduleModal(request)"
-                  >
-                    View Schedule
-                  </button>
-
-                  <span v-else class="no-action-text">No actions</span>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Seller Schedule Modal -->
-    <Teleport to="body">
-      <div
-        v-if="showScheduleModal && selectedScheduleRequest"
-        class="schedule-modal-overlay"
-        @click.self="closeScheduleModal"
+    <template v-else>
+      <p v-if="history.isRefetchError.value" role="alert" class="history-error">The history refresh failed. Open a transaction to check its current status.</p>
+      <BaseEmptyState
+        v-if="!requests.length"
+        :title="search ? 'No matching requests' : `No ${box} transactions`"
+        :description="search ? 'Try a different search.' : status || intent ? 'Change the type or status to see more.' : 'New requests and offers will appear here.'"
       >
-        <div
-          class="schedule-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="schedule-modal-title"
-        >
-          <!-- Modal Header -->
-          <div class="schedule-modal-header">
-            <div class="schedule-header-content">
-              <span class="schedule-label"> CAMPUS MARKETPLACE </span>
-
-              <h3 id="schedule-modal-title">Seller Schedule</h3>
-
-              <p class="schedule-subtitle">
-                Meeting details for your accepted request
-              </p>
-            </div>
-
-            <button
-              type="button"
-              class="schedule-modal-close"
-              aria-label="Close schedule modal"
-              @click="closeScheduleModal"
-            >
-              &times;
-            </button>
+        <template #icon><ClipboardList :size="24" aria-hidden="true" /></template>
+      </BaseEmptyState>
+      <BaseCard v-for="transaction in requests" :key="transaction.id" as="article" padded class="transaction-card">
+        <header class="transaction-header">
+          <div>
+            <h2>{{ transactionIntentLabels[transaction.intent] }} #{{ transaction.id }}</h2>
+            <p>{{ transaction.viewer_side === 'incoming' ? 'From' : 'To' }} {{ counterparty(transaction) }} · You are the {{ transaction.viewer_role }}</p>
           </div>
-
-          <!-- Meeting Details -->
-          <div class="schedule-section">
-            <h4 class="schedule-section-title">Meeting Information</h4>
-
-            <div class="schedule-details">
-              <!-- Seller Phone -->
-              <div class="schedule-item">
-                <span class="detail-label"> Seller Phone </span>
-
-                <a
-                  v-if="selectedScheduleRequest.seller_phone"
-                  :href="`tel:${selectedScheduleRequest.seller_phone}`"
-                  class="detail-value phone-link"
-                >
-                  {{ selectedScheduleRequest.seller_phone }}
-                </a>
-
-                <span v-else class="detail-value"> Not provided </span>
-              </div>
-
-              <!-- Campus Location -->
-              <div class="schedule-item">
-                <span class="detail-label"> Meeting Location </span>
-
-                <span class="detail-value">
-                  {{
-                    selectedScheduleRequest.campus_location?.display_name ||
-                    selectedScheduleRequest.campus_location?.name ||
-                    "Not provided"
-                  }}
-                </span>
-              </div>
-
-              <!-- Meeting Date -->
-              <div class="schedule-item">
-                <span class="detail-label"> Meeting Date & Time </span>
-
-                <span class="detail-value">
-                  {{ formatDateTime(selectedScheduleRequest.meeting_at) }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Seller Message -->
-          <div class="schedule-section">
-            <div class="schedule-message-box seller-message-box">
-              <div class="message-heading">
-                <span class="message-avatar seller-avatar"> S </span>
-
-                <div>
-                  <span class="message-title"> Message from Seller </span>
-
-                  <span class="message-subtitle">
-                    Seller's message about your meeting
-                  </span>
-                </div>
-              </div>
-
-              <p class="message-content">
-                {{
-                  selectedScheduleRequest.seller_message ||
-                  "The seller has not provided an additional message."
-                }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Completed / Sold -->
-          <div
-            v-if="selectedScheduleRequest.listing.status === 'sold'"
-            class="completed-notice"
-          >
-            This listing has been marked as completed.
-          </div>
-
-          <!-- Footer -->
-          <div class="schedule-modal-footer">
-            <p class="schedule-notice">
-              Your request has been accepted. Please contact the seller using
-              the phone number above if you need to discuss the meeting details.
-            </p>
-
-            <button
-              type="button"
-              class="schedule-close-button"
-              @click="closeScheduleModal"
-            >
-              Close
-            </button>
-          </div>
-        </div>
+          <span class="transaction-state" :data-state="transaction.status">{{ transactionStatusLabel(transaction) }}</span>
+        </header>
+        <TransactionDetails :transaction="transaction" />
+        <footer class="transaction-footer">
+          <time v-if="transaction.created_at" :datetime="transaction.created_at">{{ formatTransactionDate(transaction.created_at) }}</time>
+          <BaseButton size="sm" variant="outline" @click="viewTransaction(transaction)">View transaction</BaseButton>
+        </footer>
+      </BaseCard>
+      <div v-if="history.hasNextPage.value" class="history-more">
+        <BaseButton variant="outline" :disabled="history.isFetching.value" @click="history.fetchNextPage({ cancelRefetch: false })">
+          {{ history.isFetchingNextPage.value ? 'Loading…' : history.isFetchNextPageError.value ? 'Retry loading more' : 'Load more requests' }}
+        </BaseButton>
       </div>
-    </Teleport>
+    </template>
 
-    <ListingDetailsModal
-      v-model="showListingDetails"
-      :listing="selectedListing"
-      :request="selectedRequest"
-      :show-actions="showRequestActions"
-      @confirm="handleConfirmRequest"
-      @cancel="selectedRequest && cancelRequest(selectedRequest)"
-    />
-  </main>
+    <BaseModal
+      v-if="linkedId !== null && authSession.authenticated"
+      :model-value="true"
+      :title="action ? actionLabel(action.name, action.reviewed) : `Transaction #${linkedId}`"
+      :dismissible="!saving"
+      manage-focus
+      @close="closeDetails"
+    >
+      <div class="transaction-dialog">
+        <p v-if="feedback" :role="feedback.type">{{ feedback.text }}</p>
+        <p v-if="detail.isFetching.value && !action" role="status">Loading current transaction…</p>
+        <div v-else-if="detail.isError.value && !action" role="alert" class="history-error">
+          {{ detailError }}
+          <BaseButton variant="outline" size="sm" @click="detail.refetch()">Refresh</BaseButton>
+        </div>
+        <template v-else-if="visibleTransaction">
+          <p><strong>{{ transactionIntentLabels[visibleTransaction.intent] }} · {{ transactionStatusLabel(visibleTransaction) }}</strong></p>
+          <p>{{ visibleTransaction.viewer_side === 'incoming' ? 'From' : 'To' }} {{ counterparty(visibleTransaction) }} · You are the {{ visibleTransaction.viewer_role }}</p>
+          <TransactionDetails :transaction="visibleTransaction" />
+          <RouterLink
+            v-if="visibleTransaction.intent === 'browse_request' && !action"
+            :to="{ name: 'marketplace-detail', params: { id: visibleTransaction.target_listing.id } }"
+            class="listing-link"
+          >View listing</RouterLink>
+          <TransactionActionForm
+            v-if="action"
+            :transaction="action.reviewed"
+            :action="action.name"
+            :saving="saving"
+            :error="actionError"
+            @back="action = null"
+            @submit="submit"
+          />
+          <div v-else class="transaction-buttons">
+            <BaseButton
+              v-for="name in visibleTransaction.allowed_actions" :key="name" size="sm"
+              :variant="name === 'reject' || name === 'cancel' || name === 'release' ? 'outline' : 'primary'"
+              :disabled="saving" @click="chooseAction(name)"
+            >{{ actionLabel(name, visibleTransaction) }}</BaseButton>
+            <BaseButton variant="outline" size="sm" :disabled="saving" @click="detail.refetch()">Refresh details</BaseButton>
+          </div>
+        </template>
+      </div>
+    </BaseModal>
+  </section>
 </template>
 
+<style scoped src="../styles/transactionDialog.css"></style>
 <style scoped>
-/* Main Page */
-.my-requests-page {
+.request-history {
   display: grid;
-  gap: 22px;
+  min-width: 0;
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
+  gap: 14px;
 }
-
-/* Table Toolbar */
-.table-toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
+.history-controls { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 20px; }
+.box-controls, .filters { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.filters label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+.filters :is(input, select) {
   width: 100%;
-}
-
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  width: auto;
-  flex: 1 1 auto;
-  max-width: 100%;
-}
-
-.request-status-filter {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: #77778e;
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.request-status-filter select {
-  min-width: 145px;
-  min-height: 38px;
-  padding: 7px 30px 7px 10px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
-  background: #fff;
-  color: #101132;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--text);
   font: inherit;
-  font-weight: 600;
 }
-
-.request-status-filter select:focus-visible {
-  outline: 2px solid #6c2dea;
-  outline-offset: 2px;
-}
-
-.total-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid #e8e7f0;
-  background: #f6f6fd;
-  color: #6c2dea;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.search-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(360px, 100%);
-  min-height: 38px;
-  flex: 0 1 360px;
-  max-width: 100%;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
-  background: #fff;
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.search-wrapper:focus-within {
-  border-color: #8f50f8;
-  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.08);
-}
-
-.search-icon {
-  flex-shrink: 0;
-  color: #9292a8;
-}
-
-.search-input {
-  width: 100%;
-  min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: #101132;
-  font-size: 13px;
-}
-
-.search-input::placeholder {
-  color: #a1a1b5;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
-
-.clear-search {
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.clear-search:hover {
-  color: #4e1db8;
-}
-
-/* Table */
-.requests-table-container {
-  display: grid;
-  gap: 24px;
-  width: 100%;
-  min-width: 0;
-}
-
-.table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-  border: 1px solid #e8e7f0;
-  border-radius: 15px;
-  background: #fff;
-  box-shadow: 0 4px 15px rgba(16, 17, 50, 0.04);
-}
-
-.requests-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 1020px;
-}
-
-.requests-table thead {
-  background: #f8f6ff;
-}
-
-.requests-table th {
-  padding: 16px;
-  border-bottom: 1px solid #e8e7f0;
-  color: #101132;
-  font-size: 13px;
-  font-weight: 750;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.requests-table td {
-  padding: 18px 16px;
-  border-bottom: 1px solid #eeebf5;
-  color: #44445a;
-  font-size: 13px;
-  vertical-align: top;
-}
-
-.requests-table tbody tr {
-  transition: background 0.2s ease;
-}
-
-.requests-table tbody tr:hover {
-  background: #fcfbff;
-}
-
-/* Request Information */
-.request-id-cell {
-  white-space: nowrap;
-}
-
-.request-id {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: #f4efff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.listing-cell {
-  min-width: 200px;
-  max-width: 300px;
-}
-
-.listing-title-link {
-  color: #101132;
-  font-size: 14px;
-  font-weight: 750;
-  line-height: 1.6;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-  transition: color 0.2s ease;
-}
-
-.listing-title-link:hover {
-  color: #6c2dea;
-}
-
-.request-message {
-  margin-top: 8px;
-  color: #77778e;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.request-message-cell {
-  min-width: 160px;
-  max-width: 230px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-/* Seller Action Messages */
-.seller-notice-row td {
-  padding: 10px 16px !important;
-  background: #fcfbff;
-}
-
-.seller-notice {
-  padding: 15px 18px;
-  border: 1px solid;
-  border-radius: 10px;
-}
-
-.seller-notice strong {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  font-weight: 750;
-}
-
-.seller-notice p {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.seller-notice-rejected {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.seller-notice-completed {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.seller-notice-info {
-  border-color: #d7c7ff;
-  background: #faf8ff;
-  color: #6c2dea;
-}
-
-/* Listing Type and Price */
-.listing-type {
-  display: inline-flex;
-  width: fit-content;
-  padding: 6px 10px;
-  border-radius: 7px;
-  background: #f5f3ff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 650;
-  text-transform: capitalize;
-}
-
-.price-cell {
-  color: #6c2dea !important;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-/* Status */
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 750;
-  text-transform: capitalize;
-  white-space: nowrap;
-}
-
-.status-pending {
-  border: 1px solid #fde2a3;
-  background: #fff8e8;
-  color: #a16207;
-}
-
-.status-accepted {
-  border: 1px solid #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.status-rejected {
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.status-cancelled {
-  border: 1px solid #e5e7eb;
-  background: #f9fafb;
-  color: #6b7280;
-}
-
-/* Date */
-.date-cell {
-  min-width: 110px;
-  color: #8b8ba3 !important;
-  line-height: 1.7;
-  white-space: nowrap;
-}
-
-/* Actions */
-.actions-cell {
-  min-width: 250px;
-  vertical-align: middle !important;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.actions-cell button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: auto;
-  min-width: 0;
-  box-sizing: border-box;
-  margin: 0;
-  white-space: nowrap;
-}
-
-.action-button-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.action-button-group button {
-  min-height: 34px;
-  padding: 7px 10px;
-}
-
-.actions-cell .no-action-text {
-  display: inline-block;
-  text-align: center;
-}
-
-.actions-heading {
-  min-width: 250px;
-  text-align: left !important;
-}
-
-.review-button,
-.view-button,
-.view-schedule-button,
-.cancel-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 145px;
-  min-width: 145px;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.review-button {
-  border: 1px solid #f5d58b;
-  background: #fffbeb;
-  color: #92400e;
-}
-
-.review-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
-.view-button,
-.view-schedule-button {
-  border: 1px solid #d7c7ff;
-  background: #faf8ff;
-  color: #6c2dea;
-}
-
-.view-button:hover,
-.view-schedule-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
-.cancel-button {
-  border: 1px solid #fecaca;
-  background: #fff;
-  color: #dc2626;
-  font-weight: 650;
-}
-
-.cancel-button:hover:not(:disabled) {
-  border-color: #dc2626;
-  background: #dc2626;
-  color: #fff;
-}
-
-.cancel-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.no-action-text {
-  color: #a1a1b5;
-  font-size: 12px;
-}
-
-/* No Search Results */
-.no-results {
-  padding: 40px 20px !important;
-  text-align: center;
-}
-
-.no-results-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  color: #8b8ba3;
-}
-
-.no-results-content svg {
-  color: #a78bfa;
-}
-
-.clear-search-button {
-  padding: 8px 14px;
-  border: 1px solid #d7c7ff;
-  border-radius: 8px;
-  background: #faf8ff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.clear-search-button:hover {
-  background: #6c2dea;
-  color: #fff;
-}
-
-/* Buyer Confirmation Success */
-.confirmation-success-row td {
-  padding: 10px 16px !important;
-  background: #fcfbff;
-}
-
-.confirmation-success {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: 1px solid #bbf7d0;
-  border-radius: 9px;
-  background: #f0fdf4;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-/* Seller Schedule Modal */
-.schedule-modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(16, 17, 50, 0.58);
-  backdrop-filter: blur(5px);
-}
-
-.schedule-modal {
-  width: 100%;
-  max-width: 620px;
-  max-height: 90vh;
-  overflow-y: auto;
-  padding: 26px;
-  border: 1px solid #e8e7f0;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 24px 70px rgba(16, 17, 50, 0.24);
-  animation: schedule-modal-enter 0.2s ease-out;
-}
-
-@keyframes schedule-modal-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.schedule-modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #eeebf5;
-}
-
-.schedule-label {
-  color: #6c2dea;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1.2px;
-}
-
-.schedule-modal-header h3 {
-  margin: 8px 0 5px;
-  color: #101132;
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.schedule-subtitle {
-  margin: 0;
-  color: #8b8ba3;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.schedule-modal-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border: 1px solid #e8e7f0;
-  border-radius: 10px;
-  background: #fff;
-  color: #77778e;
-  font-size: 24px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.schedule-modal-close:hover {
-  border-color: #d7c7ff;
-  background: #f4efff;
-  color: #6c2dea;
-}
-
-/* Modal Sections */
-.schedule-section {
-  margin-top: 22px;
-}
-
-.schedule-section-title {
-  margin: 0 0 12px;
-  color: #101132;
-  font-size: 14px;
-  font-weight: 750;
-}
-
-/* Meeting Details */
-.schedule-details {
-  display: grid;
-  gap: 10px;
-}
-
-.schedule-item {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 13px 15px;
-  border: 1px solid #e8e7f0;
-  border-radius: 10px;
-  background: #fff;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease;
-}
-
-.schedule-item:hover {
-  border-color: #d7c7ff;
-  background: #fdfcff;
-}
-
-.detail-label {
-  color: #8b8ba3;
-  font-size: 11px;
-  font-weight: 650;
-}
-
-.detail-value {
-  color: #101132;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.phone-link {
-  width: fit-content;
-  color: #6c2dea;
-  text-decoration: none;
-}
-
-.phone-link:hover {
-  text-decoration: underline;
-}
-
-/* Seller Message */
-.schedule-message-box {
-  padding: 15px;
-  border: 1px solid #e5dcff;
-  border-radius: 12px;
-  background: #faf8ff;
-}
-
-.seller-message-box {
-  border-color: #f5d58b;
-  background: #fffbeb;
-}
-
-.message-heading {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 13px;
-}
-
-.message-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.seller-avatar {
-  background: #fef0c7;
-  color: #92400e;
-}
-
-.message-heading > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.message-title {
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 750;
-}
-
-.seller-message-box .message-title {
-  color: #92400e;
-}
-
-.message-subtitle {
-  color: #9292a8;
-  font-size: 10px;
-}
-
-.message-content {
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid rgba(108, 45, 234, 0.12);
-  color: #44445a;
-  font-size: 12px;
-  line-height: 1.8;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.seller-message-box .message-content {
-  border-top-color: rgba(146, 64, 14, 0.13);
-}
-
-/* Completed Notice */
-.completed-notice {
-  margin-top: 18px;
-  padding: 13px 15px;
-  border: 1px solid #bbf7d0;
-  border-radius: 10px;
-  background: #f0fdf4;
-  color: #15803d;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.7;
-}
-
-/* Modal Footer */
-.schedule-modal-footer {
-  display: grid;
-  gap: 16px;
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid #eeebf5;
-}
-
-.schedule-notice {
-  margin: 0;
-  padding: 13px 15px;
-  border: 1px solid #e5dcff;
-  border-radius: 9px;
-  background: #f4efff;
-  color: #6c2dea;
-  font-size: 11px;
-  line-height: 1.8;
-}
-
-.schedule-close-button {
-  justify-self: end;
-  min-width: 110px;
-  padding: 10px 20px;
-  border: 1px solid #d7c7ff;
-  border-radius: 9px;
-  background: #faf8ff;
-  color: #6c2dea;
-  font-size: 12px;
-  font-weight: 750;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.schedule-close-button:hover {
-  border-color: #6c2dea;
-  background: #6c2dea;
-  color: #fff;
-}
-
-/* Loading / Error */
-.state-message {
-  padding: 50px 20px;
-  text-align: center;
-  color: #8b8ba3;
-}
-
-.error {
-  color: #dc2626;
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .my-requests-page {
-    gap: 16px;
-  }
-
-  .table-toolbar {
-    justify-content: space-between;
-    align-items: stretch;
-    flex-wrap: wrap;
-    gap: 12px;
-    width: 100%;
-  }
-
-  .toolbar-left {
-    display: flex;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: 10px;
-    width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .request-status-filter {
-    margin-left: auto;
-  }
-
-  .search-wrapper {
-    width: min(100%, 360px);
-    flex-basis: 260px;
-  }
-
-  .total-count {
-    flex-shrink: 0;
-  }
-
-  .schedule-modal {
-    padding: 19px;
-    border-radius: 14px;
-  }
-
-  .schedule-modal-header h3 {
-    font-size: 19px;
-  }
-
-  .schedule-close-button {
-    width: 100%;
-  }
-}
-
-@media (max-width: 480px) {
-  .schedule-modal-overlay {
-    padding: 10px;
-  }
-
-  .schedule-modal {
-    max-height: 94vh;
-    padding: 16px;
-  }
+.transaction-card { display: grid; gap: 12px; }
+.transaction-header, .transaction-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px 12px; }
+.transaction-header h2 { margin: 0; font-size: 16px; }
+.transaction-header p { margin: 3px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.transaction-state { border-radius: 7px; padding: 4px 8px; background: #f3edff; color: #5d399f; font-size: 12px; font-weight: 700; }
+.transaction-state[data-state='rejected'], .transaction-state[data-state='cancelled'] { background: #fff0f2; color: #92283e; }
+.transaction-state[data-state='accepted'], .transaction-state[data-state='completed'] { background: #e9f6ed; color: #216044; }
+.transaction-footer time { color: var(--muted); font-size: 12px; }
+.history-error { color: #92283e; }
+.listing-link { justify-self: start; color: var(--purple); text-underline-offset: 3px; }
+.history-more { text-align: center; }
+@media (max-width: 540px) {
+  .history-controls, .transaction-card { padding: 13px; }
+  .filters label:first-child { flex-basis: 100%; }
+  .filters label { flex: 1 1 100px; }
 }
 </style>

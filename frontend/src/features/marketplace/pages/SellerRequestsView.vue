@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { currentCampusDate, formatTransactionDate, parseCampusMeeting } from "../utils/marketplaceTransactionMessages";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { computed, ref, watch } from "vue";
 import { ArrowLeft, Inbox } from "@lucide/vue";
 import { RouterLink, useRoute } from "vue-router";
 
@@ -8,7 +10,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import { useToast } from "@/composables/useToast";
-import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { authSession } from "@/modules/auth/authToken";
 
 import {
   useListingRequests,
@@ -54,7 +56,9 @@ const {
 } = useCampusLocations();
 
 const activeLocations = computed(() =>
-  (campusResponse.value?.data ?? []).filter((location) => location.is_active),
+  (campusResponse.value?.data ?? []).filter(
+    (location) => location.is_active,
+  ),
 );
 
 const showScheduleModal = ref(false);
@@ -66,7 +70,14 @@ const sellerMessage = ref("");
 const meetingDate = ref("");
 const meetingTime = ref("");
 
-const today = new Date().toLocaleDateString("en-CA");
+watch(authSession, () => {
+  showScheduleModal.value = false;
+  selectedRequest.value = null;
+  sellerPhone.value = "";
+  sellerMessage.value = "";
+}, { flush: "sync" });
+
+const today = currentCampusDate();
 
 const isSubmitting = computed(
   () =>
@@ -85,13 +96,7 @@ function formatDate(date: string | null | undefined): string {
     return "—";
   }
 
-  return parsedDate.toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatTransactionDate(date);
 }
 
 function statusClass(status: string): string {
@@ -106,8 +111,11 @@ function openScheduleModal(request: ListingRequest) {
     return;
   }
 
-  if (["reserved", "sold", "closed"].includes(request.listing.status)) {
-    window.alert("This listing is no longer available.");
+  if (
+    request.listing.status === "reserved" ||
+    request.listing.status === "sold"
+  ) {
+    window.alert("This listing is already reserved or sold.");
     return;
   }
 
@@ -128,26 +136,23 @@ function closeScheduleModal() {
   showScheduleModal.value = false;
   selectedRequest.value = null;
 }
-// function rejectRequest(request: ListingRequest) {
-//   const confirmed = window.confirm(
-//     `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
-//   );
 
 async function rejectRequest(request: ListingRequest) {
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Reject marketplace request?",
-    message: `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
+    title: "Marketplace request",
+    message: "Reject this request?",
     confirmLabel: "Reject request",
   });
-  if (!confirmed) return;
+
+  if (!confirmed || session !== authSession.value.version) return;
 
   statusMutation.mutate(
     {
       requestId: request.id,
-      payload: {
-        status: "rejected",
-        seller_message: "Sorry, your request has been rejected by the seller.",
-      },
+      status: "rejected",
+      seller_message: "The seller declined this request.",
+      expected_state_version: request.state_version,
     },
     {
       onSuccess: () => {
@@ -188,9 +193,10 @@ function submitSchedule() {
     return;
   }
 
-  const meetingAt = `${meetingDate.value}T${meetingTime.value}:00`;
+  const meetingAt = parseCampusMeeting(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
 
   const payload: AcceptListingRequestPayload = {
+    expected_state_version: request.state_version,
     seller_phone: sellerPhone.value.trim(),
     campus_location_id: Number(campusLocationId.value),
     seller_message: sellerMessage.value.trim(),
@@ -220,15 +226,16 @@ function submitSchedule() {
 
 // Release schedule
 async function releaseSchedule(request: ListingRequest) {
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Release meeting schedule?",
-    message:
-      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    title: "Marketplace request",
+    message: "Release the reservation and make the listing available again?",
     confirmLabel: "Release schedule",
   });
-  if (!confirmed) return;
 
-  releaseMutation.mutate(request.listing.id, {
+  if (!confirmed || session !== authSession.value.version) return;
+
+  releaseMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Schedule released successfully.");
       refetch();
@@ -241,15 +248,21 @@ async function releaseSchedule(request: ListingRequest) {
 
 // Complete listing
 async function markAsDone(request: ListingRequest) {
-  const confirmed = await requestConfirmation({
-    title: "Mark listing as sold?",
-    message:
-      "Confirm that the transaction is completed and this item has been sold?",
-    confirmLabel: "Mark as sold",
-  });
-  if (!confirmed) return;
+  if (!request.meeting_at || new Date(request.meeting_at).getTime() > Date.now()) {
+    toast.error("Mark the listing done at or after the scheduled meeting time.");
+    return;
+  }
 
-  completeMutation.mutate(request.listing.id, {
+  const session = authSession.value.version;
+  const confirmed = await requestConfirmation({
+    title: "Marketplace request",
+    message: "Record that the handover is complete?",
+    confirmLabel: "Record completion",
+  });
+
+  if (!confirmed || session !== authSession.value.version) return;
+
+  completeMutation.mutate(request, {
     onSuccess: () => {
       window.alert("Listing marked as completed.");
       refetch();
@@ -278,7 +291,12 @@ async function markAsDone(request: ListingRequest) {
         custom
         v-slot="{ navigate }"
       >
-        <BaseButton type="button" variant="outline" size="sm" @click="navigate">
+        <BaseButton
+          type="button"
+          variant="outline"
+          size="sm"
+          @click="navigate"
+        >
           <ArrowLeft :size="16" aria-hidden="true" />
           Back to My Listings
         </BaseButton>
@@ -299,9 +317,13 @@ async function markAsDone(request: ListingRequest) {
         </div>
 
         <div class="heading-copy">
-          <h2 id="incoming-requests-title">Incoming Requests</h2>
+          <h2 id="incoming-requests-title">
+            Incoming Requests
+          </h2>
 
-          <p>Requests sent by students for listing #{{ listingId }}.</p>
+          <p>
+            Requests sent by students for listing #{{ listingId }}.
+          </p>
         </div>
 
         <div class="request-heading-actions">
@@ -337,28 +359,28 @@ async function markAsDone(request: ListingRequest) {
       <BaseEmptyState
         v-else-if="isError"
         title="Requests could not be loaded"
-        :description="error?.message || 'Please try again in a moment.'"
+        :description="
+          error?.message || 'Please try again in a moment.'
+        "
       >
         <template #icon>
           <Inbox :size="34" />
         </template>
 
         <template #action>
-          <BaseButton size="sm" @click="refetch()"> Try Again </BaseButton>
+          <BaseButton size="sm" @click="refetch()">
+            Try Again
+          </BaseButton>
         </template>
       </BaseEmptyState>
 
       <!-- EMPTY -->
       <BaseEmptyState
         v-else-if="!requestList.length"
-        :title="
-          statusFilter ? `No ${statusFilter} requests` : 'No requests yet'
-        "
-        :description="
-          statusFilter
-            ? 'No requests for this status were found. Choose another status to see more.'
-            : 'Requests from students for this listing will appear here.'
-        "
+        :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
+        :description="statusFilter
+          ? 'No requests for this status were found. Choose another status to see more.'
+          : 'Requests from students for this listing will appear here.'"
       >
         <template #icon>
           <Inbox :size="34" />
@@ -385,7 +407,10 @@ async function markAsDone(request: ListingRequest) {
           </thead>
 
           <tbody>
-            <tr v-for="(request, index) in requestList" :key="request.id">
+            <tr
+              v-for="(request, index) in requestList"
+              :key="request.id"
+            >
               <td class="number-cell">
                 {{ index + 1 }}
               </td>
@@ -405,19 +430,9 @@ async function markAsDone(request: ListingRequest) {
               <td>
                 <span
                   class="status-badge"
-                  :class="
-                    request.status === 'accepted' &&
-                    request.listing.status === 'sold'
-                      ? 'status-completed'
-                      : statusClass(request.status)
-                  "
+                  :class="statusClass(request.status)"
                 >
-                  {{
-                    request.status === "accepted" &&
-                    request.listing.status === "sold"
-                      ? "Complete"
-                      : request.status
-                  }}
+                  {{ request.status }}
                 </span>
               </td>
 
@@ -487,7 +502,9 @@ async function markAsDone(request: ListingRequest) {
                 </div>
 
                 <!-- Other statuses -->
-                <span v-else class="no-action"> — </span>
+                <span v-else class="no-action">
+                  —
+                </span>
               </td>
             </tr>
           </tbody>
@@ -509,9 +526,13 @@ async function markAsDone(request: ListingRequest) {
       >
         <div class="modal-header">
           <div>
-            <span class="modal-eyebrow"> CAMPUS MARKETPLACE </span>
+            <span class="modal-eyebrow">
+              CAMPUS MARKETPLACE
+            </span>
 
-            <h2 id="schedule-modal-title">Schedule Meeting</h2>
+            <h2 id="schedule-modal-title">
+              Schedule Meeting
+            </h2>
 
             <p>
               Arrange a meeting with
@@ -530,10 +551,15 @@ async function markAsDone(request: ListingRequest) {
           </button>
         </div>
 
-        <form class="schedule-form" @submit.prevent="submitSchedule">
+        <form
+          class="schedule-form"
+          @submit.prevent="submitSchedule"
+        >
           <!-- PHONE -->
           <div class="form-group">
-            <label for="seller-phone"> Phone Number * </label>
+            <label for="seller-phone">
+              Phone Number *
+            </label>
 
             <input
               id="seller-phone"
@@ -547,13 +573,18 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- CAMPUS LOCATION -->
           <div class="form-group">
-            <label for="campus-location"> Campus Location * </label>
+            <label for="campus-location">
+              Campus Location *
+            </label>
 
             <select
               id="campus-location"
               v-model="campusLocationId"
               required
-              :disabled="isLocationsLoading || isLocationsError"
+              :disabled="
+                isLocationsLoading ||
+                isLocationsError
+              "
             >
               <option value="" disabled>
                 {{
@@ -572,12 +603,18 @@ async function markAsDone(request: ListingRequest) {
               </option>
             </select>
 
-            <p v-if="isLocationsError" class="field-error">
+            <p
+              v-if="isLocationsError"
+              class="field-error"
+            >
               Failed to load campus locations.
             </p>
 
             <p
-              v-else-if="!isLocationsLoading && activeLocations.length === 0"
+              v-else-if="
+                !isLocationsLoading &&
+                activeLocations.length === 0
+              "
               class="field-error"
             >
               No active campus locations available.
@@ -586,7 +623,9 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- SELLER MESSAGE -->
           <div class="form-group">
-            <label for="seller-message"> Message to Buyer </label>
+            <label for="seller-message">
+              Message to Buyer
+            </label>
 
             <textarea
               id="seller-message"
@@ -599,7 +638,9 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- MEETING DATE -->
           <div class="form-group">
-            <label for="meeting-date"> Meeting Date * </label>
+            <label for="meeting-date">
+              Meeting Date *
+            </label>
 
             <input
               id="meeting-date"
@@ -612,7 +653,9 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- MEETING TIME -->
           <div class="form-group">
-            <label for="meeting-time"> Meeting Time * </label>
+            <label for="meeting-time">
+              Meeting Time (Yangon time) *
+            </label>
 
             <input
               id="meeting-time"
@@ -721,6 +764,7 @@ async function markAsDone(request: ListingRequest) {
   line-height: 1.6;
 }
 
+
 .request-count {
   display: inline-flex;
   flex: none;
@@ -776,6 +820,7 @@ async function markAsDone(request: ListingRequest) {
   outline: 2px solid #6c2dea;
   outline-offset: 2px;
 }
+
 
 /* ============================================
    TABLE
@@ -1292,6 +1337,7 @@ async function markAsDone(request: ListingRequest) {
     width: 100%;
   }
 }
+
 
 /* Release and Complete actions */
 .schedule-actions {

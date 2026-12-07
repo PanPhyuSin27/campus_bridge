@@ -12,7 +12,7 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         int $listingId,
         int $requesterId
     ): ?ListingRequest {
-        return ListingRequest::query()
+        return ListingRequest::query()->browse()
             ->where('listing_id', $listingId)
             ->where('requester_id', $requesterId)
             ->first();
@@ -37,15 +37,17 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         ?string $status = null,
         ?string $search = null
     ): Collection {
-        return ListingRequest::query()
+        return ListingRequest::query()->browse()
             ->with([
                 'listing.user',
                 'listing.category',
+                'listing.images',
                 'requester',
+                'campusLocation',
             ])
             ->where('requester_id', $requesterId)
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->when($search, function ($query) use ($search) {
+            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($search !== null && $search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('id', $search)
                         ->orWhere('message', 'like', "%{$search}%")
@@ -66,14 +68,17 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         ?string $status = null,
         ?string $search = null
     ): Collection {
-        return ListingRequest::query()
+        return ListingRequest::query()->browse()
             ->with([
-                'listing',
+                'listing.user',
+                'listing.category',
+                'listing.images',
                 'requester',
+                'campusLocation',
             ])
             ->where('listing_id', $listingId)
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->when($search, function ($query) use ($search) {
+            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($search !== null && $search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('id', $search)
                         ->orWhere('message', 'like', "%{$search}%")
