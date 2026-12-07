@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Notification;
 
+use App\Services\Marketplace\MarketplaceNotificationDestination;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
@@ -14,7 +15,7 @@ class NotificationResource extends JsonResource
             'id' => (string) $this->id,
             'type' => $this->type,
             'data' => $this->type === 'marketplace_transaction'
-                ? $this->marketplaceData()
+                ? $this->marketplaceData($request)
                 : ($this->data ?? []),
             'read_at' => $this->read_at
                 ? Carbon::parse($this->read_at, 'UTC')->utc()->toISOString()
@@ -25,10 +26,11 @@ class NotificationResource extends JsonResource
         ];
     }
 
-    private function marketplaceData(): array
+    private function marketplaceData(Request $request): array
     {
         $data = $this->data;
         $transactionId = (int) $data['transaction_id'];
+        $destinations = $request->attributes->get(MarketplaceNotificationDestination::REQUEST_ATTRIBUTE, []);
         $title = match ($data['event']) {
             'offer_created' => 'New Marketplace offer',
             'request_created' => 'New Marketplace request',
@@ -46,8 +48,10 @@ class NotificationResource extends JsonResource
             'event' => $data['event'],
             'transaction_id' => $transactionId,
             'title' => $title,
-            'message' => "Open transaction #{$transactionId} to review the details.",
-            'action_url' => '/my-requests?transaction='.$transactionId,
+            'message' => is_string($data['message'] ?? null)
+                ? $data['message']
+                : "Open transaction #{$transactionId} to review the details.",
+            ...(isset($destinations[$this->id]) ? ['action_url' => $destinations[$this->id]] : []),
         ];
     }
 }

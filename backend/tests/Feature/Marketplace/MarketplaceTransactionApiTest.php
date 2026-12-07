@@ -83,6 +83,11 @@ final class MarketplaceTransactionApiTest extends TestCase
         $versions = ['source_terms_version' => 1, 'target_terms_version' => 1];
         $this->action($this->buyer, $offer, 'confirm', 1, $versions)->assertOk()
             ->assertJsonPath('data.status', 'pending')->assertJsonPath('data.state_version', 2);
+        Sanctum::actingAs($this->provider);
+        $sent = self::ROOT.'/transactions?intent=matched_offer&box=outgoing&source_listing_id='.$this->supply->id;
+        $this->getJson($sent)->assertOk()->assertJsonPath('data.0.allowed_actions', ['cancel', 'accept']);
+        $this->getJson('/api/v1/notifications')->assertOk()
+            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$this->supply->id.'/requests?view=sent-offers&transaction='.$offer);
         $this->action($this->buyer, $offer, 'confirm', 1, $versions)->assertOk();
         $this->action($this->provider, $offer, 'accept', 2, $this->schedule())->assertOk()
             ->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.schedule.seller_phone', '09123456789');
@@ -100,6 +105,9 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->action($this->buyer, $offer, 'cancel', 4)->assertConflict();
         $this->assertSame('sold', $this->supply->fresh()->status);
         $this->assertSame('closed', $this->wanted->fresh()->status);
+        Sanctum::actingAs($this->provider);
+        $this->getJson($sent.'&status=completed')->assertOk()->assertJsonPath('data.0.id', $offer)
+            ->assertJsonPath('data.0.allowed_actions', []);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $this->assertDatabaseCount('notifications', 4);
         $this->assertSame([$this->buyer->id, $this->provider->id, $this->buyer->id, $this->buyer->id],
@@ -141,7 +149,7 @@ final class MarketplaceTransactionApiTest extends TestCase
         $response = $this->getJson($inbox)->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.data.title', 'New Marketplace offer')
-            ->assertJsonPath('data.0.data.action_url', '/my-requests?transaction='.$id)
+            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$this->wanted->id.'/requests?view=received-offers&transaction='.$id)
             ->assertJsonMissing(['message' => 'Private transaction note'])
             ->assertJsonPath('data.0.read_at', null);
         $event = $response->json('data.0.id');
@@ -157,6 +165,112 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertDatabaseCount('notifications', 1);
     }
 
+    public function test_original_request_tables_include_only_acquisition_requests_in_their_own_scope(): void
+    {
+        $otherSupply = $this->listing($this->other, 'donation');
+        $buyerSupply = $this->listing($this->buyer, 'sale');
+        $offerTarget = $this->listing($this->provider, 'wanted');
+        $otherWanted = $this->listing($this->other, 'wanted');
+        $match = $this->match($this->buyer, $this->wanted, $this->supply, overrides: ['message' => 'Unique matched enquiry'])
+            ->assertCreated()->json('data.id');
+        $browse = $this->browse($this->buyer, $otherSupply)->assertOk()->json('data.id');
+        $incomingBrowse = $this->browse($this->other, $this->supply)->assertOk()->json('data.id');
+        $incomingMatch = $this->match($this->other, $otherWanted, $buyerSupply)->assertCreated()->json('data.id');
+        $offer = $this->match($this->buyer, $buyerSupply, $offerTarget)->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($this->buyer);
+        $outgoing = self::ROOT.'/my-requests?include_matched=1';
+        $this->getJson($outgoing)->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $browse, 'intent' => 'browse_request'])
+            ->assertJsonFragment(['id' => $match, 'intent' => 'matched_request']);
+        $this->getJson($outgoing.'&search=unique%20matched&status=pending')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $match);
+        $this->getJson($outgoing.'&status=rejected')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($outgoing.'&request_id='.$incomingMatch)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($outgoing.'&request_id='.$offer)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson(self::ROOT.'/my-requests')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $browse)->assertJsonMissingPath('data.0.intent');
+        $this->getJson(self::ROOT."/listings/{$this->supply->id}/requests?include_matched=1&request_id={$match}")
+            ->assertUnprocessable();
+
+        Sanctum::actingAs($this->provider);
+        $incoming = self::ROOT."/listings/{$this->supply->id}/requests?include_matched=1";
+        $this->getJson($incoming)->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $incomingBrowse, 'intent' => 'browse_request'])
+            ->assertJsonFragment(['id' => $match, 'intent' => 'matched_request']);
+        $this->getJson($incoming.'&request_id='.$match)->assertOk()->assertJsonPath('data.0.source_listing.id', $this->wanted->id);
+        $this->getJson($incoming.'&request_id='.$browse)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson(self::ROOT."/listings/{$offerTarget->id}/requests?include_matched=1")->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonFragment([
+            'event' => 'request_created',
+            'transaction_id' => $match,
+            'action_url' => "/marketplace/my-listings/{$this->supply->id}/requests?transaction={$match}",
+        ]);
+    }
+
+    public function test_sent_and_received_offers_scope_ownership_type_and_listing_before_paging(): void
+    {
+        $otherSource = $this->listing($this->provider, 'donation');
+        $anotherWanted = $this->listing($this->buyer, 'wanted');
+        $main = $this->match($this->provider, $this->supply, $this->wanted)->assertCreated()->json('data.id');
+        $other = $this->match($this->provider, $otherSource, $anotherWanted)->assertCreated()->json('data.id');
+        for ($index = 0; $index < 13; $index++) {
+            $target = $this->listing($this->other, 'wanted');
+            ListingRequest::query()->create([
+                'source_listing_id' => $otherSource->id,
+                'listing_id' => $target->id,
+                'requester_id' => $this->provider->id,
+                'intent' => ListingRequest::MATCHED_OFFER,
+                'status' => 'pending',
+            ]);
+        }
+
+        $path = self::ROOT.'/transactions?intent=matched_offer';
+        $sent = $path.'&box=outgoing&source_listing_id=';
+        $received = $path.'&box=incoming&target_listing_id=';
+        Sanctum::actingAs($this->provider);
+        $this->getJson($sent.$this->supply->id)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $main)->assertJsonPath('data.0.viewer_role', 'provider')
+            ->assertJsonPath('data.0.allowed_actions', ['cancel']);
+        $this->getJson($sent.$otherSource->id)->assertOk()->assertJsonCount(12, 'data');
+        $this->getJson($sent.$otherSource->id.'&page=2')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $other, 'state_version' => 1]);
+        $this->getJson($sent.$this->wanted->id)->assertNotFound();
+        $this->getJson($received.$this->wanted->id)->assertNotFound();
+        $this->getJson($path.'&box=incoming&source_listing_id='.$this->supply->id)->assertUnprocessable();
+
+        Sanctum::actingAs($this->buyer);
+        $this->getJson($received.$this->wanted->id)->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $main)->assertJsonPath('data.0.viewer_role', 'buyer')
+            ->assertJsonPath('data.0.allowed_actions', ['reject', 'confirm']);
+        $this->getJson($received.$anotherWanted->id)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $other);
+        $this->getJson($sent.$this->supply->id)->assertNotFound();
+        $this->action($this->buyer, $main, 'reject', 1)->assertOk();
+        $this->getJson($received.$this->wanted->id.'&status=rejected')->assertOk()
+            ->assertJsonPath('data.0.id', $main)->assertJsonPath('data.0.allowed_actions', []);
+
+        $this->action($this->provider, $other, 'cancel', 1)->assertOk();
+        $this->getJson($sent.$otherSource->id.'&status=cancelled')->assertOk()
+            ->assertJsonPath('data.0.id', $other)->assertJsonPath('data.0.allowed_actions', []);
+    }
+
+    public function test_wanted_listing_menu_can_retain_access_to_legacy_direct_requests(): void
+    {
+        $empty = $this->listing($this->buyer, 'wanted');
+        $legacy = ListingRequest::query()->create([
+            'listing_id' => $this->wanted->id,
+            'requester_id' => $this->other->id,
+            'intent' => ListingRequest::BROWSE,
+            'status' => 'cancelled',
+        ]);
+        Sanctum::actingAs($this->buyer);
+        $this->getJson(self::ROOT.'/my-listings')->assertOk()
+            ->assertJsonFragment(['id' => $this->wanted->id, 'has_legacy_requests' => true])
+            ->assertJsonFragment(['id' => $empty->id, 'has_legacy_requests' => false]);
+        $this->getJson(self::ROOT."/listings/{$this->wanted->id}/requests?include_matched=1&request_id={$legacy->id}")
+            ->assertOk()->assertJsonPath('data.0.id', $legacy->id);
+    }
+
     public function test_unified_search_remains_scoped_to_the_transaction_participants(): void
     {
         $id = $this->match($this->provider, $this->supply, $this->wanted, Str::uuid()->toString(), [
@@ -170,6 +284,45 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->getJson($path.'?box=incoming&search=%25')->assertOk()->assertJsonCount(0, 'data');
         Sanctum::actingAs($this->other);
         $this->getJson($path.'?box=incoming&search=hundred')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_matched_history_lists_requests_and_offers_in_both_participant_boxes(): void
+    {
+        $matchedRequest = $this->match($this->buyer, $this->wanted, $this->supply)
+            ->assertCreated()->json('data.id');
+        $offerSupply = $this->listing($this->provider, 'donation', 'active');
+        $offerWanted = $this->listing($this->other, 'wanted');
+        $matchedOffer = $this->match($this->provider, $offerSupply, $offerWanted)
+            ->assertCreated()->json('data.id');
+        $path = self::ROOT.'/transactions';
+
+        Sanctum::actingAs($this->buyer);
+        $this->getJson($path.'?box=outgoing&intent=matched_request')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matchedRequest)
+            ->assertJsonPath('data.0.viewer_side', 'outgoing')
+            ->assertJsonPath('data.0.viewer_role', 'buyer')
+            ->assertJsonPath('data.0.allowed_actions', ['cancel']);
+
+        Sanctum::actingAs($this->provider);
+        $this->getJson($path.'?box=incoming&intent=matched_request')->assertOk()
+            ->assertJsonPath('data.0.id', $matchedRequest)
+            ->assertJsonPath('data.0.viewer_side', 'incoming')
+            ->assertJsonPath('data.0.viewer_role', 'provider')
+            ->assertJsonPath('data.0.allowed_actions', ['reject', 'accept']);
+        $this->getJson($path.'?box=outgoing&intent=matched_offer')->assertOk()
+            ->assertJsonPath('data.0.id', $matchedOffer)
+            ->assertJsonPath('data.0.viewer_side', 'outgoing')
+            ->assertJsonPath('data.0.viewer_role', 'provider')
+            ->assertJsonPath('data.0.allowed_actions', ['cancel']);
+
+        Sanctum::actingAs($this->other);
+        $this->getJson($path.'?box=incoming&intent=matched_offer')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matchedOffer)
+            ->assertJsonPath('data.0.viewer_side', 'incoming')
+            ->assertJsonPath('data.0.viewer_role', 'buyer')
+            ->assertJsonPath('data.0.allowed_actions', ['reject', 'confirm']);
     }
 
     public function test_meeting_offsets_are_persisted_as_utc_and_completion_checks_the_same_instant(): void
@@ -195,7 +348,7 @@ final class MarketplaceTransactionApiTest extends TestCase
         $competingRequest = $this->match($this->other, $anotherWanted, $this->supply)->assertCreated()->json('data.id');
         $competingOffer = $this->match($this->other, $anotherSupply, $this->wanted)->assertCreated()->json('data.id');
         $browseBuyer = User::factory()->create(['role' => 'student', 'status' => 'active']);
-        $browse = $this->browse($browseBuyer, $this->supply)->assertCreated()->json('data.id');
+        $browse = $this->browse($browseBuyer, $this->supply)->assertOk()->json('data.id');
 
         $this->action($this->provider, $main, 'accept', 1, $this->schedule())->assertOk();
         foreach ([$competingRequest, $competingOffer, $browse] as $id) {
@@ -227,7 +380,7 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated();
 
         $secondSupply = $this->listing($this->other, 'sale');
-        $this->browse($this->buyer, $secondSupply)->assertCreated();
+        $this->browse($this->buyer, $secondSupply)->assertOk();
         $this->match($this->other, $secondSupply, $this->wanted)->assertConflict()->assertJsonPath('code', 'direct_request_exists');
         $this->match($this->buyer, $wantedTwo, $secondSupply)->assertConflict()->assertJsonPath('code', 'direct_request_exists');
     }
@@ -236,27 +389,52 @@ final class MarketplaceTransactionApiTest extends TestCase
     {
         $otherWanted = $this->listing($this->other, 'wanted');
         $match = $this->match($this->other, $otherWanted, $this->supply)->assertCreated()->json('data.id');
-        $first = $this->browse($this->buyer, $this->supply)->assertCreated()->assertJsonPath('data.state_version', 1)->json('data.id');
+        $first = $this->browse($this->buyer, $this->supply)->assertOk()->assertJsonPath('data.state_version', 1)->json('data.id');
         $waiting = User::factory()->create(['role' => 'student', 'status' => 'active']);
-        $second = $this->browse($waiting, $this->supply)->assertCreated()->json('data.id');
+        $second = $this->browse($waiting, $this->supply)->assertOk()->json('data.id');
 
         Sanctum::actingAs($this->provider);
         $this->postJson(self::ROOT."/requests/{$first}/accept", $this->schedule() + ['expected_state_version' => 1])->assertOk();
-        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'rejected']);
+        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'pending']);
         $this->assertDatabaseHas('listing_requests', ['id' => $second, 'status' => 'pending']);
         $this->assertDatabaseCount('marketplace_listing_reservations', 1);
+        $this->getJson(self::ROOT."/transactions/{$match}")->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.allowed_actions', ['reject']);
 
         $url = self::ROOT."/listings/{$this->supply->id}";
-        $this->patchJson($url.'/release-schedule')->assertStatus(428);
-        $this->patchJson($url.'/release-schedule', ['listing_request_id' => $first, 'expected_state_version' => 2])->assertOk();
+        $this->patchJson($url.'/release-schedule')->assertStatus(428)->assertJsonPath('code', 'precondition_required');
+        $this->patchJson($url.'/release-schedule', ['listing_request_id' => $first, 'expected_state_version' => 2])
+            ->assertOk()
+            ->assertJsonPath('data.id', $first)
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.state_version', 3);
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+        $this->assertSame('active', $this->supply->fresh()->status);
+        $this->getJson(self::ROOT."/transactions/{$match}")->assertOk()
+            ->assertJsonPath('data.allowed_actions', ['reject', 'accept']);
         $this->postJson(self::ROOT."/requests/{$second}/accept", $this->schedule() + ['expected_state_version' => 1])->assertOk();
+        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'pending']);
 
+        $this->travel(2)->hours();
+        $notificationCount = DB::table('notifications')->count();
         $this->patchJson($url.'/complete', ['listing_request_id' => $first, 'expected_state_version' => 2])->assertConflict();
+        $this->patchJson($url.'/complete', ['listing_request_id' => $second, 'expected_state_version' => 1])
+            ->assertConflict()->assertJsonPath('code', 'stale_transaction');
         $this->patchJson($url.'/release-schedule', ['listing_request_id' => $first, 'expected_state_version' => 2])->assertConflict();
         $this->assertDatabaseHas('marketplace_listing_reservations', ['listing_id' => $this->supply->id, 'listing_request_id' => $second]);
-        $this->travel(2)->hours();
+        $this->assertDatabaseCount('marketplace_listing_reservations', 1);
+        $this->assertDatabaseHas('listing_requests', ['id' => $first, 'status' => 'rejected', 'state_version' => 3]);
+        $this->assertDatabaseHas('listing_requests', ['id' => $second, 'status' => 'accepted', 'state_version' => 2]);
+        $this->assertSame('reserved', $this->supply->fresh()->status);
+        $this->assertDatabaseCount('notifications', $notificationCount);
         $this->patchJson($url.'/complete', ['listing_request_id' => $second, 'expected_state_version' => 2])->assertOk()
             ->assertJsonPath('data.status', 'sold');
+        $this->assertDatabaseHas('listing_requests', [
+            'id' => $match,
+            'status' => 'rejected',
+            'rejection_reason' => 'listing_allocated',
+        ]);
         Sanctum::actingAs($waiting);
         $this->getJson(self::ROOT.'/my-requests?status=accepted')->assertOk()
             ->assertJsonPath('data.0.id', $second)->assertJsonPath('data.0.status', 'accepted');
@@ -283,17 +461,19 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->patchJson($path.'/withdraw')->assertConflict();
         $this->action($this->buyer, $match, 'cancel', 2)->assertOk();
 
-        $this->deleteJson($path)->assertConflict()->assertJsonPath('code', 'listing_has_history');
+        $this->deleteJson($path)->assertOk();
+        $this->assertDatabaseHas('marketplace_listings', ['id' => $this->wanted->id, 'status' => 'closed']);
+        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'cancelled']);
         $this->patchJson($path.'/withdraw')->assertOk()->assertJsonPath('data.status', 'closed');
         $this->assertSame('active', $this->supply->fresh()->status);
     }
 
     public function test_browse_repeat_attempts_keep_terminal_history_and_block_only_active_attempts(): void
     {
-        $first = $this->browse($this->buyer, $this->supply)->assertCreated()->json('data.id');
+        $first = $this->browse($this->buyer, $this->supply)->assertOk()->json('data.id');
         $this->browse($this->buyer, $this->supply)->assertUnprocessable()->assertJsonValidationErrors('request');
         $this->patchJson(self::ROOT."/requests/{$first}/cancel", ['expected_state_version' => 1])->assertOk();
-        $second = $this->browse($this->buyer, $this->supply)->assertCreated()->json('data.id');
+        $second = $this->browse($this->buyer, $this->supply)->assertOk()->json('data.id');
 
         $this->assertNotSame($first, $second);
         $this->assertDatabaseHas('listing_requests', ['id' => $first, 'status' => 'cancelled']);
@@ -304,7 +484,7 @@ final class MarketplaceTransactionApiTest extends TestCase
     public function test_a_direct_request_hides_the_buyer_supply_combination_in_both_directions(): void
     {
         $this->listing($this->buyer, 'wanted');
-        $direct = $this->browse($this->buyer, $this->supply)->assertCreated()->json('data.id');
+        $direct = $this->browse($this->buyer, $this->supply)->assertOk()->json('data.id');
         $this->getJson(self::ROOT.'/matches/items')->assertOk()->assertJsonPath('meta.returned_match_count', 0);
         Sanctum::actingAs($this->provider);
         $this->getJson(self::ROOT.'/matches/wanted')->assertOk()->assertJsonPath('meta.returned_match_count', 0);
@@ -399,7 +579,7 @@ final class MarketplaceTransactionApiTest extends TestCase
         config(['marketplace_transactions.matched_creation_enabled' => false]);
         $this->match($this->buyer, $this->wanted, $this->supply)->assertNotFound();
         $this->getJson(self::ROOT.'/matches/items')->assertOk()->assertJsonPath('meta.matched_creation_enabled', false);
-        $this->browse($this->buyer, $this->supply)->assertCreated();
+        $this->browse($this->buyer, $this->supply)->assertOk();
     }
 
     public function test_atomic_rollback_clears_partially_created_allocations_and_notifications(): void

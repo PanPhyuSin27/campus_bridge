@@ -132,7 +132,12 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
     <div v-for="submission in unresolved" v-show="!draft" :key="submission.key" class="match-message">
       <p>Pending submission check for {{ submission.pair.target.title }}.</p>
       <BaseButton v-if="canCreate" variant="outline" size="sm" @click="resume(submission)">Review and retry</BaseButton>
-      <RouterLink :to="{ name: 'my-requests', query: { box: 'outgoing' } }" class="match-link">Check Item Requests</RouterLink>
+      <RouterLink
+        v-if="submission.draft.intent === 'matched_offer'"
+        :to="{ name: 'seller-requests', params: { id: submission.payload.source_listing_id }, query: { view: 'sent-offers' } }"
+        class="match-link"
+      >Check Sent Offers</RouterLink>
+      <RouterLink v-else :to="{ name: 'my-requests' }" class="match-link">Check Item Requests</RouterLink>
     </div>
 
     <section

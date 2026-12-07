@@ -1,49 +1,51 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
+import { isAxiosError } from "axios";
 
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { useToast } from "@/composables/useToast";
 import { authSession } from "@/modules/auth/authToken";
-
-import { marketplaceTransactionsApi } from "../api/marketplaceTransactionsApi";
-import { marketplaceApi, type MarketplaceListingFilters } from "../api/marketplaceApi";
 import { notificationQueryKeys } from "@/features/notifications/queries/notificationQueryKeys";
+import { marketplaceTransactionsApi } from "../api/marketplaceTransactionsApi";
+
+import { marketplaceApi } from "../api/marketplaceApi";
 
 import type {
   ListingRequestForm,
-  ListingRequest,
   UpdateListingRequestStatusPayload,
   AcceptListingRequestPayload,
   ListingRequestStatus,
+  ListingReservationRevision,
+  MarketplaceRequestHistoryFilters,
 } from "../types/marketplace";
 
-// ============================================
-// Query Keys
-// ============================================
+import type { MarketplaceListingFilters } from "../api/marketplaceApi";
 
 export const marketplaceKeys = {
   all: ["marketplace"] as const,
   matches: () => [...marketplaceKeys.all, "matches"] as const,
   transactions: () => [...marketplaceKeys.all, "transactions"] as const,
 
-  // Listings
-  listings: () => [...marketplaceKeys.all, "listings"] as const,
+  listings: (filters: MarketplaceListingFilters = {}) =>
+    [...marketplaceKeys.all, "listings", filters] as const,
 
   myListings: () => [...marketplaceKeys.all, "my-listings"] as const,
 
   listing: (id: number) => [...marketplaceKeys.all, "listing", id] as const,
 
-  // Listing Requests
-  myRequests: (status?: ListingRequestStatus) =>
-    status
-      ? [...marketplaceKeys.all, "my-requests", status] as const
-      : [...marketplaceKeys.all, "my-requests"] as const,
+  myRequestsRoot: () => [...marketplaceKeys.all, "my-requests"] as const,
+
+  myRequests: (status?: ListingRequestStatus | "", search?: string) =>
+    [
+      ...marketplaceKeys.myRequestsRoot(),
+      status ?? "",
+      search ?? "",
+    ] as const,
 
   listingRequests: (id: number, status?: ListingRequestStatus) =>
     status
-      ? [...marketplaceKeys.all, "listing-requests", id, status] as const
-      : [...marketplaceKeys.all, "listing-requests", id] as const,
+      ? ([...marketplaceKeys.all, "listing-requests", id, status] as const)
+      : ([...marketplaceKeys.all, "listing-requests", id] as const),
 
-  // Other
   categories: () => [...marketplaceKeys.all, "categories"] as const,
 
   campusLocations: () => [...marketplaceKeys.all, "campus-locations"] as const,
@@ -51,15 +53,27 @@ export const marketplaceKeys = {
   savedListings: () => [...marketplaceKeys.all, "saved-listings"] as const,
 };
 
+function invalidateMarketplaceState(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
+    queryClient.invalidateQueries({ queryKey: marketplaceKeys.transactions() }),
+    queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
+  ]);
+}
+
 // ============================================
 // Browse All Listings
 // ============================================
 
-export function useMarketplaceListings(filters: MaybeRefOrGetter<MarketplaceListingFilters> = {}) {
-  return useQuery({
-    queryKey: computed(() => [...marketplaceKeys.listings(), toValue(filters)] as const),
+export function useMarketplaceListings(
+  filters: MaybeRefOrGetter<MarketplaceListingFilters> = {},
+) {
+  const currentFilters = computed(() => toValue(filters));
 
-    queryFn: ({ queryKey: [, , params] }) => marketplaceApi.getListings(params),
+  return useQuery({
+    queryKey: computed(() => marketplaceKeys.listings(currentFilters.value)),
+
+    queryFn: () => marketplaceApi.getListings(currentFilters.value),
 
     staleTime: 30_000,
   });
@@ -83,13 +97,22 @@ export function useMarketplaceListing(id: MaybeRefOrGetter<number>) {
 // Seller: My Listings
 // ============================================
 
-export function useMyListings(filters: MaybeRefOrGetter<MarketplaceListingFilters> = {}) {
-  return useQuery({
-    queryKey: computed(() => [...marketplaceKeys.myListings(), authSession.value.version, toValue(filters)] as const),
+export function useMyListings(
+  filters: MaybeRefOrGetter<MarketplaceListingFilters> = {},
+) {
+  const currentFilters = computed(() => toValue(filters));
 
-    queryFn: ({ queryKey: [, , , params] }) => marketplaceApi.getMyListings(params),
+  return useQuery({
+    queryKey: computed(() => [
+      ...marketplaceKeys.myListings(),
+      authSession.value.version,
+      currentFilters.value,
+    ]),
+
+    queryFn: () => marketplaceApi.getMyListings(currentFilters.value),
 
     enabled: computed(() => authSession.value.authenticated),
+
     staleTime: 30_000,
   });
 }
@@ -99,18 +122,25 @@ export function useMyListings(filters: MaybeRefOrGetter<MarketplaceListingFilter
 // ============================================
 
 export function useMyRequests(
-  status?: MaybeRefOrGetter<ListingRequestStatus | "">,
+  filters: MaybeRefOrGetter<{
+    status?: ListingRequestStatus | "";
+    search?: string;
+  }> = {},
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
+  const currentFilters = computed(() => toValue(filters));
+
   return useQuery({
     queryKey: computed(() => [
-      ...marketplaceKeys.myRequests(status ? toValue(status) || undefined : undefined),
+      ...marketplaceKeys.myRequests(
+        currentFilters.value.status,
+        currentFilters.value.search,
+      ),
       authSession.value.version,
     ]),
 
-    queryFn: () => marketplaceApi.getMyRequests(
-      { status: status ? toValue(status) || undefined : undefined },
-    ),
+    queryFn: () => marketplaceApi.getMyRequests(currentFilters.value),
+
     enabled: computed(() => authSession.value.authenticated && toValue(enabled)),
 
     staleTime: 30_000,
@@ -124,19 +154,57 @@ export function useMyRequests(
 export function useListingRequests(
   listingId: MaybeRefOrGetter<number>,
   status?: MaybeRefOrGetter<ListingRequestStatus | "">,
+  search?: MaybeRefOrGetter<string>,
 ) {
-  return useQuery({
-    queryKey: computed(() => [
-      ...marketplaceKeys.listingRequests(toValue(listingId), status ? toValue(status) || undefined : undefined),
-      authSession.value.version,
-    ]),
+  const currentListingId = computed(() => toValue(listingId));
 
-    queryFn: () => marketplaceApi.getListingRequests(
-      toValue(listingId),
-      status ? toValue(status) || undefined : undefined,
+  const currentStatus = computed(() => (status ? toValue(status) : ""));
+  const currentSearch = computed(() => (search ? toValue(search) : ""));
+
+  return useQuery({
+    queryKey: computed(() =>
+      [
+        ...marketplaceKeys.listingRequests(
+          currentListingId.value,
+          currentStatus.value || undefined,
+        ),
+        currentSearch.value,
+        authSession.value.version,
+      ],
     ),
 
-    enabled: computed(() => authSession.value.authenticated && toValue(listingId) > 0),
+    queryFn: () =>
+      marketplaceApi.getListingRequests(
+        currentListingId.value,
+        currentStatus.value || undefined,
+        currentSearch.value || undefined,
+      ),
+
+    enabled: computed(() => authSession.value.authenticated && currentListingId.value > 0),
+
+    staleTime: 30_000,
+  });
+}
+
+export function useMarketplaceRequestHistory(
+  listingId: () => number | null,
+  filters: () => MarketplaceRequestHistoryFilters,
+  enabled: () => boolean = () => true,
+) {
+  return useQuery({
+    queryKey: computed(() => {
+      const id = listingId();
+      const context = { id, filters: filters(), session: authSession.value.version };
+      return id === null
+        ? [...marketplaceKeys.myRequestsRoot(), id, "history", context] as const
+        : [...marketplaceKeys.all, "listing-requests", id, "history", context] as const;
+    }),
+    queryFn: ({ queryKey: [, , , , context], signal }) =>
+      marketplaceApi.getRequestHistory(context.id, context.filters, signal),
+    enabled: computed(() => {
+      const id = listingId();
+      return authSession.value.authenticated && enabled() && (id === null || id > 0);
+    }),
   });
 }
 
@@ -165,13 +233,14 @@ export function useSendListingRequest(listingId: number) {
         }),
 
         queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.myRequests(),
+          queryKey: marketplaceKeys.myRequestsRoot(),
         }),
         queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.matches(),
+          queryKey: marketplaceKeys.transactions(),
         }),
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.transactions() }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
+        queryClient.invalidateQueries({
+          queryKey: notificationQueryKeys.all,
+        }),
       ]);
     },
   });
@@ -179,7 +248,6 @@ export function useSendListingRequest(listingId: number) {
 
 // ============================================
 // Seller: Accept or Reject Request
-// ============================================
 
 export function useUpdateRequestStatus() {
   const queryClient = useQueryClient();
@@ -187,18 +255,14 @@ export function useUpdateRequestStatus() {
   return useMutation({
     mutationFn: ({
       requestId,
-      status,
-      expected_state_version,
-      seller_message,
+      payload,
     }: {
       requestId: number;
-    } & UpdateListingRequestStatusPayload) => marketplaceApi.updateRequestStatus(requestId, { status, expected_state_version, seller_message }),
+      payload: UpdateListingRequestStatusPayload;
+    }) => marketplaceApi.updateRequestStatus(requestId, payload),
 
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+    onSuccess: async () => {
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -211,14 +275,10 @@ export function useCancelListingRequest() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (request: Pick<ListingRequest, "id" | "state_version">) =>
-      marketplaceApi.cancelRequest(request.id, { expected_state_version: request.state_version }),
+    mutationFn: (requestId: number) => marketplaceApi.cancelRequest(requestId),
 
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+    onSuccess: async () => {
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -239,11 +299,8 @@ export function useAcceptListingRequest() {
       payload: AcceptListingRequestPayload;
     }) => marketplaceApi.acceptRequest(requestId, payload),
 
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+    onSuccess: async () => {
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -256,16 +313,13 @@ export function useConfirmListingRequest() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (request: Pick<ListingRequest, "id" | "state_version">) =>
-      marketplaceApi.confirmListingRequest(request.id, { expected_state_version: request.state_version }),
+    mutationFn: (requestId: number) =>
+      marketplaceApi.confirmListingRequest(requestId),
 
-    onSettled: async () => {
+    onSuccess: async () => {
       // Refresh buyer requests, seller requests,
       // listing details and seller listings.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -275,21 +329,7 @@ export function useConfirmListingRequest() {
 // ============================================
 
 export function useReleaseSchedule() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (request: ListingRequest) => marketplaceApi.releaseSchedule(request.listing.id, {
-      listing_request_id: request.id,
-      expected_state_version: request.state_version,
-    }),
-
-    onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
-    },
-  });
+  return useBrowseReservationAction(marketplaceApi.releaseSchedule);
 }
 
 // ============================================
@@ -297,18 +337,41 @@ export function useReleaseSchedule() {
 // ============================================
 
 export function useCompleteListing() {
+  return useBrowseReservationAction(marketplaceApi.completeListing);
+}
+
+export function isBrowseReservationConflict(error: unknown) {
+  if (!isAxiosError<{ code?: string }>(error)) return false;
+  const { status, data } = error.response ?? {};
+  return status === 428 || (
+    status === 409 &&
+    (data?.code === "stale_transaction" || data?.code === "reservation_inconsistent")
+  );
+}
+
+function useBrowseReservationAction<T>(
+  action: (listingId: number, payload: ListingReservationRevision) => Promise<T>,
+) {
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   return useMutation({
-    mutationFn: (request: ListingRequest) => marketplaceApi.completeListing(request.listing.id, {
-      listing_request_id: request.id,
-      expected_state_version: request.state_version,
-    }),
+    mutationFn: ({ listingId, payload }: { listingId: number; payload: ListingReservationRevision }) =>
+      action(listingId, payload),
+    retry: false,
+    onMutate: () => authSession.value.version,
 
-    onSettled: async () => {
+    onSuccess: async () => {
+      await invalidateMarketplaceState(queryClient);
+    },
+    onError: async (error, { listingId }, session) => {
+      if (session !== authSession.value.version || !isBrowseReservationConflict(error)) return;
+
+      toast.error("This request has changed. Please review the latest schedule and try again.");
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
+        queryClient.invalidateQueries({ queryKey: marketplaceKeys.listingRequests(listingId) }),
+        queryClient.invalidateQueries({ queryKey: marketplaceKeys.listing(listingId) }),
+        queryClient.invalidateQueries({ queryKey: marketplaceKeys.myListings() }),
       ]);
     },
   });
@@ -325,10 +388,7 @@ export function useCreateListing() {
     mutationFn: (formData: FormData) => marketplaceApi.createListing(formData),
 
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -349,11 +409,14 @@ export function useMarketplaceCategories() {
 // Campus Locations
 // ============================================
 
-export function useCampusLocations(enabled: MaybeRefOrGetter<boolean> = true) {
+export function useCampusLocations(
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   return useQuery({
     queryKey: marketplaceKeys.campusLocations(),
 
     queryFn: () => marketplaceApi.getCampusLocations(),
+
     enabled: computed(() => toValue(enabled)),
 
     staleTime: 5 * 60 * 1000,
@@ -365,14 +428,29 @@ export function useCampusLocations(enabled: MaybeRefOrGetter<boolean> = true) {
 // ============================================
 
 export function useSavedListings(
-  enabled: MaybeRefOrGetter<boolean> = true,
-  filters: MaybeRefOrGetter<MarketplaceListingFilters> = {},
+  filtersOrEnabled: MaybeRefOrGetter<MarketplaceListingFilters | boolean> = {},
+  suppliedFilters: MaybeRefOrGetter<MarketplaceListingFilters> = {},
 ) {
-  return useQuery({
-    queryKey: computed(() => [...marketplaceKeys.savedListings(), authSession.value.version, toValue(filters)] as const),
+  const firstValue = computed(() => toValue(filtersOrEnabled));
+  const currentFilters = computed<MarketplaceListingFilters>(() => {
+    const value = firstValue.value;
+    return typeof value === "boolean" ? toValue(suppliedFilters) : value;
+  });
+  const enabled = computed(() =>
+    authSession.value.authenticated &&
+    (typeof firstValue.value === "boolean" ? firstValue.value : true),
+  );
 
-    queryFn: ({ queryKey: [, , , params] }) => marketplaceApi.getSavedListings(params),
-    enabled: computed(() => authSession.value.authenticated && toValue(enabled)),
+  return useQuery({
+    queryKey: computed(() => [
+      ...marketplaceKeys.savedListings(),
+      authSession.value.version,
+      currentFilters.value,
+    ]),
+
+    queryFn: () => marketplaceApi.getSavedListings(currentFilters.value),
+
+    enabled,
 
     staleTime: 30_000,
   });
@@ -413,6 +491,7 @@ export function useUnsaveListing() {
     },
   });
 }
+
 export function useUpdateListing() {
   const queryClient = useQueryClient();
 
@@ -427,9 +506,7 @@ export function useUpdateListing() {
 
     onSuccess: async (_data, variables) => {
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.all,
-        }),
+        invalidateMarketplaceState(queryClient),
         queryClient.invalidateQueries({
           queryKey: marketplaceKeys.listing(variables.listingId),
         }),
@@ -443,11 +520,9 @@ export function useDeleteListing() {
 
   return useMutation({
     mutationFn: (listingId: number) => marketplaceApi.deleteListing(listingId),
+
     onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-        queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-      ]);
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -456,10 +531,7 @@ export function useWithdrawListing() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: marketplaceTransactionsApi.withdraw,
-    onSettled: () => Promise.all([
-      queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-      queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
-    ]),
+    mutationFn: (listingId: number) => marketplaceTransactionsApi.withdraw(listingId),
+    onSettled: () => invalidateMarketplaceState(queryClient),
   });
 }

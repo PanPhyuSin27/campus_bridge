@@ -1,24 +1,34 @@
 <script setup lang="ts">
-import { currentCampusDate, formatTransactionDate, parseCampusMeeting } from "../utils/marketplaceTransactionMessages";
-import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, Inbox } from "@lucide/vue";
-import { RouterLink, useRoute } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import { useToast } from "@/composables/useToast";
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
+import MatchedRequestDialog from "../components/MatchedRequestDialog.vue";
+import { useTransactionHistory } from "../composables/useMarketplaceTransactions";
+import type { MarketplaceTransaction } from "../types/marketplaceTransactions";
+import {
+  currentCampusDate,
+  formatTransactionDate,
+  parseCampusMeeting,
+  requestLinkId,
+  transactionStatusLabel,
+} from "../utils/marketplaceTransactionMessages";
 
 import {
-  useListingRequests,
+  useMarketplaceRequestHistory,
   useUpdateRequestStatus,
   useCampusLocations,
   useAcceptListingRequest,
   useReleaseSchedule,
   useCompleteListing,
+  isBrowseReservationConflict,
 } from "../composables/useMarketplace";
 
 import type {
@@ -28,20 +38,69 @@ import type {
 } from "../types/marketplace";
 
 const route = useRoute();
+const router = useRouter();
 const toast = useToast();
 
 const listingId = computed(() => Number(route.params.id));
-const statusFilter = ref<ListingRequestStatus | "">("");
+const offerView = computed(() => {
+  const view = route.query.view;
+  return view === "sent-offers" || view === "received-offers" ? view : null;
+});
+const sentOffers = computed(() => offerView.value === "sent-offers");
+const heading = computed(() => sentOffers.value ? "Sent Offers" : offerView.value ? "Received Offers" : "Incoming Requests");
+const entryLabel = computed(() => offerView.value ? "offer" : "request");
+const statusFilter = ref<ListingRequestStatus | "completed" | "">("");
+const offerSearch = ref("");
+const requestSearch = computed(() => requestLinkId(route.query.request));
+const linkedTransactionId = computed(() => requestLinkId(route.query.transaction));
 
-const {
-  data: requests,
-  isLoading,
-  isError,
-  error,
-  refetch,
-} = useListingRequests(listingId, statusFilter);
+watch([listingId, offerView, requestSearch], () => {
+  statusFilter.value = "";
+  offerSearch.value = "";
+}, { flush: "sync" });
 
-const requestList = computed(() => requests.value?.data ?? []);
+const requests = useMarketplaceRequestHistory(
+  () => listingId.value,
+  () => ({
+    status: statusFilter.value === "completed" ? "" : statusFilter.value,
+    requestId: requestSearch.value,
+  }),
+  () => offerView.value === null,
+);
+const offers = useTransactionHistory(
+  () => ({
+    intent: "matched_offer",
+    status: statusFilter.value || undefined,
+    search: offerSearch.value.trim() || undefined,
+    ...(sentOffers.value
+      ? { box: "outgoing", source_listing_id: listingId.value }
+      : { box: "incoming", target_listing_id: listingId.value }),
+  }),
+  () => offerView.value !== null && Number.isSafeInteger(listingId.value) && listingId.value > 0,
+);
+
+const currentHistory = computed(() => offerView.value ? offers : requests);
+const isLoading = computed(() => currentHistory.value.isLoading.value);
+const isError = computed(() => currentHistory.value.isError.value);
+const errorMessage = computed(() => {
+  const error = currentHistory.value.error.value;
+  return error instanceof Error ? error.message : "";
+});
+const refetch = () => currentHistory.value.refetch();
+const requestList = computed(() => offerView.value
+  ? (offers.data.value?.pages.flatMap((page) => page.data) ?? [])
+      .filter((row): row is MarketplaceTransaction & { intent: "matched_offer" } => row.intent === "matched_offer")
+  : requests.data.value?.data ?? []);
+
+function closeTransaction() {
+  const { transaction, ...query } = route.query;
+  void router.replace({ query });
+}
+
+function openTransaction(id: number) {
+  const { request, ...query } = route.query;
+  void router.push({ query: { ...query, transaction: String(id) } });
+}
 
 const statusMutation = useUpdateRequestStatus();
 const acceptMutation = useAcceptListingRequest();
@@ -56,9 +115,7 @@ const {
 } = useCampusLocations();
 
 const activeLocations = computed(() =>
-  (campusResponse.value?.data ?? []).filter(
-    (location) => location.is_active,
-  ),
+  (campusResponse.value?.data ?? []).filter((location) => location.is_active),
 );
 
 const showScheduleModal = ref(false);
@@ -70,14 +127,27 @@ const sellerMessage = ref("");
 const meetingDate = ref("");
 const meetingTime = ref("");
 
+const today = currentCampusDate();
+
 watch(authSession, () => {
   showScheduleModal.value = false;
   selectedRequest.value = null;
   sellerPhone.value = "";
+  campusLocationId.value = "";
   sellerMessage.value = "";
+  meetingDate.value = "";
+  meetingTime.value = "";
+  statusMutation.reset();
+  acceptMutation.reset();
+  releaseMutation.reset();
+  completeMutation.reset();
+  statusFilter.value = "";
+  offerSearch.value = "";
+  if (requestSearch.value !== null || linkedTransactionId.value !== null) {
+    const { request, transaction, ...query } = route.query;
+    void router.replace({ query });
+  }
 }, { flush: "sync" });
-
-const today = currentCampusDate();
 
 const isSubmitting = computed(
   () =>
@@ -96,7 +166,7 @@ function formatDate(date: string | null | undefined): string {
     return "—";
   }
 
-  return formatTransactionDate(date);
+  return formatTransactionDate(parsedDate.toISOString());
 }
 
 function statusClass(status: string): string {
@@ -111,11 +181,8 @@ function openScheduleModal(request: ListingRequest) {
     return;
   }
 
-  if (
-    request.listing.status === "reserved" ||
-    request.listing.status === "sold"
-  ) {
-    window.alert("This listing is already reserved or sold.");
+  if (["reserved", "sold", "closed"].includes(request.listing.status)) {
+    window.alert("This listing is no longer available.");
     return;
   }
 
@@ -136,30 +203,36 @@ function closeScheduleModal() {
   showScheduleModal.value = false;
   selectedRequest.value = null;
 }
+// function rejectRequest(request: ListingRequest) {
+//   const confirmed = window.confirm(
+//     `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
+//   );
 
 async function rejectRequest(request: ListingRequest) {
   const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Marketplace request",
-    message: "Reject this request?",
+    title: "Reject marketplace request?",
+    message: `Are you sure you want to reject the request from ${request.requester?.name || "this buyer"}?`,
     confirmLabel: "Reject request",
   });
-
   if (!confirmed || session !== authSession.value.version) return;
 
   statusMutation.mutate(
     {
       requestId: request.id,
-      status: "rejected",
-      seller_message: "The seller declined this request.",
-      expected_state_version: request.state_version,
+      payload: {
+        status: "rejected",
+        seller_message: "Sorry, your request has been rejected by the seller.",
+      },
     },
     {
       onSuccess: () => {
+        if (session !== authSession.value.version) return;
         toast.success("Marketplace request rejected.");
-        refetch();
+        void refetch();
       },
       onError: () => {
+        if (session !== authSession.value.version) return;
         toast.error("The marketplace request could not be rejected.");
       },
     },
@@ -193,10 +266,12 @@ function submitSchedule() {
     return;
   }
 
-  const meetingAt = parseCampusMeeting(`${meetingDate.value}T${meetingTime.value}:00`).toISOString();
+  const session = authSession.value.version;
+  const meetingAt = parseCampusMeeting(
+    `${meetingDate.value}T${meetingTime.value}:00`,
+  ).toISOString();
 
   const payload: AcceptListingRequestPayload = {
-    expected_state_version: request.state_version,
     seller_phone: sellerPhone.value.trim(),
     campus_location_id: Number(campusLocationId.value),
     seller_message: sellerMessage.value.trim(),
@@ -210,14 +285,16 @@ function submitSchedule() {
     },
     {
       onSuccess: () => {
+        if (session !== authSession.value.version) return;
         toast.success("Request accepted and meeting scheduled.");
 
         showScheduleModal.value = false;
         selectedRequest.value = null;
 
-        refetch();
+        void refetch();
       },
       onError: () => {
+        if (session !== authSession.value.version) return;
         toast.error("The request could not be accepted and scheduled.");
       },
     },
@@ -227,20 +304,29 @@ function submitSchedule() {
 // Release schedule
 async function releaseSchedule(request: ListingRequest) {
   const session = authSession.value.version;
+  const action = {
+    listingId: request.listing.id,
+    payload: {
+      listing_request_id: request.id,
+      expected_state_version: request.state_version,
+    },
+  };
   const confirmed = await requestConfirmation({
-    title: "Marketplace request",
-    message: "Release the reservation and make the listing available again?",
+    title: "Release meeting schedule?",
+    message:
+      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
     confirmLabel: "Release schedule",
   });
-
   if (!confirmed || session !== authSession.value.version) return;
 
-  releaseMutation.mutate(request, {
+  releaseMutation.mutate(action, {
     onSuccess: () => {
+      if (session !== authSession.value.version) return;
       window.alert("Schedule released successfully.");
-      refetch();
+      void refetch();
     },
-    onError: () => {
+    onError: (error) => {
+      if (session !== authSession.value.version || isBrowseReservationConflict(error)) return;
       window.alert("Failed to release schedule. Please try again.");
     },
   });
@@ -248,26 +334,30 @@ async function releaseSchedule(request: ListingRequest) {
 
 // Complete listing
 async function markAsDone(request: ListingRequest) {
-  if (!request.meeting_at || new Date(request.meeting_at).getTime() > Date.now()) {
-    toast.error("Mark the listing done at or after the scheduled meeting time.");
-    return;
-  }
-
   const session = authSession.value.version;
+  const action = {
+    listingId: request.listing.id,
+    payload: {
+      listing_request_id: request.id,
+      expected_state_version: request.state_version,
+    },
+  };
   const confirmed = await requestConfirmation({
-    title: "Marketplace request",
-    message: "Record that the handover is complete?",
-    confirmLabel: "Record completion",
+    title: "Mark listing as sold?",
+    message:
+      "Confirm that the transaction is completed and this item has been sold?",
+    confirmLabel: "Mark as sold",
   });
-
   if (!confirmed || session !== authSession.value.version) return;
 
-  completeMutation.mutate(request, {
+  completeMutation.mutate(action, {
     onSuccess: () => {
+      if (session !== authSession.value.version) return;
       window.alert("Listing marked as completed.");
-      refetch();
+      void refetch();
     },
-    onError: () => {
+    onError: (error) => {
+      if (session !== authSession.value.version || isBrowseReservationConflict(error)) return;
       window.alert("Failed to complete listing. Please try again.");
     },
   });
@@ -278,9 +368,9 @@ async function markAsDone(request: ListingRequest) {
   <main class="seller-requests-page">
     <!-- PAGE HEADER -->
     <PageHero
-      title="Incoming Requests"
+      :title="heading"
       title-id="seller-requests-heading"
-      :description="`Review requests for listing #${listingId}.`"
+      :description="`Review ${entryLabel}s for listing #${listingId}.`"
       :icon="Inbox"
     />
 
@@ -291,12 +381,7 @@ async function markAsDone(request: ListingRequest) {
         custom
         v-slot="{ navigate }"
       >
-        <BaseButton
-          type="button"
-          variant="outline"
-          size="sm"
-          @click="navigate"
-        >
+        <BaseButton type="button" variant="outline" size="sm" @click="navigate">
           <ArrowLeft :size="16" aria-hidden="true" />
           Back to My Listings
         </BaseButton>
@@ -317,16 +402,18 @@ async function markAsDone(request: ListingRequest) {
         </div>
 
         <div class="heading-copy">
-          <h2 id="incoming-requests-title">
-            Incoming Requests
-          </h2>
+          <h2 id="incoming-requests-title">{{ heading }}</h2>
 
-          <p>
-            Requests sent by students for listing #{{ listingId }}.
-          </p>
+          <p v-if="sentOffers">Offers you sent using listing #{{ listingId }}.</p>
+          <p v-else-if="offerView">Offers received for listing #{{ listingId }}.</p>
+          <p v-else>Requests sent by students for listing #{{ listingId }}.</p>
         </div>
 
         <div class="request-heading-actions">
+          <label v-if="offerView" class="status-filter">
+            <span>Search</span>
+            <input v-model="offerSearch" type="search" placeholder="Search offers..." />
+          </label>
           <label class="status-filter">
             <span>Status</span>
             <select v-model="statusFilter">
@@ -335,11 +422,12 @@ async function markAsDone(request: ListingRequest) {
               <option value="accepted">Accepted</option>
               <option value="rejected">Rejected</option>
               <option value="cancelled">Cancelled</option>
+              <option v-if="offerView" value="completed">Completed</option>
             </select>
           </label>
           <span class="request-count">
             <strong>{{ requestList.length }}</strong>
-            {{ requestList.length === 1 ? "request" : "requests" }}
+            {{ requestList.length === 1 ? entryLabel : entryLabel + "s" }}
           </span>
         </div>
       </header>
@@ -347,8 +435,8 @@ async function markAsDone(request: ListingRequest) {
       <!-- LOADING -->
       <BaseEmptyState
         v-if="isLoading"
-        title="Loading incoming requests..."
-        description="Please wait while we load the requests."
+        :title="`Loading ${entryLabel}s...`"
+        :description="`Please wait while we load the ${entryLabel}s.`"
       >
         <template #icon>
           <Inbox :size="34" />
@@ -358,36 +446,36 @@ async function markAsDone(request: ListingRequest) {
       <!-- ERROR -->
       <BaseEmptyState
         v-else-if="isError"
-        title="Requests could not be loaded"
-        :description="
-          error?.message || 'Please try again in a moment.'
-        "
+        :title="offerView ? 'Offers could not be loaded' : 'Requests could not be loaded'"
+        :description="errorMessage || 'Please try again in a moment.'"
       >
         <template #icon>
           <Inbox :size="34" />
         </template>
 
         <template #action>
-          <BaseButton size="sm" @click="refetch()">
-            Try Again
-          </BaseButton>
+          <BaseButton size="sm" @click="refetch()"> Try Again </BaseButton>
         </template>
       </BaseEmptyState>
 
       <!-- EMPTY -->
       <BaseEmptyState
         v-else-if="!requestList.length"
-        :title="statusFilter ? `No ${statusFilter} requests` : 'No requests yet'"
-        :description="statusFilter
-          ? 'No requests for this status were found. Choose another status to see more.'
-          : 'Requests from students for this listing will appear here.'"
+        :title="
+          statusFilter ? `No ${statusFilter} ${entryLabel}s` : `No ${entryLabel}s yet`
+        "
+        :description="
+          offerView
+            ? (statusFilter || offerSearch ? 'No offers match these filters.' : 'There are no offers for this listing yet.')
+            : (statusFilter ? 'No requests for this status were found. Choose another status to see more.' : 'Requests from students for this listing will appear here.')
+        "
       >
         <template #icon>
           <Inbox :size="34" />
         </template>
-        <template v-if="statusFilter" #action>
-          <BaseButton variant="outline" size="sm" @click="statusFilter = ''">
-            Show all requests
+        <template v-if="statusFilter || offerSearch" #action>
+          <BaseButton variant="outline" size="sm" @click="statusFilter = ''; offerSearch = ''">
+            {{ offerView ? "Clear filters" : "Show all requests" }}
           </BaseButton>
         </template>
       </BaseEmptyState>
@@ -398,7 +486,7 @@ async function markAsDone(request: ListingRequest) {
           <thead>
             <tr>
               <th>No.</th>
-              <th>Buyer</th>
+              <th>{{ sentOffers ? "Recipient" : offerView ? "Provider" : "Buyer" }}</th>
               <th>Message</th>
               <th>Request Date</th>
               <th>Status</th>
@@ -409,14 +497,25 @@ async function markAsDone(request: ListingRequest) {
           <tbody>
             <tr
               v-for="(request, index) in requestList"
+              :id="`request-row-${request.id}`"
               :key="request.id"
+              :class="{ 'request-row-selected': requestSearch === request.id || linkedTransactionId === request.id }"
             >
               <td class="number-cell">
                 {{ index + 1 }}
               </td>
 
               <td class="buyer-name">
-                {{ request.requester?.name || "Unknown student" }}
+                <template v-if="request.intent === 'browse_request'">
+                  {{ request.requester?.name || "Unknown student" }}
+                </template>
+                <template v-else>
+                  {{ (sentOffers ? request.recipient.name : request.initiator.name) || "Unknown student" }}
+                  <span v-if="offerView" class="request-origin">
+                    {{ sentOffers ? request.target_listing.title : request.source_listing?.title }}
+                  </span>
+                  <span v-else class="request-origin">Matched Request</span>
+                </template>
               </td>
 
               <td class="request-message">
@@ -429,18 +528,37 @@ async function markAsDone(request: ListingRequest) {
 
               <td>
                 <span
+                  v-if="request.intent === 'browse_request'"
                   class="status-badge"
-                  :class="statusClass(request.status)"
+                  :class="
+                    request.status === 'accepted' &&
+                    request.listing.status === 'sold'
+                      ? 'status-completed'
+                      : statusClass(request.status)
+                  "
                 >
-                  {{ request.status }}
+                  {{
+                    request.status === "accepted" &&
+                    request.listing.status === "sold"
+                      ? "Complete"
+                      : request.status
+                  }}
+                </span>
+                <span v-else :class="['status-badge', statusClass(request.status)]">
+                  {{ transactionStatusLabel(request) }}
                 </span>
               </td>
 
               <!-- ACTIONS -->
               <td class="action-cell">
+                <div v-if="request.intent !== 'browse_request'" class="action-buttons">
+                  <button type="button" class="accept-button" @click="openTransaction(request.id)">
+                    {{ offerView ? "View Offer" : "View Request" }}
+                  </button>
+                </div>
                 <!-- Pending requests ready for seller action -->
                 <div
-                  v-if="request.status === 'pending' && request.confirmation"
+                  v-else-if="request.status === 'pending' && request.confirmation"
                   class="action-buttons"
                 >
                   <button
@@ -502,15 +620,33 @@ async function markAsDone(request: ListingRequest) {
                 </div>
 
                 <!-- Other statuses -->
-                <span v-else class="no-action">
-                  —
-                </span>
+                <span v-else class="no-action"> — </span>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <BaseButton
+        v-if="offerView && offers.hasNextPage.value"
+        type="button"
+        variant="outline"
+        size="sm"
+        :disabled="offers.isFetchingNextPage.value"
+        @click="offers.fetchNextPage()"
+      >
+        {{ offers.isFetchingNextPage.value ? "Loading…" : "Load more offers" }}
+      </BaseButton>
     </BaseCard>
+
+    <MatchedRequestDialog
+      v-if="linkedTransactionId !== null"
+      :key="`${listingId}:${offerView}:${linkedTransactionId}`"
+      :transaction-id="linkedTransactionId"
+      :listing-id="listingId"
+      :intent="offerView ? 'matched_offer' : 'matched_request'"
+      :box="sentOffers ? 'outgoing' : 'incoming'"
+      @close="closeTransaction"
+    />
 
     <!-- SCHEDULE MODAL -->
     <div
@@ -526,13 +662,9 @@ async function markAsDone(request: ListingRequest) {
       >
         <div class="modal-header">
           <div>
-            <span class="modal-eyebrow">
-              CAMPUS MARKETPLACE
-            </span>
+            <span class="modal-eyebrow"> CAMPUS MARKETPLACE </span>
 
-            <h2 id="schedule-modal-title">
-              Schedule Meeting
-            </h2>
+            <h2 id="schedule-modal-title">Schedule Meeting</h2>
 
             <p>
               Arrange a meeting with
@@ -551,15 +683,10 @@ async function markAsDone(request: ListingRequest) {
           </button>
         </div>
 
-        <form
-          class="schedule-form"
-          @submit.prevent="submitSchedule"
-        >
+        <form class="schedule-form" @submit.prevent="submitSchedule">
           <!-- PHONE -->
           <div class="form-group">
-            <label for="seller-phone">
-              Phone Number *
-            </label>
+            <label for="seller-phone"> Phone Number * </label>
 
             <input
               id="seller-phone"
@@ -573,18 +700,13 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- CAMPUS LOCATION -->
           <div class="form-group">
-            <label for="campus-location">
-              Campus Location *
-            </label>
+            <label for="campus-location"> Campus Location * </label>
 
             <select
               id="campus-location"
               v-model="campusLocationId"
               required
-              :disabled="
-                isLocationsLoading ||
-                isLocationsError
-              "
+              :disabled="isLocationsLoading || isLocationsError"
             >
               <option value="" disabled>
                 {{
@@ -603,18 +725,12 @@ async function markAsDone(request: ListingRequest) {
               </option>
             </select>
 
-            <p
-              v-if="isLocationsError"
-              class="field-error"
-            >
+            <p v-if="isLocationsError" class="field-error">
               Failed to load campus locations.
             </p>
 
             <p
-              v-else-if="
-                !isLocationsLoading &&
-                activeLocations.length === 0
-              "
+              v-else-if="!isLocationsLoading && activeLocations.length === 0"
               class="field-error"
             >
               No active campus locations available.
@@ -623,9 +739,7 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- SELLER MESSAGE -->
           <div class="form-group">
-            <label for="seller-message">
-              Message to Buyer
-            </label>
+            <label for="seller-message"> Message to Buyer </label>
 
             <textarea
               id="seller-message"
@@ -638,9 +752,7 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- MEETING DATE -->
           <div class="form-group">
-            <label for="meeting-date">
-              Meeting Date *
-            </label>
+            <label for="meeting-date"> Meeting Date * </label>
 
             <input
               id="meeting-date"
@@ -653,9 +765,7 @@ async function markAsDone(request: ListingRequest) {
 
           <!-- MEETING TIME -->
           <div class="form-group">
-            <label for="meeting-time">
-              Meeting Time (Yangon time) *
-            </label>
+            <label for="meeting-time"> Meeting Time * </label>
 
             <input
               id="meeting-time"
@@ -764,7 +874,6 @@ async function markAsDone(request: ListingRequest) {
   line-height: 1.6;
 }
 
-
 .request-count {
   display: inline-flex;
   flex: none;
@@ -787,6 +896,7 @@ async function markAsDone(request: ListingRequest) {
 
 .request-heading-actions {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
@@ -821,6 +931,22 @@ async function markAsDone(request: ListingRequest) {
   outline-offset: 2px;
 }
 
+.status-filter input {
+  width: 150px;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #ded7f2;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.request-origin {
+  display: block;
+  color: #6f6f85;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
 
 /* ============================================
    TABLE
@@ -877,6 +1003,10 @@ async function markAsDone(request: ListingRequest) {
 
 .requests-table tbody tr:hover {
   background: #fcfbff;
+}
+
+.requests-table tbody tr.request-row-selected {
+  background: #f1ebff;
 }
 
 /* ============================================
@@ -1337,7 +1467,6 @@ async function markAsDone(request: ListingRequest) {
     width: 100%;
   }
 }
-
 
 /* Release and Complete actions */
 .schedule-actions {
