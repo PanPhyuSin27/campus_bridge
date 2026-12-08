@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import axios from 'axios'
-import { X } from '@lucide/vue'
+import { Power, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
+import { useMentorProfileStatusAction } from '../composables/useMentorProfileStatusAction'
 import { useMentorProfile, useSaveMentorProfile } from '../queries/useMentor'
 import type { MentorProfilePayload } from '../interfaces/mentor.interface'
 import { getMentorApiError } from '../utils/apiErrorMessage'
+
+withDefaults(defineProps<{ showStatusControls?: boolean }>(), { showStatusControls: true })
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const introduction = ref('')
@@ -21,11 +24,12 @@ const profileMissing = computed(() =>
   && profileQuery.error.value.response?.status === 404,
 )
 const save = useSaveMentorProfile()
-const isBusy = save.isPending
+const status = useMentorProfileStatusAction(profile)
+const isBusy = computed(() => save.isPending.value || status.busy.value)
 
-watch(profile, (value) => {
-  introduction.value = value?.introduction ?? ''
-  experience.value = value?.experience ?? ''
+watch([() => profile.value?.introduction, () => profile.value?.experience], ([intro, skills]) => {
+  introduction.value = intro ?? ''
+  experience.value = skills ?? ''
 }, { immediate: true })
 
 async function open(): Promise<void> {
@@ -132,6 +136,21 @@ defineExpose({ open })
           />
         </div>
 
+        <div v-if="showStatusControls && profile" class="profile-status-row">
+          <span>Mentor status: {{ profile.is_active ? 'Active' : 'Inactive' }}</span>
+          <BaseButton
+            type="button"
+            size="sm"
+            :variant="profile.is_active ? 'danger' : 'green'"
+            :disabled="isBusy"
+            :aria-busy="status.isPending.value"
+            @click="status.changeStatus"
+          >
+            <Power :size="15" aria-hidden="true" />
+            {{ status.label.value }}
+          </BaseButton>
+        </div>
+
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
         <footer class="dialog-actions">
@@ -176,6 +195,7 @@ defineExpose({ open })
 .form-field label { color: var(--text); font-size: 13px; font-weight: 700; }
 .form-field textarea { display: block; width: 100%; min-height: 112px; padding: 11px 12px; resize: vertical; border: 1px solid #d8d1e8; border-radius: 9px; background: #fff; color: var(--text); font: inherit; }
 .form-field textarea:focus { border-color: var(--purple); outline: 3px solid rgb(114 70 219 / 13%); }
+.profile-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfaff; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 14px; border-top: 1px solid var(--line); }
 .dialog-error, .form-error { color: var(--danger); font-size: 13px; }
 .dialog-error { display: grid; gap: 9px; padding-top: 20px; }

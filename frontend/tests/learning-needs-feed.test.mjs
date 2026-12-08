@@ -15,6 +15,8 @@ const feedPath = '/peer-learning/feed'
 const ownNeedsPath = '/peer-learning/requests'
 const feedTitle = 'Calculus study group fixture'
 const denialWarning = 'Learning Needs Feed is only available to active mentors.'
+const profileError = 'Could not check your Mentor Profile. Please try again.'
+const accountIds = { student: 1, mentor: 2, learner: 3, 'second-mentor': 4, admin: 5, suspended: 6 }
 
 async function until(check, message) {
   const deadline = Date.now() + 10_000
@@ -29,6 +31,16 @@ async function until(check, message) {
 function fixtureApi(profiles, feed) {
   const details = new Map()
 
+  function user(account) {
+    return {
+      id: accountIds[account],
+      name: account,
+      email: `${account}@campus.example`,
+      role: account === 'admin' ? 'admin' : 'student',
+      status: account === 'suspended' ? 'suspended' : 'active',
+    }
+  }
+
   return async (request, response, next) => {
     const url = new URL(request.url, 'http://127.0.0.1')
     const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -39,12 +51,34 @@ function fixtureApi(profiles, feed) {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(data))
     }
-    if (!profiles.has(account)) return send(401, { message: 'Unauthenticated.' })
-    if (path === '/auth/me') {
-      return send(200, { data: { id: account, name: account, role: 'student', status: 'active' } })
+    if (path === '/auth/login' && request.method === 'POST') {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const credentials = JSON.parse(body)
+      const signingIn = credentials.email.split('@')[0]
+      if (!profiles.has(signingIn)) return send(401, { message: 'Unauthenticated.' })
+      return send(200, { user: user(signingIn), token: signingIn })
     }
+    if (!profiles.has(account)) return send(401, { message: 'Unauthenticated.' })
+    if (path === '/auth/me') return send(200, { data: user(account) })
     if (path === '/auth/logout') return send(200, {})
+    if (request.method === 'POST' && (path === ownNeedsPath || path === '/marketplace/listings/90/requests')) {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const payload = JSON.parse(body)
+      const marker = payload.title ?? payload.message
+      feed.writes.push({ account, path, marker })
+      if (marker === 'retry') return send(503, { message: 'Retry fixture.' })
+      return send(201, { data: { id: 90, ...payload } })
+    }
+    if (path === '/fixture/delayed-401') {
+      feed.releaseDelayed401 = () => send(401, { message: 'Old token expired.' })
+      return
+    }
     if (path === '/mentor/profile' || path.startsWith('/mentor/profile/')) {
+      if (request.method === 'GET' && feed.profileServiceUnavailable) {
+        return send(503, { message: 'Profile service unavailable.' })
+      }
       if (path.endsWith('/deactivate') || path.endsWith('/reactivate')) {
         if (feed.failNextStatusChange) {
           feed.failNextStatusChange = false
@@ -53,6 +87,13 @@ function fixtureApi(profiles, feed) {
         const active = path.endsWith('/reactivate')
         feed.profileStatusChanges.push(active)
         profiles.set(account, active)
+        if (feed.deferNextStatusChange) {
+          feed.deferNextStatusChange = false
+          feed.releaseStatusChange = () => send(200, {
+            data: { id: accountIds[account], introduction: 'Retired profile response', is_active: active },
+          })
+          return
+        }
       } else if (request.method === 'POST' || request.method === 'PATCH') {
         let body = ''
         for await (const chunk of request) body += chunk
@@ -62,9 +103,12 @@ function fixtureApi(profiles, feed) {
       const active = profiles.get(account)
       return active === null
         ? send(404, { message: 'Mentor profile not found.' })
-        : send(200, { data: { id: 1, introduction: null, experience: null, ...details.get(account), is_active: active } })
+        : send(200, { data: { id: accountIds[account], introduction: null, experience: null, ...details.get(account), is_active: active } })
     }
-    if (path === '/notifications/unread-count') return send(200, { data: { unread_count: 0 } })
+    if (path === '/notifications/unread-count') {
+      feed.unreadRequests.push(account)
+      return send(200, { data: { unread_count: account === 'second-mentor' ? 2 : 0 } })
+    }
     if (path === '/notifications') {
       return send(200, {
         data: [{
@@ -80,7 +124,10 @@ function fixtureApi(profiles, feed) {
       if (!profiles.get(account)) return send(403, { message: 'Forbidden.' })
       const sendFeed = () => send(200, {
         data: Array.from({ length: 8 }, (_, index) => ({
-          id: index + 1, title: feedTitle, learner: { name: 'Fixture learner' }, status: 'open',
+          id: index + 1,
+          title: account === 'second-mentor' ? 'Second mentor feed fixture' : feedTitle,
+          learner: { name: 'Fixture learner' },
+          status: 'open',
         })),
         meta: { total: 8, current_page: 1, last_page: 1, per_page: 10 },
       })
@@ -93,12 +140,24 @@ function fixtureApi(profiles, feed) {
     if (path === ownNeedsPath) {
       return send(200, {
         data: Array.from({ length: 8 }, (_, index) => ({
-          id: index + 1, title: `My learning need ${index + 1}`, source: 'feed', status: 'open',
+          id: index + 1, title: `${account} own learning need ${index + 1}`, source: 'feed', status: 'open',
           matches_count: 0, created_at: '2026-12-07T00:00:00Z',
         })),
         meta: { total: 8, current_page: 1, last_page: 1 },
       })
     }
+    if (path === '/mentor/posts' && account === 'mentor') {
+      return send(200, { data: [{
+        id: 100,
+        title: 'Published mentor fixture',
+        description: 'A long description for a published Mentor Post. '.repeat(18),
+        status: 'published',
+        teaching_mode: 'online',
+        availability_slots: [],
+        max_participants: 1,
+      }] })
+    }
+    if (path === '/marketplace/my-requests') feed.marketplaceRequests.push(account)
 
     return send(200, { data: [], meta: { total: 0, current_page: 1, last_page: 1 } })
   }
@@ -160,23 +219,101 @@ async function openBrowser(directory, cleanup) {
 }
 
 // Run with node --test tests/learning-needs-feed.test.mjs from frontend.
-test('Learning Needs navigation and displayed data follow mentor eligibility and the current session', { timeout: 60_000 }, async (t) => {
+test('Learning Needs navigation and displayed data follow mentor eligibility and the current session', { timeout: 90_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'campusbridge-learning-feed-'))
   const cleanup = [() => rm(directory, { recursive: true, force: true })]
   t.after(async () => {
     for (const close of cleanup.reverse()) await close()
   })
-  const accounts = new Map([['student', null], ['mentor', true], ['learner', null]])
-  const feed = { requests: [], profileStatusChanges: [] }
+  const accounts = new Map([
+    ['student', null], ['mentor', true], ['learner', null], ['second-mentor', true],
+    ['admin', true], ['suspended', true],
+  ])
+  const feed = { requests: [], profileStatusChanges: [], unreadRequests: [], marketplaceRequests: [], writes: [] }
   const server = await createServer({
     root,
     configFile: false,
     envDir: false,
-    define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1') },
+    define: {
+      'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
+      'import.meta.env.VITE_REVERB_APP_KEY': JSON.stringify('fixture-key'),
+    },
     cacheDir: join(directory, 'vite'),
+    optimizeDeps: { exclude: ['laravel-echo'] },
     resolve: { alias: { '@': join(root, 'src') } },
     plugins: [
       vue(),
+      {
+        name: 'echo-fixture',
+        enforce: 'pre',
+        resolveId(id) { if (id === 'laravel-echo') return '\0echo-fixture' },
+        load(id) {
+          if (id !== '\0echo-fixture') return
+          return `
+            export default class Echo {
+              constructor(options) {
+                this.options = options
+                ;(window.fixtureSockets ??= []).push(this)
+              }
+              private(channel) {
+                this.channel = channel
+                return { notification: (handler) => { this.handler = handler } }
+              }
+              leave(channel) { this.left = channel }
+              disconnect() { this.disconnected = true }
+            }
+          `
+        },
+      },
+      {
+        name: 'mutation-fixture',
+        resolveId(id) { if (id === '/fixture-mutations.js') return '\0fixture-mutations' },
+        load(id) {
+          if (id !== '\0fixture-mutations') return
+          return `
+            import { effectScope } from 'vue'
+            import { onlineManager, useMutation } from '@tanstack/vue-query'
+            import { queryClient } from '@/services/queryClient'
+            import { createPeerLearningRequest } from '@/features/peer-learning/api/peerLearningRequest.api'
+            import { marketplaceApi } from '@/features/marketplace/api/marketplaceApi'
+
+            export { onlineManager }
+
+            export function startMutation(area, marker, { prepare, direct, retry } = {}) {
+              const scope = effectScope()
+              const client = queryClient
+              const result = { entered: false, errors: 0, successes: 0 }
+              result.mutation = scope.run(() => useMutation({
+                mutationKey: [marker],
+                mutationFn: () => area === 'marketplace'
+                  ? marketplaceApi.sendRequest(90, { message: marker })
+                  : createPeerLearningRequest({
+                    subject_offering_id: 1,
+                    title: marker,
+                    description: 'Synthetic browser regression need.',
+                    preferred_mode: 'either',
+                  }),
+                onMutate: prepare ? async () => {
+                  result.entered = true
+                  await new Promise((resolve) => { result.release = resolve })
+                } : undefined,
+                retry: retry ? () => {
+                  onlineManager.setOnline(false)
+                  return true
+                } : false,
+                retryDelay: 0,
+                onError: () => { result.errors++ },
+                onSuccess: () => { result.successes++ },
+              }, client))
+              if (direct) result.mutation.mutate()
+              else result.promise = result.mutation.mutateAsync().then(() => 'success', (error) => error.code)
+              result.entry = client.getMutationCache().find({ mutationKey: [marker] })
+              result.stop = () => scope.stop()
+              return result
+            }
+          `
+        },
+      },
       { name: 'learning-feed-fixture', configureServer(vite) { vite.middlewares.use(fixtureApi(accounts, feed)) } },
     ],
     server: { host: '127.0.0.1', port: 0, strictPort: true, ws: false },
@@ -200,15 +337,21 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   }
   const navigateInApp = (path) => tab.evaluate(`import('/src/router/index.ts').then(({ default: router }) => router.push(${JSON.stringify(path)}).then(() => true))`)
   const switchAccount = (account) => tab.evaluate(`import('/src/modules/auth/authToken.ts').then(({ saveToken }) => saveToken(${JSON.stringify(account)}))`)
+  const useStorageEvent = () => tab.evaluate(`window.dispatchEvent(new StorageEvent('storage', {
+    key: 'campusbridge_token', storageArea: localStorage,
+  }))`)
+  const currentSocket = (id) => tab.evaluate(`window.fixtureSockets?.at(-1)?.channel === 'App.Models.User.${id}'
+    && !window.fixtureSockets.at(-1).disconnected`)
   const search = (text) => tab.evaluate(`(() => { const input = document.querySelector('.learning-feed input[type="search"]'); input.value = ${JSON.stringify(text)}; input.dispatchEvent(new Event('input', { bubbles: true })) })()`)
 
-  await tab.navigate(origin + '/login')
-  await until(() => tab.evaluate('!!document.querySelector("#app")'), 'Login page did not load')
+  await tab.navigate(origin + feedPath)
+  await until(() => tab.evaluate('location.pathname === "/login"'), 'A guest was not redirected to login')
   await tab.evaluate('localStorage.setItem("campusbridge_token", "student")')
   await tab.navigate(origin + feedPath)
   await until(() => at(ownNeedsPath), 'A student without a profile was not redirected')
   await until(async () => await warningCount() === 1, 'The direct navigation warning did not appear once')
   assert.equal(await hasFeedLink(), false)
+  assert.equal(await tab.evaluate(`!!document.querySelector('a[href="/peer-learning/mentors"]')`), true)
   assert.deepEqual(feed.requests, [])
   await tab.evaluate('document.querySelector(".toast--warning button").click()')
 
@@ -237,6 +380,29 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   await clickButton('Save Profile', '.mentor-profile-dialog[open]')
   await until(() => hasText('.mentor-profile-overview', 'Fixture mentor introduction'), 'Saving the profile did not update the overview')
   assert.deepEqual(feed.profileStatusChanges, [])
+
+  await navigateInApp('/profile')
+  await clickButton('Manage Mentor Profile')
+  await clickButton('Deactivate Profile', '.mentor-profile-dialog[open]')
+  await clickButton('Cancel', '.confirm-dialog[open]')
+  assert.equal(await hasText('.mentor-profile-dialog[open]', 'Mentor status: Active'), true)
+  await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) => {
+    queryClient.setQueryData(['mentor-discovery', 'mentors', {}], [])
+    queryClient.setQueryData(['mentor-discovery', 'recommendations', 1, 5], [])
+  })`)
+  await clickButton('Deactivate Profile', '.mentor-profile-dialog[open]')
+  await clickButton('Deactivate Profile', '.confirm-dialog[open]')
+  await until(() => hasText('.mentor-profile-dialog[open]', 'Mentor status: Inactive'), 'My Profile did not reflect deactivation')
+  await until(async () => !(await hasFeedLink()), 'My Profile deactivation did not hide the feed')
+  assert.equal(await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) =>
+    queryClient.getQueryCache().findAll({ queryKey: ['mentor-discovery'] })
+      .filter(({ state }) => state.isInvalidated).length
+  )`), 2)
+  await clickButton('Reactivate Profile', '.mentor-profile-dialog[open]')
+  await until(hasFeedLink, 'My Profile reactivation did not restore feed access')
+  await clickButton('Cancel', '.mentor-profile-dialog[open]')
+  assert.deepEqual(feed.profileStatusChanges.splice(0), [false, true])
+  await navigateInApp('/peer-learning/mentor')
 
   await clickButton('Deactivate Profile', '.mentor-profile-overview')
   assert.equal(await hasText('.confirm-dialog[open]', 'pending requests and existing bookings'), true)
@@ -317,6 +483,19 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   await navigateInApp(feedPath)
   await until(showsFeed, 'The feed did not load after returning from My Learning Needs')
 
+  await navigateInApp(ownNeedsPath)
+  const successfulRequests = feed.requests.length
+  feed.profileServiceUnavailable = true
+  await navigateInApp(feedPath)
+  await until(() => hasText('.learning-feed [role="alert"]', profileError), 'A transient profile failure did not show retry feedback')
+  assert.equal(await at(feedPath), true)
+  assert.equal(await showsFeed(), false)
+  assert.equal(await warningCount(), 0)
+  assert.equal(feed.requests.length, successfulRequests)
+  feed.profileServiceUnavailable = false
+  await clickButton('Try again', '.learning-feed')
+  await until(showsFeed, 'Retry did not restore the authorized feed')
+
   accounts.set('student', false)
   await search('access changed')
   await until(() => at(ownNeedsPath), 'A feed denial did not remove the mentor from the page')
@@ -326,6 +505,11 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   await switchAccount('mentor')
   await navigateInApp(feedPath)
   await until(showsFeed, 'An active mentor could not load the feed')
+  await navigateInApp(ownNeedsPath)
+  await until(() => hasText('body', 'mentor own learning need 1'), 'Mentor needs were not loaded before switching')
+  await navigateInApp(feedPath)
+  await until(showsFeed, 'The mentor feed did not reload')
+  await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) => { window.retiredClient = queryClient })`)
   await search('delayed')
   await until(() => feed.releaseDelayedResponse, 'The mentor request did not reach the fixture')
   await tab.evaluate(`(() => {
@@ -334,6 +518,9 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   })()`)
   await until(() => at(ownNeedsPath), 'The cross-tab account switch did not close the feed')
   feed.releaseDelayedResponse()
+  await until(() => hasText('body', 'learner own learning need 1'), 'The learner’s own needs did not load')
+  assert.equal(await hasText('body', 'mentor own learning need 1'), false)
+  assert.equal(await tab.evaluate('window.retiredClient.getQueryCache().getAll().length'), 0)
   await until(() => tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) =>
     queryClient.getQueriesData({ queryKey: ['peer-learning', 'feed'] }).length === 0
   )`), 'The previous mentor’s feed remained in the query cache')
@@ -341,14 +528,154 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   assert.equal(await showsFeed(), false)
 
   await switchAccount('mentor')
+  await navigateInApp('/peer-learning/mentor')
+  await until(() => hasText('.post-copy', 'Published mentor fixture'), 'The published Mentor Post did not render')
+  const descriptionLines = await tab.evaluate(`(() => {
+    const description = document.querySelector('.post-copy p')
+    return Math.round(description.clientHeight / parseFloat(getComputedStyle(description).lineHeight))
+  })()`)
+  assert.equal(descriptionLines, 3)
+  await until(() => currentSocket(2), 'The first mentor did not subscribe')
+
+  await tab.evaluate(`import('/src/services/http.ts').then(({ http }) => {
+    window.old401 = http.get('/fixture/delayed-401').catch((error) => error.code)
+  })`)
+  await until(() => feed.releaseDelayed401, 'The delayed HTTP request did not reach the fixture')
+  await tab.evaluate("localStorage.setItem('campusbridge_token', 'second-mentor')")
+  feed.releaseDelayed401()
+  assert.equal(await tab.evaluate('window.old401'), 'ERR_CANCELED')
+  assert.equal(await tab.evaluate("localStorage.getItem('campusbridge_token')"), 'second-mentor')
+  await useStorageEvent()
+  await until(() => currentSocket(4), 'The second mentor did not subscribe')
+  assert.equal(await tab.evaluate(`window.fixtureSockets.some((socket) =>
+    socket.left === 'App.Models.User.2' && socket.disconnected)
+  `), true)
+  assert.equal(await tab.evaluate('window.fixtureSockets.at(-1).options.auth.headers.Authorization'), 'Bearer second-mentor')
+  assert.equal(await tab.evaluate('window.fixtureSockets.at(-1).options.authEndpoint'), '/api/broadcasting/auth')
+  await until(() => tab.evaluate(`!!document.querySelector('[aria-label="Notifications, 2 unread"]')`), 'The second account unread count was not displayed')
+  const secondMentorUnreadReads = () => feed.unreadRequests.filter((account) => account === 'second-mentor').length
+  const readsBeforeEvent = secondMentorUnreadReads()
+  await tab.evaluate(`window.fixtureSockets.findLast(({ channel }) => channel === 'App.Models.User.2').handler({})`)
+  assert.equal(secondMentorUnreadReads(), readsBeforeEvent)
+  await tab.evaluate('window.fixtureSockets.at(-1).handler({})')
+  await until(() => secondMentorUnreadReads() > readsBeforeEvent, 'A live event did not refresh the current unread count')
+
+  await switchAccount('mentor')
+  await until(() => currentSocket(2), 'The first mentor did not reconnect')
+  await until(() => hasText('.mentor-profile-overview', 'Mentor status: Active'), 'The first mentor did not return')
+  feed.deferNextStatusChange = true
+  await clickButton('Deactivate Profile', '.mentor-profile-overview')
+  await clickButton('Deactivate Profile', '.confirm-dialog[open]')
+  await until(() => feed.releaseStatusChange, 'The delayed profile mutation did not reach the fixture')
+  await switchAccount('second-mentor')
+  await until(() => currentSocket(4), 'The second mentor did not reconnect')
+  feed.releaseStatusChange()
+  await until(() => hasText('.mentor-profile-overview', 'Mentor status: Active'), 'A delayed status mutation affected the new mentor')
+  assert.equal(await hasText('body', 'Retired profile response'), false)
+  assert.equal(await hasToast('Mentor profile deactivated.'), false)
+  await navigateInApp(feedPath)
+  await until(() => hasText('body', 'Second mentor feed fixture'), 'The second account did not load its own feed')
+  assert.equal(await showsFeed(), false)
+
+  await navigateInApp('/my-requests')
+  await until(() => at('/my-requests'), 'Marketplace Item Requests did not load')
+  await until(() => feed.marketplaceRequests.includes('second-mentor'), 'Marketplace did not request the new account history')
+  assert.equal(await tab.evaluate(`!!document.querySelector('a[href="/marketplace/matched-items"]')`), true)
+  assert.equal(await tab.evaluate(`import('/src/router/index.ts').then(({ default: router }) =>
+    router.options.scrollBehavior(router.resolve('/my-requests'), router.resolve('${feedPath}'), { top: 123 })
+  )`), false)
+
+  accounts.set('mentor', true)
+  await switchAccount('mentor')
   await navigateInApp(feedPath)
   await until(showsFeed, 'The mentor could not reload the feed before signing out')
   await tab.evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Sign out').click()`)
   await until(() => tab.evaluate('location.pathname === "/login"'), 'The mentor was not logged out')
-  await switchAccount('learner')
+  await until(() => tab.evaluate('!!document.querySelector("#login-email")'), 'The sign-in form did not load')
+  await tab.evaluate(`(() => {
+    for (const [id, value] of [['login-email', 'learner@campus.example'], ['login-password', 'fixture-password']]) {
+      const input = document.getElementById(id)
+      input.value = value
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+  })()`)
+  await clickButton('Sign in')
+  await until(() => at('/dashboard'), 'The next account did not sign in through the form')
   await navigateInApp(feedPath)
   await until(() => at(ownNeedsPath), 'The next learner was not redirected')
   assert.equal(await hasFeedLink(), false)
   assert.equal(await showsFeed(), false)
   assert.equal(feed.requests.includes('learner'), false)
+
+  await switchAccount('admin')
+  await until(() => at('/admin/dashboard'), 'The administrator did not reach the admin area')
+  await navigateInApp(feedPath)
+  assert.equal(await at('/admin/dashboard'), true)
+  assert.equal(feed.requests.includes('admin'), false)
+
+  await switchAccount('suspended')
+  await until(() => tab.evaluate('location.pathname === "/login"'), 'The suspended account was not redirected to login')
+  assert.equal(feed.requests.includes('suspended'), false)
+
+  await switchAccount('mentor')
+  await navigateInApp(ownNeedsPath)
+  await until(() => at(ownNeedsPath), 'The mutation fixture session did not load')
+  await tab.evaluate(`import('/fixture-mutations.js').then((fixture) => {
+    window.mutationFixture = fixture
+    window.oldPeerWrite = fixture.startMutation('peer', 'old peer write', { prepare: true, direct: true })
+    window.oldMarketplaceWrite = fixture.startMutation('marketplace', 'old marketplace write', { prepare: true })
+  })`)
+  await until(() => tab.evaluate('window.oldPeerWrite.entered && window.oldMarketplaceWrite.entered'), 'Both writes must reach the async preparation step')
+  await tab.evaluate(`(() => {
+    window.mutationFixture.onlineManager.setOnline(false)
+    window.offlineWrite = window.mutationFixture.startMutation('peer', 'old offline write')
+  })()`)
+  await until(() => tab.evaluate('window.offlineWrite.mutation.isPaused.value'), 'The old write must be paused offline')
+
+  await switchAccount('second-mentor')
+  await until(() => at(ownNeedsPath), 'The new account did not load')
+  await tab.evaluate(`(() => {
+    window.oldPeerWrite.release()
+    window.oldMarketplaceWrite.release()
+    window.mutationFixture.onlineManager.setOnline(true)
+  })()`)
+  await until(() => tab.evaluate("window.oldPeerWrite.mutation.error.value?.code === 'ERR_CANCELED'"), 'Retired mutate call did not cancel')
+  assert.equal(await tab.evaluate('window.oldMarketplaceWrite.promise'), 'ERR_CANCELED')
+  assert.equal(await tab.evaluate('window.oldPeerWrite.errors + window.oldMarketplaceWrite.errors'), 0)
+  assert.equal(await tab.evaluate('window.offlineWrite.mutation.isPaused.value'), true)
+  assert.deepEqual(feed.writes, [])
+
+  await tab.evaluate(`(() => {
+    window.currentPeerWrite = window.mutationFixture.startMutation('peer', 'current peer write', { prepare: true })
+  })()`)
+  await until(() => tab.evaluate('window.currentPeerWrite.entered'), 'The current Peer Learning write did not prepare')
+  await tab.evaluate('window.currentPeerWrite.release()')
+  assert.equal(await tab.evaluate('window.currentPeerWrite.promise'), 'success')
+  await tab.evaluate(`(() => {
+    window.currentMarketplaceWrite = window.mutationFixture.startMutation('marketplace', 'current marketplace write', { direct: true })
+  })()`)
+  await until(() => tab.evaluate('window.currentMarketplaceWrite.successes === 1'), 'The current Marketplace write did not complete')
+  assert.deepEqual(feed.writes, [
+    { account: 'second-mentor', path: ownNeedsPath, marker: 'current peer write' },
+    { account: 'second-mentor', path: '/marketplace/listings/90/requests', marker: 'current marketplace write' },
+  ])
+
+  await tab.evaluate(`(() => {
+    window.retryingWrite = window.mutationFixture.startMutation('marketplace', 'retry', { retry: true })
+  })()`)
+  await until(() => tab.evaluate('window.retryingWrite.mutation.isPaused.value'), 'The retry did not pause after the first request')
+  await switchAccount('mentor')
+  await until(() => at(ownNeedsPath), 'The next account did not load')
+  await tab.evaluate(`(() => {
+    window.mutationFixture.onlineManager.setOnline(true)
+    window.retryingWrite.entry.continue().catch(() => {})
+  })()`)
+  assert.equal(await tab.evaluate('window.retryingWrite.promise'), 'ERR_CANCELED')
+  assert.deepEqual(feed.writes.slice(2), [
+    { account: 'second-mentor', path: '/marketplace/listings/90/requests', marker: 'retry' },
+  ])
+  await tab.evaluate(`[
+    window.oldPeerWrite, window.oldMarketplaceWrite, window.offlineWrite,
+    window.currentPeerWrite, window.currentMarketplaceWrite, window.retryingWrite,
+  ].forEach((handle) => handle.stop())`)
 })

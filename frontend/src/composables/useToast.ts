@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info'
 
@@ -68,12 +69,17 @@ function show(type: ToastType, message: string, options: ToastOptions = {}): num
 }
 
 export function useToast() {
+  const version = authSession.value.version
+  function showForSession(type: ToastType, message: string, options?: ToastOptions): number | undefined {
+    if (isAuthSessionCurrent(version)) return show(type, message, options)
+  }
+
   return {
     toasts,
-    success: (message: string, options?: ToastOptions) => show('success', message, options),
-    error: (message: string, options?: ToastOptions) => show('error', message, options),
-    warning: (message: string, options?: ToastOptions) => show('warning', message, options),
-    info: (message: string, options?: ToastOptions) => show('info', message, options),
+    success: (message: string, options?: ToastOptions) => showForSession('success', message, options),
+    error: (message: string, options?: ToastOptions) => showForSession('error', message, options),
+    warning: (message: string, options?: ToastOptions) => showForSession('warning', message, options),
+    info: (message: string, options?: ToastOptions) => showForSession('info', message, options),
     dismiss,
     clearAll,
   }

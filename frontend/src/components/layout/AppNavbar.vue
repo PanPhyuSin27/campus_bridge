@@ -4,6 +4,7 @@ import { GraduationCap, Menu } from '@lucide/vue'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
 
 withDefaults(
@@ -23,8 +24,10 @@ defineEmits<{
 const currentUser = ref<AuthUser | null>(null)
 
 onMounted(async () => {
+  const version = authSession.value.version
   try {
-    currentUser.value = await authApi.me()
+    const user = await authApi.me()
+    if (isAuthSessionCurrent(version)) currentUser.value = user
   } catch {
     currentUser.value = null
   }

@@ -9,13 +9,14 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
-import { authSession } from '@/modules/auth/authToken'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import { mentorProfileQueryOptions, useMentorProfile } from '@/features/mentor/queries/useMentor'
 import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
 import { peerLearningQueryKeys } from '../queries/peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import { isMentorFeedDenied } from '../utils/mentorFeedAccess'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const search = ref('')
@@ -99,7 +100,7 @@ const {
 } = useLearningNeedsFeed(filters, canViewFeed)
 
 function leaveFeed(): void {
-  if (accessDenied.value) return
+  if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return
 
   accessDenied.value = true
   selectedRequest.value = null
@@ -107,14 +108,16 @@ function leaveFeed(): void {
   void router.replace({ name: 'peer-learning-requests' })
 }
 
-watch(() => authSession.value.version, leaveFeed, { flush: 'sync' })
 watch(
-  () => profile.isError.value || profile.data.value?.is_active === false,
+  () => isMentorFeedDenied(profile.data.value, profile.error.value),
   (denied) => {
     if (denied) leaveFeed()
   },
   { immediate: true, flush: 'sync' },
 )
+watch(canViewFeed, (allowed) => {
+  if (!allowed) selectedRequest.value = null
+})
 watch(error, (feedError) => {
   if (axios.isAxiosError(feedError) && feedError.response?.status === 403) {
     leaveFeed()
@@ -187,7 +190,7 @@ function formatDate(value: string | null): string {
 </script>
 
 <template>
-  <section v-if="canViewFeed" class="learning-feed" aria-labelledby="feed-title">
+  <section class="learning-feed" aria-labelledby="feed-title">
     <PageHero
       title="Learning Needs Feed"
       title-id="feed-title"
@@ -195,7 +198,14 @@ function formatDate(value: string | null): string {
       :icon="Search"
     />
 
-    <BaseCard as="section" padded class="feed-panel" aria-label="Learning needs list">
+    <BaseCard v-if="profile.isError.value && !accessDenied" padded>
+      <p role="alert">Could not check your Mentor Profile. Please try again.</p>
+      <BaseButton variant="outline" @click="profile.refetch()">Try again</BaseButton>
+    </BaseCard>
+    <BaseCard v-else-if="!canViewFeed && !accessDenied" padded>
+      <p role="status">Checking your Mentor Profile…</p>
+    </BaseCard>
+    <BaseCard v-if="canViewFeed" as="section" padded class="feed-panel" aria-label="Learning needs list">
       <div class="feed-toolbar">
         <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
         <label class="search-field">
@@ -304,6 +314,7 @@ function formatDate(value: string | null): string {
     </BaseCard>
 
     <dialog
+      v-if="canViewFeed"
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="details-title"

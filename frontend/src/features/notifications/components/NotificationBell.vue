@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import { Bell } from '@lucide/vue'
+import { authSession } from '@/modules/auth/authToken'
 import { useUnreadNotificationCount } from '../queries/useNotifications'
 import { notificationQueryKeys } from '../queries/notificationQueryKeys'
 import {
@@ -53,6 +54,7 @@ watch(
   { immediate: true },
 )
 
+watch(authSession, disconnectNotificationSocket, { flush: 'sync' })
 onBeforeUnmount(disconnectNotificationSocket)
 
 function openNotifications(): void {

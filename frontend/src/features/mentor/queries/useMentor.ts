@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
-import { authSession } from '@/modules/auth/authToken'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/mentorDiscoveryQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import {
   createMentorPost,
@@ -30,6 +31,7 @@ export function mentorProfileQueryOptions(sessionVersion: number) {
     queryFn: ({ signal }) => fetchMentorProfile(signal),
     refetchOnWindowFocus: 'always',
     retry: false,
+    retryOnMount: false,
   })
 }
 
@@ -43,16 +45,18 @@ export function useMentorProfile(enabled: MaybeRefOrGetter<boolean> = true) {
 async function updateMentorProfileCache(
   queryClient: QueryClient,
   profile: MentorProfile,
-  sessionVersion: number,
+  sessionVersion: number | undefined,
 ) {
+  if (sessionVersion === undefined || !isAuthSessionCurrent(sessionVersion)) return
   const { queryKey } = mentorProfileQueryOptions(sessionVersion)
   await queryClient.cancelQueries({ queryKey, exact: true })
-  if (sessionVersion !== authSession.value.version) return
+  if (!isAuthSessionCurrent(sessionVersion)) return
 
   queryClient.setQueryData(queryKey, profile)
   if (!profile.is_active) {
     queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
   }
+  return true
 }
 
 export function useMentorPosts(
@@ -109,8 +113,11 @@ export function useMentorProfileStatus() {
       active ? reactivateMentorProfile() : deactivateMentorProfile(),
     onMutate: () => authSession.value.version,
     onSuccess: async (profile, _, sessionVersion) => {
-      await updateMentorProfileCache(queryClient, profile, sessionVersion)
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+      if (!await updateMentorProfileCache(queryClient, profile, sessionVersion)) return
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+        queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all }),
+      ])
     },
   })
 }

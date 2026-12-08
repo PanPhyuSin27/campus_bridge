@@ -251,6 +251,16 @@ class DirectMentorRequestTest extends TestCase
         $this->getJson(self::FEED_ENDPOINT)->assertUnauthorized();
     }
 
+    public function test_an_administrator_with_an_active_mentor_profile_cannot_access_the_feed(): void
+    {
+        [$viewer] = $this->mentor();
+        $viewer->update(['role' => 'admin']);
+
+        $this->actingAs($viewer, 'sanctum')
+            ->getJson(self::FEED_ENDPOINT)
+            ->assertForbidden();
+    }
+
     public function test_learning_needs_feed_and_other_learners_details_are_forbidden_without_a_mentor_profile(): void
     {
         $viewer = $this->student();
@@ -287,6 +297,45 @@ class DirectMentorRequestTest extends TestCase
 
         $this->actingAs($viewer, 'sanctum')->getJson(self::FEED_ENDPOINT)
             ->assertForbidden()->assertJsonPath('message', 'Your account is not active.');
+    }
+
+    public function test_profile_deactivation_stops_new_requests_and_preserves_existing_requests(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $need = $this->createFeedRequest($learner, 'Calculus practice');
+
+        $matchId = $this->send($learner, $post)->assertCreated()->json('data.id');
+        $this->actingAs($mentor, 'sanctum')->getJson(self::FEED_ENDPOINT)
+            ->assertOk()->assertJsonPath('data.0.id', $need->id);
+
+        $this->postJson('/api/v1/mentor/profile/deactivate')->assertOk();
+        $this->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->getJson('/api/v1/peer-learning/incoming-requests')
+            ->assertOk()->assertJsonPath('data.0.id', $matchId);
+        $this->send($this->student(), $post)->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_unavailable');
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$matchId.'/accept')
+            ->assertOk()->assertJsonPath('data.status', 'accepted');
+        $this->getJson('/api/v1/peer-learning/mentor/accepted-matches')
+            ->assertOk()->assertJsonPath('data.0.id', $matchId);
+        $bookingId = $this->postJson('/api/v1/peer-learning/matches/'.$matchId.'/bookings/propose', [
+            'match_ids' => [$matchId],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertCreated()->json('data.0.id');
+
+        $this->actingAs($learner, 'sanctum')
+            ->postJson('/api/v1/peer-learning/bookings/'.$bookingId.'/confirm')
+            ->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->actingAs($mentor, 'sanctum')->getJson('/api/v1/peer-learning/mentor-bookings')
+            ->assertOk()->assertJsonPath('data.0.id', $bookingId);
+        $this->assertSame('published', $post->refresh()->status);
     }
 
     public function test_a_student_without_a_mentor_profile_can_manage_their_own_learning_need(): void

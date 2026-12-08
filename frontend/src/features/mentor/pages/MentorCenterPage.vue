@@ -21,8 +21,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
-import { requestConfirmation } from '@/composables/useConfirmationDialog'
-import { authSession } from '@/modules/auth/authToken'
+import { useMentorProfileStatusAction } from '../composables/useMentorProfileStatusAction'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
 import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
@@ -39,7 +38,6 @@ import {
   useMentorPost,
   useMentorPosts,
   useMentorProfile,
-  useMentorProfileStatus,
   useSaveMentorPost,
   useTransitionMentorPost,
 } from '../queries/useMentor'
@@ -71,15 +69,7 @@ const router = useRouter()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
-const profileStatus = useMentorProfileStatus()
-const confirmingDeactivation = ref(false)
-const profileStatusBusy = computed(() => confirmingDeactivation.value || profileStatus.isPending.value)
-const profileStatusLabel = computed(() => {
-  if (profileStatus.isPending.value) {
-    return profileStatus.variables.value ? 'Reactivating…' : 'Deactivating…'
-  }
-  return profile.value?.is_active ? 'Deactivate Profile' : 'Reactivate Profile'
-})
+const profileStatus = useMentorProfileStatusAction(profile)
 const mentorProfileManager = ref<{ open: () => Promise<void> } | null>(null)
 const profileMissing = computed(() =>
   axios.isAxiosError(profileQuery.error.value)
@@ -459,44 +449,6 @@ watch(
 
 async function openMentorProfileManagement(): Promise<void> {
   await mentorProfileManager.value?.open()
-}
-
-async function changeMentorProfileStatus(): Promise<void> {
-  const currentProfile = profile.value
-  if (!currentProfile || profileStatusBusy.value || hasProfileQueryError.value) return
-
-  const activate = !currentProfile.is_active
-  const sessionVersion = authSession.value.version
-  if (!activate) {
-    confirmingDeactivation.value = true
-    const confirmed = await requestConfirmation({
-      title: 'Deactivate Mentor Profile?',
-      message: 'You’ll lose access to the Learning Needs Feed. Published posts will be hidden from mentor discovery, and learners won’t be able to send new requests for them. You can still manage pending requests and existing bookings.',
-      confirmLabel: 'Deactivate Profile',
-    })
-    confirmingDeactivation.value = false
-
-    if (
-      !confirmed
-      || route.name !== 'mentor-center'
-      || sessionVersion !== authSession.value.version
-      || profile.value?.id !== currentProfile.id
-      || !profile.value.is_active
-    ) return
-  }
-
-  profileStatus.mutate(activate, {
-    onSuccess: () => {
-      if (sessionVersion === authSession.value.version) {
-        toast.success(activate ? 'Mentor profile reactivated.' : 'Mentor profile deactivated.')
-      }
-    },
-    onError: (error) => {
-      if (sessionVersion === authSession.value.version) {
-        toast.error(getMentorApiError(error, 'change the mentor profile status'))
-      }
-    },
-  })
 }
 
 function emptySlot(): MentorAvailabilitySlot {
@@ -979,7 +931,7 @@ function profileErrorMessage(): string {
       <div class="mentor-profile-actions">
         <BaseButton
           variant="outline"
-          :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatusBusy"
+          :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatus.busy.value"
           @click="openMentorProfileManagement"
         >
           <Pencil :size="15" aria-hidden="true" />
@@ -988,12 +940,12 @@ function profileErrorMessage(): string {
         <BaseButton
           v-if="profile"
           :variant="profile.is_active ? 'danger' : 'green'"
-          :disabled="hasProfileQueryError || profileStatusBusy"
+          :disabled="hasProfileQueryError || profileStatus.busy.value"
           :aria-busy="profileStatus.isPending.value"
-          @click="changeMentorProfileStatus"
+          @click="profileStatus.changeStatus"
         >
           <Power :size="15" aria-hidden="true" />
-          {{ profileStatusLabel }}
+          {{ profileStatus.label.value }}
         </BaseButton>
       </div>
     </BaseCard>
@@ -1111,7 +1063,7 @@ function profileErrorMessage(): string {
       @confirm="confirmTransition"
       @cancel="closeTransitionDialog"
     />
-    <MentorProfileManagementDialog ref="mentorProfileManager" />
+    <MentorProfileManagementDialog ref="mentorProfileManager" :show-status-controls="false" />
 
     <BaseCard
       v-if="activeSection === 'posts'"
@@ -2424,6 +2376,7 @@ function profileErrorMessage(): string {
           overflow: hidden;
           color: var(--muted);
           -webkit-box-orient: vertical;
+          -webkit-line-clamp: 3;
           line-clamp: 3;
           line-height: 1.55;
         }

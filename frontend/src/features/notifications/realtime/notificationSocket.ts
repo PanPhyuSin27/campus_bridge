@@ -1,6 +1,6 @@
 import Echo from 'laravel-echo'
 import Pusher from 'pusher-js'
-import { getToken } from '@/modules/auth/authToken'
+import { authSession, getToken, isAuthSessionCurrent } from '@/modules/auth/authToken'
 
 type BroadcastNotificationHandler = (payload: unknown) => void
 
@@ -11,9 +11,10 @@ export function connectNotificationSocket(
   userId: number,
   onNotification: BroadcastNotificationHandler,
 ): void {
+  const version = authSession.value.version
   const token = getToken()
 
-  if (!token || !import.meta.env.VITE_REVERB_APP_KEY) return
+  if (!token || !isAuthSessionCurrent(version) || !import.meta.env.VITE_REVERB_APP_KEY) return
 
   disconnectNotificationSocket()
 
@@ -22,7 +23,7 @@ export function connectNotificationSocket(
   const scheme = import.meta.env.VITE_REVERB_SCHEME || 'http'
   const port = Number(import.meta.env.VITE_REVERB_PORT || 8080)
 
-  echo = new Echo({
+  const socket = new Echo({
     broadcaster: 'reverb',
     key: import.meta.env.VITE_REVERB_APP_KEY,
     wsHost: import.meta.env.VITE_REVERB_HOST || '127.0.0.1',
@@ -31,7 +32,7 @@ export function connectNotificationSocket(
     forceTLS: scheme === 'https',
     enabledTransports: ['ws', 'wss'],
     authEndpoint:
-      import.meta.env.VITE_BROADCAST_AUTH_ENDPOINT || '/broadcasting/auth',
+      import.meta.env.VITE_BROADCAST_AUTH_ENDPOINT || '/api/broadcasting/auth',
     auth: {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -40,10 +41,13 @@ export function connectNotificationSocket(
     },
   })
 
+  echo = socket
   subscribedUserId = userId
-  echo
+  socket
     .private(`App.Models.User.${userId}`)
-    .notification(onNotification)
+    .notification((payload: unknown) => {
+      if (echo === socket && isAuthSessionCurrent(version)) onNotification(payload)
+    })
 }
 
 export function disconnectNotificationSocket(): void {

@@ -1,7 +1,6 @@
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useQueryClient } from '@tanstack/vue-query'
+import { computed } from 'vue'
 import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -38,7 +37,6 @@ import { useLogout } from '@/modules/auth/composables/useLogout'
 import { authSession } from '@/modules/auth/authToken'
 import { useMentorProfile } from '@/features/mentor/queries/useMentor'
 import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
-import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 
 // ==========================================
 // PROPS
@@ -310,24 +308,8 @@ const adminGroup: NavigationGroup = {
 // ==========================================
 
 const profile = useMentorProfile(() => props.variant === 'student')
-const queryClient = useQueryClient()
 const canViewLearningNeedsFeed = computed(() =>
   authSession.value.authenticated && profile.isSuccess.value && profile.data.value?.is_active === true,
-)
-
-watch(
-  [
-    () => authSession.value.version,
-    () => profile.isError.value || profile.data.value?.is_active === false,
-  ],
-  ([version, denied], [previousVersion]) => {
-    if (version !== previousVersion) {
-      queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(previousVersion) })
-    }
-    if (denied) {
-      queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(version) })
-    }
-  },
 )
 
 const navigationGroups = computed(() => {
