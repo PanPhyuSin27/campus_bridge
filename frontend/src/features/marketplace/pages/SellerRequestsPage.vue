@@ -318,7 +318,7 @@ async function withdrawListing(listing: MarketplaceListing) {
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View Details
+                  View
                 </button>
                 <button
                   type="button"
@@ -333,7 +333,7 @@ async function withdrawListing(listing: MarketplaceListing) {
           <template #management-actions="{ listing: cardListing }">
             <BaseButton
               type="button"
-              variant="ghost"
+              variant="subtle"
               size="sm"
               class="icon-only-action"
               :aria-label="canEditListing(cardListing) ? 'Edit ' + cardListing.title : 'Cannot edit ' + cardListing.title"
@@ -366,6 +366,7 @@ async function withdrawListing(listing: MarketplaceListing) {
 
     <BaseModal
       v-model="isCreateModalOpen"
+      eyebrow="CAMPUS MARKETPLACE"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >

@@ -66,7 +66,7 @@ const labels: Record<TransactionAction, string> = {
   accept: 'Schedule meeting',
   reject: 'Decline',
   cancel: 'Cancel transaction',
-  release: 'Release reservation',
+  release: 'Cancel reservation',
   complete: 'Record completion',
 }
 
@@ -227,7 +227,7 @@ watch(authSession, () => {
         <TransactionDetails :transaction="transaction" />
         <footer class="transaction-footer">
           <time v-if="transaction.created_at" :datetime="transaction.created_at">{{ formatTransactionDate(transaction.created_at) }}</time>
-          <BaseButton size="sm" variant="outline" @click="viewTransaction(transaction)">View transaction</BaseButton>
+          <BaseButton size="sm" variant="subtle" @click="viewTransaction(transaction)">View transaction</BaseButton>
         </footer>
       </BaseCard>
       <div v-if="history.hasNextPage.value" class="history-more">
@@ -273,7 +273,7 @@ watch(authSession, () => {
           <div v-else class="transaction-buttons">
             <BaseButton
               v-for="name in visibleTransaction.allowed_actions" :key="name" size="sm"
-              :variant="name === 'reject' || name === 'cancel' || name === 'release' ? 'outline' : 'primary'"
+              :variant="['reject', 'cancel', 'release'].includes(name) ? 'danger' : 'subtle'"
               :disabled="saving" @click="chooseAction(name)"
             >{{ actionLabel(name, visibleTransaction) }}</BaseButton>
             <BaseButton variant="outline" size="sm" :disabled="saving" @click="detail.refetch()">Refresh details</BaseButton>

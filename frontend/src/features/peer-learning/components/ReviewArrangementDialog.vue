@@ -174,7 +174,7 @@ const differences = computed(() => {
             Go Back
           </BaseButton>
           <BaseButton
-            variant="outline"
+            variant="danger"
             :disabled="props.busy"
             @click="emit('cancelRequest')"
           >

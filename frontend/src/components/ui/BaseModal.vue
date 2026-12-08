@@ -7,6 +7,7 @@ const props = withDefaults(
   defineProps<{
     modelValue: boolean
     title: string
+    eyebrow?: string
     subtitle?: string
     manageFocus?: boolean
     dismissible?: boolean
@@ -106,8 +107,14 @@ function closeModal() {
           aria-labelledby="base-modal-title"
           @keydown="onDialogKeydown"
         >
-          <header class="modal-header">
+          <header
+            class="modal-header"
+            :class="{ 'modal-header--form': eyebrow }"
+          >
             <div class="modal-heading">
+              <p v-if="eyebrow" class="modal-eyebrow">
+                {{ eyebrow }}
+              </p>
               <h2 id="base-modal-title">
                 {{ title }}
               </h2>
@@ -215,8 +222,35 @@ function closeModal() {
   background: #ffffff;
 }
 
+.modal-header--form {
+  min-height: 100px;
+  padding: 20px 26px;
+  border-bottom: 0;
+  background: #f0eaff;
+}
+
 .modal-heading {
   min-width: 0;
+}
+
+.modal-eyebrow {
+  margin: 0 0 4px;
+  color: #6939d2;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.modal-header--form .modal-heading h2 {
+  color: #172244;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.modal-header--form .modal-subtitle {
+  color: #77718f;
+  font-size: 13px;
 }
 
 .modal-heading h2 {
@@ -320,6 +354,15 @@ function closeModal() {
 
   .modal-header {
     padding: 16px;
+  }
+
+  .modal-header--form {
+    min-height: 84px;
+    padding: 16px;
+  }
+
+  .modal-header--form .modal-heading h2 {
+    font-size: 20px;
   }
 
   .modal-body {

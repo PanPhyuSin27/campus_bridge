@@ -74,7 +74,7 @@ function formatDate(value: string): string {
     <footer class="feed-card-actions">
       <BaseButton variant="ghost" size="sm" @click="emit('view', request)">
         <Eye :size="15" aria-hidden="true" />
-        Details
+        View
       </BaseButton>
     </footer>
   </article>
@@ -93,6 +93,16 @@ function formatDate(value: string): string {
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 8px 22px #2413440a;
+}
+.feed-card:hover {
+  transform: translateY(-2px);
+  border-color: #cfc4e7;
+  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+}
+
+.feed-card.selected {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
 }
 
 .feed-card-top,

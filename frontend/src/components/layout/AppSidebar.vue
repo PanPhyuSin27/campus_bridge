@@ -1,40 +1,12 @@
-
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-
-import {
-  Bell,
-  BookOpen,
-  Bookmark,
-  Building2,
-  Calendar,
-  FileText,
-  Flag,
-  GraduationCap,
-  Handshake,
-  Heart,
-  House,
-  Inbox,
-  LayoutDashboard,
-  LogOut,
-  MapPin,
-  Package,
-  PackageSearch,
-  Search,
-  ShieldAlert,
-  ShoppingCart,
-  Sparkles,
-  Upload,
-  UserRound,
-  Users,
-  UserRoundPlus,
-  Store,
-} from '@lucide/vue'
+import { LogOut } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
 import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
+import { sidebarIcons } from './navigationIcons'
 
 // ==========================================
 // PROPS
@@ -144,12 +116,12 @@ const studentGroups: NavigationGroup[] = [
     label: 'OVERVIEW',
     items: [
       {
-        icon: House,
+        icon: sidebarIcons.dashboard,
         label: 'Dashboard',
         routeName: 'home',
       },
       {
-        icon: Bell,
+        icon: sidebarIcons.notifications,
         label: 'Notifications',
         routeName: 'notifications',
       },
@@ -159,27 +131,27 @@ const studentGroups: NavigationGroup[] = [
     label: 'MARKETPLACE',
     items: [
       {
-        icon: ShoppingCart,
+        icon: sidebarIcons.browseMarketplace,
         label: 'Browse Marketplace',
         routeName: 'marketplace',
       },
       {
-        icon: Package,
+        icon: sidebarIcons.myListings,
         label: 'My Listings',
         routeName: 'seller-requests-list',
       },
       {
-        icon: PackageSearch,
+        icon: sidebarIcons.matchedItems,
         label: 'Matched Items',
         routeName: 'marketplace-matched-items',
       },
       {
-        icon: Inbox,
+        icon: sidebarIcons.itemRequests,
         label: 'Item Requests',
         routeName: 'my-requests',
       },
       {
-        icon: Heart,
+        icon: sidebarIcons.wishlist,
         label: 'Wishlist',
         routeName: 'saved-listings',
       },
@@ -189,17 +161,17 @@ const studentGroups: NavigationGroup[] = [
     label: 'STUDY MATERIALS',
     items: [
       {
-        icon: BookOpen,
+        icon: sidebarIcons.browseMaterials,
         label: 'Browse Materials',
         routeName: 'study-materials',
       },
       {
-        icon: Upload,
+        icon: sidebarIcons.myUploads,
         label: 'My Uploads',
         routeName: 'my-uploads',
       },
       {
-        icon: Bookmark,
+        icon: sidebarIcons.bookmarkedMaterials,
         label: 'Bookmarked Materials',
         routeName: 'bookmarked-materials',
       },
@@ -209,32 +181,32 @@ const studentGroups: NavigationGroup[] = [
     label: 'PEER LEARNING',
     items: [
       {
-        icon: Search,
+        icon: sidebarIcons.learningNeedsFeed,
         label: 'Learning Needs Feed',
         routeName: 'learning-needs-feed',
       },
       {
-        icon: Handshake,
+        icon: sidebarIcons.findMentors,
         label: 'Find Mentors',
         routeName: 'find-mentors',
       },
       {
-        icon: GraduationCap,
+        icon: sidebarIcons.mentorSpace,
         label: 'Mentor Space',
         routeName: 'mentor-center',
       },
       {
-        icon: FileText,
+        icon: sidebarIcons.myLearningRequests,
         label: 'My Learning Needs',
         routeName: 'peer-learning-requests',
       },
       {
-        icon: Sparkles,
+        icon: sidebarIcons.matchedMentors,
         label: 'Learning Requests',
         routeName: 'matched-mentors',
       },
       {
-        icon: Calendar,
+        icon: sidebarIcons.myBookings,
         label: 'My Bookings',
         routeName: 'peer-learning-bookings',
       },
@@ -244,7 +216,7 @@ const studentGroups: NavigationGroup[] = [
     label: 'MY ACCOUNT',
     items: [
       {
-        icon: UserRound,
+        icon: sidebarIcons.myProfile,
         label: 'My Profile',
         routeName: 'profile',
       },
@@ -260,42 +232,42 @@ const adminGroup: NavigationGroup = {
   label: 'ADMINISTRATION',
   items: [
     {
-      icon: LayoutDashboard,
+      icon: sidebarIcons.adminDashboard,
       label: 'Admin Dashboard',
       routeName: 'admin-dashboard',
     },
     {
-      icon: Bell,
+      icon: sidebarIcons.notifications,
       label: 'Notifications',
       routeName: 'admin-notifications',
     },
     {
-      icon: Users,
+      icon: sidebarIcons.studentManagement,
       label: 'Student Management',
       routeName: 'admin-students',
     },
     {
-      icon: UserRoundPlus,
+      icon: sidebarIcons.studentEnrollment,
       label: 'Student Enrollment',
       routeName: 'admin-student-enrollments',
     },
     {
-      icon: Store,
+      icon: sidebarIcons.marketplaceCategories,
       label: 'Marketplace Categories',
       routeName: 'admin-marketplace-categories',
     },
     {
-      icon: Building2,
+      icon: sidebarIcons.academicManagement,
       label: 'Academic Management',
       routeName: 'admin-academics',
     },
     {
-      icon: MapPin,
+      icon: sidebarIcons.approvedLocations,
       label: 'Approved Locations',
       routeName: 'admin-campus-locations',
     },
     {
-      icon: ShieldAlert,
+      icon: sidebarIcons.reportsWarnings,
       label: 'Reports & Warnings',
     },
   ],
@@ -329,7 +301,7 @@ const dashboardRouteName = computed(() =>
       @click="handleNavigation"
     >
       <span class="brand-icon" aria-hidden="true">
-        <component :is="GraduationCap" :size="24" />
+        <component :is="sidebarIcons.brand" :size="24" />
       </span>
       <span class="brand-name">CampusBridge</span>
     </RouterLink>
@@ -679,23 +651,22 @@ const dashboardRouteName = computed(() =>
     transition: width 0.2s ease, box-shadow 0.2s ease;
   }
 
-  .sidebar:hover,
-  .sidebar:focus-within {
+  .sidebar:hover{
     width: var(--sidebar-width);
     box-shadow: 8px 0 24px rgb(20 15 42 / 18%);
   }
 
-  .sidebar:not(:hover):not(:focus-within) .brand {
+  .sidebar:not(:hover) .brand{
     justify-content: center;
     gap: 0;
     padding-right: 0;
     padding-left: 0;
   }
 
-  .sidebar:not(:hover):not(:focus-within) .brand-name,
-  .sidebar:not(:hover):not(:focus-within) .side-label,
-  .sidebar:not(:hover):not(:focus-within) .nav-text,
-  .sidebar:not(:hover):not(:focus-within) .sidenum {
+  .sidebar:not(:hover) .brand-name,
+  .sidebar:not(:hover) .side-label,
+  .sidebar:not(:hover) .nav-text,
+  .sidebar:not(:hover) .sidenum {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -706,7 +677,7 @@ const dashboardRouteName = computed(() =>
     clip-path: inset(50%);
   }
 
-  .sidebar:not(:hover):not(:focus-within) .side-nav {
+  .sidebar:not(:hover) .side-nav {
     justify-content: center;
     gap: 0;
     padding-right: 8px;

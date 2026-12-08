@@ -254,7 +254,7 @@ function academicDetails(
                 @click="emit('viewPost', post.id)"
               >
                 <Eye :size="15" aria-hidden="true" />
-                View Details
+                View
               </BaseButton>
             </div>
           </li>

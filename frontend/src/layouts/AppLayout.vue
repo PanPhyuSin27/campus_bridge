@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
@@ -44,6 +44,26 @@ let mobileMediaQuery: MediaQueryList | undefined
 
 const sidebarInert = computed(() => isMobile.value && !sidebarOpen.value)
 
+const navbarRef = ref<{
+  focusMenuButton: () => void
+} | null>(null)
+
+function closeSidebar() {
+  sidebarOpen.value = false
+
+  void nextTick(() => {
+    navbarRef.value?.focusMenuButton()
+  })
+}
+
+function toggleSidebar() {
+  if (sidebarOpen.value) {
+    closeSidebar()
+  } else {
+    sidebarOpen.value = true
+  }
+}
+
 function updateMobileState(event?: MediaQueryListEvent) {
   isMobile.value = event?.matches ?? mobileMediaQuery?.matches ?? false
   if (!isMobile.value) sidebarOpen.value = false
@@ -66,13 +86,14 @@ onBeforeUnmount(() => {
     :open="sidebarOpen"
     :inert="sidebarInert"
     :aria-hidden="sidebarInert"
-    @navigate="sidebarOpen = false"
+    @navigate="closeSidebar"
   />
   <div class="shell">
     <AppNavbar
+      ref="navbarRef"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
-      @toggle-sidebar="sidebarOpen = !sidebarOpen"
+      @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
       <RouterView />

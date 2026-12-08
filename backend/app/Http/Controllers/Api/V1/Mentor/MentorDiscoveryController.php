@@ -49,4 +49,17 @@ class MentorDiscoveryController extends Controller
             'data' => $this->service->getFilterOptions(),
         ]);
     }
+
+    public function publishedPosts(
+        \Illuminate\Http\Request $request
+    ): AnonymousResourceCollection {
+        $perPage = min(
+            max((int) $request->input('per_page', 12), 1),
+            50
+        );
+
+        return PublicMentorPostResource::collection(
+            $this->service->paginatePublishedPosts($perPage)
+        );
+    }
 }

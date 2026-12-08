@@ -53,13 +53,40 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
         return $query
             ->with($this->mentorRelations($now))
             ->withCount([
-                'mentorPosts as published_posts_count' => fn (Builder $postQuery) => $this
+                'mentorPosts as published_posts_count' => fn(Builder $postQuery) => $this
                     ->applyPublishedPostScope($postQuery, $now),
             ])
             ->orderByDesc('published_posts_count')
             ->orderBy('mentor_profiles.id')
             ->paginate($perPage);
     }
+
+    public function paginatePublishedPosts(
+        ?int $perPage = null
+    ): LengthAwarePaginator {
+        $perPage ??= self::DEFAULT_PER_PAGE;
+        $now = AvailabilityWindow::now();
+
+        $query = MentorPost::query();
+
+        $this->applyPublishedPostScope($query, $now);
+
+        return $query
+            ->whereHas('mentorProfile', function (Builder $profileQuery): void {
+                $this->applyEligibleMentorScope($profileQuery);
+            })
+            ->addSelect([
+                'occupied_participants_count' => $this->occupiedParticipantsSubquery(),
+            ])
+            ->with([
+                'mentorProfile.user.studentProfile',
+                ...$this->postRelations(),
+            ])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
+    }
+
 
     public function findEligibleMentor(int $mentorProfileId): MentorProfile
     {
@@ -156,13 +183,13 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             ->get(['id', 'name', 'building']);
 
         return [
-            'custom_topics' => $customTopics->map(fn (CustomTopic $topic): array => [
+            'custom_topics' => $customTopics->map(fn(CustomTopic $topic): array => [
                 'id' => (int) $topic->id,
                 'title' => $topic->title,
                 'subtitle' => $topic->subtitle,
             ])->values()->all(),
             'subject_offerings' => $subjectOfferings->map(
-                fn (SubjectOffering $offering): array => [
+                fn(SubjectOffering $offering): array => [
                     'id' => (int) $offering->id,
                     'subject_name' => $offering->subject?->subject_name,
                     'subject_code' => $offering->subject?->subject_code,
@@ -179,7 +206,7 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
                 ]
             )->values()->all(),
             'campus_locations' => $campusLocations->map(
-                fn (CampusLocation $location): array => [
+                fn(CampusLocation $location): array => [
                     'id' => (int) $location->id,
                     'name' => $location->name,
                     'building' => $location->building,
@@ -230,7 +257,7 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
         $query
             ->when(
                 $filters['subject_offering_id'] ?? null,
-                fn (Builder $postQuery, int|string $subjectOfferingId) => $postQuery
+                fn(Builder $postQuery, int|string $subjectOfferingId) => $postQuery
                     ->where('subject_offering_id', (int) $subjectOfferingId)
             )
             ->when(
@@ -243,7 +270,7 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
                             ->where('custom_topic_id', $topicId)
                             ->orWhereHas(
                                 'customTopics',
-                                fn (Builder $relationQuery) => $relationQuery->whereKey($topicId)
+                                fn(Builder $relationQuery) => $relationQuery->whereKey($topicId)
                             );
                     });
                 }
@@ -258,30 +285,30 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             )
             ->when(
                 $filters['academic_year_id'] ?? null,
-                fn (Builder $postQuery, int|string $academicYearId) => $postQuery
+                fn(Builder $postQuery, int|string $academicYearId) => $postQuery
                     ->whereHas(
                         'subjectOffering',
-                        fn (Builder $offeringQuery) => $offeringQuery
+                        fn(Builder $offeringQuery) => $offeringQuery
                             ->where('academic_year_id', (int) $academicYearId)
                     )
             )
             ->when(
                 $filters['year_level_id'] ?? null,
-                fn (Builder $postQuery, int|string $yearLevelId) => $postQuery
+                fn(Builder $postQuery, int|string $yearLevelId) => $postQuery
                     ->whereHas(
                         'subjectOffering',
-                        fn (Builder $offeringQuery) => $offeringQuery
+                        fn(Builder $offeringQuery) => $offeringQuery
                             ->where('year_level_id', (int) $yearLevelId)
                     )
             )
             ->when(
                 $filters['teaching_mode'] ?? null,
-                fn (Builder $postQuery, string $teachingMode) => $postQuery
+                fn(Builder $postQuery, string $teachingMode) => $postQuery
                     ->where('teaching_mode', $teachingMode)
             )
             ->when(
                 $filters['campus_location_id'] ?? null,
-                fn (Builder $postQuery, int|string $campusLocationId) => $postQuery
+                fn(Builder $postQuery, int|string $campusLocationId) => $postQuery
                     ->where('campus_location_id', (int) $campusLocationId)
             )
             ->when(
@@ -307,15 +334,15 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
                 ->where('title', 'like', "%{$search}%")
                 ->orWhereHas(
                     'customTopics',
-                    fn (Builder $topicQuery) => $topicQuery->where('title', 'like', "%{$search}%")
+                    fn(Builder $topicQuery) => $topicQuery->where('title', 'like', "%{$search}%")
                 )
                 ->orWhereHas(
                     'customTopic',
-                    fn (Builder $topicQuery) => $topicQuery->where('title', 'like', "%{$search}%")
+                    fn(Builder $topicQuery) => $topicQuery->where('title', 'like', "%{$search}%")
                 )
                 ->orWhereHas(
                     'subjectOffering.subject',
-                    fn (Builder $subjectQuery) => $subjectQuery
+                    fn(Builder $subjectQuery) => $subjectQuery
                         ->where('subject_name', 'like', "%{$search}%")
                         ->orWhere('subject_code', 'like', "%{$search}%")
                 );
@@ -327,7 +354,7 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
         return [
             'user:id,name',
             'user.studentProfile',
-            'user.academicEnrollments' => fn ($query) => $query
+            'user.academicEnrollments' => fn($query) => $query
                 ->with([
                     'academicYear:id,name',
                     'yearLevel:id,name',
@@ -351,7 +378,7 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             'customTopic',
             'customTopics',
             'campusLocation',
-            'availabilities' => fn ($query) => $query
+            'availabilities' => fn($query) => $query
                 ->orderBy('start_date')
                 ->orderBy('start_time')
                 ->orderBy('id'),

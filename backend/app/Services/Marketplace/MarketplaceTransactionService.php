@@ -7,6 +7,7 @@ use App\Models\CampusLocation;
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use App\Notifications\MarketplaceTransactionNotification;
 use App\Policies\MarketplaceTransactionPolicy;
 use App\Services\Matching\Support\HybridListingPairScorer;
 use Carbon\CarbonImmutable;
@@ -15,6 +16,7 @@ use Illuminate\Database\ConcurrencyErrorDetector;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -121,8 +123,13 @@ final class MarketplaceTransactionService
             }
 
             $values = ['message' => $message, 'status' => 'pending', 'confirmation' => true];
+            $request = ListingRequest::query()->create(
+                $values + ['listing_id' => $listingId, 'requester_id' => $actor->id]
+            );
 
-            return ListingRequest::query()->create($values + ['listing_id' => $listingId, 'requester_id' => $actor->id]);
+            $this->notify($request, 'request_created', [(int) $listing->user_id]);
+
+            return $request;
         });
     }
 
@@ -578,22 +585,35 @@ final class MarketplaceTransactionService
 
     private function notify(ListingRequest $request, string $event, array $recipients): void
     {
-        $active = User::query()->whereIn('id', array_unique($recipients))->where('status', 'active')->pluck('id');
+        $active = User::query()
+            ->whereIn('id', array_unique($recipients))
+            ->where('status', 'active')
+            ->get();
+
         foreach ($active as $recipient) {
-            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipient}";
+            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipient->id}";
+            $notificationId = Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString();
+            $data = [
+                'transaction_id' => $request->id,
+                'intent' => $request->intent,
+                'event' => $event,
+                'reason' => $request->rejection_reason,
+            ];
+
             DB::table('notifications')->insert([
-                'id' => Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString(),
+                'id' => $notificationId,
                 'type' => 'marketplace_transaction',
                 'notifiable_type' => (new User)->getMorphClass(),
-                'notifiable_id' => $recipient,
-                'data' => json_encode([
-                    'transaction_id' => $request->id,
-                    'intent' => $request->intent,
-                    'event' => $event,
-                    'reason' => $request->rejection_reason,
-                ], JSON_THROW_ON_ERROR),
+                'notifiable_id' => $recipient->id,
+                'data' => json_encode($data, JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);
+
+            DB::afterCommit(function () use ($recipient, $notificationId, $data): void {
+                $notification = new MarketplaceTransactionNotification($notificationId);
+
+                event(new BroadcastNotificationCreated($recipient, $notification, $data));
+            });
         }
     }
 }

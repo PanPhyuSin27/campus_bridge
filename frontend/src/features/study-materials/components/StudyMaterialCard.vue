@@ -74,7 +74,16 @@ function formatFileSize(size: number): string {
   background: #fff;
   box-shadow: 0 8px 22px #2413440a;
 }
+.material-card:hover {
+  transform: translateY(-2px);
+  border-color: #cfc4e7;
+  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+}
 
+.material-card.selected {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
+}
 .card-topline,
 .card-actions,
 .action-group {

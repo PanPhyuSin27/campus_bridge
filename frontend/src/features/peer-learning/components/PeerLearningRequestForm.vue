@@ -365,6 +365,7 @@ function submitForm(): void {
         <button
           type="button"
           :class="{ active: topicSource === 'subject_offering' }"
+          :aria-pressed="topicSource === 'subject_offering'"
           :disabled="props.submitting"
           @click="selectTopicSource('subject_offering')"
         >
@@ -373,6 +374,7 @@ function submitForm(): void {
         <button
           type="button"
           :class="{ active: topicSource === 'custom_topic' }"
+          :aria-pressed="topicSource === 'custom_topic'"
           :disabled="props.submitting"
           @click="selectTopicSource('custom_topic')"
         >
@@ -709,27 +711,47 @@ function submitForm(): void {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
-  padding: 4px;
-  border: 1px solid #ded7f2;
-  border-radius: 12px;
-  background: #faf8ff;
+  padding: 5px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e9e5f2;
+  border-radius: 13px;
+  background: #f5f3fa;
 }
 
 .topic-source-toggle button {
-  min-height: 31px;
-  border: 0;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 42px;
+  padding: 13px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
-  color: #655d7e;
-  cursor: pointer;
+  color: #64748b;
   font: inherit;
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.topic-source-toggle button:hover:not(.active):not(:disabled) {
+  background: #ebe7f5;
+  color: var(--purple);
 }
 
 .topic-source-toggle button.active {
-  background: #7039dd;
-  color: #fff;
+  border-color: #e7defd;
+  background: #fff;
+  color: var(--purple);
+  box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
+}
+
+.topic-source-toggle button:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
 }
 
 .topic-source-toggle button:disabled {

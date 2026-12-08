@@ -32,9 +32,7 @@ const {
 } = useCampusLocations();
 
 const activeLocations = computed(() =>
-  (campusResponse.value?.data ?? []).filter(
-    (location) => location.is_active,
-  ),
+  (campusResponse.value?.data ?? []).filter((location) => location.is_active),
 );
 
 // Accept + Schedule
@@ -109,8 +107,8 @@ async function rejectRequest() {
   statusMutation.mutate({
     requestId: request.id,
     status: "rejected",
-      seller_message: "The seller declined this request.",
-      expected_state_version: request.state_version,
+    seller_message: "The seller declined this request.",
+    expected_state_version: request.state_version,
   });
 }
 
@@ -173,8 +171,9 @@ async function releaseCurrentSchedule() {
   const request = props.request;
   const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Marketplace request",
-    message: "Release the reservation and make the listing available again?",
+    title: "Release meeting schedule?",
+    message:
+      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
     confirmLabel: "Release schedule",
   });
 
@@ -200,9 +199,10 @@ async function markAsDone() {
 
   const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Marketplace request",
-    message: "Record that the handover is complete?",
-    confirmLabel: "Record completion",
+    title: "Mark listing as sold?",
+    message:
+      "Confirm that the transaction is completed and this item has been sold?",
+    confirmLabel: "Mark as sold",
   });
 
   if (!confirmed || session !== authSession.value.version) return;
@@ -237,7 +237,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
         </div>
 
         <div>
-          <h3>{{ (request.requester?.name || "Buyer") }}</h3>
+          <h3>{{ request.requester?.name ?? "Unknown user" }}</h3>
           <p class="listing-title">{{ request.listing.title }}</p>
         </div>
       </div>
@@ -358,7 +358,10 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
-            <p>Arrange a meeting with {{ (request.requester?.name || "Buyer") }}.</p>
+            <p>
+              Arrange a meeting with
+              {{ request.requester?.name ?? "the requester" }}.
+            </p>
           </div>
 
           <button
@@ -631,7 +634,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
 .form-group textarea:focus {
   outline: none;
   border-color: var(--purple);
-  box-shadow: 0 0 0 3px var(--purple)1a;
+  box-shadow: 0 0 0 3px rgb(145 77 245 / 10%);
 }
 
 .form-group textarea {

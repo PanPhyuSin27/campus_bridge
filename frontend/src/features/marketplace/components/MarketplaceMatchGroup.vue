@@ -92,7 +92,7 @@ function startTransaction(listing: MarketplaceMatchListing) {
         @view-details="openDetails"
       >
         <template v-if="canCreate" #management-actions>
-          <BaseButton size="sm" @click="startTransaction(recommendation.listing)">
+          <BaseButton variant="subtle" size="sm" @click="startTransaction(recommendation.listing)">
             {{ source.listing_type === 'wanted' ? 'Request Item' : 'Offer Item' }}
           </BaseButton>
         </template>

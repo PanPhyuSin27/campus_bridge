@@ -356,7 +356,7 @@ function formatDate(value: string | null): string {
         </div>
         <BaseButton class="create-button" @click="openCreateDialog">
           <Plus :size="17" aria-hidden="true" />
-          Create Learning Request
+          Create Learning Needs
         </BaseButton>
       </div>
 
@@ -395,12 +395,12 @@ function formatDate(value: string | null): string {
             <div class="request-top-actions">
               <span class="request-status">{{ request.status }}</span>
               <BaseButton
-                variant="ghost"
+                variant="subtle"
                 size="sm"
                 :aria-label="`View details for ${request.title}`"
                 @click="openDetails(request)"
               >
-                <Eye :size="15" aria-hidden="true" />
+                <Eye :size="15" aria-hidden="true" /> View
                 
               </BaseButton>
             </div>
@@ -445,7 +445,7 @@ function formatDate(value: string | null): string {
             <div class="request-card-actions">
               <BaseButton
                 v-if="canRecommend(request)"
-                variant="outline"
+                variant="subtle"
                 size="sm"
                 title="View recommended mentors for this request"
                 @click="viewRecommendations(request)"
@@ -454,7 +454,7 @@ function formatDate(value: string | null): string {
                 Recommended Mentors
               </BaseButton>
               <BaseButton
-                variant="outline"
+                variant="subtle"
                 size="sm"
                 :disabled="!canEdit(request)"
                 :title="canEdit(request)
@@ -760,6 +760,17 @@ function formatDate(value: string | null): string {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.request-list li:hover {
+  transform: translateY(-2px);
+  border-color: #cfc4e7;
+  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+}
+
+.request-list li.selected {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
 }
 
 .request-list li {

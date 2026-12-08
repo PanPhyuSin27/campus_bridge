@@ -325,7 +325,7 @@ onMounted(() => {
 
         <div class="profile-actions">
           <template v-if="user.role === 'student'">
-            <BaseButton type="button" variant="outline" @click="openProfileEditor">
+            <BaseButton type="button" variant="subtle" @click="openProfileEditor">
               Edit Profile
             </BaseButton>
             <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
