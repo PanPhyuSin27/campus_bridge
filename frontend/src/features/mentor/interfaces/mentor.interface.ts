@@ -169,6 +169,11 @@ export interface PublishedMentorPost {
 export interface PublishedMentorPostsParams {
   page?: number;
   per_page?: number;
+  search?: string;
+  teaching_mode?: TeachingMode;
+  topic_type?: "official" | "custom";
+  academic_year_id?: number;
+  year_level_id?: number;
 }
 
 export interface PublishedMentorPostsResponse<T> {

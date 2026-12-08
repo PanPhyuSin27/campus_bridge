@@ -54,9 +54,9 @@ const router = createRouter({
           path: 'notifications',
           name: 'notifications',
           component: () =>
-            import('../features/notifications/pages/NotificationsPage.vue'),
+            import("../features/notifications/pages/NotificationsPage.vue"),
           meta: {
-            title: 'Notifications',
+            title: "Notifications",
           },
         },
         {
@@ -68,14 +68,13 @@ const router = createRouter({
             title: "My Profile",
           },
         },
-
         {
-          path: 'notifications',
-          name: 'marketplace-notifications',
+          path: "notifications/marketplace",
+          name: "marketplace-notifications",
           component: () =>
-            import('../features/marketplace/pages/MarketplaceNotificationsPage.vue'),
+            import("../features/marketplace/pages/MarketplaceNotificationsPage.vue"),
           meta: {
-            title: 'Notifications',
+            title: "Marketplace Notifications",
           },
         },
 
@@ -188,9 +187,9 @@ const router = createRouter({
           path: 'marketplace/matched-items',
           name: 'marketplace-matched-items',
           component: () =>
-            import('../features/marketplace/pages/MatchedItemsPage.vue'),
+            import("../features/marketplace/pages/MatchedItemsPage.vue"),
           meta: {
-            title: 'Matched Items',
+            title: "Matched Items",
             requiresAuth: true,
           },
         },
@@ -204,6 +203,7 @@ const router = createRouter({
             requiresAuth: true,
           },
         },
+
         // MY LISTINGS PAGE
         {
           path: "seller/requests",
@@ -304,9 +304,9 @@ const router = createRouter({
           path: 'notifications',
           name: 'admin-notifications',
           component: () =>
-            import('../features/notifications/pages/NotificationsPage.vue'),
+            import("../features/notifications/pages/NotificationsPage.vue"),
           meta: {
-            title: 'Notifications',
+            title: "Notifications",
           },
         },
         {
@@ -408,7 +408,7 @@ const router = createRouter({
               path: "campus-locations",
               name: "admin-campus-locations",
               component: () =>
-                import("@/features/admin/campus-location/pages/CampusLocationView.vue"),
+                import("../features/admin/campus-location/pages/CampusLocationView.vue"),
               meta: {
                 title: "Approved Locations",
               },
