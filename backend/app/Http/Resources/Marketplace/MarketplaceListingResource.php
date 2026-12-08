@@ -18,6 +18,7 @@ class MarketplaceListingResource extends JsonResource
             'condition' => $this->condition,
             'status' => $this->status,
             'terms_version' => $this->terms_version ?? 1,
+            'has_legacy_requests' => $this->whenHas('has_legacy_requests', fn () => (bool) $this->has_legacy_requests),
 
             'user' => [
                 'id' => $this->whenLoaded('user', fn () => $this->user?->id),

@@ -161,6 +161,12 @@ class MarketplaceListingService
 
     public function delete(MarketplaceListing $listing, User $actor): bool
     {
+        if ($actor->role === 'student' && (int) $listing->user_id === (int) $actor->id) {
+            $this->transactions->withdraw($actor, (int) $listing->id);
+
+            return true;
+        }
+
         [$deleted, $images] = $this->transactions->transaction(function () use ($listing, $actor): array {
             $listing = $this->lockForOwnerOperation($listing, $actor, 'delete');
             if ($listing->status === 'reserved' || DB::table('marketplace_listing_reservations')->where('listing_id', $listing->id)->exists()) {

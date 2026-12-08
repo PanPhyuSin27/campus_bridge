@@ -15,6 +15,8 @@ class IndexListingRequestsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'include_matched' => ['sometimes', 'boolean'],
+            'request_id' => ['sometimes', 'integer', 'min:1'],
             'status' => [
                 'sometimes',
                 'string',

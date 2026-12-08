@@ -234,6 +234,22 @@ final class MarketplaceTransactionService
         $listing->terms_version++;
     }
 
+    public function rejectMatchedCompetitors(Collection $locked, ?ListingRequest $winner): void
+    {
+        if ($winner?->isMatched()) {
+            throw new ApiException('A Browse reservation cannot resolve a matched transaction.', 'action_forbidden', 409);
+        }
+
+        $this->rejectCompetitors($locked, $winner, false, 'listing_allocated');
+    }
+
+    public function notifyBrowse(ListingRequest $request, string $event, array $recipients, ?string $message = null): void
+    {
+        abort_if($request->isMatched(), 404);
+
+        $this->notify($request, $event, $recipients, $message);
+    }
+
     public function withdraw(User $actor, int $id): MarketplaceListing
     {
         return $this->transaction(function () use ($actor, $id): MarketplaceListing {
@@ -244,7 +260,13 @@ final class MarketplaceTransactionService
                 return $listing;
             }
             $this->assertAvailable([$id => $listing]);
-            $this->rejectCompetitors($this->lockRequests([$id], 'withdraw'), null, true, 'listing_withdrawn');
+            $pending = $this->lockRequests([$id], 'withdraw');
+            foreach ($pending as $request) {
+                $values = ! $request->isMatched()
+                    ? ['seller_message' => 'This listing has been closed by the seller. Your request is no longer available.']
+                    : [];
+                $this->reject($request, 'listing_withdrawn', $this->participants($request), $values);
+            }
             $listing->update(['status' => 'closed']);
 
             return $listing;
@@ -542,7 +564,7 @@ final class MarketplaceTransactionService
     private function reject(ListingRequest $request, string $reason, array $recipients, array $values = []): void
     {
         $this->updateState($request, ['status' => 'rejected', 'rejection_reason' => $reason] + $values);
-        $this->notify($request, 'rejected', $recipients);
+        $this->notify($request, 'rejected', $recipients, $values['seller_message'] ?? null);
     }
 
     private function assertStatus(ListingRequest $request, string $status): void
@@ -583,7 +605,7 @@ final class MarketplaceTransactionService
         return [(int) $request->requester_id, (int) $request->listing->user_id];
     }
 
-    private function notify(ListingRequest $request, string $event, array $recipients): void
+    private function notify(ListingRequest $request, string $event, array $recipients, ?string $message = null): void
     {
         $active = User::query()
             ->whereIn('id', array_unique($recipients))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 import { PackagePlus, ShoppingBag, Gift, Search } from "@lucide/vue";
 import { useToast } from "@/composables/useToast";
@@ -46,6 +46,19 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
+const listingFields = useTemplateRef<HTMLElement>("listing-fields");
+const errorAlert = useTemplateRef<HTMLElement>("error-alert");
+
+function showError(message: string) {
+  errorMessage.value = message;
+
+  if (props.embedded) {
+    void nextTick(() => {
+      listingFields.value?.scrollTo({ top: 0 });
+      errorAlert.value?.focus({ preventScroll: true });
+    });
+  }
+}
 
 const isSubmitting = computed(() => createMutation.isPending.value);
 
@@ -57,7 +70,7 @@ function handleImageChange(event: Event) {
   errorMessage.value = "";
 
   if (selectedImages.value.length + files.length > 5) {
-    errorMessage.value = "You can upload a maximum of 5 images.";
+    showError("You can upload a maximum of 5 images.");
     target.value = "";
     return;
   }
@@ -66,14 +79,14 @@ function handleImageChange(event: Event) {
 
   for (const file of files) {
     if (!allowedTypes.includes(file.type)) {
-      errorMessage.value = "Only JPG, JPEG, PNG and WEBP images are allowed.";
+      showError("Only JPG, JPEG, PNG and WEBP images are allowed.");
 
       target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      errorMessage.value = "Each image must be smaller than 5 MB.";
+      showError("Each image must be smaller than 5 MB.");
 
       target.value = "";
       return;
@@ -121,12 +134,12 @@ function submitListing() {
   errorMessage.value = "";
 
   if (!categoryId.value) {
-    errorMessage.value = "Please select a category.";
+    showError("Please select a category.");
     return;
   }
 
   if (!title.value.trim()) {
-    errorMessage.value = "Please enter the item title.";
+    showError("Please enter the item title.");
     return;
   }
 
@@ -136,13 +149,13 @@ function submitListing() {
       !Number.isInteger(price.value) ||
       price.value < 0
     ) {
-      errorMessage.value = "Please enter a valid whole number price.";
+      showError("Please enter a valid whole number price.");
       return;
     }
   }
 
   if (listingType.value !== "wanted" && selectedImages.value.length === 0) {
-    errorMessage.value = "Please upload at least one image.";
+    showError("Please upload at least one image.");
     return;
   }
 
@@ -185,11 +198,12 @@ function submitListing() {
       const errors = error.response?.data?.errors;
 
       if (errors) {
-        errorMessage.value = Object.values(errors).flat().join(" ");
+        showError(Object.values(errors).flat().join(" "));
       } else {
-        errorMessage.value =
+        showError(
           error.response?.data?.message ??
-          "Failed to create listing. Please try again.";
+          "Failed to create listing. Please try again.",
+        );
       }
     },
   });
@@ -215,193 +229,201 @@ onBeforeUnmount(() => {
     />
 
     <form class="listing-form" @submit.prevent="submitListing">
-      <!-- Error Message -->
-      <div v-if="errorMessage" class="alert error-alert">
-        {{ errorMessage }}
-      </div>
+      <div
+        ref="listing-fields"
+        class="listing-fields"
+        :tabindex="embedded ? 0 : undefined"
+        :role="embedded ? 'region' : undefined"
+        :aria-label="embedded ? 'Listing fields' : undefined"
+      >
+        <!-- Error Message -->
+        <div v-if="errorMessage" ref="error-alert" class="alert error-alert" role="alert" tabindex="-1">
+          {{ errorMessage }}
+        </div>
 
-      <!-- Listing Type - TOP -->
-      <div class="listing-type-section">
-        <div class="listing-type-heading">
-          <div>
-            <label>What would you like to do?</label>
-            <p>Choose your listing type to get started.</p>
+        <!-- Listing Type - TOP -->
+        <div class="listing-type-section">
+          <div class="listing-type-heading">
+            <div>
+              <label>What would you like to do?</label>
+              <p>Choose your listing type to get started.</p>
+            </div>
           </div>
-        </div>
 
-        <div
-          class="listing-type-toggle-container"
-          role="group"
-          aria-label="Listing type"
-        >
-          <button
-            type="button"
-            class="toggle-tab-btn"
-            :class="{ active: listingType === 'sale' }"
-            :aria-pressed="listingType === 'sale'"
-            @click="handleListingTypeChange('sale')"
-          >
-            <ShoppingBag :size="17" />
-            <span>For Sale</span>
-          </button>
-
-          <button
-            type="button"
-            class="toggle-tab-btn"
-            :class="{ active: listingType === 'donation' }"
-            :aria-pressed="listingType === 'donation'"
-            @click="handleListingTypeChange('donation')"
-          >
-            <Gift :size="17" />
-            <span>Donation</span>
-          </button>
-
-          <button
-            type="button"
-            class="toggle-tab-btn"
-            :class="{ active: listingType === 'wanted' }"
-            :aria-pressed="listingType === 'wanted'"
-            @click="handleListingTypeChange('wanted')"
-          >
-            <Search :size="17" />
-            <span>Wanted</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Title -->
-      <div class="form-group">
-        <label for="title">Item Title *</label>
-
-        <input
-          id="title"
-          v-model="title"
-          type="text"
-          maxlength="180"
-          placeholder="e.g. Scientific Calculator"
-          required
-        />
-      </div>
-
-      <!-- Description -->
-      <div class="form-group">
-        <label for="description">Description</label>
-
-        <textarea
-          id="description"
-          v-model="description"
-          rows="4"
-          placeholder="Describe your item..."
-        />
-      </div>
-
-      <!-- Category -->
-      <div class="form-group">
-        <label for="category">Category *</label>
-
-        <select
-          id="category"
-          v-model="categoryId"
-          :disabled="categoriesLoading"
-          required
-        >
-          <option value="" disabled>
-            {{
-              categoriesLoading ? "Loading categories..." : "Select category"
-            }}
-          </option>
-
-          <option
-            v-for="category in categories"
-            :key="category.id"
-            :value="String(category.id)"
-          >
-            {{ category.name }}
-          </option>
-        </select>
-
-        <small v-if="categoriesError" class="field-error">
-          Unable to load categories. Please refresh the page.
-        </small>
-      </div>
-
-      <!-- Price -->
-      <div v-if="listingType === 'sale'" class="form-group">
-        <label for="price">Price (MMK) *</label>
-
-        <input
-          id="price"
-          v-model.number="price"
-          type="number"
-          min="0"
-          step="1"
-          placeholder="Enter price (MMK)"
-          required
-        />
-      </div>
-
-      <!-- Condition -->
-      <div class="form-group">
-        <label for="condition">Condition</label>
-
-        <select id="condition" v-model="condition">
-          <option value="">Select condition</option>
-          <option value="new">New</option>
-          <option value="like_new">Like New</option>
-          <option value="good">Good</option>
-          <option value="fair">Fair</option>
-          <option value="poor">Poor</option>
-        </select>
-      </div>
-
-      <!-- Images -->
-      <div class="form-group">
-        <label for="images">
-          Item Images
-          {{ listingType === "wanted" ? "(Optional)" : "*" }}
-        </label>
-
-        <label class="upload-area" for="images">
-          <span class="upload-icon">＋</span>
-
-          <strong>Click to upload images</strong>
-
-          <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
-
-          <span v-if="listingType === 'wanted'">
-            Photos are optional for wanted listings.
-          </span>
-        </label>
-
-        <input
-          id="images"
-          class="file-input"
-          type="file"
-          accept=".jpg,.jpeg,.png,.webp"
-          multiple
-          @change="handleImageChange"
-        />
-
-        <div v-if="imagePreviews.length" class="image-grid">
           <div
-            v-for="(preview, index) in imagePreviews"
-            :key="preview"
-            class="image-preview"
+            class="listing-type-toggle-container"
+            role="group"
+            aria-label="Listing type"
           >
-            <img :src="preview" alt="Selected item image" />
+            <button
+              type="button"
+              class="toggle-tab-btn"
+              :class="{ active: listingType === 'sale' }"
+              :aria-pressed="listingType === 'sale'"
+              @click="handleListingTypeChange('sale')"
+            >
+              <ShoppingBag :size="17" />
+              <span>For Sale</span>
+            </button>
 
             <button
               type="button"
-              class="remove-image"
-              aria-label="Remove image"
-              @click="removeImage(index)"
+              class="toggle-tab-btn"
+              :class="{ active: listingType === 'donation' }"
+              :aria-pressed="listingType === 'donation'"
+              @click="handleListingTypeChange('donation')"
             >
-              ×
+              <Gift :size="17" />
+              <span>Donation</span>
+            </button>
+
+            <button
+              type="button"
+              class="toggle-tab-btn"
+              :class="{ active: listingType === 'wanted' }"
+              :aria-pressed="listingType === 'wanted'"
+              @click="handleListingTypeChange('wanted')"
+            >
+              <Search :size="17" />
+              <span>Wanted</span>
             </button>
           </div>
         </div>
 
-        <small> {{ selectedImages.length }} / 5 images selected </small>
+        <!-- Title -->
+        <div class="form-group">
+          <label for="title">Item Title *</label>
+
+          <input
+            id="title"
+            v-model="title"
+            type="text"
+            maxlength="180"
+            placeholder="e.g. Scientific Calculator"
+            required
+          />
+        </div>
+
+        <!-- Description -->
+        <div class="form-group">
+          <label for="description">Description</label>
+
+          <textarea
+            id="description"
+            v-model="description"
+            rows="4"
+            placeholder="Describe your item..."
+          />
+        </div>
+
+        <!-- Category -->
+        <div class="form-group">
+          <label for="category">Category *</label>
+
+          <select
+            id="category"
+            v-model="categoryId"
+            :disabled="categoriesLoading"
+            required
+          >
+            <option value="" disabled>
+              {{
+                categoriesLoading ? "Loading categories..." : "Select category"
+              }}
+            </option>
+
+            <option
+              v-for="category in categories"
+              :key="category.id"
+              :value="String(category.id)"
+            >
+              {{ category.name }}
+            </option>
+          </select>
+
+          <small v-if="categoriesError" class="field-error">
+            Unable to load categories. Please refresh the page.
+          </small>
+        </div>
+
+        <!-- Price -->
+        <div v-if="listingType === 'sale'" class="form-group">
+          <label for="price">Price (MMK) *</label>
+
+          <input
+            id="price"
+            v-model.number="price"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="Enter price (MMK)"
+            required
+          />
+        </div>
+
+        <!-- Condition -->
+        <div class="form-group">
+          <label for="condition">Condition</label>
+
+          <select id="condition" v-model="condition">
+            <option value="">Select condition</option>
+            <option value="new">New</option>
+            <option value="like_new">Like New</option>
+            <option value="good">Good</option>
+            <option value="fair">Fair</option>
+            <option value="poor">Poor</option>
+          </select>
+        </div>
+
+        <!-- Images -->
+        <div class="form-group">
+          <label for="images">
+            Item Images
+            {{ listingType === "wanted" ? "(Optional)" : "*" }}
+          </label>
+
+          <label class="upload-area" for="images">
+            <span class="upload-icon">＋</span>
+
+            <strong>Click to upload images</strong>
+
+            <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
+
+            <span v-if="listingType === 'wanted'">
+              Photos are optional for wanted listings.
+            </span>
+          </label>
+
+          <input
+            id="images"
+            class="file-input"
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp"
+            multiple
+            @change="handleImageChange"
+          />
+
+          <div v-if="imagePreviews.length" class="image-grid">
+            <div
+              v-for="(preview, index) in imagePreviews"
+              :key="preview"
+              class="image-preview"
+            >
+              <img :src="preview" alt="Selected item image" />
+
+              <button
+                type="button"
+                class="remove-image"
+                aria-label="Remove image"
+                @click="removeImage(index)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+
+          <small> {{ selectedImages.length }} / 5 images selected </small>
+        </div>
       </div>
 
       <!-- Submit -->
@@ -426,16 +448,74 @@ onBeforeUnmount(() => {
   margin: 0 auto;
 }
 
+/* The embedded form owns scrolling so the actions can stay outside the scroll area. */
+:global(.modal-body:has(> .create-listing-page--modal)) {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+
+:global(.modal-container:has(.create-listing-page--modal)) {
+  max-height: calc(100dvh - 40px);
+}
+
 .create-listing-page--modal {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   max-width: none;
   margin: 0;
 }
 
 .create-listing-page--modal .listing-form {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+.listing-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.create-listing-page--modal .listing-fields {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 22px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.create-listing-page--modal .listing-fields:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+}
+
+.create-listing-page--modal .form-actions {
+  flex-shrink: 0;
+  padding: 12px 22px;
+}
+
+@media (max-width: 540px) {
+  :global(.modal-container:has(.create-listing-page--modal)) {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .create-listing-page--modal .listing-fields {
+    padding: 16px;
+  }
+
+  .create-listing-page--modal .form-actions {
+    padding-inline: 16px;
+  }
 }
 
 /* Form */

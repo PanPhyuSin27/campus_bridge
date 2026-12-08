@@ -21,10 +21,12 @@ const reason = computed(() => reasonLabels[props.transaction.reason ?? ''])
       <TransactionListingSummary
         v-if="transaction.source_listing"
         :listing="transaction.source_listing"
+        :listing-id="transaction.source_listing.id"
         :label="transaction.viewer_side === 'outgoing' ? 'My source listing' : 'Their source listing'"
       />
       <TransactionListingSummary
         :listing="transaction.target_listing"
+        :listing-id="transaction.target_listing.id"
         :label="transaction.viewer_side === 'incoming' ? 'My listing' : 'Their listing'"
       />
     </div>

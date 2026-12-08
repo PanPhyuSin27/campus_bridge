@@ -59,6 +59,8 @@ export interface TransactionFilters {
   search?: string
   status?: TransactionStatus
   intent?: TransactionIntent
+  source_listing_id?: number
+  target_listing_id?: number
 }
 
 export interface TransactionPage {

@@ -143,17 +143,24 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             ['actor' => $secondProvider, 'method' => 'POST', 'path' => "/{$secondPath}/{$second->id}/accept", 'body' => $meeting + ['expected_state_version' => $second->state_version]],
         );
 
-        $this->assertSame([200, 409], $result);
         $winner = ListingRequest::query()->where('status', 'accepted')->sole();
+        $expectedStatuses = $scenario === 'direct' && $winner->isMatched()
+            ? [200, 422]
+            : [200, 409];
+        $this->assertSame($expectedStatuses, $result);
         $reservationCount = $winner->isMatched() ? 2 : 1;
         $this->assertDatabaseCount('marketplace_listing_reservations', $reservationCount);
         $this->assertSame(
             $reservationCount,
             $this->isolatedDb()->table('marketplace_listing_reservations')->where('listing_request_id', $winner->id)->count(),
         );
+        $loser = $winner->id === $first->id ? $second : $first;
+        $loserStatus = $scenario === 'direct' && ! $winner->isMatched()
+            ? 'pending'
+            : 'rejected';
         $this->assertDatabaseHas('listing_requests', [
-            'id' => $winner->id === $first->id ? $second->id : $first->id,
-            'status' => 'rejected',
+            'id' => $loser->id,
+            'status' => $loserStatus,
         ]);
     }
 
@@ -175,10 +182,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
 
         $this->assertDatabaseCount('listing_requests', 1);
         $winner = ListingRequest::query()->sole();
-        $this->assertSame([201, $winner->isMatched() ? 422 : 409], $result);
+        $this->assertSame($winner->isMatched() ? [201, 422] : [200, 409], $result);
         $this->assertSame($buyer->id, $winner->buyerId());
         $this->assertSame($supply->id, $winner->listing_id);
-        $this->assertDatabaseCount('notifications', $winner->isMatched() ? 1 : 0);
+        $this->assertDatabaseCount('notifications', 1);
     }
 
     public function test_listing_edit_and_acceptance_cannot_both_commit(): void
@@ -226,7 +233,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             ['actor' => $owner, 'method' => 'PATCH', 'path' => $releasePath, 'body' => $oldRelease],
             ['actor' => $owner, 'method' => 'POST', 'path' => "/requests/{$waiting->id}/accept", 'body' => $schedule],
         );
-        $this->assertContains($result, [[200, 200], [200, 409]]);
+        $this->assertSame([200, 409], $result);
         $this->withToken($this->isolatedToken($owner->id))
             ->patchJson(self::ROOT.$releasePath, $oldRelease)
             ->assertConflict();
@@ -238,6 +245,36 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertDatabaseHas('listing_requests', ['id' => $waiting->id, 'status' => 'accepted', 'state_version' => 2]);
         $this->assertSame('reserved', $supply->fresh()->status);
         $this->assertDatabaseCount('notifications', 3);
+        $this->assertSame([$first->id], $this->isolatedDb()->table('notifications')
+            ->where('data->event', 'schedule_released')
+            ->pluck('data')->map(fn (string $data): int => json_decode($data, true)['transaction_id'])->all());
+    }
+
+    public function test_concurrent_duplicate_browse_releases_only_apply_once(): void
+    {
+        $owner = $this->student();
+        $buyer = $this->student();
+        $supply = $this->listing($owner, 'sale');
+        $service = app(MarketplaceTransactionService::class);
+        $request = $service->createBrowse($buyer, $supply->id, null);
+        $service->act($owner, $request, 'accept', $this->schedule(1));
+        $release = [
+            'actor' => $owner,
+            'method' => 'PATCH',
+            'path' => "/listings/{$supply->id}/release-schedule",
+            'body' => ['listing_request_id' => $request->id, 'expected_state_version' => 2],
+        ];
+
+        $this->assertSame([200, 409], $this->race($release, $release));
+        $this->assertSame('pending', $supply->fresh()->status);
+        $this->assertDatabaseHas('listing_requests', [
+            'id' => $request->id, 'status' => 'rejected', 'rejection_reason' => 'schedule_released', 'state_version' => 3,
+        ]);
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+        $this->assertDatabaseCount('notifications', 2);
+        $event = $this->isolatedDb()->table('notifications')->where('data->event', 'schedule_released')->sole();
+        $this->assertSame($request->id, json_decode($event->data, true)['transaction_id']);
+        $this->assertSame($buyer->id, $event->notifiable_id);
     }
 
     public function test_innodb_deadlock_retries_matched_creation_without_duplicate_notifications(): void
@@ -528,7 +565,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->actingAs($buyer, 'sanctum');
         $notifications = $this->getJson($inbox)->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.data.action_url', '/my-requests?transaction='.$id)
+            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$wanted->id.'/requests?view=received-offers&transaction='.$id)
             ->assertJsonPath('data.1.data.action_url', '/peer-learning/mentor?section=incoming&request=7')
             ->assertJsonMissing(['message' => 'Private offer note']);
         $noticeId = $notifications->json('data.0.id');

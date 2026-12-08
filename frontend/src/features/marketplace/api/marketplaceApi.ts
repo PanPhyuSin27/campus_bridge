@@ -14,11 +14,12 @@ import type {
   ListingRequestResponse,
   ListingRequestsResponse,
   ListingRequestStatus,
-  ListingRequestRevision,
   ListingReservationRevision,
   UpdateListingRequestStatusPayload,
   CampusLocationsResponse,
   AcceptListingRequestPayload,
+  MarketplaceRequestHistoryFilters,
+  MarketplaceRequestHistoryRow,
 } from "../types/marketplace";
 
 export interface MarketplaceListingFilters {
@@ -124,10 +125,17 @@ export const marketplaceApi = {
   async getListingRequests(
     listingId: number,
     status?: ListingRequestStatus,
+    search?: string,
   ): Promise<ListingRequestsResponse> {
+    const searchTerm = search?.trim();
     const response = await http.get<ListingRequestsResponse>(
       `/marketplace/listings/${listingId}/requests`,
-      { params: status ? { status } : undefined },
+      {
+        params: {
+          ...(status ? { status } : {}),
+          ...(searchTerm ? { search: searchTerm } : {}),
+        },
+      },
     );
 
     return response.data;
@@ -155,11 +163,11 @@ export const marketplaceApi = {
   // PATCH /marketplace/requests/{id}/cancel
   // ============================================
 
-  async cancelRequest(requestId: number, revision: ListingRequestRevision) {
+  async cancelRequest(requestId: number) {
     const response = await http.patch<{
       message: string;
       data: ListingRequest;
-    }>(`/marketplace/requests/${requestId}/cancel`, revision);
+    }>(`/marketplace/requests/${requestId}/cancel`);
 
     return response.data;
   },
@@ -185,6 +193,25 @@ export const marketplaceApi = {
       "/marketplace/my-requests",
       { params },
     );
+
+    return response.data;
+  },
+
+  async getRequestHistory(
+    listingId: number | null,
+    filters: MarketplaceRequestHistoryFilters,
+    signal: AbortSignal,
+  ): Promise<{ data: MarketplaceRequestHistoryRow[] }> {
+    const path = listingId === null ? "/marketplace/my-requests" : `/marketplace/listings/${listingId}/requests`;
+    const response = await http.get<{ data: MarketplaceRequestHistoryRow[] }>(path, {
+      params: {
+        include_matched: 1,
+        status: filters.status || undefined,
+        search: filters.search?.trim() || undefined,
+        request_id: filters.requestId ?? undefined,
+      },
+      signal,
+    });
 
     return response.data;
   },
@@ -239,17 +266,17 @@ export const marketplaceApi = {
   },
 
   // Release scheduled meeting
-  async releaseSchedule(listingId: number, revision: ListingReservationRevision) {
+  async releaseSchedule(listingId: number, payload: ListingReservationRevision) {
     const response = await http.patch<ListingRequestResponse>(
       `/marketplace/listings/${listingId}/release-schedule`,
-      revision,
+      payload,
     );
 
     return response.data;
   },
 
   // Mark listing as done
-  async completeListing(listingId: number, revision: ListingReservationRevision) {
+  async completeListing(listingId: number, payload: ListingReservationRevision) {
     const response = await http.patch<{
       message: string;
       data: {
@@ -257,7 +284,7 @@ export const marketplaceApi = {
         title: string;
         status: string;
       };
-    }>(`/marketplace/listings/${listingId}/complete`, revision);
+    }>(`/marketplace/listings/${listingId}/complete`, payload);
 
     return response.data;
   },
@@ -335,10 +362,9 @@ export const marketplaceApi = {
   // PATCH /marketplace/requests/{id}/confirm
   // ============================================
 
-  async confirmListingRequest(requestId: number, revision: ListingRequestRevision): Promise<ListingRequest> {
+  async confirmListingRequest(requestId: number): Promise<ListingRequest> {
     const response = await http.patch<ListingRequestResponse>(
       `/marketplace/requests/${requestId}/confirm`,
-      revision,
     );
 
     return response.data.data;
