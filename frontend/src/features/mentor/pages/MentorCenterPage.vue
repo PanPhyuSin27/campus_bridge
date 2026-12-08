@@ -10,6 +10,7 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Power,
   Search,
   X,
   UsersRound,
@@ -21,6 +22,7 @@ import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
+import { authSession } from '@/modules/auth/authToken'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
 import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
@@ -37,6 +39,7 @@ import {
   useMentorPost,
   useMentorPosts,
   useMentorProfile,
+  useMentorProfileStatus,
   useSaveMentorPost,
   useTransitionMentorPost,
 } from '../queries/useMentor'
@@ -68,6 +71,15 @@ const router = useRouter()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
+const profileStatus = useMentorProfileStatus()
+const confirmingDeactivation = ref(false)
+const profileStatusBusy = computed(() => confirmingDeactivation.value || profileStatus.isPending.value)
+const profileStatusLabel = computed(() => {
+  if (profileStatus.isPending.value) {
+    return profileStatus.variables.value ? 'Reactivating…' : 'Deactivating…'
+  }
+  return profile.value?.is_active ? 'Deactivate Profile' : 'Reactivate Profile'
+})
 const mentorProfileManager = ref<{ open: () => Promise<void> } | null>(null)
 const profileMissing = computed(() =>
   axios.isAxiosError(profileQuery.error.value)
@@ -447,6 +459,44 @@ watch(
 
 async function openMentorProfileManagement(): Promise<void> {
   await mentorProfileManager.value?.open()
+}
+
+async function changeMentorProfileStatus(): Promise<void> {
+  const currentProfile = profile.value
+  if (!currentProfile || profileStatusBusy.value || hasProfileQueryError.value) return
+
+  const activate = !currentProfile.is_active
+  const sessionVersion = authSession.value.version
+  if (!activate) {
+    confirmingDeactivation.value = true
+    const confirmed = await requestConfirmation({
+      title: 'Deactivate Mentor Profile?',
+      message: 'You’ll lose access to the Learning Needs Feed. Published posts will be hidden from mentor discovery, and learners won’t be able to send new requests for them. You can still manage pending requests and existing bookings.',
+      confirmLabel: 'Deactivate Profile',
+    })
+    confirmingDeactivation.value = false
+
+    if (
+      !confirmed
+      || route.name !== 'mentor-center'
+      || sessionVersion !== authSession.value.version
+      || profile.value?.id !== currentProfile.id
+      || !profile.value.is_active
+    ) return
+  }
+
+  profileStatus.mutate(activate, {
+    onSuccess: () => {
+      if (sessionVersion === authSession.value.version) {
+        toast.success(activate ? 'Mentor profile reactivated.' : 'Mentor profile deactivated.')
+      }
+    },
+    onError: (error) => {
+      if (sessionVersion === authSession.value.version) {
+        toast.error(getMentorApiError(error, 'change the mentor profile status'))
+      }
+    },
+  })
 }
 
 function emptySlot(): MentorAvailabilitySlot {
@@ -898,7 +948,7 @@ function profileErrorMessage(): string {
             class="mentor-profile-status"
             :class="{ 'mentor-profile-status--inactive': !profile.is_active }"
           >
-            {{ profile.is_active ? 'Active' : 'Inactive' }}
+            Mentor status: {{ profile.is_active ? 'Active' : 'Inactive' }}
           </span>
         </div>
 
@@ -926,15 +976,26 @@ function profileErrorMessage(): string {
         </p>
       </div>
 
-      <BaseButton
-        class="mentor-profile-edit"
-        variant="outline"
-        :disabled="profileQuery.isPending.value || hasProfileQueryError"
-        @click="openMentorProfileManagement"
-      >
-        <Pencil :size="15" aria-hidden="true" />
-        {{ profile ? 'Edit Profile' : 'Create Profile' }}
-      </BaseButton>
+      <div class="mentor-profile-actions">
+        <BaseButton
+          variant="outline"
+          :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatusBusy"
+          @click="openMentorProfileManagement"
+        >
+          <Pencil :size="15" aria-hidden="true" />
+          {{ profile ? 'Manage Profile' : 'Create Profile' }}
+        </BaseButton>
+        <BaseButton
+          v-if="profile"
+          :variant="profile.is_active ? 'danger' : 'green'"
+          :disabled="hasProfileQueryError || profileStatusBusy"
+          :aria-busy="profileStatus.isPending.value"
+          @click="changeMentorProfileStatus"
+        >
+          <Power :size="15" aria-hidden="true" />
+          {{ profileStatusLabel }}
+        </BaseButton>
+      </div>
     </BaseCard>
 
     <nav class="mentor-section-tabs" aria-label="Mentor Center sections">
@@ -1866,6 +1927,7 @@ function profileErrorMessage(): string {
 
         .mentor-profile-overview {
           display: flex;
+          flex-wrap: wrap;
           align-items: flex-start;
           gap: 14px;
           min-width: 0;
@@ -1883,7 +1945,7 @@ function profileErrorMessage(): string {
         }
 
         .mentor-profile-overview-copy {
-          flex: 1 1 auto;
+          flex: 1 1 14rem;
           min-width: 0;
         }
 
@@ -1954,8 +2016,13 @@ function profileErrorMessage(): string {
           color: var(--danger);
         }
 
-        .mentor-profile-edit {
-          flex: none;
+        .mentor-profile-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          flex: 0 0 auto;
+          gap: 8px;
+          max-width: 100%;
           margin-left: auto;
         }
 
@@ -2715,15 +2782,13 @@ function profileErrorMessage(): string {
         }
 
         @media (max-width: 760px) {
-          .mentor-profile-overview {
-            flex-wrap: wrap;
-          }
-
           .mentor-profile-overview-copy {
             flex-basis: calc(100% - 58px);
           }
 
-          .mentor-profile-edit {
+          .mentor-profile-actions {
+            justify-content: flex-start;
+            flex: 1 1 auto;
             margin-left: 56px;
           }
 

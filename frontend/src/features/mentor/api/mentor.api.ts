@@ -16,8 +16,8 @@ interface CollectionResponse<T> {
   data: T[]
 }
 
-export async function fetchMentorProfile(): Promise<MentorProfile> {
-  const response = await http.get<ResourceResponse<MentorProfile>>('/mentor/profile')
+export async function fetchMentorProfile(signal?: AbortSignal): Promise<MentorProfile> {
+  const response = await http.get<ResourceResponse<MentorProfile>>('/mentor/profile', { signal })
   return response.data.data
 }
 

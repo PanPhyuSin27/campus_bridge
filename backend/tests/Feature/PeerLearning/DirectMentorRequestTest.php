@@ -218,7 +218,7 @@ class DirectMentorRequestTest extends TestCase
         $this->assertSame('direct', $internal->source);
     }
 
-    public function test_direct_requests_are_excluded_from_another_students_feed(): void
+    public function test_direct_requests_are_excluded_from_another_mentors_feed(): void
     {
         [, $profile] = $this->mentor();
         $post = $this->publishedPost($profile);
@@ -231,7 +231,7 @@ class DirectMentorRequestTest extends TestCase
         $publicLearner = $this->student();
         $this->createFeedRequest($publicLearner, 'Public need');
 
-        $viewer = $this->student();
+        [$viewer] = $this->mentor();
         $feed = $this->actingAs($viewer, 'sanctum')
             ->getJson(self::FEED_ENDPOINT)
             ->assertOk();
@@ -244,6 +244,67 @@ class DirectMentorRequestTest extends TestCase
         $this->assertNotContains($internalId, $ids);
         $this->assertCount(1, $ids);
         $this->assertSame('feed', $feed->json('data.0.source'));
+    }
+
+    public function test_learning_needs_feed_requires_authentication(): void
+    {
+        $this->getJson(self::FEED_ENDPOINT)->assertUnauthorized();
+    }
+
+    public function test_learning_needs_feed_and_other_learners_details_are_forbidden_without_a_mentor_profile(): void
+    {
+        $viewer = $this->student();
+        $request = $this->createFeedRequest($this->student(), 'Another learner’s need');
+
+        $this->actingAs($viewer, 'sanctum')->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->getJson('/api/v1/peer-learning/requests/'.$request->id)->assertForbidden();
+    }
+
+    public function test_mentor_registration_and_activation_control_feed_access_without_a_sharing_post(): void
+    {
+        $viewer = $this->student();
+        $request = $this->createFeedRequest($this->student(), 'Calculus practice');
+
+        $this->actingAs($viewer, 'sanctum');
+        $this->postJson('/api/v1/mentor/profile', ['introduction' => 'Happy to help.'])
+            ->assertCreated()->assertJsonPath('data.is_active', true);
+        $this->assertDatabaseCount('mentor_posts', 0);
+        $this->getJson(self::FEED_ENDPOINT)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $request->id);
+        $this->getJson('/api/v1/peer-learning/requests/'.$request->id)->assertForbidden();
+
+        $this->postJson('/api/v1/mentor/profile/deactivate')->assertOk()
+            ->assertJsonPath('data.is_active', false);
+        $this->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->postJson('/api/v1/mentor/profile/reactivate')->assertOk();
+        $this->getJson(self::FEED_ENDPOINT)->assertOk();
+    }
+
+    public function test_a_suspended_student_with_an_active_mentor_profile_cannot_access_the_feed(): void
+    {
+        [$viewer] = $this->mentor();
+        $viewer->update(['status' => 'suspended']);
+
+        $this->actingAs($viewer, 'sanctum')->getJson(self::FEED_ENDPOINT)
+            ->assertForbidden()->assertJsonPath('message', 'Your account is not active.');
+    }
+
+    public function test_a_student_without_a_mentor_profile_can_manage_their_own_learning_need(): void
+    {
+        $this->actingAs($this->student(), 'sanctum');
+        $endpoint = '/api/v1/peer-learning/requests';
+        $id = $this->postJson($endpoint, [
+            'subject_offering_id' => $this->subjectOfferingId,
+            'title' => 'My study plan',
+            'description' => 'I would like help studying.',
+        ])->assertCreated()->json('data.id');
+
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->getJson($endpoint.'/'.$id)->assertOk()->assertJsonPath('data.id', $id);
+        $this->patchJson($endpoint.'/'.$id, ['title' => 'My updated study plan'])
+            ->assertOk()->assertJsonPath('data.title', 'My updated study plan');
+        $this->deleteJson($endpoint.'/'.$id)->assertOk();
+        $this->assertDatabaseMissing('peer_learning_requests', ['id' => $id]);
     }
 
     public function test_private_direct_request_detail_is_not_accessible_to_unrelated_users(): void
@@ -764,7 +825,7 @@ class DirectMentorRequestTest extends TestCase
         $this->send($requester, $post)->assertCreated();
 
         $directRequestId = PeerLearningRequest::query()->value('id');
-        $viewer = $this->student();
+        [$viewer] = $this->mentor();
 
         $feed = $this->actingAs($viewer, 'sanctum')
             ->getJson(self::FEED_ENDPOINT)

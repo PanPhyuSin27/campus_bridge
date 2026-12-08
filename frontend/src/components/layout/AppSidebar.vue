@@ -1,6 +1,7 @@
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
 import type { Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
@@ -34,7 +35,10 @@ import {
 } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
+import { authSession } from '@/modules/auth/authToken'
+import { useMentorProfile } from '@/features/mentor/queries/useMentor'
 import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
+import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 
 // ==========================================
 // PROPS
@@ -305,9 +309,36 @@ const adminGroup: NavigationGroup = {
 // COMPUTED NAVIGATION
 // ==========================================
 
-const navigationGroups = computed(() =>
-  props.variant === 'admin' ? [adminGroup] : studentGroups,
+const profile = useMentorProfile(() => props.variant === 'student')
+const queryClient = useQueryClient()
+const canViewLearningNeedsFeed = computed(() =>
+  authSession.value.authenticated && profile.isSuccess.value && profile.data.value?.is_active === true,
 )
+
+watch(
+  [
+    () => authSession.value.version,
+    () => profile.isError.value || profile.data.value?.is_active === false,
+  ],
+  ([version, denied], [previousVersion]) => {
+    if (version !== previousVersion) {
+      queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(previousVersion) })
+    }
+    if (denied) {
+      queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(version) })
+    }
+  },
+)
+
+const navigationGroups = computed(() => {
+  if (props.variant === 'admin') return [adminGroup]
+  if (canViewLearningNeedsFeed.value) return studentGroups
+
+  return studentGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.routeName !== 'learning-needs-feed'),
+  }))
+})
 const dashboardRouteName = computed(() =>
   props.variant === 'admin' ? 'admin-dashboard' : 'home',
 )

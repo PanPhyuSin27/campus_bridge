@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
+import axios from 'axios'
 import { ChevronLeft, ChevronRight, Handshake, Inbox, Search, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { authSession } from '@/modules/auth/authToken'
+import { mentorProfileQueryOptions, useMentorProfile } from '@/features/mentor/queries/useMentor'
 import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
+import { peerLearningQueryKeys } from '../queries/peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
@@ -20,6 +26,18 @@ const topicType = ref<'custom' | 'official' | ''>('')
 const currentPage = ref(1)
 const selectedRequest = ref<LearningNeedFeedItem | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
+const router = useRouter()
+const queryClient = useQueryClient()
+const sessionVersion = authSession.value.version
+const profile = useMentorProfile()
+const accessDenied = ref(false)
+const canViewFeed = computed(() =>
+  !accessDenied.value
+  && authSession.value.authenticated
+  && authSession.value.version === sessionVersion
+  && profile.isSuccess.value
+  && profile.data.value?.is_active === true,
+)
 let searchDebounce: ReturnType<typeof setTimeout> | undefined
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const selectedSubjectOffering = computed(() => {
@@ -78,7 +96,34 @@ const {
   isPending,
   isError,
   error,
-} = useLearningNeedsFeed(filters)
+} = useLearningNeedsFeed(filters, canViewFeed)
+
+function leaveFeed(): void {
+  if (accessDenied.value) return
+
+  accessDenied.value = true
+  selectedRequest.value = null
+  queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+  void router.replace({ name: 'peer-learning-requests' })
+}
+
+watch(() => authSession.value.version, leaveFeed, { flush: 'sync' })
+watch(
+  () => profile.isError.value || profile.data.value?.is_active === false,
+  (denied) => {
+    if (denied) leaveFeed()
+  },
+  { immediate: true, flush: 'sync' },
+)
+watch(error, (feedError) => {
+  if (axios.isAxiosError(feedError) && feedError.response?.status === 403) {
+    leaveFeed()
+    void queryClient.resetQueries({
+      queryKey: mentorProfileQueryOptions(sessionVersion).queryKey,
+      exact: true,
+    })
+  }
+})
 
 const errorMessage = computed(() =>
   getPeerLearningApiErrorMessage(error.value, 'load the learning needs feed'),
@@ -142,32 +187,30 @@ function formatDate(value: string | null): string {
 </script>
 
 <template>
-  <section class="learning-feed" aria-labelledby="feed-title">
+  <section v-if="canViewFeed" class="learning-feed" aria-labelledby="feed-title">
     <PageHero
       title="Learning Needs Feed"
       title-id="feed-title"
-      description="Browse learning needs of learners who are looking to study the topics and help each other."
+      description="Discover learners who need support and find opportunities to share your knowledge and skills."
       :icon="Search"
     />
 
-    <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
+    <BaseCard as="section" padded class="feed-panel" aria-label="Learning needs list">
       <div class="feed-toolbar">
-        <div>
-            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
-        </div>
+        <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search learning requests</span>
+          <span class="sr-only">Search learning needs</span>
           <input
             v-model="search"
             type="search"
             maxlength="100"
-            placeholder="Search topics or requests..."
+            placeholder="Search learning needs"
           />
         </label>
-        <div class="feed-filters" aria-label="Filter learning requests">
+        <div class="feed-filters" aria-label="Filter learning needs">
           <div class="filter-field">
-            <select id="feed-topic-type" v-model="topicType">
+            <select id="feed-topic-type" v-model="topicType" aria-label="Topic type">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
               <option value="custom">Custom topics</option>
@@ -177,6 +220,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-academic-year"
               v-model="academicYearId"
+              aria-label="Academic year"
               :disabled="topicType === 'custom' || !academicYearOptions.length"
             >
               <option :value="null">All years</option>
@@ -189,6 +233,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-year-level"
               v-model="yearLevelId"
+              aria-label="Year level"
               :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
             >
               <option :value="null">All levels</option>
@@ -206,8 +251,8 @@ function formatDate(value: string | null): string {
 
       <BaseEmptyState
         v-if="isPending"
-        title="Loading learning requests..."
-        description="Requests from other learners will appear here shortly."
+        title="Loading learning needs..."
+        description="Learning needs from other learners will appear here shortly."
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
@@ -219,7 +264,7 @@ function formatDate(value: string | null): string {
 
       <BaseEmptyState
         v-else-if="feedPage?.data.length === 0"
-        :title="search.trim() ? 'No matching requests' : 'No open learning requests yet'"
+        :title="search.trim() ? 'No matching learning needs' : 'No open learning needs yet'"
         :description="search.trim()
           ? 'Try another topic or search phrase.'
           : 'Check back later to see what other learners want to study.'"
@@ -380,43 +425,29 @@ function formatDate(value: string | null): string {
 
 .feed-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-}
-
-.feed-toolbar > div:first-child {
-  margin-right: auto;
-}
-
-.feed-toolbar h2 {
-  margin: 0;
-  font-size: 19px;
+  gap: 10px 14px;
 }
 
 .heading-count {
   display: inline-flex;
-  min-width: 22px;
+  flex: none;
   height: 22px;
   align-items: center;
   justify-content: center;
-  margin-left: 6px;
   padding: 0 6px;
   border-radius: 999px;
   background: #f3edff;
   color: #6541bb;
   font-size: 12px;
-  vertical-align: 2px;
-}
-
-.feed-toolbar p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 13px;
+  white-space: nowrap;
 }
 
 .search-field {
   display: flex;
-  width: min(250px, 100%);
+  flex: 1 1 14rem;
+  min-width: min(14rem, 100%);
   min-height: 36px;
   align-items: center;
   gap: 9px;
@@ -440,28 +471,26 @@ function formatDate(value: string | null): string {
   font: inherit;
 }
 
+.search-field svg {
+  flex: none;
+}
+
 .feed-filters {
   display: flex;
   flex-wrap: wrap;
-  flex: none;
-  justify-content: flex-end;
+  flex: 1 1 25rem;
+  min-width: 0;
+  align-items: center;
   gap: 8px;
 }
 
 .filter-field {
-  display: grid;
-  min-width: 125px;
-  gap: 4px;
-}
-
-.filter-field label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.02em;
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
 }
 
 .filter-field select {
+  width: 100%;
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid #dcd8ef;
@@ -679,21 +708,9 @@ function formatDate(value: string | null): string {
 }
 
 @media (max-width: 600px) {
-  .feed-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .feed-toolbar > div:first-child {
-    margin-right: 0;
-  }
-
-  .search-field {
-    width: 100%;
-  }
-
+  .search-field,
   .feed-filters {
-    width: 100%;
+    flex-basis: 100%;
   }
 
   .pagination {

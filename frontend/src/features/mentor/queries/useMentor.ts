@@ -1,5 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import { authSession } from '@/modules/auth/authToken'
+import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import {
   createMentorPost,
   createMentorProfile,
@@ -16,17 +18,41 @@ import {
 import type {
   MentorPostFilters,
   MentorPostPayload,
+  MentorProfile,
   MentorProfilePayload,
 } from '../interfaces/mentor.interface'
 import { mentorQueryKeys } from './mentorQueryKeys'
 import { invalidateMentorPostLifecycleSurfaces } from '../utils/mentorPostLifecycle'
 
-export function useMentorProfile() {
-  return useQuery({
-    queryKey: mentorQueryKeys.profile(),
-    queryFn: fetchMentorProfile,
+export function mentorProfileQueryOptions(sessionVersion: number) {
+  return queryOptions({
+    queryKey: [...mentorQueryKeys.profile(), sessionVersion] as const,
+    queryFn: ({ signal }) => fetchMentorProfile(signal),
+    refetchOnWindowFocus: 'always',
     retry: false,
   })
+}
+
+export function useMentorProfile(enabled: MaybeRefOrGetter<boolean> = true) {
+  return useQuery(computed(() => ({
+    ...mentorProfileQueryOptions(authSession.value.version),
+    enabled: authSession.value.authenticated && toValue(enabled),
+  })))
+}
+
+async function updateMentorProfileCache(
+  queryClient: QueryClient,
+  profile: MentorProfile,
+  sessionVersion: number,
+) {
+  const { queryKey } = mentorProfileQueryOptions(sessionVersion)
+  await queryClient.cancelQueries({ queryKey, exact: true })
+  if (sessionVersion !== authSession.value.version) return
+
+  queryClient.setQueryData(queryKey, profile)
+  if (!profile.is_active) {
+    queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+  }
 }
 
 export function useMentorPosts(
@@ -70,9 +96,9 @@ export function useSaveMentorProfile() {
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: MentorProfilePayload }) =>
       id ? updateMentorProfile(payload) : createMentorProfile(payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.profile() })
-    },
+    onMutate: () => authSession.value.version,
+    onSuccess: (profile, _, sessionVersion) =>
+      updateMentorProfileCache(queryClient, profile, sessionVersion),
   })
 }
 
@@ -81,8 +107,9 @@ export function useMentorProfileStatus() {
   return useMutation({
     mutationFn: (active: boolean) =>
       active ? reactivateMentorProfile() : deactivateMentorProfile(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.profile() })
+    onMutate: () => authSession.value.version,
+    onSuccess: async (profile, _, sessionVersion) => {
+      await updateMentorProfileCache(queryClient, profile, sessionVersion)
       await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
     },
   })

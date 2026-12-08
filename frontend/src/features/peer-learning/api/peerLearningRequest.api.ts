@@ -14,10 +14,11 @@ import type {
 
 export async function fetchLearningNeedsFeed(
   filters: LearningNeedsFeedFilters = {},
+  signal?: AbortSignal,
 ): Promise<LaravelPaginatedResponse<LearningNeedFeedItem>> {
   const response = await http.get<
     LaravelPaginatedResponse<LearningNeedFeedItem>
-  >('/peer-learning/feed', { params: filters })
+  >('/peer-learning/feed', { params: filters, signal })
 
   return response.data
 }

@@ -6,10 +6,21 @@ import AppLayout from '../layouts/AppLayout.vue'
 import AdminLayout from '../layouts/AdminLayout.vue'
 
 import { authApi } from '../modules/auth/api/authApi'
-import { getToken, clearToken } from '../modules/auth/authToken'
+import { authSession, getToken, clearToken } from '../modules/auth/authToken'
+import { useToast } from '../composables/useToast'
+import { mentorProfileQueryOptions } from '../features/mentor/queries/useMentor'
+import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
+import { queryClient } from '../services/queryClient'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.path !== from.path && (to.name === 'peer-learning-requests' || to.name === 'learning-needs-feed')) {
+      return { top: 0 }
+    }
+    return false
+  },
 
   routes: [
     // PUBLIC ROUTES
@@ -77,7 +88,7 @@ const router = createRouter({
           component: () =>
             import('../features/peer-learning/pages/PeerLearningRequestsPage.vue'),
           meta: {
-            title: 'My Learning Requests',
+            title: 'My Learning Needs',
           },
         },
         {
@@ -105,6 +116,7 @@ const router = createRouter({
             import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
           meta: {
             title: 'Learning Needs Feed',
+            requiresActiveMentorProfile: true,
           },
         },
         {
@@ -440,9 +452,11 @@ router.beforeEach(async (to) => {
         }
   }
 
+  const sessionVersion = authSession.value.version
   try {
     // Validate token with Laravel
     const user = await authApi.me()
+    if (sessionVersion !== authSession.value.version) return false
 
     // Validate account status and role
     const validRole = user.role === 'admin' || user.role === 'student'
@@ -483,8 +497,23 @@ router.beforeEach(async (to) => {
       }
     }
 
+    if (to.meta.requiresActiveMentorProfile) {
+      const eligible = await queryClient.fetchQuery({
+        ...mentorProfileQueryOptions(sessionVersion),
+        staleTime: 0,
+      }).then((profile) => profile.is_active === true, () => false)
+
+      if (sessionVersion !== authSession.value.version) return false
+      if (!eligible) {
+        queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+        useToast().warning('Learning Needs Feed is only available to active mentors.')
+        return { name: 'peer-learning-requests', replace: true }
+      }
+    }
+
     return true
   } catch (error: unknown) {
+    if (sessionVersion !== authSession.value.version) return false
     if (
       axios.isAxiosError(error) &&
       [401, 403].includes(error.response?.status ?? 0)

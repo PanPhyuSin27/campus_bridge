@@ -161,19 +161,26 @@ const activeSubjectOffering = computed(() => {
   ) ?? null
 })
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
+const dialogTitle = computed(() => {
+  if (dialogMode.value === 'edit') return 'Edit Learning Need'
+  if (dialogMode.value === 'details') {
+    return activeRequest.value?.source === 'direct' ? 'Learning Request Details' : 'Learning Need Details'
+  }
+  return 'Create Learning Need'
+})
 const requestsErrorMessage = computed(() =>
-  getPeerLearningApiErrorMessage(requestsError.value, 'load your learning requests'),
+  getPeerLearningApiErrorMessage(requestsError.value, 'load your learning needs'),
 )
 const dialogErrorMessage = computed(() => {
   const error = dialogMode.value === 'edit' ? updateError.value : createError.value
   const action = dialogMode.value === 'edit'
-    ? 'update the learning request'
-    : 'create the learning request'
+    ? 'update the learning need'
+    : 'create the learning need'
 
   return error ? getPeerLearningApiErrorMessage(error, action) : ''
 })
 const deleteErrorMessage = computed(() =>
-  getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
+  getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning need'),
 )
 
 onMounted(() => {
@@ -194,19 +201,19 @@ watch(academicYearId, () => {
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
-  toast.success('Learning request created successfully.')
+  toast.success('Learning need created.')
   closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
-  toast.success('Learning request updated successfully.')
+  toast.success('Learning need updated.')
   closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
-  if (success) toast.success('Learning request deleted successfully.')
+  if (success) toast.success('Learning need deleted.')
 })
 
 function resetMutations(): void {
@@ -278,9 +285,9 @@ async function handleDelete(request: PeerLearningRequest): Promise<void> {
   if (!canDelete(request)) return
 
   const shouldDelete = await requestConfirmation({
-    title: 'Delete learning request?',
+    title: 'Delete Learning Need?',
     message: `Delete "${request.title}"? This cannot be undone.`,
-    confirmLabel: 'Delete request',
+    confirmLabel: 'Delete Learning Need',
   })
   if (!shouldDelete) return
 
@@ -299,9 +306,9 @@ function formatDate(value: string | null): string {
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
     <PageHero
-      title="Learning Needs"
+      title="My Learning Needs"
       title-id="peer-learning-title"
-      description="Ask for help with a topic and connect with mentor who can support your goals."
+      description="Post what you want to study and find mentors who can help."
       :icon="Handshake"
     />
 
@@ -309,25 +316,21 @@ function formatDate(value: string | null): string {
       {{ deleteErrorMessage }}
     </p>
 
-    <BaseCard as="section" padded class="panel" aria-labelledby="requests-heading">
+    <BaseCard as="section" padded class="panel" aria-label="Your learning needs">
       <div class="requests-toolbar">
-        <div class="panel-heading">
-
-        </div>
         <div class="request-filters" aria-label="Filter my learning needs">
           <div class="filter-field">
-          
-            <select id="my-topic-type" v-model="topicType">
+            <select id="my-topic-type" v-model="topicType" aria-label="Topic type">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
               <option value="custom">Custom topics</option>
             </select>
           </div>
           <div class="filter-field">
-            
             <select
               id="my-academic-year"
               v-model="academicYearId"
+              aria-label="Academic year"
               :disabled="topicType === 'custom' || !academicYearOptions.length"
             >
               <option :value="null">All years</option>
@@ -337,10 +340,10 @@ function formatDate(value: string | null): string {
             </select>
           </div>
           <div class="filter-field">
-          
             <select
               id="my-year-level"
               v-model="yearLevelId"
+              aria-label="Year level"
               :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
             >
               <option :value="null">All levels</option>
@@ -356,32 +359,32 @@ function formatDate(value: string | null): string {
         </div>
         <BaseButton class="create-button" @click="openCreateDialog">
           <Plus :size="17" aria-hidden="true" />
-          Create Learning Request
+          Create Learning Need
         </BaseButton>
       </div>
 
       <BaseEmptyState
         v-if="isRequestsPending"
-        title="Loading requests..."
-        description="Your learning requests will appear here shortly."
+        title="Loading learning needs..."
+        description="Your learning needs will appear here shortly."
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
 
       <div v-else-if="isRequestsError" class="error-state" role="alert">
-        <strong>Requests could not be loaded.</strong>
+        <strong>Learning needs could not be loaded.</strong>
         <p>{{ requestsErrorMessage }}</p>
       </div>
 
       <BaseEmptyState
         v-else-if="requestPage?.data.length === 0"
-        title="No learning requests yet"
-        description="Create a request to tell other learners what you want to study."
+        title="No learning needs yet"
+        description="Create a learning need to share what you want to study."
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
           <BaseButton size="sm" @click="openCreateDialog">
-            Create a request
+            Create Learning Need
           </BaseButton>
         </template>
       </BaseEmptyState>
@@ -447,7 +450,7 @@ function formatDate(value: string | null): string {
                 v-if="canRecommend(request)"
                 variant="outline"
                 size="sm"
-                title="View recommended mentors for this request"
+                title="View recommended mentors for this learning need"
                 @click="viewRecommendations(request)"
               >
                 <Sparkles :size="15" aria-hidden="true" />
@@ -458,10 +461,10 @@ function formatDate(value: string | null): string {
                 size="sm"
                 :disabled="!canEdit(request)"
                 :title="canEdit(request)
-                  ? 'Edit this request'
+                  ? 'Edit Learning Need'
                   : request.source === 'direct'
                     ? 'Direct mentor requests cannot be edited here.'
-                    : 'Matched requests cannot be edited.'"
+                    : 'Matched learning needs cannot be edited.'"
                 :aria-label="`Edit ${request.title}`"
                 @click="openEdit(request)"
               >
@@ -473,10 +476,10 @@ function formatDate(value: string | null): string {
                 size="sm"
                 :disabled="isDeleting || !canDelete(request)"
                 :title="canDelete(request)
-                  ? 'Delete this request'
+                  ? 'Delete Learning Need'
                   : request.source === 'direct'
                     ? 'Direct mentor requests cannot be deleted here.'
-                    : 'Matched requests or requests with matches cannot be deleted.'"
+                    : 'Learning needs with matches cannot be deleted.'"
                 :aria-label="`Delete ${request.title}`"
                 @click="handleDelete(request)"
               >
@@ -501,11 +504,7 @@ function formatDate(value: string | null): string {
           <div>
             <p class="dialog-eyebrow">PEER LEARNING · LEARNER</p>
             <h2 id="request-dialog-title">
-              {{ dialogMode === 'details'
-                ? 'Learning Request Details'
-                : dialogMode === 'edit'
-                  ? 'Edit Learning Request'
-                  : 'Request Peer Learning' }}
+              {{ dialogTitle }}
             </h2>
           </div>
           <BaseButton
@@ -525,7 +524,7 @@ function formatDate(value: string | null): string {
           <section
             v-if="dialogMode === 'details' && activeRequest"
             class="request-detail-view"
-            aria-label="Learning request details"
+            aria-labelledby="request-dialog-title"
           >
             <div class="detail-topic-status">
               <span class="topic-chip">
@@ -614,14 +613,14 @@ function formatDate(value: string | null): string {
               <BaseButton
                 :disabled="!canEdit(activeRequest)"
                 :title="canEdit(activeRequest)
-                  ? 'Edit this request'
+                  ? 'Edit Learning Need'
                   : activeRequest.source === 'direct'
                     ? 'Direct mentor requests cannot be edited here.'
-                    : 'Matched requests cannot be edited.'"
+                    : 'Matched learning needs cannot be edited.'"
                 @click="openEdit(activeRequest)"
               >
                 <Pencil :size="15" aria-hidden="true" />
-                Edit Request
+                Edit Learning Need
               </BaseButton>
             </div>
           </section>
@@ -651,7 +650,6 @@ function formatDate(value: string | null): string {
   min-width: 0;
 }
 
-.panel-heading,
 .dialog-heading {
   display: flex;
   align-items: center;
@@ -661,81 +659,44 @@ function formatDate(value: string | null): string {
 
 .requests-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   margin-bottom: 17px;
 }
 
-.requests-toolbar .panel-heading {
-  min-width: 0;
-  margin-right: auto;
-  margin-bottom: 0;
-}
-
 .create-button {
   flex: none;
+  margin-left: auto;
 }
 
-.panel-heading h2,
 .dialog-heading h2 {
   margin: 0;
   font-size: 18px;
 }
 
-.heading-count {
-  display: inline-flex;
-  min-width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #f3edff;
-  color: #6541bb;
-  font-size: 12px;
-  vertical-align: 2px;
-}
-
-.panel-heading p,
 .dialog-heading p {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 12px;
 }
 
-.heading-icon {
-  display: grid;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  border-radius: 12px;
-  background: #f3edff;
-  color: var(--purple);
-}
-
 .request-filters {
   display: flex;
   flex-wrap: wrap;
-  flex: none;
+  flex: 1 1 25rem;
+  min-width: 0;
+  align-items: center;
   gap: 8px;
 }
 
 .filter-field {
-  display: grid;
-  min-width: 125px;
-  gap: 4px;
-}
-
-.filter-field label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.02em;
+  flex: 0 1 8rem;
+  min-width: min(8rem, 100%);
 }
 
 .filter-field select {
+  width: 100%;
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid #dcd8ef;
@@ -1079,22 +1040,12 @@ function formatDate(value: string | null): string {
 }
 
 @media (max-width: 760px) {
-  .requests-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .requests-toolbar .panel-heading {
-    width: 100%;
-    margin-right: 0;
-  }
-
   .request-filters {
-    width: 100%;
+    flex-basis: 100%;
   }
 
   .create-button {
-    align-self: flex-start;
+    margin-left: 0;
   }
 
   .dialog-content {
