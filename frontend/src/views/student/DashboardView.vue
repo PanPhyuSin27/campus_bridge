@@ -24,6 +24,7 @@ import {
 import { useMyStudyMaterials } from "../../features/study-materials/queries/useMyStudyMaterials";
 import { useStudyMaterials } from "../../features/study-materials/queries/useStudyMaterials";
 import { usePeerLearningRequests } from "../../features/peer-learning/queries/usePeerLearningRequests";
+import { useUnreadNotificationCount } from "../../features/notifications/queries/useNotifications";
 
 const router = useRouter();
 const { data: myListings } = useMyListings();
@@ -35,6 +36,7 @@ const {
 } = useCampusLocations();
 const { data: myUploads } = useMyStudyMaterials({ per_page: 1 });
 const { data: myLearningRequests } = usePeerLearningRequests({ per_page: 1 });
+const { data: unreadNotificationCount } = useUnreadNotificationCount();
 const {
   data: recentMaterialsPage,
   isPending: isRecentMaterialsPending,
@@ -62,7 +64,7 @@ const statistics = computed(() => [
   },
   {
     icon: Handshake,
-    label: "My learning requests",
+    label: "My learning needs",
     value: myLearningRequests.value?.meta.total ?? "—",
     to: { name: "peer-learning-requests" },
   },
@@ -74,7 +76,8 @@ const statistics = computed(() => [
   {
     icon: Bell,
     label: "Unread alerts",
-    value: "—",
+    value: unreadNotificationCount.value ?? "—",
+    to: { name: "notifications", query: { filter: "unread" } },
   },
 ]);
 

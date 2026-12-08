@@ -295,12 +295,6 @@ function handleEditDialogClose() {
   clearConfirmationState()
 }
 
-function handleDialogClick(event: MouseEvent) {
-  if (event.target === editDialog.value) {
-    closeEditModal()
-  }
-}
-
 // MUTATIONS
 const createStudentWithEnrollmentMutation = useMutation({
   mutationFn: (payload: CreateStudentWithEnrollmentPayload) =>
@@ -723,7 +717,6 @@ const statusOptions = [
       <div
         v-if="showCreateStudentForm"
         class="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4"
-        @click.self="cancelCreateStudent"
       >
         <div
           class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
@@ -763,7 +756,6 @@ const statusOptions = [
       <div
         v-if="showEnrollmentForm && enrollmentStudent"
         class="fixed inset-0 z-110 flex items-center justify-center bg-black/50 p-4"
-        @click.self="cancelEnrollment"
       >
         <div
           class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
@@ -806,7 +798,7 @@ const statusOptions = [
       ref="editDialog"
       class="edit-dialog"
       aria-labelledby="student-edit-title"
-      @click="handleDialogClick"
+      @cancel.prevent
       @close="handleEditDialogClose"
     >
       <div v-if="selectedStudent" class="edit-dialog__card">

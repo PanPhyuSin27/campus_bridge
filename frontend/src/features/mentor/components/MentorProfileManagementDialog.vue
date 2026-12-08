@@ -92,10 +92,6 @@ function toggleStatus(): void {
   })
 }
 
-function closeOnBackdrop(event: MouseEvent): void {
-  if (event.target === dialog.value) close()
-}
-
 defineExpose({ open })
 </script>
 
@@ -104,8 +100,7 @@ defineExpose({ open })
     ref="dialog"
     class="mentor-profile-dialog"
     aria-labelledby="mentor-profile-dialog-title"
-    @click="closeOnBackdrop"
-    @cancel.prevent="close"
+    @cancel.prevent
   >
     <section class="dialog-shell">
       <header class="dialog-heading">

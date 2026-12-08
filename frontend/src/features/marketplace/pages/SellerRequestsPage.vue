@@ -382,7 +382,7 @@ async function deleteListing(listing: MarketplaceListing) {
           <template #primary-action>
             <details class="listing-view-dropdown" @click.stop>
               <summary class="listing-view-trigger">
-                View
+                View 
                 <ChevronDown :size="15" aria-hidden="true" />
               </summary>
 
@@ -391,7 +391,7 @@ async function deleteListing(listing: MarketplaceListing) {
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View
+                  View Details
                 </button>
 
                 <button

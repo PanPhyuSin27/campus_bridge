@@ -116,12 +116,6 @@ function closeChangePasswordDialog(): void {
   passwordDialog.value?.close()
 }
 
-function closePasswordDialogOnBackdrop(event: MouseEvent): void {
-  if (event.target === passwordDialog.value) {
-    closeChangePasswordDialog()
-  }
-}
-
 function getPasswordError(error: unknown): string {
   if (axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(error)) {
     const validationMessage = Object.values(error.response?.data?.errors ?? {})
@@ -219,12 +213,6 @@ async function openProfileEditor(): Promise<void> {
 
 function closeProfileEditor(): void {
   profileDialog.value?.close()
-}
-
-function closeProfileEditorOnBackdrop(event: MouseEvent): void {
-  if (event.target === profileDialog.value) {
-    closeProfileEditor()
-  }
 }
 
 function openAvatarPicker(): void {
@@ -409,8 +397,7 @@ onMounted(() => {
       ref="passwordDialog"
       class="profile-dialog password-dialog"
       aria-labelledby="password-dialog-title"
-      @click="closePasswordDialogOnBackdrop"
-      @cancel.prevent="closeChangePasswordDialog"
+      @cancel.prevent
       @close="resetPasswordDialog"
     >
       <section class="profile-editor">
@@ -515,8 +502,7 @@ onMounted(() => {
       ref="profileDialog"
       class="profile-dialog"
       aria-labelledby="profile-editor-title"
-      @click="closeProfileEditorOnBackdrop"
-      @cancel.prevent="closeProfileEditor"
+      @cancel.prevent
     >
       <section v-if="user" class="profile-editor">
         <header class="editor-heading">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { useToast } from "@/composables/useToast";
 import { authSession } from "@/modules/auth/authToken";
 import {
   currentCampusDate,
@@ -25,6 +26,8 @@ import type {
 const props = defineProps<{
   request: ListingRequest;
 }>();
+
+const toast = useToast();
 
 // Existing reject mutation
 const statusMutation = useUpdateRequestStatus();
@@ -213,7 +216,7 @@ async function releaseCurrentSchedule() {
   releaseMutation.mutate(action, {
     onSuccess: () => {
       if (session !== authSession.value.version) return;
-      window.alert("Schedule released successfully.");
+      toast.success("Schedule released successfully.");
     },
     onError: (error) => {
       if (
@@ -222,7 +225,7 @@ async function releaseCurrentSchedule() {
       )
         return;
 
-      window.alert("Failed to release schedule.");
+      toast.error("Failed to release schedule.");
     },
   });
 }
@@ -411,7 +414,6 @@ const isSold = computed(() => props.request.listing.status === "sold");
     <div
       v-if="showScheduleModal"
       class="modal-overlay"
-      @click.self="closeScheduleModal"
     >
       <div class="schedule-modal">
         <div class="modal-header">

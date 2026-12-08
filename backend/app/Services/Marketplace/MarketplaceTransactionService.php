@@ -613,10 +613,9 @@ final class MarketplaceTransactionService
             ->get();
 
         foreach ($active as $recipient) {
-            
+            $recipientId = (int) $recipient->id;
+            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipientId}";
             $notificationId = Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString();
-
-            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipient}";
             $data = [
                 'transaction_id' => $request->id,
                 'intent' => $request->intent,
@@ -630,27 +629,19 @@ final class MarketplaceTransactionService
                 $data['message'] = $message;
             }
 
-            if (! $request->isMatched()) {
-                $data['listing_id'] = (int) $request->listing_id;
-            }
-            if ($message !== null) {
-                $data['message'] = $message;
-            }
-
             DB::table('notifications')->insert([
                 'id' => $notificationId,
                 'type' => 'marketplace_transaction',
                 'notifiable_type' => (new User)->getMorphClass(),
-
-                'notifiable_id' => $recipient,
+                'notifiable_id' => $recipientId,
                 'data' => json_encode($data, JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);
 
-            DB::afterCommit(function () use ($recipient, $notificationId, $data): void {
+            DB::afterCommit(function () use ($recipientId, $notificationId, $data): void {
                 $notification = new MarketplaceTransactionNotification($notificationId);
 
-                event(new BroadcastNotificationCreated($recipient, $notification, $data));
+                event(new BroadcastNotificationCreated($recipientId, $notification, $data));
             });
         }
     }

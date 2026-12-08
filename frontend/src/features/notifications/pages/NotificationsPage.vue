@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { authSession } from '@/modules/auth/authToken'
 import { Bell, Inbox } from '@lucide/vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -15,7 +15,16 @@ import {
 } from '../mutations/useNotificationActions'
 
 const router = useRouter()
-const selectedFilter = ref<'all' | 'unread'>('all')
+const route = useRoute()
+const selectedFilter = computed<'all' | 'unread'>({
+  get: () => route.query.filter === 'unread' ? 'unread' : 'all',
+  set: (filter) => {
+    const query = { ...route.query }
+    if (filter === 'unread') query.filter = 'unread'
+    else delete query.filter
+    void router.replace({ query })
+  },
+})
 const notificationsQuery = useNotifications(50)
 const unreadCountQuery = useUnreadNotificationCount()
 const markReadMutation = useMarkNotificationAsRead()

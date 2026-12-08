@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, useTemplateRef, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 
 const props = withDefaults(
@@ -27,6 +28,18 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const dialog = useTemplateRef<HTMLDialogElement>("dialog");
+
+watch(
+  () => props.open,
+  async (isOpen) => {
+    if (!isOpen) return;
+    await nextTick();
+    if (dialog.value && !dialog.value.open) dialog.value.showModal();
+  },
+  { immediate: true },
+);
+
 function handleDialogClick(event: MouseEvent): void {
   if (event.target === event.currentTarget) {
     emit("cancel");
@@ -37,10 +50,11 @@ function handleDialogClick(event: MouseEvent): void {
 <template>
   <dialog
     v-if="props.open"
+    ref="dialog"
     class="confirm-dialog"
-    open
     aria-labelledby="confirm-dialog-title"
     @click="handleDialogClick"
+    @cancel.prevent="emit('cancel')"
   >
     <div class="confirm-dialog__card" role="alertdialog" aria-live="assertive">
       <h2 id="confirm-dialog-title">{{ props.title }}</h2>

@@ -37,7 +37,7 @@ function onDialogKeydown(event: KeyboardEvent) {
 
   if (event.key === 'Escape') {
     event.preventDefault()
-    closeModal()
+    return
   }
 
   if (event.key === 'Tab' && dialog.value) {
@@ -97,7 +97,6 @@ function closeModal() {
       <div
         v-if="modelValue"
         class="modal-overlay"
-        @click.self="closeModal"
       >
         <section
           ref="dialog"

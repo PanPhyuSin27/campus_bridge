@@ -549,7 +549,6 @@ function handleConfirmRequest(requestId: number) {
       <div
         v-if="showScheduleModal && selectedScheduleRequest"
         class="schedule-modal-overlay"
-        @click.self="closeScheduleModal"
       >
         <div
           class="schedule-modal"

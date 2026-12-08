@@ -322,12 +322,12 @@ async function releaseSchedule(request: ListingRequest) {
   releaseMutation.mutate(action, {
     onSuccess: () => {
       if (session !== authSession.value.version) return;
-      window.alert("Schedule released successfully.");
+      toast.success("Schedule released successfully.");
       void refetch();
     },
     onError: (error) => {
       if (session !== authSession.value.version || isBrowseReservationConflict(error)) return;
-      window.alert("Failed to release schedule. Please try again.");
+      toast.error("Failed to release schedule. Please try again.");
     },
   });
 }
@@ -652,7 +652,6 @@ async function markAsDone(request: ListingRequest) {
     <div
       v-if="showScheduleModal"
       class="modal-overlay"
-      @click.self="closeScheduleModal"
     >
       <div
         class="schedule-modal"

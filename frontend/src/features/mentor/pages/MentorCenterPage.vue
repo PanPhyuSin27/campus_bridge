@@ -1309,6 +1309,7 @@ function profileErrorMessage(): string {
       ref="postDialog"
       class="mentor-dialog"
       aria-labelledby="mentor-post-dialog-title"
+      @cancel.prevent
     >
       <section class="dialog-shell" aria-labelledby="mentor-post-dialog-title">
         <header class="dialog-heading">
