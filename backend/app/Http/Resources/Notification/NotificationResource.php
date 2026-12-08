@@ -30,7 +30,11 @@ class NotificationResource extends JsonResource
     {
         $data = $this->data;
         $transactionId = (int) $data['transaction_id'];
-        $destinations = $request->attributes->get(MarketplaceNotificationDestination::REQUEST_ATTRIBUTE, []);
+        $destinations = $request->attributes->get(
+            MarketplaceNotificationDestination::REQUEST_ATTRIBUTE,
+            []
+        );
+
         $title = match ($data['event']) {
             'offer_created' => 'New Marketplace offer',
             'request_created' => 'New Marketplace request',

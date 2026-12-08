@@ -58,11 +58,6 @@ onUnmounted(() => {
             <X :size="16" aria-hidden="true" />
           </button>
 
-          <div
-            class="toast__progress"
-            :style="{ animationDuration: `${notification.duration}ms` }"
-            aria-hidden="true"
-          />
         </div>
       </div>
     </div>
@@ -171,27 +166,6 @@ onUnmounted(() => {
 .toast__close:focus-visible {
   background: #f1eef7;
   outline: none;
-}
-
-.toast__progress {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 3px;
-  background: var(--toast-accent);
-  transform-origin: left center;
-  animation: toast-progress linear forwards;
-}
-
-@keyframes toast-progress {
-  from {
-    transform: scaleX(1);
-  }
-
-  to {
-    transform: scaleX(0);
-  }
 }
 
 @media (max-width: 480px) {

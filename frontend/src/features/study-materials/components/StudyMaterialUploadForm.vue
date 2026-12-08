@@ -196,6 +196,7 @@ function submitForm(): void {
           <button
             type="button"
             :class="{ active: materialSource === 'official' }"
+            :aria-pressed="materialSource === 'official'"
             :disabled="props.submitting"
             @click="selectMaterialSource('official')"
           >
@@ -204,6 +205,7 @@ function submitForm(): void {
           <button
             type="button"
             :class="{ active: materialSource === 'custom' }"
+            :aria-pressed="materialSource === 'custom'"
             :disabled="props.submitting"
             @click="selectMaterialSource('custom')"
           >
@@ -414,29 +416,48 @@ function submitForm(): void {
 .source-toggle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 6px;
-  border: 1px solid #e1daf3;
-  border-radius: 12px;
-  background: #faf8ff;
+  gap: 6px;
+  padding: 5px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #e9e5f2;
+  border-radius: 13px;
+  background: #f5f3fa;
 }
 
 .source-toggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
   min-height: 42px;
-  border: 0;
-  border-radius: 9px;
+  padding: 13px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
-  color: #716987;
+  color: #64748b;
   font: inherit;
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.source-toggle button:hover:not(.active):not(:disabled) {
+  background: #ebe7f5;
+  color: var(--purple);
 }
 
 .source-toggle button.active {
+  border-color: #e7defd;
   background: #fff;
-  box-shadow: 0 4px 14px #3d1b7412;
-  color: #6335c5;
+  color: var(--purple);
+  box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
+}
+
+.source-toggle button:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
 }
 
 .official-selection {

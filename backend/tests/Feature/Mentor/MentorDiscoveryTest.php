@@ -59,6 +59,19 @@ class MentorDiscoveryTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_published_post_collection_requires_an_active_student(): void
+    {
+        $endpoint = self::ENDPOINT.'/published-posts';
+        $admin = $this->user(['role' => 'admin']);
+        $inactive = $this->user(['status' => 'inactive']);
+        $student = $this->user();
+
+        $this->getJson($endpoint)->assertUnauthorized();
+        $this->actingAs($admin, 'sanctum')->getJson($endpoint)->assertForbidden();
+        $this->actingAs($inactive, 'sanctum')->getJson($endpoint)->assertForbidden();
+        $this->actingAs($student, 'sanctum')->getJson($endpoint)->assertOk();
+    }
+
     public function test_one_mentor_with_multiple_posts_appears_once_with_aggregated_data(): void
     {
         $learner = $this->user();
@@ -627,6 +640,45 @@ class MentorDiscoveryTest extends TestCase
 
         $this->getJson(self::ENDPOINT.'/posts/999999')
             ->assertNotFound();
+    }
+
+    public function test_published_post_list_keeps_meeting_urls_private_with_search_filters_and_pagination(): void
+    {
+        $learner = $this->user();
+        [$mentor] = $this->mentorWithProfile();
+        $meetingUrl = 'https://meet.google.com/private-session';
+        $first = $this->createPost($mentor, [
+            'title' => 'Algebra practice',
+            'meeting_url' => $meetingUrl,
+        ]);
+        $second = $this->createPost($mentor, ['title' => 'Algebra review']);
+        $this->createPost($mentor, ['title' => 'Statistics practice']);
+        $this->createPost($mentor, [
+            'title' => 'Algebra on campus',
+            'teaching_mode' => 'in_person',
+            'meeting_platform' => null,
+            'meeting_url' => null,
+            'campus_location_id' => $this->campusLocation(),
+        ]);
+
+        $path = self::ENDPOINT.'/published-posts?search=Algebra&teaching_mode=online&per_page=1';
+        $this->actingAs($learner, 'sanctum');
+        $pageOne = $this->getJson($path)->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second->id)
+            ->assertJsonPath('meta.total', 2);
+        $pageTwo = $this->getJson($path.'&page=2')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.0.mentor.user_id', $mentor->id)
+            ->assertJsonPath('meta.current_page', 2);
+
+        $this->assertPrivateKeysAbsent($pageOne->json('data.0'));
+        $this->assertPrivateKeysAbsent($pageTwo->json('data.0'));
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/mentor/posts/'.$first->id)
+            ->assertOk()
+            ->assertJsonPath('data.meeting_url', $meetingUrl);
     }
 
     public function test_filter_options_only_include_eligible_published_content(): void

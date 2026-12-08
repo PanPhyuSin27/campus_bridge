@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ClipboardList, Search } from "@lucide/vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -32,6 +32,7 @@ const router = useRouter();
 
 const statusFilter = ref<ListingRequestStatus | "">("");
 const searchQuery = ref("");
+
 
 const browseRequestId = computed(() => requestLinkId(route.query.request));
 const linkedTransactionId = computed(() => requestLinkId(route.query.transaction));
@@ -356,7 +357,8 @@ function handleConfirmRequest(requestId: number) {
           : 'You have not sent any item requests yet.'
       "
     >
-      <template #icon>
+
+    <template #icon>
         <ClipboardList :size="30" />
       </template>
 

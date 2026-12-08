@@ -2,8 +2,8 @@ const notificationRootKey = ['notifications'] as const
 
 export const notificationQueryKeys = {
   all: notificationRootKey,
-  lists: () => [...notificationRootKey, 'list'] as const,
-  list: (perPage: number) =>
-    [...notificationRootKey, 'list', perPage] as const,
-  unreadCount: () => [...notificationRootKey, 'unread-count'] as const,
+  list: (sessionVersion: number, page: number, perPage: number) =>
+    [...notificationRootKey, 'account', sessionVersion, 'list', page, perPage] as const,
+  unreadCount: (sessionVersion: number) =>
+    [...notificationRootKey, 'account', sessionVersion, 'unread-count'] as const,
 }

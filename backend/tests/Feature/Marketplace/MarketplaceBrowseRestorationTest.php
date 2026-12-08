@@ -7,7 +7,10 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use App\Notifications\GlobalNotification;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -96,6 +99,71 @@ final class MarketplaceBrowseRestorationTest extends TestCase
                 'action_url' => '/marketplace/my-listings/'.$listing->id.'/requests?request='.$retryId,
                 'message' => 'A student has requested your listing.',
             ]);
+    }
+
+    public function test_browse_broadcast_matches_the_notification_persisted_at_commit(): void
+    {
+        Event::fake([BroadcastNotificationCreated::class]);
+        $listing = $this->listing($this->seller);
+
+        DB::transaction(function () use ($listing): void {
+            $this->browse($this->buyer, $listing)->assertOk();
+            Event::assertNotDispatched(BroadcastNotificationCreated::class);
+        });
+
+        $this->browse($this->buyer, $listing)->assertUnprocessable();
+        $this->assertDatabaseCount('notifications', 1);
+        $notification = DB::table('notifications')->sole();
+        $data = json_decode($notification->data, true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame($listing->id, $data['listing_id']);
+        $this->assertSame('A student has requested your listing.', $data['message']);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class);
+        Event::assertDispatched(
+            BroadcastNotificationCreated::class,
+            fn (BroadcastNotificationCreated $event): bool => $event->notification->id === $notification->id
+                && $event->notifiable->is($this->seller)
+                && $event->data === $data
+        );
+    }
+
+    public function test_account_notification_pages_counts_and_read_all_share_the_same_scope(): void
+    {
+        $listing = $this->listing($this->seller);
+        $this->browse($this->buyer, $listing)->assertOk();
+        $transactionNotification = $this->seller->notifications()->sole();
+        $this->seller->notify(new GlobalNotification(
+            'New Listing Save',
+            'A student saved your listing.',
+            ['type' => 'marketplace_listing_saved'],
+        ));
+        $saveNotification = $this->seller->notifications()->where('type', GlobalNotification::class)->sole();
+        $saveNotification->forceFill(['created_at' => now()->addSecond()])->save();
+        $this->otherBuyer->notify(new GlobalNotification('Other inbox', 'Another account only.'));
+
+        Sanctum::actingAs($this->otherBuyer);
+        $this->patchJson('/api/v1/notifications/'.$transactionNotification->id.'/read')->assertNotFound();
+
+        Sanctum::actingAs($this->seller);
+        $this->getJson('/api/v1/notifications?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $saveNotification->id);
+        $this->getJson('/api/v1/notifications?per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('data.0.id', $transactionNotification->id);
+        $this->getJson('/api/v1/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.unread_count', 2);
+        $this->patchJson('/api/v1/notifications/read-all')
+            ->assertOk()
+            ->assertJsonPath('updated_count', 2);
+        $this->getJson('/api/v1/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.unread_count', 0);
+
+        $this->assertSame(1, $this->otherBuyer->unreadNotifications()->count());
     }
 
     public function test_browse_request_history_excludes_matched_transactions(): void

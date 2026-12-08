@@ -84,9 +84,11 @@ async function toggleSave() {
       <span :class="['listing-type-badge', listing.listing_type]">
         {{ listing.listing_type }}
       </span>
-      <button
+      <BaseButton
         v-if="showSave && !readOnly"
         type="button"
+        variant="subtle"
+        size="sm"
         class="save-button"
         :class="{ saved: isSaved }"
         :disabled="isSaving"
@@ -94,12 +96,8 @@ async function toggleSave() {
         :title="isSaved ? 'Unsave listing' : 'Save listing'"
         @click="toggleSave"
       >
-        <Heart
-          :size="18"
-          :fill="isSaved ? 'currentColor' : 'none'"
-          aria-hidden="true"
-        />
-      </button>
+        <Heart :size="18" :fill="isSaved ? 'currentColor' : 'none'" aria-hidden="true" />
+      </BaseButton>
     </div>
 
     <div class="listing-content">
@@ -134,13 +132,8 @@ async function toggleSave() {
         <div class="card-actions">
           <slot name="management-actions" :listing="listing" />
           <slot name="primary-action" :listing="listing">
-            <BaseButton
-              type="button"
-              variant="outline"
-              size="sm"
-              @click="emit('viewDetails', listing)"
-            >
-              View Details
+            <BaseButton type="button" variant="subtle" size="sm" @click="emit('viewDetails', listing)">
+              View
             </BaseButton>
           </slot>
         </div>
@@ -259,11 +252,12 @@ async function toggleSave() {
   right: 8px;
   z-index: 1;
   display: grid;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
   place-items: center;
-  border: 1px solid #e4e1e9;
-  border-radius: 50%;
+  border-radius: 9px;
   background: #fff;
   color: #77717f;
   cursor: pointer;
@@ -273,10 +267,14 @@ async function toggleSave() {
     background 140ms ease;
 }
 
-.save-button:hover,
+.save-button:hover:not(:disabled),
 .save-button.saved {
-  border-color: #e5c7d0;
-  background: #fff9fb;
+  border-color: #c9b8f3;
+  background: #f8f5ff;
+  color: var(--purple);
+}
+
+.save-button.saved:hover:not(:disabled) {
   color: #d33b62;
 }
 
@@ -286,7 +284,7 @@ async function toggleSave() {
 }
 
 .save-button:focus-visible {
-  outline: 2px solid var(--purple);
+  outline: 3px solid #a98af0;
   outline-offset: 2px;
 }
 
@@ -454,7 +452,6 @@ async function toggleSave() {
   border-radius: 7px;
   font-size: 11px;
 }
-
 @media (max-width: 700px) {
   .listing-image-wrapper {
     height: 126px;

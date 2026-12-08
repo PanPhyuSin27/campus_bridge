@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import { useConfirmationDialog } from '../composables/useConfirmationDialog'
+import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { useNotificationRealtime } from '@/services/echo'
 
 const {
   isOpen: confirmationOpen,
@@ -40,22 +43,60 @@ withDefaults(
 
 const sidebarOpen = ref(false)
 const isMobile = ref(false)
+const currentUser = ref<AuthUser | null>(null)
+const startNotifications = useNotificationRealtime()
+const sessionVersion = authSession.value.version
+let mounted = false
 let mobileMediaQuery: MediaQueryList | undefined
 
 const sidebarInert = computed(() => isMobile.value && !sidebarOpen.value)
+
+const navbarRef = ref<{
+  focusMenuButton: () => void
+} | null>(null)
+
+function closeSidebar() {
+  if (!sidebarOpen.value) return
+
+  sidebarOpen.value = false
+
+  void nextTick(() => {
+    navbarRef.value?.focusMenuButton()
+  })
+}
+
+function toggleSidebar() {
+  if (sidebarOpen.value) {
+    closeSidebar()
+  } else {
+    sidebarOpen.value = true
+  }
+}
 
 function updateMobileState(event?: MediaQueryListEvent) {
   isMobile.value = event?.matches ?? mobileMediaQuery?.matches ?? false
   if (!isMobile.value) sidebarOpen.value = false
 }
 
-onMounted(() => {
+onMounted(async () => {
+  mounted = true
   mobileMediaQuery = window.matchMedia(mobileBreakpoint)
   updateMobileState()
   mobileMediaQuery.addEventListener('change', updateMobileState)
+
+  try {
+    const user = await authApi.me()
+    if (!mounted || !isAuthSessionCurrent(sessionVersion)) return
+
+    currentUser.value = user
+    startNotifications(user.id)
+  } catch {
+    // The protected route and polling have their own session handling.
+  }
 })
 
 onBeforeUnmount(() => {
+  mounted = false
   mobileMediaQuery?.removeEventListener('change', updateMobileState)
 })
 </script>
@@ -66,13 +107,15 @@ onBeforeUnmount(() => {
     :open="sidebarOpen"
     :inert="sidebarInert"
     :aria-hidden="sidebarInert"
-    @navigate="sidebarOpen = false"
+    @navigate="closeSidebar"
   />
   <div class="shell">
     <AppNavbar
+      ref="navbarRef"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
-      @toggle-sidebar="sidebarOpen = !sidebarOpen"
+      :current-user="currentUser"
+      @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
       <RouterView />

@@ -238,6 +238,7 @@ function closeCreateModal() {
 
     <BaseModal
       v-model="isCreateModalOpen"
+      eyebrow="CAMPUS MARKETPLACE"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >
@@ -392,14 +393,6 @@ function closeCreateModal() {
 
 :deep(.modal-container) {
   max-width: 820px;
-}
-
-:deep(.modal-header) {
-  background: linear-gradient(100deg, #f2ecff, #e5dbff);
-}
-
-:deep(.modal-heading h2) {
-  color: var(--text);
 }
 
 @media (max-width: 1000px) {

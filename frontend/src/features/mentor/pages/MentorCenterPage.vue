@@ -1366,6 +1366,7 @@ function profileErrorMessage(): string {
               <button
                 type="button"
                 :class="{ active: topicSource === 'subject_offering' }"
+                :aria-pressed="topicSource === 'subject_offering'"
                 :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('subject_offering')"
               >
@@ -1374,6 +1375,7 @@ function profileErrorMessage(): string {
               <button
                 type="button"
                 :class="{ active: topicSource === 'custom_topic' }"
+                :aria-pressed="topicSource === 'custom_topic'"
                 :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('custom_topic')"
               >
@@ -2278,6 +2280,18 @@ function profileErrorMessage(): string {
           box-shadow: 0 7px 20px #2617480a;
         }
 
+        .post-list li:hover {
+          transform: translateY(-2px);
+          border-color: #cfc4e7;
+          box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+        }
+
+        .post-list li.selected {
+          border-color: var(--purple);
+          box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
+        }
+
+
         .post-card-top,
         .post-details {
           display: flex;
@@ -2694,24 +2708,49 @@ function profileErrorMessage(): string {
         .topic-source-toggle {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 8px;
+          gap: 6px;
+          padding: 5px;
+          width: 100%;
           max-width: 520px;
+          box-sizing: border-box;
+          border: 1px solid #e9e5f2;
+          border-radius: 13px;
+          background: #f5f3fa;
         }
 
         .topic-source-toggle button {
-          min-height: 40px;
-          border: 1px solid #ded7ef;
-          border-radius: 9px;
-          background: #fff;
-          color: #716b88;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 0;
+          min-height: 42px;
+          padding: 13px 10px;
+          border: 1px solid transparent;
+          border-radius: 10px;
+          background: transparent;
+          color: #64748b;
           font: inherit;
-          font-weight: 750;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.2s ease;
+        }
+
+        .topic-source-toggle button:hover:not(.active):not(:disabled) {
+          background: #ebe7f5;
+          color: var(--purple);
         }
 
         .topic-source-toggle button.active {
-          border-color: #a88af2;
-          background: #f3edff;
-          color: #6335c5;
+          border-color: #e7defd;
+          background: #fff;
+          color: var(--purple);
+          box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
+        }
+
+        .topic-source-toggle button:focus-visible {
+          outline: 2px solid var(--purple);
+          outline-offset: 2px;
         }
 
         .slot-list {

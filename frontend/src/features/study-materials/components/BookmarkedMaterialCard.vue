@@ -22,7 +22,7 @@ const emit = defineEmits<{
     <template #primary-action>
       <BaseButton
         size="sm"
-        variant="ghost"
+        variant="subtle"
         :aria-label="`Preview ${material.title}`"
         @click="emit('preview', material)"
       >
@@ -37,7 +37,7 @@ const emit = defineEmits<{
       />
       <BaseButton
         size="sm"
-        variant="ghost"
+        variant="subtle"
         title="Download material"
         :aria-label="`Download ${material.title}`"
         @click="emit('download', material)"

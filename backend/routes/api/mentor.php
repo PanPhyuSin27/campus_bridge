@@ -92,6 +92,11 @@ Route::prefix('v1/mentors')
             'filters',
         ]);
 
+        Route::get('/published-posts', [
+            MentorDiscoveryController::class,
+            'publishedPosts',
+        ])->middleware('role:student');
+
         Route::get('/posts/{post}', [
             MentorDiscoveryController::class,
             'post',

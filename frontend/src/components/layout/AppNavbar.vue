@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { GraduationCap, Menu } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { Menu } from '@lucide/vue'
+import { useRoute } from 'vue-router'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
-import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
-import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import type { AuthUser } from '@/modules/auth/api/authApi'
 import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
+import { getNavigationIcon } from './navigationIcons'
 
 withDefaults(
   defineProps<{
     sidebarOpen?: boolean
     pageTitle: string
+    currentUser: AuthUser | null
   }>(),
   {
     sidebarOpen: false,
@@ -21,21 +23,24 @@ defineEmits<{
   'toggle-sidebar': []
 }>()
 
-const currentUser = ref<AuthUser | null>(null)
+const navbarElement = ref<HTMLElement | null>(null)
 
-onMounted(async () => {
-  const version = authSession.value.version
-  try {
-    const user = await authApi.me()
-    if (isAuthSessionCurrent(version)) currentUser.value = user
-  } catch {
-    currentUser.value = null
-  }
+function focusMenuButton() {
+  navbarElement.value
+    ?.querySelector<HTMLButtonElement>('.menu-button')
+    ?.focus()
+}
+
+defineExpose({
+  focusMenuButton,
 })
+
+const route = useRoute()
+const pageIcon = computed(() => getNavigationIcon(route.name))
 </script>
 
 <template>
-  <header class="topbar">
+  <header ref="navbarElement" class="topbar">
     <BaseButton
       class="menu-button"
       variant="ghost"
@@ -50,12 +55,13 @@ onMounted(async () => {
     </BaseButton>
 
     <div class="brand-lockup" aria-label="Current page">
-      <GraduationCap :size="25" aria-hidden="true" />
+      <component :is="pageIcon" :size="25" aria-hidden="true" />
       <span>{{ pageTitle }}</span>
     </div>
 
     <div class="userbar">
-      <NotificationBell :user-id="currentUser?.id" />
+      <NotificationBell />
+
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"

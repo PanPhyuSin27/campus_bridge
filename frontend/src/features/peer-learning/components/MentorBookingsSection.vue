@@ -697,6 +697,17 @@ function onComplete(booking: MentoringBooking) {
   box-shadow: 0 7px 20px #2617480a;
 }
 
+.booking-card:hover {
+  transform: translateY(-2px);
+  border-color: #cfc4e7;
+  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
+}
+
+.booking-card.selected {
+  border-color: var(--purple);
+  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
+}
+
 /* Deep-linked booking: same card, emphasised border. */
 .booking-card--focused {
   border-color: var(--purple);

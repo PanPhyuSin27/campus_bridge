@@ -46,15 +46,19 @@ const isDetailsModalOpen = ref(false);
 const editingListingId = ref<number | null>(null);
 const selectedListing = ref<MarketplaceListing | null>(null);
 
-watch(authSession, () => {
-  isCreateModalOpen.value = false;
-  isEditModalOpen.value = false;
-  isDetailsModalOpen.value = false;
-  editingListingId.value = null;
-  selectedListing.value = null;
-  clearFilters();
-  deleteListingMutation.reset();
-}, { flush: "sync" });
+watch(
+  authSession,
+  () => {
+    isCreateModalOpen.value = false;
+    isEditModalOpen.value = false;
+    isDetailsModalOpen.value = false;
+    editingListingId.value = null;
+    selectedListing.value = null;
+    clearFilters();
+    deleteListingMutation.reset();
+  },
+  { flush: "sync" },
+);
 
 const listings = computed(() =>
   (data.value?.data ?? []).filter((listing) => listing.status !== "closed"),
@@ -74,6 +78,14 @@ const categories = computed(() => {
     name,
   }));
 });
+
+const hasActiveFilters = computed(() =>
+  Boolean(
+    searchQuery.value.trim() ||
+    selectedCategory.value ||
+    selectedType.value,
+  ),
+);
 
 const filteredListings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
@@ -101,12 +113,6 @@ const filteredListings = computed(() => {
     return matchesSearch && matchesCategory && matchesType;
   });
 });
-
-const hasActiveFilters = computed(() =>
-  Boolean(
-    searchQuery.value.trim() || selectedCategory.value || selectedType.value,
-  ),
-);
 
 function clearFilters() {
   searchQuery.value = "";
@@ -171,26 +177,36 @@ function viewRequests(listing: MarketplaceListing) {
   });
 }
 
-function showListingOffersFromMenu(event: MouseEvent, listing: MarketplaceListing) {
+function showListingOffersFromMenu(
+  event: MouseEvent,
+  listing: MarketplaceListing,
+) {
   closeListingViewMenu(event);
   void router.push({
     name: "seller-requests",
     params: { id: listing.id },
-    query: { view: listing.listing_type === "wanted" ? "received-offers" : "sent-offers" },
+    query: {
+      view:
+        listing.listing_type === "wanted"
+          ? "received-offers"
+          : "sent-offers",
+    },
   });
 }
 
 async function deleteListing(listing: MarketplaceListing) {
-  if (["reserved", "sold"].includes(listing.status)) {
+  if (["reserved", "sold", "closed"].includes(listing.status)) {
     return;
   }
 
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Close listing",
     message: `Close "${listing.title}"? Existing request history will be kept.`,
     confirmLabel: "Close listing",
   });
+
   if (!confirmed || session !== authSession.value.version) return;
 
   deleteListingMutation.mutate(listing.id, {
@@ -345,7 +361,11 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
 
         <template #action>
-          <BaseButton type="button" variant="outline" @click="clearFilters">
+          <BaseButton
+            type="button"
+            variant="outline"
+            @click="clearFilters"
+          >
             Clear Filters
           </BaseButton>
         </template>
@@ -371,7 +391,7 @@ async function deleteListing(listing: MarketplaceListing) {
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View Details
+                  View
                 </button>
 
                 <button
@@ -381,6 +401,7 @@ async function deleteListing(listing: MarketplaceListing) {
                 >
                   View Requests
                 </button>
+
                 <button
                   type="button"
                   @click.stop="showListingOffersFromMenu($event, listing)"
@@ -394,24 +415,13 @@ async function deleteListing(listing: MarketplaceListing) {
           <template #management-actions="{ listing: cardListing }">
             <!-- Edit Button -->
             <BaseButton
-              v-if="
-                !['reserved', 'sold', 'closed'].includes(cardListing.status)
-              "
+              v-if="!['reserved', 'sold', 'closed'].includes(cardListing.status)"
               type="button"
-              variant="ghost"
+              variant="subtle"
               size="sm"
               class="icon-only-action"
-              :aria-label="
-                cardListing.status === 'sold'
-                  ? 'Cannot edit sold listing ' + cardListing.title
-                  : 'Edit ' + cardListing.title
-              "
-              :title="
-                cardListing.status === 'sold'
-                  ? 'Sold listings cannot be edited'
-                  : 'Edit ' + cardListing.title
-              "
-              :disabled="cardListing.status === 'sold'"
+              :aria-label="'Edit ' + cardListing.title"
+              :title="'Edit ' + cardListing.title"
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />
@@ -444,6 +454,7 @@ async function deleteListing(listing: MarketplaceListing) {
 
     <BaseModal
       v-model="isCreateModalOpen"
+      eyebrow="CAMPUS MARKETPLACE"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >

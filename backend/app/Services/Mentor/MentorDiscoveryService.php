@@ -20,6 +20,14 @@ class MentorDiscoveryService
         return $this->repository->paginateMentors($filters, $perPage);
     }
 
+    // NEW: Get all published mentor posts
+    public function paginatePublishedPosts(
+        array $filters = [],
+        ?int $perPage = null
+    ): LengthAwarePaginator {
+        return $this->repository->paginatePublishedPosts($filters, $perPage);
+    }
+
     public function getMentor(int $mentorProfileId): MentorProfile
     {
         return $this->repository->findEligibleMentor($mentorProfileId);

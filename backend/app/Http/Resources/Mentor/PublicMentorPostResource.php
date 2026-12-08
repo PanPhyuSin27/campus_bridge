@@ -50,6 +50,18 @@ class PublicMentorPostResource extends JsonResource
             'has_upcoming_availability' => $upcomingSlots !== [],
             'next_available_at' => $this->nextAvailableAt($upcomingSlots),
             'status' => $this->status,
+            'mentor_profile_id' => (int) $this->mentor_profile_id,
+            'subject_offering_id' => $this->subject_offering_id
+                ? (int) $this->subject_offering_id
+                : null,
+            'custom_topic_id' => $this->custom_topic_id
+                ? (int) $this->custom_topic_id
+                : null,
+            'campus_location_id' => $this->campus_location_id
+                ? (int) $this->campus_location_id
+                : null,
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
         ];
     }
 }

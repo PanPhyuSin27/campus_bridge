@@ -164,7 +164,7 @@ defineExpose({ open, close })
           <BaseButton
             type="button"
             size="sm"
-            variant="ghost"
+            variant="subtle"
             title="Download file"
             :aria-label="`Download ${material.original_filename}`"
             :disabled="isDownloading"

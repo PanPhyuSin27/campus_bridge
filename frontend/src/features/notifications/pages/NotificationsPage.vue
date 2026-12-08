@@ -2,27 +2,23 @@
 import { computed, ref, watch } from 'vue'
 import { authSession } from '@/modules/auth/authToken'
 import { Bell, Inbox } from '@lucide/vue'
-import { useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import PageHero from '@/components/layout/PageHero.vue'
-import type { NotificationItem } from '../interfaces/notification.interface'
 import { useNotifications, useUnreadNotificationCount } from '../queries/useNotifications'
 import {
   useMarkAllNotificationsAsRead,
-  useMarkNotificationAsRead,
+  useOpenNotification,
 } from '../mutations/useNotificationActions'
 
-const router = useRouter()
 const selectedFilter = ref<'all' | 'unread'>('all')
 const notificationsQuery = useNotifications(50)
 const unreadCountQuery = useUnreadNotificationCount()
-const markReadMutation = useMarkNotificationAsRead()
+const openNotification = useOpenNotification()
 const markAllReadMutation = useMarkAllNotificationsAsRead()
 watch(authSession, () => {
   selectedFilter.value = 'all'
-  markReadMutation.reset()
   markAllReadMutation.reset()
 }, { flush: 'sync' })
 
@@ -54,34 +50,6 @@ function formatDate(value: string | null): string {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
-}
-
-function notificationActionUrl(notification: NotificationItem): string | undefined {
-  if (
-    notification.data.event === 'peer_learning.mentor_request_received'
-    && notification.data.peer_learning_match_id
-  ) {
-    return `/peer-learning/mentor?section=incoming&request=${notification.data.peer_learning_match_id}`
-  }
-
-  return notification.data.action_url
-}
-
-async function openNotification(notification: NotificationItem): Promise<void> {
-  const session = authSession.value.version
-  if (!notification.read_at) {
-    try {
-      await markReadMutation.mutateAsync(notification.id)
-    } catch {
-      return
-    }
-  }
-
-  if (session !== authSession.value.version) return
-  const actionUrl = notificationActionUrl(notification)
-  if (actionUrl?.startsWith('/') && !actionUrl.startsWith('//')) {
-    await router.push(actionUrl)
-  }
 }
 
 async function markAllAsRead(): Promise<void> {

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { fetchIncomingMentorRequests, respondToMentorRequest } from '../api/mentorRequests.api'
 import { mentoringBookingQueryKeys } from '@/features/peer-learning/queries/mentoringBookingQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
+import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/mentorDiscoveryQueryKeys'
 
 const incomingRequestsKey = ['mentor', 'incoming-requests'] as const
 
@@ -27,7 +28,7 @@ export function useRespondToMentorRequest() {
   return useMutation({
     mutationFn: ({ matchId, decision }: { matchId: number; decision: 'accept' | 'reject' }) =>
       respondToMentorRequest(matchId, decision),
-    onSuccess: async () => {
+    onSuccess: async (_, { decision }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: incomingRequestsKey }),
         queryClient.invalidateQueries({
@@ -38,6 +39,9 @@ export function useRespondToMentorRequest() {
         queryClient.invalidateQueries({ queryKey: mentoringBookingQueryKeys.learner() }),
         queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() }),
         queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
+        decision === 'accept'
+          ? queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all })
+          : undefined,
       ])
     },
   })

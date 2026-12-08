@@ -31,6 +31,21 @@ async function until(check, message) {
 function fixtureApi(profiles, feed) {
   const details = new Map()
 
+  function publishedPost(account, id) {
+    return {
+      id,
+      title: `${account} published post ${id}`,
+      description: 'Published catalogue fixture',
+      topics: [],
+      availability_slots: [],
+      teaching_mode: 'online',
+      max_participants: 3,
+      occupied_participants_count: 1,
+      remaining_capacity: 2,
+      status: 'published',
+    }
+  }
+
   function user(account) {
     return {
       id: accountIds[account],
@@ -44,13 +59,21 @@ function fixtureApi(profiles, feed) {
   return async (request, response, next) => {
     const url = new URL(request.url, 'http://127.0.0.1')
     const path = url.pathname.replace(/^\/api\/v1/, '')
-    if (path === url.pathname) return next()
-
     const account = request.headers.authorization?.replace(/^Bearer /, '')
     function send(status, data) {
       response.writeHead(status, { 'Content-Type': 'application/json' })
       response.end(JSON.stringify(data))
     }
+    if (url.pathname === '/api/broadcasting/auth') {
+      if (feed.deferBroadcastAuth) {
+        feed.deferBroadcastAuth = false
+        feed.releaseBroadcastAuth = () => send(401, { message: 'Retired broadcast token.' })
+        return
+      }
+      return send(feed.broadcastAuthStatus ?? 200, { auth: 'fixture-channel-authorization' })
+    }
+    if (path === url.pathname) return next()
+
     if (path === '/auth/login' && request.method === 'POST') {
       let body = ''
       for await (const chunk of request) body += chunk
@@ -60,8 +83,14 @@ function fixtureApi(profiles, feed) {
       return send(200, { user: user(signingIn), token: signingIn })
     }
     if (!profiles.has(account)) return send(401, { message: 'Unauthenticated.' })
-    if (path === '/auth/me') return send(200, { data: user(account) })
-    if (path === '/auth/logout') return send(200, {})
+    if (path === '/auth/me') {
+      if (feed.expiredAccount === account) return send(401, { message: 'Account token expired.' })
+      return send(200, { data: user(account) })
+    }
+    if (path === '/auth/logout') {
+      feed.logoutAttempts = (feed.logoutAttempts ?? 0) + 1
+      return send(feed.logoutStatus ?? 200, {})
+    }
     if (request.method === 'POST' && (path === ownNeedsPath || path === '/marketplace/listings/90/requests')) {
       let body = ''
       for await (const chunk of request) body += chunk
@@ -107,9 +136,40 @@ function fixtureApi(profiles, feed) {
     }
     if (path === '/notifications/unread-count') {
       feed.unreadRequests.push(account)
+      if (feed.notificationScenario) {
+        return send(200, { data: { unread_count: account === 'mentor' ? 12 : 3 } })
+      }
       return send(200, { data: { unread_count: account === 'second-mentor' ? 2 : 0 } })
     }
+    if (path === '/notifications/fixture-delayed/read' && request.method === 'PATCH') {
+      feed.notificationWrites.push(account)
+      feed.releaseNotificationRead = () => send(200, {})
+      return
+    }
+    if (path === '/notifications/fixture-unread/read' && request.method === 'PATCH') {
+      feed.notificationWrites.push(account)
+      return send(200, {})
+    }
     if (path === '/notifications') {
+      if (feed.notificationScenario) {
+        const page = Number(url.searchParams.get('page'))
+        feed.notificationRequests.push({ account, page })
+        const item = (id, title, action_url, read_at = '2026-12-07T00:00:00Z') => ({
+          id,
+          type: 'fixture',
+          data: { title, action_url },
+          read_at,
+          created_at: '2026-12-07T00:00:00Z',
+        })
+        const data = page === 1 ? [
+          item('fixture-read', `${account} read notification`, '/peer-learning/mentors'),
+          item('fixture-unread', 'Open unread notification', '/peer-learning/mentors', null),
+          item('fixture-delayed', 'Delayed unread notification', '/peer-learning/mentors', null),
+          item('fixture-external', 'External notification', 'https://outside.example/'),
+          item('fixture-text', 'Notification without an action'),
+        ] : [item('fixture-page-2', `${account} page two notification`)]
+        return send(200, { data, meta: { total: 12, current_page: page, last_page: 2 } })
+      }
       return send(200, {
         data: [{
           id: 'old-feed-link',
@@ -118,6 +178,23 @@ function fixtureApi(profiles, feed) {
         }],
         meta: { total: 1, current_page: 1, last_page: 1 },
       })
+    }
+    if (path === '/mentors/published-posts') {
+      const page = Number(url.searchParams.get('page'))
+      const last = feed.lastPublishedPage ?? 2
+      feed.publishedRequests.push({ account, ...Object.fromEntries(url.searchParams) })
+      return send(200, {
+        data: page <= last ? [publishedPost(account, page)] : [],
+        meta: { total: last, current_page: page, last_page: last, per_page: 12 },
+      })
+    }
+    if (path.startsWith('/mentors/posts/')) {
+      return send(200, { data: publishedPost(account, Number(path.split('/').at(-1))) })
+    }
+    if (request.method === 'PATCH' && path === '/mentor/posts/101'
+      || request.method === 'POST' && /^\/mentor\/posts\/101\/(publish|pause|resume|archive)$/.test(path)
+      || request.method === 'POST' && /^\/peer-learning\/matches\/101\/(accept|cancel)$/.test(path)) {
+      return send(200, { data: publishedPost(account, 101) })
     }
     if (path === feedPath) {
       feed.requests.push(account)
@@ -229,7 +306,10 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     ['student', null], ['mentor', true], ['learner', null], ['second-mentor', true],
     ['admin', true], ['suspended', true],
   ])
-  const feed = { requests: [], profileStatusChanges: [], unreadRequests: [], marketplaceRequests: [], writes: [] }
+  const feed = {
+    requests: [], profileStatusChanges: [], unreadRequests: [], marketplaceRequests: [], writes: [],
+    notificationWrites: [], notificationRequests: [], publishedRequests: [],
+  }
   const server = await createServer({
     root,
     configFile: false,
@@ -271,13 +351,43 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
         load(id) {
           if (id !== '\0fixture-mutations') return
           return `
-            import { effectScope } from 'vue'
-            import { onlineManager, useMutation } from '@tanstack/vue-query'
+            import { createApp, effectScope } from 'vue'
+            import { onlineManager, useMutation, VUE_QUERY_CLIENT } from '@tanstack/vue-query'
             import { queryClient } from '@/services/queryClient'
             import { createPeerLearningRequest } from '@/features/peer-learning/api/peerLearningRequest.api'
             import { marketplaceApi } from '@/features/marketplace/api/marketplaceApi'
+            import { useSaveMentorPost, useTransitionMentorPost } from '@/features/mentor/queries/useMentor'
+            import { useRespondToMentorRequest } from '@/features/mentor/queries/useIncomingMentorRequests'
+            import { useCancelLearnerMatch } from '@/features/peer-learning/queries/useMentoringBooking'
 
             export { onlineManager }
+
+            export async function runDiscoveryMutation(action) {
+              const app = createApp({})
+              app.provide(VUE_QUERY_CLIENT, queryClient)
+              const scope = effectScope()
+              const run = scope.run(() => app.runWithContext(() => {
+                if (action === 'edit') {
+                  const { mutateAsync } = useSaveMentorPost()
+                  return () => mutateAsync({ id: 101, payload: { title: 'Updated public post' } })
+                }
+                if (action === 'accept') {
+                  const { mutateAsync } = useRespondToMentorRequest()
+                  return () => mutateAsync({ matchId: 101, decision: action })
+                }
+                if (action === 'cancel') {
+                  const { mutateAsync } = useCancelLearnerMatch()
+                  return () => mutateAsync(101)
+                }
+                const { mutateAsync } = useTransitionMentorPost()
+                return () => mutateAsync({ id: 101, action })
+              }))
+              try {
+                await run()
+              } finally {
+                scope.stop()
+              }
+            }
 
             export function startMutation(area, marker, { prepare, direct, retry } = {}) {
               const scope = effectScope()
@@ -555,9 +665,9 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   await until(() => tab.evaluate(`!!document.querySelector('[aria-label="Notifications, 2 unread"]')`), 'The second account unread count was not displayed')
   const secondMentorUnreadReads = () => feed.unreadRequests.filter((account) => account === 'second-mentor').length
   const readsBeforeEvent = secondMentorUnreadReads()
-  await tab.evaluate(`window.fixtureSockets.findLast(({ channel }) => channel === 'App.Models.User.2').handler({})`)
+  await tab.evaluate(`window.fixtureSockets.findLast(({ channel }) => channel === 'App.Models.User.2').handler({ id: 'retired-event' })`)
   assert.equal(secondMentorUnreadReads(), readsBeforeEvent)
-  await tab.evaluate('window.fixtureSockets.at(-1).handler({})')
+  await tab.evaluate("window.fixtureSockets.at(-1).handler({ id: 'current-event' })")
   await until(() => secondMentorUnreadReads() > readsBeforeEvent, 'A live event did not refresh the current unread count')
 
   await switchAccount('mentor')
@@ -678,4 +788,155 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     window.oldPeerWrite, window.oldMarketplaceWrite, window.offlineWrite,
     window.currentPeerWrite, window.currentMarketplaceWrite, window.retryingWrite,
   ].forEach((handle) => handle.stop())`)
+
+  await t.test('Marketplace inbox pages, navigation, and realtime are scoped to the current account', async () => {
+    const path = '/notifications/marketplace'
+    feed.notificationScenario = true
+    await tab.navigate(origin + path)
+    await until(() => hasText('.unread-count', '12 unread across your account'), 'Server total was missing')
+    await until(() => currentSocket(2), 'Reload did not subscribe for the current user')
+    assert.equal(await tab.evaluate('window.fixtureSockets.length'), 1)
+    assert.equal(await hasText('.mark-all-button', 'Mark all account notifications as read'), true)
+    assert.equal(await hasText('.notification-list', 'Notification without an action'), true)
+
+    feed.logoutStatus = 503
+    const logoutAttempts = feed.logoutAttempts
+    await clickButton('Sign out')
+    await until(() => feed.logoutAttempts > logoutAttempts, 'The logout request did not reach the fixture')
+    assert.equal(await currentSocket(2), true)
+    assert.equal(await tab.evaluate('window.fixtureSockets.length'), 1)
+    assert.equal(await at(path), true)
+    feed.logoutStatus = undefined
+
+    await clickButton('Next', '.pagination')
+    await until(() => hasText('.notification-list', 'mentor page two notification'), 'Page two did not load')
+    assert.ok(feed.notificationRequests.some(({ account, page }) => account === 'mentor' && page === 2))
+    assert.equal(await hasText('.unread-count', '12 unread'), true)
+    await clickButton('Previous', '.pagination')
+    await until(() => hasText('.notification-list', 'mentor read notification'), 'Page one did not reload')
+    const clickNotification = (title) => tab.evaluate(`[...document.querySelectorAll('.notification-item')]
+      .find((row) => row.querySelector('strong').textContent.trim() === ${JSON.stringify(title)}).click()`)
+
+    await clickNotification('External notification')
+    assert.equal(await at(path), true)
+    await clickNotification('mentor read notification')
+    await until(() => at('/peer-learning/mentors'), 'Read notification did not navigate')
+    assert.deepEqual(feed.notificationWrites, [])
+
+    const readsBeforeReopen = feed.notificationRequests.length
+    await navigateInApp(path)
+    await until(() => feed.notificationRequests.length > readsBeforeReopen, 'Reopening the Marketplace inbox did not refresh its list')
+    await until(() => hasText('.notification-list', 'Open unread notification'), 'Unread row was missing')
+    await clickNotification('Open unread notification')
+    await until(() => at('/peer-learning/mentors'), 'Unread notification did not navigate after being marked read')
+    assert.deepEqual(feed.notificationWrites, ['mentor'])
+    await navigateInApp(path)
+    await until(() => hasText('.notification-list', 'Delayed unread notification'), 'Delayed row was missing')
+
+    await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) => {
+      window.notificationInvalidations = 0
+      const invalidate = queryClient.invalidateQueries.bind(queryClient)
+      queryClient.invalidateQueries = (filters, options) => {
+        if (filters.queryKey?.[0] === 'notifications') window.notificationInvalidations++
+        return invalidate(filters, options)
+      }
+      window.previousNotificationSocket = window.fixtureSockets.at(-1)
+      const event = { id: 'transaction-1', type: 'marketplace_transaction', event: 'scheduled' }
+      window.previousNotificationSocket.handler(event)
+      window.previousNotificationSocket.handler(event)
+    })`)
+    assert.equal(await tab.evaluate('window.notificationInvalidations'), 1)
+    assert.equal(await hasToast('A marketplace meeting was scheduled.'), true)
+
+    const authorize = `window.fixtureSockets.at(-1).options.channelAuthorization.customHandler`
+    const authParams = "{ socketId: 'fixture.1', channelName: 'private-' + window.fixtureSockets.at(-1).channel }"
+    feed.broadcastAuthStatus = 403
+    const authError = await tab.evaluate(`new Promise((resolve) =>
+      ${authorize}(${authParams}, (error) => resolve(error?.message)))`)
+    assert.equal(authError, 'Broadcast authorization failed (403)')
+    assert.equal(await currentSocket(2), true)
+    feed.broadcastAuthStatus = undefined
+    feed.deferBroadcastAuth = true
+    await tab.evaluate(`window.retiredAuthCallbacks = 0;
+      void ${authorize}(${authParams}, () => window.retiredAuthCallbacks++)`)
+    await until(() => feed.releaseBroadcastAuth, 'Delayed channel auth did not reach the fixture')
+    await clickNotification('Delayed unread notification')
+    await until(() => feed.releaseNotificationRead, 'Delayed mark-read did not reach the fixture')
+
+    await switchAccount('second-mentor')
+    await until(() => hasText('.notification-list', 'second-mentor read notification'), 'Switched inbox was missing')
+    await until(() => currentSocket(4), 'Switched account was not subscribed')
+    feed.releaseNotificationRead()
+    feed.releaseBroadcastAuth()
+    await tab.evaluate("window.previousNotificationSocket.handler({ id: 'old-event', message: 'Retired toast fixture' })")
+    assert.equal(await tab.evaluate('window.retiredAuthCallbacks'), 0)
+    assert.equal(await tab.evaluate('window.previousNotificationSocket.disconnected'), true)
+    assert.equal(await tab.evaluate('window.notificationInvalidations'), 1)
+    assert.equal(await at(path), true)
+    assert.equal(await hasToast('Retired toast fixture'), false)
+    assert.equal(await hasText('.unread-count', '3 unread'), true)
+    assert.deepEqual(feed.notificationWrites, ['mentor', 'mentor'])
+
+    feed.broadcastAuthStatus = 401
+    const unconfirmedExpiry = await tab.evaluate(`new Promise((resolve) =>
+      ${authorize}(${authParams}, (error) => resolve(error?.message)))`)
+    assert.equal(unconfirmedExpiry, 'Broadcast authorization failed (401)')
+    assert.equal(await at(path), true)
+    feed.expiredAccount = 'second-mentor'
+    await tab.evaluate(`void ${authorize}(${authParams}, () => {})`)
+    await until(() => tab.evaluate('location.pathname === "/login"'), 'Current channel auth 401 did not retire the session')
+    assert.equal(await tab.evaluate('window.fixtureSockets.at(-1).disconnected'), true)
+    feed.broadcastAuthStatus = undefined
+    feed.expiredAccount = undefined
+  })
+
+  await t.test('published browsing preserves filters, capacity, pagination, and discovery invalidation', async () => {
+    const path = '/peer-learning/published-posts'
+    await switchAccount('mentor')
+    await navigateInApp(path)
+    await until(() => hasText('.post-list', 'mentor published post 1'), 'Published page did not load for a student')
+    assert.equal(await hasText('.post-list', '2 of 3 spots open'), true)
+    await clickButton('View Details', '.post-list')
+    await until(() => hasText('dialog[open]', 'Published catalogue fixture'), 'Public detail did not open')
+    await tab.evaluate("document.querySelector('dialog[open]').close()")
+
+    await tab.evaluate(`(() => {
+      const search = document.querySelector('.post-search input')
+      search.value = 'Algebra'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      const mode = document.querySelector('#post-teaching-mode')
+      mode.value = 'online'
+      mode.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await until(() => feed.publishedRequests.some((request) =>
+      request.page === '1' && request.search === 'Algebra' && request.teaching_mode === 'online'),
+    'Search and filter were not sent together')
+    await clickButton('Next', '.pagination')
+    await until(() => hasText('.post-list', 'mentor published post 2'), 'Published page two did not load')
+    assert.ok(feed.publishedRequests.some((request) => request.page === '2' && request.search === 'Algebra'))
+
+    feed.lastPublishedPage = 1
+    await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) =>
+      queryClient.invalidateQueries({ queryKey: ['mentor-discovery'] }))`)
+    await until(() => hasText('.post-list', 'mentor published post 1'), 'A shrinking result set stranded the page')
+
+    for (const action of ['edit', 'publish', 'pause', 'resume', 'archive', 'accept', 'cancel']) {
+      const requestCount = feed.publishedRequests.length
+      const invalidated = await tab.evaluate(`Promise.all([
+        import('/src/services/queryClient.ts'), import('/fixture-mutations.js'),
+      ]).then(async ([{ queryClient }, fixture]) => {
+        const recommendation = ['mentor-discovery', 'recommendations', 99, 6]
+        queryClient.setQueryData(recommendation, [])
+        await fixture.runDiscoveryMutation(${JSON.stringify(action)})
+        return queryClient.getQueryState(recommendation).isInvalidated
+      })`)
+      assert.equal(invalidated, true, `Recommendation cache survived ${action}`)
+      assert.ok(feed.publishedRequests.length > requestCount, `Published list did not refresh after ${action}`)
+    }
+
+    await switchAccount('learner')
+    await until(() => hasText('.post-list', 'learner published post 1'), 'Ordinary learner could not browse after switching')
+    assert.equal(await hasText('.post-list', 'mentor published post 1'), false)
+    assert.equal(await hasFeedLink(), false)
+  })
 })

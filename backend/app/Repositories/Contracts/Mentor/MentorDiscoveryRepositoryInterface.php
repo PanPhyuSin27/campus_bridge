@@ -13,6 +13,12 @@ interface MentorDiscoveryRepositoryInterface
         ?int $perPage = null
     ): LengthAwarePaginator;
 
+    // NEW: Get all published mentor posts with pagination
+    public function paginatePublishedPosts(
+        array $filters = [],
+        ?int $perPage = null
+    ): LengthAwarePaginator;
+
     public function findEligibleMentor(int $mentorProfileId): MentorProfile;
 
     public function findPublishedPost(int $postId): MentorPost;

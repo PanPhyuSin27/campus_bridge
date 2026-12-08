@@ -1,23 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useQueryClient } from '@tanstack/vue-query'
 import { Bell } from '@lucide/vue'
-import { authSession } from '@/modules/auth/authToken'
 import { useUnreadNotificationCount } from '../queries/useNotifications'
-import { notificationQueryKeys } from '../queries/notificationQueryKeys'
-import {
-  connectNotificationSocket,
-  disconnectNotificationSocket,
-} from '../realtime/notificationSocket'
-
-const props = defineProps<{
-  userId?: number | null
-}>()
 
 const route = useRoute()
 const router = useRouter()
-const queryClient = useQueryClient()
 const unreadCountQuery = useUnreadNotificationCount()
 
 const unreadCount = computed(() => unreadCountQuery.data.value ?? 0)
@@ -32,30 +20,6 @@ const accessibleLabel = computed(() =>
     ? `Notifications, ${unreadCount.value} unread`
     : 'Notifications',
 )
-
-watch(
-  () => props.userId,
-  (userId) => {
-    disconnectNotificationSocket()
-
-    if (userId === undefined || userId === null) return
-
-    connectNotificationSocket(userId, () => {
-      void Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: notificationQueryKeys.lists(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: notificationQueryKeys.unreadCount(),
-        }),
-      ])
-    })
-  },
-  { immediate: true },
-)
-
-watch(authSession, disconnectNotificationSocket, { flush: 'sync' })
-onBeforeUnmount(disconnectNotificationSocket)
 
 function openNotifications(): void {
   const routeName = route.path.startsWith('/admin')

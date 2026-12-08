@@ -25,7 +25,7 @@ const actionLabel = computed(() =>
 
 <template>
   <BaseButton
-    :variant="saved ? 'primary' : 'outline'"
+    variant="subtle"
     size="sm"
     class="bookmark-button"
     :class="{ 'bookmark-button--saved': saved }"
@@ -42,25 +42,12 @@ const actionLabel = computed(() =>
 
 <style scoped>
 .bookmark-button {
-  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
-}
-
-.bookmark-button:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 5px 14px #5727ce24;
-}
-
-.bookmark-button:not(.bookmark-button--saved):hover:not(:disabled) {
-  border-color: #8b5cf6;
-  background: #f8f5ff;
-  color: #5420b8;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .bookmark-button--saved {
-  box-shadow: 0 3px 10px #5727ce30;
-}
-
-.bookmark-button--saved:hover:not(:disabled) {
-  box-shadow: 0 7px 18px #5727ce3d;
+  background: #f8f5ff;
+  border-color: #c9b8f3;
+  color: var(--purple);
 }
 </style>

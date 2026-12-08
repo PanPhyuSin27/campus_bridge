@@ -21,7 +21,7 @@ const emit = defineEmits<{
     <template #primary-action>
       <BaseButton
         size="sm"
-        variant="ghost"
+        variant="subtle"
         :aria-label="`Preview ${material.title}`"
         @click="emit('preview', material)"
       >
@@ -31,7 +31,7 @@ const emit = defineEmits<{
     <template #actions>
       <BaseButton
         size="sm"
-        variant="outline"
+        variant="subtle"
         :aria-label="`Edit or replace ${material.title}`"
         title="Edit or replace material"
         @click="emit('edit', material)"

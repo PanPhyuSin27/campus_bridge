@@ -1,4 +1,3 @@
-
 import { createRouter, createWebHistory } from 'vue-router'
 import axios from 'axios'
 import { ref, watch } from 'vue'
@@ -24,17 +23,17 @@ const router = createRouter({
   routes: [
     // PUBLIC ROUTES
     {
-      path: '/login',
-      name: 'login',
-      component: () => import('../views/auth/LoginView.vue'),
+      path: "/login",
+      name: "login",
+      component: () => import("../views/auth/LoginView.vue"),
       meta: {
-        title: 'Login',
+        title: "Login",
       },
     },
     {
-      path: '/forgot-password',
-      name: 'forgot-password',
-      component: () => import('../auth/views/ForgotPasswordView.vue'),
+      path: "/forgot-password",
+      name: "forgot-password",
+      component: () => import("../auth/views/ForgotPasswordView.vue"),
       meta: {
         requiresAuth: false,
       },
@@ -42,7 +41,7 @@ const router = createRouter({
 
     // STUDENT ROUTES
     {
-      path: '/',
+      path: "/",
       component: AppLayout,
       meta: {
         requiresAuth: true,
@@ -50,8 +49,8 @@ const router = createRouter({
 
       children: [
         {
-          path: '',
-          redirect: { name: 'home' },
+          path: "",
+          redirect: { name: "home" },
         },
         {
           path: 'dashboard',
@@ -65,106 +64,122 @@ const router = createRouter({
           path: 'notifications',
           name: 'notifications',
           component: () =>
-            import('../features/notifications/pages/NotificationsPage.vue'),
+            import("../features/notifications/pages/NotificationsPage.vue"),
           meta: {
-            title: 'Notifications',
+            title: "Notifications",
           },
         },
         {
-          path: 'profile',
-          name: 'profile',
+          path: "profile",
+          name: "profile",
           component: () =>
-            import('../features/profile/pages/MyProfilePage.vue'),
+            import("../features/profile/pages/MyProfilePage.vue"),
           meta: {
-            title: 'My Profile',
+            title: "My Profile",
+          },
+        },
+        {
+          path: "notifications/marketplace",
+          name: "marketplace-notifications",
+          component: () =>
+            import("../features/marketplace/pages/MarketplaceNotificationsPage.vue"),
+          meta: {
+            title: "Marketplace Notifications",
           },
         },
 
         // PEER LEARNING ROUTES
         {
-          path: 'peer-learning/requests',
-          name: 'peer-learning-requests',
+          path: "peer-learning/requests",
+          name: "peer-learning-requests",
           component: () =>
-            import('../features/peer-learning/pages/PeerLearningRequestsPage.vue'),
+            import("../features/peer-learning/pages/PeerLearningRequestsPage.vue"),
           meta: {
             title: 'My Learning Needs',
           },
         },
         {
-          path: 'peer-learning/bookings',
-          name: 'peer-learning-bookings',
+          path: "peer-learning/bookings",
+          name: "peer-learning-bookings",
           component: () =>
-            import('../features/peer-learning/pages/MyMentoringBookingsPage.vue'),
+            import("../features/peer-learning/pages/MyMentoringBookingsPage.vue"),
           meta: {
-            title: 'My Mentoring Bookings',
+            title: "My Mentoring Bookings",
           },
         },
         {
-          path: 'peer-learning/matched-mentors',
-          name: 'matched-mentors',
+          path: "peer-learning/matched-mentors",
+          name: "matched-mentors",
           component: () =>
-            import('../features/peer-learning/pages/MatchedMentorsPage.vue'),
+            import("../features/peer-learning/pages/MatchedMentorsPage.vue"),
           meta: {
-            title: 'Matched Mentors',
+            title: "Matched Mentors",
           },
         },
         {
-          path: 'peer-learning/feed',
-          name: 'learning-needs-feed',
+          path: "peer-learning/feed",
+          name: "learning-needs-feed",
           component: () =>
-            import('../features/peer-learning/pages/LearningNeedsFeedPage.vue'),
+            import("../features/peer-learning/pages/LearningNeedsFeedPage.vue"),
           meta: {
             title: 'Learning Needs Feed',
             requiresActiveMentorProfile: true,
           },
         },
         {
-          path: 'peer-learning/mentors',
-          name: 'find-mentors',
+          path: "peer-learning/mentors",
+          name: "find-mentors",
           component: () =>
-            import(
-              '../features/mentor-discovery/pages/FindMentorsPage.vue'
-            ),
+            import("../features/mentor-discovery/pages/FindMentorsPage.vue"),
           meta: {
-            title: 'Find Mentors',
+            title: "Find Mentors",
           },
         },
         {
-          path: 'peer-learning/mentor',
-          name: 'mentor-center',
+          path: "peer-learning/mentor",
+          name: "mentor-center",
           component: () =>
-            import('../features/mentor/pages/MentorCenterPage.vue'),
+            import("../features/mentor/pages/MentorCenterPage.vue"),
           meta: {
-            title: 'Mentor Center',
+            title: "Mentor Center",
           },
         },
 
         // STUDY MATERIAL ROUTES
         {
-          path: 'study-materials',
-          name: 'study-materials',
+          path: "study-materials",
+          name: "study-materials",
           component: () =>
-            import('../features/study-materials/pages/StudyMaterialsPage.vue'),
+            import("../features/study-materials/pages/StudyMaterialsPage.vue"),
           meta: {
-            title: 'Study Materials',
+            title: "Study Materials",
           },
         },
         {
-          path: 'study-materials/my-uploads',
-          name: 'my-uploads',
+          path: "study-materials/my-uploads",
+          name: "my-uploads",
           component: () =>
-            import('../features/study-materials/pages/MyUploadsPage.vue'),
+            import("../features/study-materials/pages/MyUploadsPage.vue"),
           meta: {
-            title: 'My Uploads',
+            title: "My Uploads",
           },
         },
         {
-          path: 'study-materials/bookmarks',
-          name: 'bookmarked-materials',
+          path: "study-materials/bookmarks",
+          name: "bookmarked-materials",
           component: () =>
-            import('../features/study-materials/pages/BookmarkedMaterialsPage.vue'),
+            import("../features/study-materials/pages/BookmarkedMaterialsPage.vue"),
           meta: {
-            title: 'Bookmarked Materials',
+            title: "Bookmarked Materials",
+          },
+        },
+        {
+          path: "peer-learning/published-posts",
+          name: "published-mentor-posts",
+          component: () =>
+            import("../features/mentor-discovery/pages/PublishedMentorPostsPage.vue"),
+          meta: {
+            title: "Published Mentor Posts",
           },
         },
 
@@ -183,79 +198,80 @@ const router = createRouter({
           path: 'marketplace/matched-items',
           name: 'marketplace-matched-items',
           component: () =>
-            import('../features/marketplace/pages/MatchedItemsPage.vue'),
+            import("../features/marketplace/pages/MatchedItemsPage.vue"),
           meta: {
-            title: 'Matched Items',
+            title: "Matched Items",
             requiresAuth: true,
           },
         },
         {
-          path: 'marketplace/:id',
-          name: 'marketplace-detail',
+          path: "marketplace/:id",
+          name: "marketplace-detail",
           component: () =>
-            import('../features/marketplace/pages/MarketplaceDetailPage.vue'),
+            import("../features/marketplace/pages/MarketplaceDetailPage.vue"),
           meta: {
-            title: 'Listing Details',
+            title: "Listing Details",
             requiresAuth: true,
           },
         },
-        // MY LISTINGS PAGE
-{
-  path: 'seller/requests',
-  name: 'seller-requests-list',
-  component: () =>
-    import('../features/marketplace/pages/SellerRequestsPage.vue'),
-  meta: {
-    title: 'My Listings',
-    requiresAuth: true,
-  },
-},
 
-// INCOMING REQUESTS PAGE
-{
-  path: 'marketplace/my-listings/:id/requests',
-  name: 'seller-requests',
-  component: () =>
-    import('../features/marketplace/pages/SellerRequestsView.vue'),
-  meta: {
-    title: 'Seller Requests',
-    requiresAuth: true,
-  },
-},
+        // MY LISTINGS PAGE
         {
-          path: 'my-requests',
-          name: 'my-requests',
+          path: "seller/requests",
+          name: "seller-requests-list",
           component: () =>
-            import('../features/marketplace/pages/MyRequestsPage.vue'),
+            import("../features/marketplace/pages/SellerRequestsPage.vue"),
           meta: {
-            title: 'Item Requests',
+            title: "My Listings",
+            requiresAuth: true,
           },
         },
+
+        // INCOMING REQUESTS PAGE
         {
-          path: 'marketplace/create',
-          name: 'marketplace-create',
+          path: "marketplace/my-listings/:id/requests",
+          name: "seller-requests",
           component: () =>
-            import('../features/marketplace/pages/CreateListingView.vue'),
+            import("../features/marketplace/pages/SellerRequestsView.vue"),
           meta: {
-            title: 'Create Listing',
+            title: "Seller Requests",
             requiresAuth: true,
           },
         },
         {
-          path: 'marketplace/saved',
-          name: 'saved-listings',
+          path: "my-requests",
+          name: "my-requests",
           component: () =>
-            import('../features/marketplace/pages/SavedListingsPage.vue'),
+            import("../features/marketplace/pages/MyRequestsPage.vue"),
           meta: {
-            title: 'Saved Listings',
+            title: "Item Requests",
+          },
+        },
+        {
+          path: "marketplace/create",
+          name: "marketplace-create",
+          component: () =>
+            import("../features/marketplace/pages/CreateListingView.vue"),
+          meta: {
+            title: "Create Listing",
             requiresAuth: true,
           },
         },
         {
-          path: '/marketplace/:id/edit',
-          name: 'marketplace-edit',
+          path: "marketplace/saved",
+          name: "saved-listings",
           component: () =>
-            import('../features/marketplace/pages/EditListingPage.vue'),
+            import("../features/marketplace/pages/SavedListingsPage.vue"),
+          meta: {
+            title: "Saved Listings",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "/marketplace/:id/edit",
+          name: "marketplace-edit",
+          component: () =>
+            import("../features/marketplace/pages/EditListingPage.vue"),
           meta: {
             requiresAuth: true,
           },
@@ -265,7 +281,7 @@ const router = createRouter({
 
     // ADMIN ROUTES
     {
-      path: '/admin',
+      path: "/admin",
       component: AdminLayout,
       meta: {
         requiresAuth: true,
@@ -274,8 +290,8 @@ const router = createRouter({
 
       children: [
         {
-          path: '',
-          redirect: { name: 'admin-dashboard' },
+          path: "",
+          redirect: { name: "admin-dashboard" },
         },
         {
           path: 'profile',
@@ -299,113 +315,113 @@ const router = createRouter({
           path: 'notifications',
           name: 'admin-notifications',
           component: () =>
-            import('../features/notifications/pages/NotificationsPage.vue'),
+            import("../features/notifications/pages/NotificationsPage.vue"),
           meta: {
-            title: 'Notifications',
+            title: "Notifications",
           },
         },
         {
-          path: 'students',
-          name: 'admin-students',
+          path: "students",
+          name: "admin-students",
           component: () =>
-            import('../features/admin/pages/AdminStudentsView.vue'),
+            import("../features/admin/pages/AdminStudentsView.vue"),
           meta: {
-            title: 'Student Management',
+            title: "Student Management",
           },
         },
         {
-          path: 'marketplace-categories',
-          name: 'admin-marketplace-categories',
+          path: "marketplace-categories",
+          name: "admin-marketplace-categories",
           component: () =>
-            import('../features/admin/marketplace-category/pages/MarketplaceCategoriesView.vue'),
+            import("../features/admin/marketplace-category/pages/MarketplaceCategoriesView.vue"),
           meta: {
-            title: 'Marketplace Categories',
+            title: "Marketplace Categories",
           },
         },
         {
-          path: 'academics',
-          name: 'admin-academics',
+          path: "academics",
+          name: "admin-academics",
           component: () =>
-            import('../features/admin/pages/AdminAcademicManagementView.vue'),
+            import("../features/admin/pages/AdminAcademicManagementView.vue"),
           meta: {
-            title: 'Academic Management',
+            title: "Academic Management",
           },
         },
 
         // ADMIN ACADEMIC MODULE ROUTES
         {
-          path: 'academic',
+          path: "academic",
           children: [
             {
-              path: 'academic-years',
-              name: 'admin-academic-years',
+              path: "academic-years",
+              name: "admin-academic-years",
               component: () =>
-                import('../features/academic/pages/AcademicYearsView.vue'),
+                import("../features/academic/pages/AcademicYearsView.vue"),
               meta: {
-                title: 'Academic Years',
+                title: "Academic Years",
               },
             },
             {
-              path: 'year-levels',
-              name: 'admin-year-levels',
+              path: "year-levels",
+              name: "admin-year-levels",
               component: () =>
-                import('../features/academic/pages/YearLevelsView.vue'),
+                import("../features/academic/pages/YearLevelsView.vue"),
               meta: {
-                title: 'Year Levels',
+                title: "Year Levels",
               },
             },
             {
-              path: 'semesters',
-              name: 'admin-semesters',
+              path: "semesters",
+              name: "admin-semesters",
               component: () =>
-                import('../features/academic/pages/SemestersView.vue'),
+                import("../features/academic/pages/SemestersView.vue"),
               meta: {
-                title: 'Semesters',
+                title: "Semesters",
               },
             },
             {
-              path: 'majors',
-              name: 'admin-majors',
+              path: "majors",
+              name: "admin-majors",
               component: () =>
-                import('@/features/academic/pages/MajorsView.vue'),
+                import("@/features/academic/pages/MajorsView.vue"),
               meta: {
-                title: 'Majors',
+                title: "Majors",
               },
             },
             {
-              path: 'subjects',
-              name: 'admin-subjects',
+              path: "subjects",
+              name: "admin-subjects",
               component: () =>
-                import('@/features/academic/pages/SubjectsView.vue'),
+                import("@/features/academic/pages/SubjectsView.vue"),
               meta: {
-                title: 'Subjects',
+                title: "Subjects",
               },
             },
             {
-              path: 'subject-offerings',
-              name: 'admin-subject-offerings',
+              path: "subject-offerings",
+              name: "admin-subject-offerings",
               component: () =>
-                import('../features/academic/pages/SubjectOfferingsView.vue'),
+                import("../features/academic/pages/SubjectOfferingsView.vue"),
               meta: {
-                title: 'Subject Offerings',
+                title: "Subject Offerings",
               },
             },
             {
-              path: 'student-enrollments',
-              name: 'admin-student-enrollments',
+              path: "student-enrollments",
+              name: "admin-student-enrollments",
               component: () =>
-                import('@/features/academic/pages/StudentEnrollmentsView.vue'),
+                import("@/features/academic/pages/StudentEnrollmentsView.vue"),
               meta: {
-                title: 'Student Enrollments',
+                title: "Student Enrollments",
               },
             },
             {
-              path: 'campus-locations',
-              name: 'admin-campus-locations',
+              path: "campus-locations",
+              name: "admin-campus-locations",
               component: () =>
-                import('@/features/admin/campus-location/pages/CampusLocationView.vue'),
+                import("../features/admin/campus-location/pages/CampusLocationView.vue"),
               meta: {
-                title: 'Approved Locations',
+                title: "Approved Locations",
               },
             },
           ],
@@ -415,11 +431,11 @@ const router = createRouter({
 
     // UNKNOWN ROUTES
     {
-      path: '/:pathMatch(.*)*',
-      redirect: '/',
+      path: "/:pathMatch(.*)*",
+      redirect: "/",
     },
   ],
-})
+});
 
 export const protectedSessionVersion = ref<number>()
 
@@ -445,32 +461,32 @@ watch(authSession, (session) => {
 
 // GLOBAL AUTHENTICATION AND AUTHORIZATION GUARD
 router.beforeEach(async (to) => {
-  const isLoginPage = to.name === 'login'
+  const isLoginPage = to.name === "login";
 
   const requiresAuth = to.matched.some(
     (record) => record.meta.requiresAuth === true,
-  )
+  );
 
   const isAdminRoute = to.matched.some(
     (record) => record.meta.requiresAdmin === true,
-  )
+  );
 
   // Allow public routes
   if (!requiresAuth && !isLoginPage) {
-    return true
+    return true;
   }
 
-  const token = getToken()
+  const token = getToken();
 
   // No token
   if (!token) {
     return isLoginPage
       ? true
       : {
-          name: 'login',
+          name: "login",
           query: { redirect: to.fullPath },
           replace: true,
-        }
+        };
   }
 
   const sessionVersion = authSession.value.version
@@ -480,42 +496,42 @@ router.beforeEach(async (to) => {
     if (!isAuthSessionCurrent(sessionVersion)) return false
 
     // Validate account status and role
-    const validRole = user.role === 'admin' || user.role === 'student'
+    const validRole = user.role === "admin" || user.role === "student";
 
-    if (user.status !== 'active' || !validRole) {
-      clearToken()
+    if (user.status !== "active" || !validRole) {
+      clearToken();
 
       return {
-        name: 'login',
+        name: "login",
         replace: true,
-      }
+      };
     }
 
     // Determine dashboard according to role
-    const dashboard = user.role === 'admin' ? '/admin/dashboard' : '/dashboard'
+    const dashboard = user.role === "admin" ? "/admin/dashboard" : "/dashboard";
 
     // Already authenticated users cannot access login
     if (isLoginPage) {
       return {
         path: dashboard,
         replace: true,
-      }
+      };
     }
 
     // Students cannot access admin routes
-    if (isAdminRoute && user.role !== 'admin') {
+    if (isAdminRoute && user.role !== "admin") {
       return {
-        path: '/dashboard',
+        path: "/dashboard",
         replace: true,
-      }
+      };
     }
 
     // Admins use the admin area
-    if (user.role === 'admin' && !isAdminRoute) {
+    if (user.role === "admin" && !isAdminRoute) {
       return {
-        path: '/admin/dashboard',
+        path: "/admin/dashboard",
         replace: true,
-      }
+      };
     }
 
     if (to.meta.requiresActiveMentorProfile) {
@@ -554,18 +570,18 @@ router.beforeEach(async (to) => {
       axios.isAxiosError(error) &&
       [401, 403].includes(error.response?.status ?? 0)
     ) {
-      clearToken()
+      clearToken();
     }
 
     if (isLoginPage) {
-      return true
+      return true;
     }
 
     return {
-      name: 'login',
+      name: "login",
       replace: true,
-    }
+    };
   }
-})
+});
 
-export default router
+export default router;

@@ -3,6 +3,7 @@
 namespace App\Services\Notification;
 
 use App\Models\User;
+use App\Notifications\GlobalNotification;
 use App\Repositories\Contracts\Notification\NotificationRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
@@ -32,5 +33,16 @@ class NotificationService
     public function markAllAsRead(User $user): int
     {
         return $this->repository->markAllAsReadForUser($user);
+    }
+
+    public function sendToUser(
+        User $user,
+        string $title,
+        string $message,
+        array $data = []
+    ): void {
+        $user->notify(
+            new GlobalNotification($title, $message, $data)
+        );
     }
 }

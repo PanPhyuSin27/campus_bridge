@@ -132,8 +132,13 @@ export function useSaveMentorPost() {
       id?: number
       payload: MentorPostPayload | Partial<MentorPostPayload>
     }) => id ? updateMentorPost(id, payload) : createMentorPost(payload as MentorPostPayload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+    onSuccess: async (post) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+        post.status === 'published'
+          ? queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all })
+          : undefined,
+      ])
     },
   })
 }
@@ -151,9 +156,12 @@ export function useTransitionMentorPost() {
     onSuccess: async (_data, variables) => {
       // Pause / resume / archive change discovery, recommendations, inbound
       // requests, accepted learners and the learner-facing match and feed
-      // surfaces, not just the post list. Publishing has no such side effects.
+      // surfaces. Publishing adds the post to discovery and recommendations.
       if (variables.action === 'publish') {
-        await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+          queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all }),
+        ])
         return
       }
 

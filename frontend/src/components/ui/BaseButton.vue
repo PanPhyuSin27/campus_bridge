@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "green";
+type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "green" | "subtle";
 type ButtonSize = "default" | "sm";
 type ButtonType = "button" | "submit" | "reset";
 
@@ -67,6 +67,28 @@ withDefaults(
   border: 1px solid #a68af9;
   background: #fff;
   color: #6427d4;
+}
+
+.base-button--subtle {
+  min-height:34px;
+  padding: 0 11px;
+  border: 1px solid var(--line, #e7e0f5);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--purple, #6c2dea);
+  font-size: 12px;
+  font-weight: 700;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.base-button--subtle:hover:not(:disabled) {
+  border-color: #c9b8f3;
+  background: #f8f5ff;
+}
+
+.base-button--subtle:focus-visible {
+  outline: 3px solid #a98af0;
+  outline-offset: 2px;
 }
 
 .base-button--ghost {

@@ -299,7 +299,7 @@ watch(
         >
           <template #primary-action>
             <BaseButton
-              variant="ghost"
+              variant="subtle"
               size="sm"
               :aria-label="`Preview ${material.title}`"
               @click="openPreview(material)"
@@ -315,7 +315,7 @@ watch(
               @toggle="toggleBookmark(material)"
             />
             <BaseButton
-              variant="ghost"
+              variant="subtle"
               size="sm"
               title="Download material"
               :aria-label="`Download ${material.title}`"
@@ -515,14 +515,15 @@ watch(
 .upload-dialog {
   position: fixed;
   inset: 0;
-  width: min(850px, calc(100vw - 28px));
+  width: min(1120px, calc(100vw - 28px));
   max-width: none;
-  max-height: calc(100dvh - 28px);
+  height: min(860px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 20px;
+  border-radius: 22px;
   background: transparent;
 }
 
@@ -534,21 +535,22 @@ watch(
 .dialog-shell {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  max-height: calc(100dvh - 28px);
+  height: min(860px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
   overflow: hidden;
   border: 1px solid #e7e0f5;
-  border-radius: 20px;
+  border-radius: 22px;
   background: #fff;
   box-shadow: 0 24px 80px #21134230;
 }
 
 .dialog-heading {
   display: flex;
-  min-height: 88px;
+  min-height: 100px;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 18px 24px;
+  padding: 20px 26px;
   background: linear-gradient(105deg, #f3edff, #e6ddff);
 }
 
@@ -566,7 +568,7 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 24px;
+  padding: 18px 26px 20px;
 }
 
 .upload-notice {
@@ -621,16 +623,16 @@ watch(
 
 @media (max-width: 560px) {
   .dialog-heading {
-    min-height: 78px;
-    padding: 14px 16px;
+    min-height: 84px;
+    padding: 16px;
   }
 
   .dialog-heading h2 {
-    font-size: 19px;
+    font-size: 20px;
   }
 
   .dialog-content {
-    padding: 16px;
+    padding: 18px 16px 16px;
   }
 }
 </style>
