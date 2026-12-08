@@ -9,3 +9,4 @@ require __DIR__ . '/api/study-material.php';
 require __DIR__ . '/api/marketplace.php';
 require __DIR__ . '/api/peer-learning.php';
 require __DIR__ . '/api/mentor.php';
+require __DIR__ . '/api/ai.php';
