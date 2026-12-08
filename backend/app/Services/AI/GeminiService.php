@@ -37,6 +37,7 @@ class GeminiService
     /**
      * Chat with Gemini Function Calling.
      */
+
     public function chatWithTools(
         array $messages,
         string $systemPrompt,
@@ -51,7 +52,7 @@ class GeminiService
             ],
         ];
 
-        // Maximum 4 tool execution rounds.
+        // Maximum 5 Gemini requests.
         for ($round = 0; $round < 5; $round++) {
             $response = $this->sendRequest([
                 'systemInstruction' => [
@@ -83,8 +84,7 @@ class GeminiService
                 ->filter(fn($part) => isset($part['functionCall']))
                 ->values();
 
-            // No function call means Gemini has produced
-            // its final text answer.
+            // No function call: return final answer.
             if ($functionCalls->isEmpty()) {
                 return $this->extractText($response);
             }
@@ -95,8 +95,20 @@ class GeminiService
                 );
             }
 
-            // Preserve the complete model response.
-            // This also preserves Gemini thoughtSignature.
+            // Normalize functionCall arguments before sending
+            // the model response back to Gemini.
+            foreach ($modelContent['parts'] as $index => $modelPart) {
+                if (isset($modelPart['functionCall'])) {
+                    $arguments = $modelPart['functionCall']['args'] ?? [];
+
+                    if (is_array($arguments)) {
+                        $modelContent['parts'][$index]['functionCall']['args'] =
+                            (object) $arguments;
+                    }
+                }
+            }
+
+            // Preserve complete model response and thoughtSignature.
             $modelContent['role'] = 'model';
             $contents[] = $modelContent;
 
@@ -108,6 +120,10 @@ class GeminiService
                 $name = $functionCall['name'] ?? '';
                 $arguments = $functionCall['args'] ?? [];
 
+                if ($arguments instanceof \stdClass) {
+                    $arguments = (array) $arguments;
+                }
+
                 if (
                     !is_string($name) ||
                     $name === '' ||
@@ -118,8 +134,7 @@ class GeminiService
                     );
                 }
 
-                // Only the server-side executor can decide
-                // which functions are allowed to run.
+                // Execute only server-allowed tools.
                 $result = $toolExecutor($name, $arguments);
 
                 if (!is_array($result)) {
@@ -149,6 +164,7 @@ class GeminiService
             'Gemini could not complete the request.'
         );
     }
+
 
     /**
      * Convert stored chat messages into Gemini contents.
