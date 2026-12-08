@@ -8,12 +8,9 @@ use Illuminate\Notifications\Notification;
 
 class MentorCancelledConfirmedSession extends Notification
 {
-    public function __construct(private readonly MentoringBooking $booking) {}
+    use BroadcastsDatabaseNotification;
 
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
+    public function __construct(private readonly MentoringBooking $booking) {}
 
     public function toDatabase(object $notifiable): array
     {

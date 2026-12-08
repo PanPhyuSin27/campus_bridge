@@ -2424,7 +2424,7 @@ function profileErrorMessage(): string {
           overflow: hidden;
           color: var(--muted);
           -webkit-box-orient: vertical;
-          -webkit-line-clamp: 3;
+          line-clamp: 3;
           line-height: 1.55;
         }
 

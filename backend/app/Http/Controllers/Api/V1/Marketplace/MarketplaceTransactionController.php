@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class MarketplaceTransactionController extends Controller
 {
@@ -40,14 +41,20 @@ class MarketplaceTransactionController extends Controller
             'intent' => ['sometimes', Rule::in([ListingRequest::BROWSE, ListingRequest::MATCHED_REQUEST, ListingRequest::MATCHED_OFFER])],
             'status' => ['sometimes', Rule::in(['pending', 'accepted', 'rejected', 'cancelled', 'completed'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'source_listing_id' => ['sometimes', 'integer', 'min:1'],
+            'target_listing_id' => ['sometimes', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'between:1,2147483647'],
         ]);
         $userId = $request->user()->id;
         $query = ListingRequest::query()->with(MarketplaceTransactionResource::RELATIONS);
-        if (($data['box'] ?? 'outgoing') === 'incoming') {
+        $box = $data['box'] ?? 'outgoing';
+        if ($box === 'incoming') {
             $query->whereHas('listing', fn (Builder $listing): Builder => $listing->where('user_id', $userId));
         } else {
             $query->where('requester_id', $userId);
+        }
+        if (isset($data['source_listing_id']) || isset($data['target_listing_id'])) {
+            $this->scopeListingOffers($query, (int) $userId, $box, $data);
         }
         foreach (['intent', 'status'] as $field) {
             if (isset($data[$field])) {
@@ -79,6 +86,25 @@ class MarketplaceTransactionController extends Controller
         $this->policy->view($request->user(), $transaction);
 
         return $this->resource($transaction);
+    }
+
+    /** @param Builder<ListingRequest> $query */
+    private function scopeListingOffers(Builder $query, int $userId, string $box, array $data): void
+    {
+        $listingId = $box === 'outgoing' ? ($data['source_listing_id'] ?? null) : ($data['target_listing_id'] ?? null);
+        $wrongListingId = $box === 'outgoing' ? ($data['target_listing_id'] ?? null) : ($data['source_listing_id'] ?? null);
+        if (($data['intent'] ?? null) !== ListingRequest::MATCHED_OFFER || $listingId === null || $wrongListingId !== null) {
+            throw ValidationException::withMessages(['listing' => 'Choose the source listing for sent offers or the target listing for received offers.']);
+        }
+
+        $allowedTypes = $box === 'outgoing' ? ['sale', 'donation'] : ['wanted'];
+        abort_unless(MarketplaceListing::query()
+            ->whereKey($listingId)
+            ->where('user_id', $userId)
+            ->whereIn('listing_type', $allowedTypes)
+            ->exists(), 404);
+
+        $query->where($box === 'outgoing' ? 'source_listing_id' : 'listing_id', $listingId);
     }
 
     public function notifications(Request $request): JsonResponse

@@ -112,7 +112,8 @@ export function useMatchedSubmission(canCreate: () => boolean) {
     attempt.value = submission
     pair.value = submission.pair
     message.value = submission.payload.message ?? ''
-    error.value = 'The earlier submission may have succeeded. Retry with its original details or check Item Requests.'
+    const history = submission.draft.intent === 'matched_offer' ? 'Sent Offers' : 'Item Requests'
+    error.value = `The earlier submission may have succeeded. Retry with its original details or check ${history}.`
   }
 
   function open(context: MarketplaceMatchContext, intent: MatchedIntent) {
@@ -164,12 +165,12 @@ export function useMatchedSubmission(canCreate: () => boolean) {
       discard()
       if (draft.value === current) close()
       toast.success(transaction.status !== 'pending'
-        ? 'Submission found in Item Requests.'
+        ? `Submission found in ${current.intent === 'matched_offer' ? 'Sent Offers' : 'Item Requests'}.`
         : current.intent === 'matched_request' ? 'Matched request sent.' : 'Offer sent. The buyer can now review it.')
       void refresh(ids)
     } catch (cause) {
       if (session !== authSession.value.version) return
-      const outcome = transactionError(cause, true)
+      const outcome = transactionError(cause, true, current.intent === 'matched_offer' ? 'Sent Offers' : 'Item Requests')
       if (!outcome.uncertain) discard()
       if (draft.value === current) {
         error.value = outcome.text

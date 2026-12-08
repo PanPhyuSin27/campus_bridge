@@ -22,13 +22,17 @@ interface ListingRequestRepositoryInterface
     public function getMyRequests(
         int $requesterId,
         ?string $status = null,
-        ?string $search = null
+        ?string $search = null,
+        bool $includeMatched = false,
+        ?int $requestId = null
     ): Collection;
 
     public function getListingRequests(
         int $listingId,
         ?string $status = null,
-        ?string $search = null
+        ?string $search = null,
+        bool $includeMatched = false,
+        ?int $requestId = null
     ): Collection;
 
     public function findById(int $id): ?ListingRequest;

@@ -14,14 +14,14 @@ function retryRead(failures: number, error: unknown) {
   return failures < 1 && (status === undefined || status >= 500)
 }
 
-export function useTransactionHistory(filters: () => TransactionFilters) {
+export function useTransactionHistory(filters: () => TransactionFilters, enabled: () => boolean = () => true) {
   return useInfiniteQuery({
     queryKey: computed(() => [...transactionsKey, authSession.value.version, 'history', filters()] as const),
     queryFn: ({ queryKey: [, , , , params], pageParam, signal }) =>
       marketplaceTransactionsApi.list(params, pageParam, signal),
     initialPageParam: 1,
     getNextPageParam: ({ links, meta }) => links.next ? meta.current_page + 1 : undefined,
-    enabled: computed(() => authSession.value.authenticated),
+    enabled: computed(() => authSession.value.authenticated && enabled()),
     retry: retryRead,
   })
 }
@@ -41,7 +41,7 @@ export function useRefreshMarketplaceTransactions() {
   return (ids: readonly (number | undefined)[]) => {
     const keys: QueryKey[] = [
       marketplaceKeys.matches(), marketplaceKeys.listings(), marketplaceKeys.myListings(),
-      marketplaceKeys.myRequests(), transactionsKey, notificationQueryKeys.all,
+      marketplaceKeys.myRequestsRoot(), transactionsKey, notificationQueryKeys.all,
     ]
     for (const id of new Set(ids)) {
       if (id !== undefined) keys.push(marketplaceKeys.listing(id), marketplaceKeys.listingRequests(id))

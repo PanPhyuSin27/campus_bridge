@@ -4,6 +4,7 @@ namespace App\Repositories\Eloquent\Marketplace;
 
 use App\Models\ListingRequest;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class ListingRequestRepository implements ListingRequestRepositoryInterface
@@ -35,20 +36,15 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
     public function getMyRequests(
         int $requesterId,
         ?string $status = null,
-        ?string $search = null
+        ?string $search = null,
+        bool $includeMatched = false,
+        ?int $requestId = null
     ): Collection {
-        return ListingRequest::query()->browse()
-            ->with([
-                'listing.user',
-                'listing.category',
-                'listing.images',
-                'requester',
-                'campusLocation',
-            ])
+        return $this->requestHistory($includeMatched, $requestId)
             ->where('requester_id', $requesterId)
             ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
-            ->when($search !== null && $search !== '', function ($query) use ($search) {
-                $query->where(function ($query) use ($search) {
+            ->when($search !== null && $search !== '', function ($query) use ($search, $includeMatched) {
+                $query->where(function ($query) use ($search, $includeMatched) {
                     $query->where('id', $search)
                         ->orWhere('message', 'like', "%{$search}%")
                         ->orWhere('seller_message', 'like', "%{$search}%")
@@ -57,6 +53,9 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                             $listingQuery->where('title', 'like', "%{$search}%")
                                 ->orWhere('listing_type', 'like', "%{$search}%");
                         });
+                    if ($includeMatched) {
+                        $query->orWhereHas('sourceListing', fn (Builder $listing) => $listing->where('title', 'like', "%{$search}%"));
+                    }
                 });
             })
             ->latest()
@@ -66,20 +65,15 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
     public function getListingRequests(
         int $listingId,
         ?string $status = null,
-        ?string $search = null
+        ?string $search = null,
+        bool $includeMatched = false,
+        ?int $requestId = null
     ): Collection {
-        return ListingRequest::query()->browse()
-            ->with([
-                'listing.user',
-                'listing.category',
-                'listing.images',
-                'requester',
-                'campusLocation',
-            ])
+        return $this->requestHistory($includeMatched, $requestId)
             ->where('listing_id', $listingId)
             ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
-            ->when($search !== null && $search !== '', function ($query) use ($search) {
-                $query->where(function ($query) use ($search) {
+            ->when($search !== null && $search !== '', function ($query) use ($search, $includeMatched) {
+                $query->where(function ($query) use ($search, $includeMatched) {
                     $query->where('id', $search)
                         ->orWhere('message', 'like', "%{$search}%")
                         ->orWhere('seller_message', 'like', "%{$search}%")
@@ -89,6 +83,9 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                                 ->where('name', 'like', "%{$search}%")
                                 ->orWhere('email', 'like', "%{$search}%");
                         });
+                    if ($includeMatched) {
+                        $query->orWhereHas('sourceListing', fn (Builder $listing) => $listing->where('title', 'like', "%{$search}%"));
+                    }
                 });
             })
             ->latest()
@@ -103,5 +100,30 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                 'requester',
             ])
             ->find($id);
+    }
+
+    /** @return Builder<ListingRequest> */
+    private function requestHistory(bool $includeMatched, ?int $requestId): Builder
+    {
+        $query = ListingRequest::query()->with([
+            'listing.user',
+            'listing.category',
+            'listing.images',
+            'requester',
+            'campusLocation',
+        ]);
+
+        if ($includeMatched) {
+            $query->whereIn('intent', [ListingRequest::BROWSE, ListingRequest::MATCHED_REQUEST])
+                ->with('sourceListing');
+        } else {
+            $query->browse();
+        }
+
+        if ($requestId !== null) {
+            $query->whereKey($requestId);
+        }
+
+        return $query;
     }
 }

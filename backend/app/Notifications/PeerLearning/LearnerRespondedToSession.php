@@ -8,15 +8,12 @@ use Illuminate\Notifications\Notification;
 
 class LearnerRespondedToSession extends Notification
 {
+    use BroadcastsDatabaseNotification;
+
     public function __construct(
         private readonly MentoringBooking $booking,
         private readonly string $response
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toDatabase(object $notifiable): array
     {

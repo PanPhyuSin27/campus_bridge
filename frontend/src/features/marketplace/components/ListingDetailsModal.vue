@@ -7,7 +7,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
 import type { MarketplaceListing } from "../types/marketplace";
-import type { MarketplaceMatchDetails } from "../types/marketplaceMatches";
+import type { MarketplaceMatchDetails, MarketplaceMatchListing } from "../types/marketplaceMatches";
 import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
 import ListingRequestForm from "./ListingRequestForm.vue";
@@ -16,10 +16,13 @@ import { authApi } from "../../../modules/auth/api/authApi";
 import { authSession } from "@/modules/auth/authToken";
 
 import { useMyRequests } from "../composables/useMarketplace";
+import type { ListingRequest } from "../types/marketplace";
 
 const props = defineProps<{
   modelValue: boolean;
-  listing: MarketplaceListing | MarketplaceMatchDetails | null;
+  listing: MarketplaceListing | MarketplaceMatchListing | MarketplaceMatchDetails | null;
+  request?: ListingRequest | null;
+  showActions?: boolean;
   readOnly?: boolean;
   loading?: boolean;
   errorMessage?: string;
@@ -28,6 +31,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
+  confirm: [requestId: number];
+  cancel: [];
   retry: [];
 }>();
 
@@ -47,7 +52,10 @@ const currentImage = computed(
 // Price
 // ============================================
 
-const formattedPrice = computed(() => props.listing ? formatMarketplaceListingPrice(props.listing) : "");
+const formattedPrice = computed(() => {
+  const listing = props.listing;
+  return listing ? formatMarketplaceListingPrice(listing) : "";
+});
 
 // ============================================
 // Date
@@ -75,10 +83,7 @@ const formattedDate = computed(() => {
 // Current User
 // ============================================
 
-const {
-  data: currentUser,
-  isLoading: isUserLoading,
-} = useQuery({
+const { data: currentUser, isLoading: isUserLoading } = useQuery({
   queryKey: computed(() => ["auth", "me", authSession.value.version]),
   queryFn: authApi.me,
   enabled: computed(() => !props.readOnly && authSession.value.authenticated),
@@ -153,10 +158,14 @@ watch(
     "
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div v-if="loading" class="request-message" role="status">Loading listing details…</div>
+    <div v-if="loading" class="request-message" role="status">
+      Loading listing details…
+    </div>
     <div v-else-if="errorMessage" class="details-load-error">
       <p class="request-message error-message" role="alert">{{ errorMessage }}</p>
-      <BaseButton v-if="retryable" variant="outline" size="sm" @click="emit('retry')">Retry</BaseButton>
+      <BaseButton v-if="retryable" variant="outline" size="sm" @click="emit('retry')">
+        Retry
+      </BaseButton>
     </div>
     <div v-else class="listing-details">
       <!-- ================================= -->
@@ -165,11 +174,7 @@ watch(
 
       <div class="details-gallery">
         <div class="main-image">
-          <img
-            v-if="currentImage"
-            :src="currentImage"
-            :alt="listing.title"
-          />
+          <img v-if="currentImage" :src="currentImage" :alt="listing.title" />
 
           <div
             v-else
@@ -219,11 +224,8 @@ watch(
       <!-- LISTING INFORMATION -->
       <!-- ================================= -->
 
-      <section
-        class="details-copy"
-        aria-label="Listing information"
-      >
-        <div v-if="!readOnly || listing.listing_type !== 'wanted'" class="price">
+      <section class="details-copy" aria-label="Listing information">
+        <div class="price">
           {{ formattedPrice }}
         </div>
 
@@ -248,8 +250,8 @@ watch(
           </div>
 
           <div>
-            <dt>{{ readOnly ? "Posted by" : "Seller" }}</dt>
-            <dd>{{ listing.user?.name || (readOnly ? "Marketplace member" : "Unknown seller") }}</dd>
+            <dt>Seller</dt>
+            <dd>{{ listing.user?.name || "Unknown seller" }}</dd>
           </div>
 
           <div v-if="formattedDate">
@@ -258,95 +260,80 @@ watch(
           </div>
         </dl>
       </section>
-
-      <!-- ================================= -->
       <!-- ACTIONS -->
-      <!-- ================================= -->
-
       <footer v-if="!readOnly" class="details-actions">
         <div class="request-actions">
-          <!-- Checking User -->
-
-          <div
-            v-if="isUserLoading"
-            class="request-message"
-          >
-            Checking user information...
-          </div>
-
-          <!-- Listing Owner -->
-
-          <div
-            v-else-if="isOwner"
-            class="request-message"
-          >
-            You are the owner of this listing.
-          </div>
-
-          <!-- Wanted Listing -->
-
-          <div
-            v-else-if="isWantedListing"
-            class="request-message wanted-message"
-          >
-            <strong>Wanted Post</strong>
-
-            <p>
-              Students cannot send requests to wanted listings.
-            </p>
-          </div>
-
-          <!-- Already Requested -->
-
-          <div
-            v-else-if="isAlreadyRequested"
-            class="request-message already-requested"
-          >
-            <strong>You already have an active request for this item.</strong>
-          </div>
-
-          <!-- Checking Request History -->
-
-          <div
-            v-else-if="isRequestsLoading"
-            class="request-message"
-          >
-            Checking your requests...
-          </div>
-
-          <!-- Request History Error -->
-
-          <div
-            v-else-if="isRequestsError"
-            class="request-message error-message"
-          >
-            Unable to check your previous requests.
-            Please try again.
-          </div>
-
-          <!-- Send Request -->
-
-          <div
-            v-else-if="listing.status === 'pending'"
-            class="request-form-wrapper"
-          >
-            <h3>Interested in this item?</h3>
-
+          <!-- Review Listing: Show Confirm and Cancel -->
+          <div v-if="showActions && request" class="review-actions">
             <p class="request-description">
-              Send a request to contact the seller.
+              Please review the updated listing before confirming.
             </p>
 
-            <ListingRequestForm :listing-id="listing.id" />
+            <div class="review-action-buttons">
+              <BaseButton
+                variant="primary"
+                @click="emit('confirm', request.id)"
+              >
+                Confirm
+              </BaseButton>
+
+              <BaseButton variant="outline" @click="emit('cancel')">
+                Cancel
+              </BaseButton>
+            </div>
           </div>
 
-          <!-- Listing Unavailable -->
+          <!-- Normal Listing Details: Send Request -->
+          <template v-else>
+            <div v-if="isUserLoading" class="request-message">
+              Checking user information...
+            </div>
 
-          <div
-            v-else
-            class="request-message"
-          >
-            This listing is not currently accepting requests.
-          </div>
+            <div v-else-if="isOwner" class="request-message">
+              You are the owner of this listing.
+            </div>
+
+            <div
+              v-else-if="isWantedListing"
+              class="request-message wanted-message"
+            >
+              <strong>Wanted Post</strong>
+              <p>Students cannot send requests to wanted listings.</p>
+            </div>
+
+            <div
+              v-else-if="isAlreadyRequested"
+              class="request-message already-requested"
+            >
+              <strong>You already have an active request for this item.</strong>
+            </div>
+
+            <div v-else-if="isRequestsLoading" class="request-message">
+              Checking your requests...
+            </div>
+
+            <div
+              v-else-if="isRequestsError"
+              class="request-message error-message"
+            >
+              Unable to check your previous requests. Please try again.
+            </div>
+
+            <div
+              v-else-if="listing.status === 'pending'"
+              class="request-form-wrapper"
+            >
+              <h3>Interested in this item?</h3>
+              <p class="request-description">
+                Send a request to contact the seller.
+              </p>
+              <ListingRequestForm :listing-id="listing.id" />
+            </div>
+
+            <div v-else class="request-message">
+              This listing is not currently accepting requests.
+            </div>
+          </template>
         </div>
       </footer>
     </div>
@@ -354,15 +341,9 @@ watch(
 </template>
 
 <style scoped>
-.details-load-error {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-}
-
 .listing-details {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(240px, .9fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(240px, 0.9fr);
   gap: 22px;
   align-items: start;
 }

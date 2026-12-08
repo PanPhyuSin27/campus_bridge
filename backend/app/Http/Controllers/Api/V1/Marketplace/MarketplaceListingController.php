@@ -92,6 +92,9 @@ class MarketplaceListingController extends Controller
         $filters['user_id'] = $request->user()->id;
 
         $listings = $this->listingService->getAll($filters);
+        $listings->getCollection()
+            ->where('listing_type', 'wanted')
+            ->loadExists(['listingRequests as has_legacy_requests' => fn ($requests) => $requests->browse()]);
 
         return MarketplaceListingResource::collection($listings);
     }
@@ -107,11 +110,6 @@ class MarketplaceListingController extends Controller
 
         abort_if(! $listing, 404, 'Listing not found.');
 
-        Gate::authorize('update', $listing);
-
-        abort_if(! $listing, 404, 'Listing not found.');
-
-        // Check listing ownership through policy.
         Gate::authorize('update', $listing);
 
         $data = $request->validated();

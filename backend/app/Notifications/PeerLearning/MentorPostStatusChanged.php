@@ -7,15 +7,12 @@ use Illuminate\Notifications\Notification;
 
 class MentorPostStatusChanged extends Notification
 {
+    use BroadcastsDatabaseNotification;
+
     public function __construct(
         private readonly PeerLearningMatch $match,
         private readonly string $status
     ) {}
-
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toDatabase(object $notifiable): array
     {

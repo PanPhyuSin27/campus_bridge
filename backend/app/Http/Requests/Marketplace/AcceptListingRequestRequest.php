@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Marketplace;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AcceptListingRequestRequest extends FormRequest
 {
@@ -25,6 +26,8 @@ class AcceptListingRequestRequest extends FormRequest
             'campus_location_id' => [
                 'required',
                 'integer',
+                Rule::exists('campus_locations', 'id')
+                    ->where('is_active', true),
             ],
 
             'seller_message' => [
@@ -36,6 +39,7 @@ class AcceptListingRequestRequest extends FormRequest
             'meeting_at' => [
                 'required',
                 'date',
+                'after:now',
             ],
         ];
     }
@@ -49,7 +53,11 @@ class AcceptListingRequestRequest extends FormRequest
 
             'campus_location_id.required' => 'Please select a campus location.',
 
+            'campus_location_id.exists' => 'The selected campus location is unavailable.',
+
             'meeting_at.required' => 'Meeting date and time are required.',
+
+            'meeting_at.after' => 'Meeting date and time must be in the future.',
         ];
     }
 }
