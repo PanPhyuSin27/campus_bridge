@@ -15,7 +15,7 @@ class PublicMentorPostResource extends JsonResource
         $slots = $this->availabilitySlotsForPost($this->resource);
         $upcomingSlots = array_values(array_filter(
             $slots,
-            fn(array $slot): bool => $slot['is_upcoming']
+            fn (array $slot): bool => $slot['is_upcoming']
         ));
         $mentor = $this->relationLoaded('mentorProfile') && $this->mentorProfile
             ? $this->mentorIdentityPayload($this->mentorProfile)
@@ -31,7 +31,7 @@ class PublicMentorPostResource extends JsonResource
             'meeting_platform' => $this->meeting_platform,
             'campus_location' => $this->whenLoaded(
                 'campusLocation',
-                fn() => $this->campusLocation
+                fn () => $this->campusLocation
                     ? [
                         'id' => (int) $this->campusLocation->id,
                         'name' => $this->campusLocation->name,
@@ -57,7 +57,6 @@ class PublicMentorPostResource extends JsonResource
             'custom_topic_id' => $this->custom_topic_id
                 ? (int) $this->custom_topic_id
                 : null,
-            'meeting_url' => $this->meeting_url,
             'campus_location_id' => $this->campus_location_id
                 ? (int) $this->campus_location_id
                 : null,
