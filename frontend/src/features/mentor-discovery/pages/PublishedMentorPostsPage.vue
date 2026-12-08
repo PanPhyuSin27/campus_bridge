@@ -1,6 +1,5 @@
-
 <script setup lang="ts">
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +8,9 @@ import {
   UsersRound,
   Video,
   Clock,
+  Search,
+  SlidersHorizontal,
+  X,
 } from "@lucide/vue";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -18,15 +20,135 @@ import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 
 import PublicMentorPostDetails from "../components/PublicMentorPostDetails.vue";
 
-import { usePublishedMentorPosts } from "../queries/useMentorDiscovery";
+import {
+  usePublishedMentorPosts,
+  useMentorFilterOptions,
+} from "../queries/useMentorDiscovery";
+
+import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
+
 import { getMentorDiscoveryApiError } from "../utils/apiErrorMessage";
 
 const currentPage = ref(1);
 const perPage = 12;
 
+// Search and filters
+const searchInput = ref("");
+const teachingModeFilter = ref("");
+const topicTypeFilter = ref("");
+const academicYearFilter = ref("");
+const yearLevelFilter = ref("");
+
 const selectedPostId = ref<number | null>(null);
 const postRecommendationRequestId = ref<number | null>(null);
 const postDialog = ref<HTMLDialogElement | null>(null);
+
+// Filter options
+const { data: filterOptions } = useMentorFilterOptions();
+
+const academicYearOptions = computed(() => {
+  const offerings = filterOptions.value?.subject_offerings ?? [];
+  const uniqueYears = new Map<number, string>();
+
+  offerings.forEach((offering) => {
+    if (
+      offering.academic_year_id &&
+      offering.academic_year
+    ) {
+      uniqueYears.set(
+        offering.academic_year_id,
+        offering.academic_year,
+      );
+    }
+  });
+
+  return Array.from(uniqueYears, ([id, name]) => ({
+    id,
+    name,
+  }));
+});
+
+const yearLevelOptions = computed(() => {
+  const offerings = filterOptions.value?.subject_offerings ?? [];
+  const selectedAcademicYearId = Number(academicYearFilter.value);
+
+  const uniqueYearLevels = new Map<number, string>();
+
+  offerings
+    .filter(
+      (offering) =>
+        offering.academic_year_id === selectedAcademicYearId,
+    )
+    .forEach((offering) => {
+      if (offering.year_level_id && offering.year_level) {
+        uniqueYearLevels.set(
+          offering.year_level_id,
+          offering.year_level,
+        );
+      }
+    });
+
+  return Array.from(uniqueYearLevels, ([id, name]) => ({
+    id,
+    name,
+  }));
+});
+
+const postFilters = computed<PublishedMentorPostsParams>(() => ({
+  search: searchInput.value.trim() || undefined,
+  teaching_mode:
+    (teachingModeFilter.value || undefined) as
+      | PublishedMentorPostsParams["teaching_mode"],
+  topic_type:
+    (topicTypeFilter.value || undefined) as
+      | PublishedMentorPostsParams["topic_type"],
+  academic_year_id: academicYearFilter.value
+    ? Number(academicYearFilter.value)
+    : undefined,
+  year_level_id: yearLevelFilter.value
+    ? Number(yearLevelFilter.value)
+    : undefined,
+}));
+
+const hasActiveFilters = computed(
+  () =>
+    !!searchInput.value.trim() ||
+    !!teachingModeFilter.value ||
+    !!topicTypeFilter.value ||
+    !!academicYearFilter.value ||
+    !!yearLevelFilter.value,
+);
+
+// Reset pagination when filters change
+watch(
+  postFilters,
+  () => {
+    currentPage.value = 1;
+  },
+  { deep: true },
+);
+
+// Reset dependent filters when academic year changes
+watch(academicYearFilter, () => {
+  yearLevelFilter.value = "";
+});
+
+// Custom topics do not use academic subject offerings
+watch(topicTypeFilter, (newValue) => {
+  if (newValue === "custom") {
+    academicYearFilter.value = "";
+    yearLevelFilter.value = "";
+  }
+});
+
+function clearFilters(): void {
+  searchInput.value = "";
+  teachingModeFilter.value = "";
+  topicTypeFilter.value = "";
+  academicYearFilter.value = "";
+  yearLevelFilter.value = "";
+  currentPage.value = 1;
+}
 
 const {
   data: postPage,
@@ -34,7 +156,7 @@ const {
   isError,
   error,
   refetch,
-} = usePublishedMentorPosts(currentPage, perPage);
+} = usePublishedMentorPosts(currentPage, perPage, postFilters);
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, "load published mentor posts"),
@@ -106,6 +228,97 @@ function closeOnBackdrop(event: MouseEvent): void {
             </h2>
             <p>Learning opportunities available from campus mentors.</p>
           </div>
+        </div>
+      </div>
+
+            <!-- Search and Filters -->
+      <div class="post-filters">
+        <div class="post-search">
+          <Search :size="18" aria-hidden="true" />
+
+          <input
+            v-model="searchInput"
+            type="search"
+            placeholder="Search mentor posts..."
+            aria-label="Search published mentor posts"
+          />
+        </div>
+
+        <div class="post-filter-controls">
+          <div class="post-filter-field">
+            <label for="post-teaching-mode">Teaching Mode</label>
+            <select
+              id="post-teaching-mode"
+              v-model="teachingModeFilter"
+            >
+              <option value="">All Modes</option>
+              <option value="online">Online</option>
+              <option value="in_person">In Person</option>
+              <option value="both">Online & In Person</option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-topic-type">Topic Type</label>
+            <select
+              id="post-topic-type"
+              v-model="topicTypeFilter"
+            >
+              <option value="">All Topics</option>
+              <option value="official">Official</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-academic-year">Academic Year</label>
+            <select
+              id="post-academic-year"
+              v-model="academicYearFilter"
+              :disabled="topicTypeFilter === 'custom'"
+            >
+              <option value="">All Academic Years</option>
+              <option
+                v-for="year in academicYearOptions"
+                :key="year.id"
+                :value="String(year.id)"
+              >
+                {{ year.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-year-level">Year Level</label>
+            <select
+              id="post-year-level"
+              v-model="yearLevelFilter"
+              :disabled="
+                !academicYearFilter ||
+                topicTypeFilter === 'custom'
+              "
+            >
+              <option value="">All Year Levels</option>
+              <option
+                v-for="level in yearLevelOptions"
+                :key="level.id"
+                :value="String(level.id)"
+              >
+                {{ level.name }}
+              </option>
+            </select>
+          </div>
+
+          <BaseButton
+            v-if="hasActiveFilters"
+            variant="outline"
+            size="sm"
+            class="clear-filter-button"
+            @click="clearFilters"
+          >
+            <X :size="15" />
+            Clear Filters
+          </BaseButton>
         </div>
       </div>
 
@@ -192,11 +405,37 @@ function closeOnBackdrop(event: MouseEvent): void {
             <div class="post-card-meta">
               <!-- Teaching Mode -->
               <div class="post-meta-item post-meta-item--mode">
-                <Video
-                  :size="16"
-                  class="post-meta-icon"
-                  aria-hidden="true"
-                />
+                <template v-if="post.teaching_mode === 'online'">
+                  <Video
+                    :size="16"
+                    class="post-meta-icon"
+                    aria-hidden="true"
+                  />
+                </template>
+
+                <template v-else-if="post.teaching_mode === 'in_person'">
+                  <UsersRound
+                    :size="16"
+                    class="post-meta-icon"
+                    aria-hidden="true"
+                  />
+                </template>
+
+                <template v-else-if="post.teaching_mode === 'both'">
+                  <span class="post-meta-mode-icons">
+                    <Video
+                      :size="16"
+                      class="post-meta-icon"
+                      aria-hidden="true"
+                    />
+                    <UsersRound
+                      :size="16"
+                      class="post-meta-icon"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </template>
+
                 <strong>{{ formatTeachingMode(post.teaching_mode) }}</strong>
               </div>
 
@@ -511,6 +750,13 @@ function closeOnBackdrop(event: MouseEvent): void {
   color: #716b88;
 }
 
+.post-meta-mode-icons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
 .post-meta-item {
   display: flex;
   min-width: 0;
@@ -734,4 +980,139 @@ function closeOnBackdrop(event: MouseEvent): void {
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
+
+/* Published post search and filters */
+.post-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.post-search {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  padding: 0 13px;
+  border: 1px solid #e5def2;
+  border-radius: 9px;
+  background: #fff;
+  color: #7545ce;
+}
+
+.post-search:focus-within {
+  border-color: #8f50f8;
+  box-shadow: 0 0 0 3px #8f50f81a;
+}
+
+.post-search input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  box-sizing: border-box;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.post-search input::placeholder {
+  color: #a09aad;
+}
+
+.post-search input:focus {
+  outline: none;
+}
+
+.post-filter-controls {
+  display: flex;
+  flex: 2 1 auto;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.post-filter-field {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 6px;
+}
+
+.post-filter-field label {
+  color: #716b88;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.post-filter-field select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #e5def2;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #37304c;
+  font: inherit;
+  font-size: 12px;
+}
+
+.post-filter-field select:focus {
+  border-color: #8f50f8;
+  box-shadow: 0 0 0 3px #8f50f81a;
+}
+
+.post-filter-field select:disabled {
+  cursor: not-allowed;
+  background: #f2f0f6;
+  color: #a09aad;
+}
+
+.clear-filter-button {
+  flex: none;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .post-filters {
+    flex-wrap: wrap;
+  }
+
+  .post-search {
+    flex: 1 1 100%;
+  }
+
+  .post-filter-controls {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .post-filter-field {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 480px) {
+  .post-filter-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .post-filter-field {
+    width: 100%;
+  }
+
+  .clear-filter-button {
+    width: 100%;
+  }
+}
+
 </style>

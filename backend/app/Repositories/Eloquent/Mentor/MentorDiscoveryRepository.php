@@ -62,19 +62,31 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
     }
 
     public function paginatePublishedPosts(
+        array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
         $perPage ??= self::DEFAULT_PER_PAGE;
         $now = AvailabilityWindow::now();
 
+        $search = trim((string) ($filters['search'] ?? ''));
+
+        unset($filters['search'], $filters['per_page'], $filters['page']);
+
         $query = MentorPost::query();
 
         $this->applyPublishedPostScope($query, $now);
 
+        $query->whereHas('mentorProfile', function (Builder $profileQuery): void {
+            $this->applyEligibleMentorScope($profileQuery);
+        });
+
+        $this->applyPostFilters($query, $filters, $now);
+
+        if ($search !== '') {
+            $this->applyPostSearch($query, $search);
+        }
+
         return $query
-            ->whereHas('mentorProfile', function (Builder $profileQuery): void {
-                $this->applyEligibleMentorScope($profileQuery);
-            })
             ->addSelect([
                 'occupied_participants_count' => $this->occupiedParticipantsSubquery(),
             ])
@@ -86,7 +98,6 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             ->orderByDesc('id')
             ->paginate($perPage);
     }
-
 
     public function findEligibleMentor(int $mentorProfileId): MentorProfile
     {

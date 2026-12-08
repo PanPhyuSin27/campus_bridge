@@ -10,6 +10,7 @@ import {
 import type { MentorDiscoveryFilters } from "../interfaces/mentorDiscovery.interface";
 import { mentorDiscoveryQueryKeys } from "./mentorDiscoveryQueryKeys";
 import { fetchPublishedMentorPosts } from "../../mentor/api/mentor.api";
+import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
 
 export function useMentorDiscovery(
   filters: MaybeRefOrGetter<MentorDiscoveryFilters> = {},
@@ -72,18 +73,26 @@ export function useMentorRecommendations(
     enabled: computed(() => id.value !== null),
   });
 }
+
 export function usePublishedMentorPosts(
   page: MaybeRefOrGetter<number> = 1,
   perPage = 12,
+  filters: MaybeRefOrGetter<PublishedMentorPostsParams> = {},
 ) {
   const currentPage = computed(() => toValue(page));
+  const currentFilters = computed(() => ({ ...toValue(filters) }));
 
   return useQuery({
     queryKey: computed(() =>
-      mentorDiscoveryQueryKeys.publishedPosts(currentPage.value, perPage),
+      mentorDiscoveryQueryKeys.publishedPosts(
+        currentPage.value,
+        perPage,
+        currentFilters.value,
+      ),
     ),
     queryFn: () =>
       fetchPublishedMentorPosts({
+        ...currentFilters.value,
         page: currentPage.value,
         per_page: perPage,
       }),

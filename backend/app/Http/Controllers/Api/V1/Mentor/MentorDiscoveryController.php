@@ -53,13 +53,20 @@ class MentorDiscoveryController extends Controller
     public function publishedPosts(
         \Illuminate\Http\Request $request
     ): AnonymousResourceCollection {
-        $perPage = min(
-            max((int) $request->input('per_page', 12), 1),
-            50
-        );
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'teaching_mode' => ['nullable', 'in:online,in_person,both'],
+            'topic_type' => ['nullable', 'in:official,custom'],
+            'academic_year_id' => ['nullable', 'integer', 'exists:academic_years,id'],
+            'year_level_id' => ['nullable', 'integer', 'exists:year_levels,id'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $perPage = $filters['per_page'] ?? 12;
 
         return PublicMentorPostResource::collection(
-            $this->service->paginatePublishedPosts($perPage)
+            $this->service->paginatePublishedPosts($filters, $perPage)
         );
     }
 }
