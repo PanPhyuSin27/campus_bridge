@@ -126,7 +126,7 @@ const isPostFull = computed(() => post.value?.is_full === true)
 const spotsLabel = computed(() => {
   if (post.value === undefined) return ''
 
-  return `${post.value.occupied_participants_count} / ${post.value.max_participants}`
+  return `${post.value.remaining_capacity} / ${post.value.max_participants}`
 })
 const upcomingSlots = computed(
   () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],

@@ -7,7 +7,9 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -96,6 +98,32 @@ final class MarketplaceBrowseRestorationTest extends TestCase
                 'action_url' => '/marketplace/my-listings/'.$listing->id.'/requests?request='.$retryId,
                 'message' => 'A student has requested your listing.',
             ]);
+    }
+
+    public function test_browse_broadcast_matches_the_notification_persisted_at_commit(): void
+    {
+        Event::fake([BroadcastNotificationCreated::class]);
+        $listing = $this->listing($this->seller);
+
+        DB::transaction(function () use ($listing): void {
+            $this->browse($this->buyer, $listing)->assertOk();
+            Event::assertNotDispatched(BroadcastNotificationCreated::class);
+        });
+
+        $this->browse($this->buyer, $listing)->assertUnprocessable();
+        $this->assertDatabaseCount('notifications', 1);
+        $notification = DB::table('notifications')->sole();
+        $data = json_decode($notification->data, true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame($listing->id, $data['listing_id']);
+        $this->assertSame('A student has requested your listing.', $data['message']);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class);
+        Event::assertDispatched(
+            BroadcastNotificationCreated::class,
+            fn (BroadcastNotificationCreated $event): bool => $event->notification->id === $notification->id
+                && $event->notifiable->is($this->seller)
+                && $event->data === $data
+        );
     }
 
     public function test_browse_request_history_excludes_matched_transactions(): void
