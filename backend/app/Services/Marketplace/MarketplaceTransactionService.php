@@ -623,6 +623,12 @@ final class MarketplaceTransactionService
                 'event' => $event,
                 'reason' => $request->rejection_reason,
             ];
+            if (! $request->isMatched()) {
+                $data['listing_id'] = (int) $request->listing_id;
+            }
+            if ($message !== null) {
+                $data['message'] = $message;
+            }
 
             if (! $request->isMatched()) {
                 $data['listing_id'] = (int) $request->listing_id;

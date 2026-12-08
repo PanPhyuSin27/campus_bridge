@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import {
   ChevronLeft,
   ChevronRight,
+  CalendarDays,
   GraduationCap,
   UsersRound,
+  Video,
+  Clock,
+  Search,
+  SlidersHorizontal,
+  X,
 } from "@lucide/vue";
 
 import PageHero from "@/components/layout/PageHero.vue";
@@ -14,15 +20,135 @@ import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 
 import PublicMentorPostDetails from "../components/PublicMentorPostDetails.vue";
 
-import { usePublishedMentorPosts } from "../queries/useMentorDiscovery";
-import type { PublishedMentorPost } from "../../mentor/interfaces/mentor.interface";
+import {
+  usePublishedMentorPosts,
+  useMentorFilterOptions,
+} from "../queries/useMentorDiscovery";
+
+import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
+
 import { getMentorDiscoveryApiError } from "../utils/apiErrorMessage";
 
 const currentPage = ref(1);
 const perPage = 12;
 
+// Search and filters
+const searchInput = ref("");
+const teachingModeFilter = ref("");
+const topicTypeFilter = ref("");
+const academicYearFilter = ref("");
+const yearLevelFilter = ref("");
+
 const selectedPostId = ref<number | null>(null);
 const postRecommendationRequestId = ref<number | null>(null);
+const postDialog = ref<HTMLDialogElement | null>(null);
+
+// Filter options
+const { data: filterOptions } = useMentorFilterOptions();
+
+const academicYearOptions = computed(() => {
+  const offerings = filterOptions.value?.subject_offerings ?? [];
+  const uniqueYears = new Map<number, string>();
+
+  offerings.forEach((offering) => {
+    if (
+      offering.academic_year_id &&
+      offering.academic_year
+    ) {
+      uniqueYears.set(
+        offering.academic_year_id,
+        offering.academic_year,
+      );
+    }
+  });
+
+  return Array.from(uniqueYears, ([id, name]) => ({
+    id,
+    name,
+  }));
+});
+
+const yearLevelOptions = computed(() => {
+  const offerings = filterOptions.value?.subject_offerings ?? [];
+  const selectedAcademicYearId = Number(academicYearFilter.value);
+
+  const uniqueYearLevels = new Map<number, string>();
+
+  offerings
+    .filter(
+      (offering) =>
+        offering.academic_year_id === selectedAcademicYearId,
+    )
+    .forEach((offering) => {
+      if (offering.year_level_id && offering.year_level) {
+        uniqueYearLevels.set(
+          offering.year_level_id,
+          offering.year_level,
+        );
+      }
+    });
+
+  return Array.from(uniqueYearLevels, ([id, name]) => ({
+    id,
+    name,
+  }));
+});
+
+const postFilters = computed<PublishedMentorPostsParams>(() => ({
+  search: searchInput.value.trim() || undefined,
+  teaching_mode:
+    (teachingModeFilter.value || undefined) as
+      | PublishedMentorPostsParams["teaching_mode"],
+  topic_type:
+    (topicTypeFilter.value || undefined) as
+      | PublishedMentorPostsParams["topic_type"],
+  academic_year_id: academicYearFilter.value
+    ? Number(academicYearFilter.value)
+    : undefined,
+  year_level_id: yearLevelFilter.value
+    ? Number(yearLevelFilter.value)
+    : undefined,
+}));
+
+const hasActiveFilters = computed(
+  () =>
+    !!searchInput.value.trim() ||
+    !!teachingModeFilter.value ||
+    !!topicTypeFilter.value ||
+    !!academicYearFilter.value ||
+    !!yearLevelFilter.value,
+);
+
+// Reset pagination when filters change
+watch(
+  postFilters,
+  () => {
+    currentPage.value = 1;
+  },
+  { deep: true },
+);
+
+// Reset dependent filters when academic year changes
+watch(academicYearFilter, () => {
+  yearLevelFilter.value = "";
+});
+
+// Custom topics do not use academic subject offerings
+watch(topicTypeFilter, (newValue) => {
+  if (newValue === "custom") {
+    academicYearFilter.value = "";
+    yearLevelFilter.value = "";
+  }
+});
+
+function clearFilters(): void {
+  searchInput.value = "";
+  teachingModeFilter.value = "";
+  topicTypeFilter.value = "";
+  academicYearFilter.value = "";
+  yearLevelFilter.value = "";
+  currentPage.value = 1;
+}
 
 const {
   data: postPage,
@@ -30,7 +156,10 @@ const {
   isError,
   error,
   refetch,
-} = usePublishedMentorPosts(currentPage, perPage);
+} = usePublishedMentorPosts(currentPage, perPage, postFilters);
+
+// Safely access pagination data
+const paginationMeta = computed(() => postPage.value?.meta ?? null);
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, "load published mentor posts"),
@@ -43,7 +172,7 @@ function formatTeachingMode(mode: string): string {
     both: "Online & In person",
   };
 
-  return labels[mode] ?? mode;
+  return labels[mode] ?? mode.replace("_", " ");
 }
 
 function formatDate(date: string): string {
@@ -51,18 +180,23 @@ function formatDate(date: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function openPost(postId: number): void {
+async function openPost(postId: number): Promise<void> {
   selectedPostId.value = postId;
   postRecommendationRequestId.value = null;
+
+  await nextTick();
+
+  if (postDialog.value && !postDialog.value.open) {
+    postDialog.value.showModal();
+  }
 }
 
 function closePost(): void {
-  selectedPostId.value = null;
-  postRecommendationRequestId.value = null;
+  postDialog.value?.close();
 }
 
 function closeOnBackdrop(event: MouseEvent): void {
-  if (event.target === event.currentTarget) {
+  if (event.target === postDialog.value) {
     closePost();
   }
 }
@@ -71,7 +205,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 <template>
   <section class="published-posts" aria-labelledby="published-posts-title">
     <PageHero
-      title="Published Mentor Posts"
+      title="Browse Peer Learning"
       title-id="published-posts-title"
       description="Explore learning opportunities published by CampusBridge mentors."
       :icon="GraduationCap"
@@ -80,20 +214,117 @@ function closeOnBackdrop(event: MouseEvent): void {
     <BaseCard
       as="section"
       padded
-      class="published-posts__panel"
+      class="panel"
       aria-labelledby="published-posts-list-title"
     >
       <div class="posts-toolbar">
-        <div>
-          <h2 id="published-posts-list-title">All published posts</h2>
-          <p>
-            Browse individual mentor posts and their available learning
-            sessions.
-          </p>
+        <div class="panel-heading">
+          <span class="heading-icon" aria-hidden="true">
+            <CalendarDays :size="20" />
+          </span>
+          <div>
+            <h2 id="published-posts-list-title">
+              Published mentor posts
+              <span v-if="!isPending && postPage" class="total-count">
+                {{ postPage.meta.total }} posts
+              </span>
+            </h2>
+            <p>Learning opportunities available from campus mentors.</p>
+          </div>
         </div>
       </div>
 
-      <!-- Loading -->
+      <!-- Search and Filters -->
+      <div class="post-filters">
+        <div class="post-search">
+          <Search :size="18" aria-hidden="true" />
+
+          <input
+            v-model="searchInput"
+            type="search"
+            placeholder="Search mentor posts..."
+            aria-label="Search published mentor posts"
+          />
+        </div>
+
+        <div class="post-filter-controls">
+          <div class="post-filter-field">
+            <label for="post-teaching-mode">Teaching Mode</label>
+            <select
+              id="post-teaching-mode"
+              v-model="teachingModeFilter"
+            >
+              <option value="">All Modes</option>
+              <option value="online">Online</option>
+              <option value="in_person">In Person</option>
+              <option value="both">Online & In Person</option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-topic-type">Topic Type</label>
+            <select
+              id="post-topic-type"
+              v-model="topicTypeFilter"
+            >
+              <option value="">All Topics</option>
+              <option value="official">Official</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-academic-year">Academic Year</label>
+            <select
+              id="post-academic-year"
+              v-model="academicYearFilter"
+              :disabled="topicTypeFilter === 'custom'"
+            >
+              <option value="">All Academic Years</option>
+              <option
+                v-for="year in academicYearOptions"
+                :key="year.id"
+                :value="String(year.id)"
+              >
+                {{ year.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="post-filter-field">
+            <label for="post-year-level">Year Level</label>
+            <select
+              id="post-year-level"
+              v-model="yearLevelFilter"
+              :disabled="
+                !academicYearFilter ||
+                topicTypeFilter === 'custom'
+              "
+            >
+              <option value="">All Year Levels</option>
+              <option
+                v-for="level in yearLevelOptions"
+                :key="level.id"
+                :value="String(level.id)"
+              >
+                {{ level.name }}
+              </option>
+            </select>
+          </div>
+
+          <BaseButton
+            v-if="hasActiveFilters"
+            variant="outline"
+            size="sm"
+            class="clear-filter-button"
+            @click="clearFilters"
+          >
+            <X :size="15" />
+            Clear Filters
+          </BaseButton>
+        </div>
+      </div>
+
       <BaseEmptyState
         v-if="isPending"
         title="Loading published posts..."
@@ -104,17 +335,14 @@ function closeOnBackdrop(event: MouseEvent): void {
         </template>
       </BaseEmptyState>
 
-      <!-- Error -->
-      <div v-else-if="isError" class="posts-error" role="alert">
+      <div v-else-if="isError" class="error-state" role="alert">
         <strong>Published posts could not be loaded.</strong>
         <p>{{ errorMessage }}</p>
-
         <BaseButton variant="outline" size="sm" @click="refetch()">
           Try again
         </BaseButton>
       </div>
 
-      <!-- Empty -->
       <BaseEmptyState
         v-else-if="!postPage?.data.length"
         title="No published posts yet"
@@ -125,29 +353,33 @@ function closeOnBackdrop(event: MouseEvent): void {
         </template>
       </BaseEmptyState>
 
-      <!-- Published posts -->
       <template v-else-if="postPage">
-        <div class="posts-grid">
-          <BaseCard
-            v-for="post in postPage.data"
-            :key="post.id"
-            as="article"
-            padded
-            class="post-card"
-          >
-            <div class="post-card__header">
-              <span class="post-status"> Published </span>
+        <ul class="post-list">
+          <li v-for="post in postPage.data" :key="post.id">
+            <div class="post-card-top">
+              <div class="post-topic-chips">
+                <template v-if="post.topics.length">
+                  <span
+                    v-for="topic in post.topics"
+                    :key="`${topic.type}-${topic.id}`"
+                    class="topic-chip"
+                  >
+                    {{ topic.title }}
+                  </span>
+                </template>
+                <span v-else class="topic-chip">Topic not selected</span>
+              </div>
 
-              <span class="post-id"> Post #{{ post.id }} </span>
+              <span class="post-status post-status--published">
+                Published
+              </span>
             </div>
 
-            <h3>{{ post.title }}</h3>
+            <div class="post-copy">
+              <h3>{{ post.title }}</h3>
+              <p>{{ post.description }}</p>
+            </div>
 
-            <p class="post-description">
-              {{ post.description }}
-            </p>
-
-            <!-- Mentor -->
             <div v-if="post.mentor" class="post-mentor">
               <img
                 v-if="post.mentor.avatar_url"
@@ -156,67 +388,95 @@ function closeOnBackdrop(event: MouseEvent): void {
                 class="post-mentor__avatar"
               />
 
-              <div
+              <span
                 v-else
                 class="post-mentor__avatar post-mentor__avatar--empty"
+                aria-hidden="true"
               >
-                <GraduationCap :size="20" />
-              </div>
+                <GraduationCap :size="18" />
+              </span>
 
-              <div>
+              <div class="post-mentor__copy">
                 <strong>{{ post.mentor.name }}</strong>
-                <p>
+                <span>
                   {{ post.mentor.introduction || "Mentor" }}
-                </p>
+                </span>
               </div>
             </div>
 
-            <!-- Topics -->
-            <div class="post-topics">
-              <span
-                v-for="topic in post.topics"
-                :key="`${topic.type}-${topic.id}`"
-                class="topic-tag"
-              >
-                {{ topic.title }}
-              </span>
+            <!-- Published post metadata -->
+            <div class="post-card-meta">
+              <!-- Teaching Mode -->
+              <div class="post-meta-item post-meta-item--mode">
+                <template v-if="post.teaching_mode === 'online'">
+                  <Video
+                    :size="16"
+                    class="post-meta-icon"
+                    aria-hidden="true"
+                  />
+                </template>
 
-              <span v-if="!post.topics.length" class="muted-text">
-                No topic information
-              </span>
-            </div>
+                <template v-else-if="post.teaching_mode === 'in_person'">
+                  <UsersRound
+                    :size="16"
+                    class="post-meta-icon"
+                    aria-hidden="true"
+                  />
+                </template>
 
-            <!-- Post information -->
-            <div class="post-information">
-              <div>
-                <span>Teaching mode</span>
-                <strong>
-                  {{ formatTeachingMode(post.teaching_mode) }}
-                </strong>
+                <template v-else-if="post.teaching_mode === 'both'">
+                  <span class="post-meta-mode-icons">
+                    <Video
+                      :size="16"
+                      class="post-meta-icon"
+                      aria-hidden="true"
+                    />
+                    <UsersRound
+                      :size="16"
+                      class="post-meta-icon"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </template>
+
+                <strong>{{ formatTeachingMode(post.teaching_mode) }}</strong>
               </div>
 
-              <div>
-                <span>Meeting platform</span>
+              <!-- Student Capacity -->
+              <div class="post-meta-item post-meta-item--capacity">
+                <UsersRound
+                  :size="16"
+                  class="post-meta-icon"
+                  aria-hidden="true"
+                />
                 <strong>
-                  {{ post.meeting_platform || "Not specified" }}
-                </strong>
-              </div>
-
-              <div>
-                <span>Available capacity</span>
-                <strong>
-                  {{ post.remaining_capacity }} /
+                  {{ post.occupied_participants_count }} /
                   {{ post.max_participants }}
                 </strong>
               </div>
 
-              <div>
-                <span>Next availability</span>
-                <strong v-if="post.next_available_at">
-                  {{ formatDate(post.next_available_at.start_date) }}
-                  · {{ post.next_available_at.start_time }}
+              <!-- Next Session -->
+              <div class="post-meta-item post-meta-item--availability">
+                <CalendarDays
+                  :size="16"
+                  class="post-meta-icon"
+                  aria-hidden="true"
+                />
+
+                <template v-if="post.next_available_at">
+                  <strong>
+                    {{ formatDate(post.next_available_at.start_date) }}
+                  </strong>
+
+                  <span class="post-meta-time">
+                    <Clock :size="12" aria-hidden="true" />
+                    {{ post.next_available_at.start_time }}
+                  </span>
+                </template>
+
+                <strong v-else class="post-meta-empty">
+                  No availability
                 </strong>
-                <strong v-else> Not available </strong>
               </div>
             </div>
 
@@ -224,16 +484,20 @@ function closeOnBackdrop(event: MouseEvent): void {
               This post is currently full.
             </p>
 
-            <!-- View Details -->
-            <BaseButton block variant="outline" @click="openPost(post.id)">
-              View
-            </BaseButton>
-          </BaseCard>
-        </div>
+            <div class="post-card-actions">
+              <BaseButton
+                variant="outline"
+                size="sm"
+                @click="openPost(post.id)"
+              >
+                View Details
+              </BaseButton>
+            </div>
+          </li>
+        </ul>
 
-        <!-- Pagination -->
         <nav
-          v-if="postPage.meta.last_page > 1"
+          v-if="paginationMeta && paginationMeta.last_page > 1"
           class="pagination"
           aria-label="Published post pages"
         >
@@ -248,15 +512,15 @@ function closeOnBackdrop(event: MouseEvent): void {
           </BaseButton>
 
           <span>
-            Page {{ postPage.meta.current_page }} of
-            {{ postPage.meta.last_page }}
-            · {{ postPage.meta.total }} posts
+            Page {{ paginationMeta.current_page }} of
+            {{ paginationMeta.last_page }}
+            · {{ paginationMeta.total }} posts
           </span>
 
           <BaseButton
             variant="outline"
             size="sm"
-            :disabled="currentPage >= postPage.meta.last_page || isPending"
+            :disabled="currentPage >= paginationMeta.last_page || isPending"
             @click="currentPage++"
           >
             Next
@@ -266,26 +530,30 @@ function closeOnBackdrop(event: MouseEvent): void {
       </template>
     </BaseCard>
 
-    <!-- Mentor Post Details Modal -->
-    <section
-      v-if="selectedPostId"
-      class="mentor-dialog__shell mentor-dialog__shell--post"
+    <dialog
+      ref="postDialog"
+      class="mentor-dialog"
+      aria-labelledby="mentor-post-details-title"
+      @close="selectedPostId = null"
       @click="closeOnBackdrop"
     >
-      <div
-        class="mentor-dialog__body"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Mentor post details"
-        tabindex="0"
+      <section
+        v-if="selectedPostId"
+        class="mentor-dialog__shell"
       >
-        <PublicMentorPostDetails
-          :post-id="selectedPostId"
-          :recommendation-request-id="postRecommendationRequestId"
-          @close="closePost"
-        />
-      </div>
-    </section>
+        <div
+          class="mentor-dialog__body"
+          tabindex="0"
+          aria-label="Published mentor post details"
+        >
+          <PublicMentorPostDetails
+            :post-id="selectedPostId"
+            :recommendation-request-id="postRecommendationRequestId"
+            @close="closePost"
+          />
+        </div>
+      </section>
+    </dialog>
   </section>
 </template>
 
@@ -296,158 +564,279 @@ function closeOnBackdrop(event: MouseEvent): void {
   color: var(--text);
 }
 
-.published-posts__panel {
-  display: grid;
-  gap: 18px;
-}
-
-.posts-toolbar h2 {
-  margin: 0;
-  font-size: 19px;
-}
-
-.posts-toolbar p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.posts-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px;
-}
-
-.post-card {
-  display: grid;
-  align-content: start;
-  gap: 13px;
+.panel {
   min-width: 0;
 }
 
-.post-card__header {
+.posts-toolbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 11px;
+  margin-bottom: 17px;
 }
 
-.post-status {
-  display: inline-flex;
-  width: fit-content;
-  padding: 4px 9px;
-  border-radius: 20px;
-  background: #e9f8ef;
-  color: #187443;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: capitalize;
+.panel-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
 }
 
-.post-id,
-.muted-text {
+.panel-heading h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.panel-heading p {
+  margin: 3px 0 0;
   color: var(--muted);
   font-size: 12px;
 }
 
-.post-card h3 {
-  margin: 0;
-  font-size: 17px;
+.heading-icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 12px;
+  background: #f3edff;
+  color: var(--purple);
 }
 
-.post-description {
-  display: -webkit-box;
-  overflow: hidden;
+.total-count {
+  margin-left: 7px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f6f3ff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.post-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
   margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  height: 100%;
+  padding: 18px;
+  border: 1px solid #e9e3f7;
+  border-radius: 15px;
+  background: linear-gradient(160deg, #fff, #fcfaff);
+  box-shadow: 0 7px 20px #2617480a;
+}
+
+.post-card-top,
+.post-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.post-topic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.topic-chip {
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 10px;
+  overflow-wrap: anywhere;
+  border-radius: 999px;
+  background: #f1eaff;
+  color: #6335c5;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: normal;
+}
+
+.post-status {
+  flex: none;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #e9f7f1;
+  color: #197b5d;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: capitalize;
+}
+
+.post-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.post-copy h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.post-copy p {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
-  line-height: 1.6;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  line-height: 1.55;
+  white-space: pre-wrap;
 }
 
 .post-mentor {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .post-mentor__avatar {
-  width: 38px;
-  height: 38px;
-  flex: 0 0 38px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
   border-radius: 50%;
   object-fit: cover;
 }
 
 .post-mentor__avatar--empty {
+  background: #f3edff;
+  color: #6335c5;
+}
+
+.post-mentor__copy {
   display: grid;
-  place-items: center;
-  background: var(--surface, #f2eff8);
-  color: var(--muted);
+  min-width: 0;
+  gap: 2px;
 }
 
-.post-mentor strong {
-  font-size: 13px;
-}
-
-.post-mentor p {
-  margin: 2px 0 0;
-  color: var(--muted);
+.post-mentor__copy strong {
   font-size: 12px;
 }
 
-.post-topics {
+.post-mentor__copy span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Published post card metadata */
+.post-card-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #f0ecfa;
+  color: #716b88;
+}
+
+.post-meta-mode-icons {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
-.topic-tag {
-  padding: 5px 9px;
-  border-radius: 7px;
-  background: var(--surface, #f2eff8);
-  color: var(--text);
+.post-meta-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.post-meta-icon {
+  flex: none;
+  color: #7545ce;
+}
+
+.post-meta-label {
+  color: #817998;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.post-meta-item strong {
+  max-width: 100%;
+  color: #37304c;
   font-size: 11px;
-}
-
-.post-information {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.post-information div {
-  display: grid;
-  gap: 4px;
-}
-
-.post-information span {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.post-information strong {
-  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.post-meta-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #716b88;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.post-meta-time svg {
+  flex: none;
+  color: #8f50f8;
+}
+
+.post-meta-item .post-meta-empty {
+  color: #817998;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .full-message {
   margin: 0;
-  color: #b4233a;
+  color: #a0344a;
   font-size: 12px;
 }
 
-.posts-error {
-  padding: 15px;
-  border: 1px solid #ffd4dc;
-  border-radius: 12px;
-  background: #fff7f8;
-  color: #b4233a;
+.post-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid #f0ecfa;
 }
 
-.posts-error p {
-  margin: 5px 0 12px;
+.error-state {
+  color: var(--danger);
+}
+
+.error-state p {
+  margin: 5px 0 10px;
 }
 
 .pagination {
@@ -456,56 +845,276 @@ function closeOnBackdrop(event: MouseEvent): void {
   justify-content: center;
   flex-wrap: wrap;
   gap: 14px;
+  margin-top: 18px;
   color: var(--muted);
   font-size: 13px;
   text-align: center;
 }
 
-/* Mentor details modal */
-.mentor-dialog__shell {
+/* Public mentor post details modal */
+.mentor-dialog {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  overflow-y: auto;
-  background: rgb(23 17 43 / 65%);
-  backdrop-filter: blur(6px);
+  width: min(760px, calc(100vw - 28px));
+  height: min(820px, calc(100dvh - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 0;
+  border-radius: 19px;
+  background: transparent;
+}
+
+/* Keep the dialog hidden until showModal() opens it */
+.mentor-dialog:not([open]) {
+  display: none;
+}
+
+/* Display the dialog only when it is open */
+.mentor-dialog[open] {
+  display: flex;
+}
+
+.mentor-dialog::backdrop {
+  background: #17112b75;
+  backdrop-filter: blur(7px);
+}
+
+.mentor-dialog__shell {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid #e7e0f5;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 24px 80px #21134230;
 }
 
 .mentor-dialog__body {
-  width: min(760px, 100%);
-  max-height: calc(100dvh - 40px);
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
-  border-radius: 18px;
-  background: var(--surface, #fff);
-  color: var(--text);
-  box-shadow: 0 24px 80px rgb(33 19 66 / 20%);
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #8f50f8 #f1edfa;
+  padding: 22px;
+  box-sizing: border-box;
 }
-.post-details[data-v-7292dc95] {
-  display: grid;
-  gap: 16px;
-  color: var(--text);
-  padding: 20px;
+
+.mentor-dialog__body::-webkit-scrollbar {
+  width: 8px;
 }
-@media (max-width: 900px) {
-  .posts-grid {
-    grid-template-columns: minmax(0, 1fr);
+
+.mentor-dialog__body::-webkit-scrollbar-track {
+  background: #f1edfa;
+  border-radius: 8px;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb {
+  background: #8f50f8;
+  border-radius: 8px;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb:hover {
+  background: #7138e5;
+}
+
+.mentor-dialog__body:focus-visible {
+  outline: 2px solid #7a55d1;
+  outline-offset: -3px;
+}
+
+:global(body:has(dialog.mentor-dialog[open])) {
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .posts-toolbar {
+    align-items: flex-start;
+  }
+
+  .post-list {
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 520px) {
-  .post-information {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mentor-dialog__shell {
-    padding: 10px;
+  .mentor-dialog {
+    width: calc(100vw - 20px);
+    height: calc(100dvh - 20px);
+    max-height: calc(100dvh - 20px);
   }
 
   .mentor-dialog__body {
-    max-height: calc(100dvh - 20px);
+    padding: 15px;
+  }
+}
+
+/* Keep the original mentor post details layout */
+.post-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  gap: 16px;
+}
+
+.post-heading,
+.post-content {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
+.post-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* Published post search and filters */
+.post-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.post-search {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  padding: 0 13px;
+  border: 1px solid #e5def2;
+  border-radius: 9px;
+  background: #fff;
+  color: #7545ce;
+}
+
+.post-search:focus-within {
+  border-color: #8f50f8;
+  box-shadow: 0 0 0 3px #8f50f81a;
+}
+
+.post-search input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  box-sizing: border-box;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.post-search input::placeholder {
+  color: #a09aad;
+}
+
+.post-search input:focus {
+  outline: none;
+}
+
+.post-filter-controls {
+  display: flex;
+  flex: 2 1 auto;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.post-filter-field {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 6px;
+}
+
+.post-filter-field label {
+  color: #716b88;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.post-filter-field select {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #e5def2;
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  color: #37304c;
+  font: inherit;
+  font-size: 12px;
+}
+
+.post-filter-field select:focus {
+  border-color: #8f50f8;
+  box-shadow: 0 0 0 3px #8f50f81a;
+}
+
+.post-filter-field select:disabled {
+  cursor: not-allowed;
+  background: #f2f0f6;
+  color: #a09aad;
+}
+
+.clear-filter-button {
+  flex: none;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+  .post-filters {
+    flex-wrap: wrap;
+  }
+
+  .post-search {
+    flex: 1 1 100%;
+  }
+
+  .post-filter-controls {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .post-filter-field {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 480px) {
+  .post-filter-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .post-filter-field {
+    width: 100%;
+  }
+
+  .clear-filter-button {
+    width: 100%;
   }
 }
 </style>

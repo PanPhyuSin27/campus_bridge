@@ -186,6 +186,11 @@ const studentGroups: NavigationGroup[] = [
         routeName: 'learning-needs-feed',
       },
       {
+        icon: sidebarIcons.mentorSpace,
+        label: 'Browse Peer Learning',
+        routeName: 'published-mentor-posts',
+      },
+      {
         icon: sidebarIcons.findMentors,
         label: 'Find Mentors',
         routeName: 'find-mentors',

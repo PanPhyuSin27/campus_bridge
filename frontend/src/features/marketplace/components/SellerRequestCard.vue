@@ -60,18 +60,22 @@ const meetingTime = ref("");
 // Minimum date = today
 const today = currentCampusDate();
 
-watch(authSession, () => {
-  showScheduleModal.value = false;
-  sellerPhone.value = "";
-  campusLocationId.value = "";
-  sellerMessage.value = "";
-  meetingDate.value = "";
-  meetingTime.value = "";
-  statusMutation.reset();
-  acceptMutation.reset();
-  releaseMutation.reset();
-  completeMutation.reset();
-}, { flush: "sync" });
+watch(
+  authSession,
+  () => {
+    showScheduleModal.value = false;
+    sellerPhone.value = "";
+    campusLocationId.value = "";
+    sellerMessage.value = "";
+    meetingDate.value = "";
+    meetingTime.value = "";
+    statusMutation.reset();
+    acceptMutation.reset();
+    releaseMutation.reset();
+    completeMutation.reset();
+  },
+  { flush: "sync" },
+);
 
 const isSubmitting = computed(
   () =>
@@ -110,11 +114,13 @@ function closeScheduleModal() {
 // Reject request
 async function rejectRequest() {
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Reject marketplace request?",
     message: "Are you sure you want to reject this request?",
     confirmLabel: "Reject request",
   });
+
   if (!confirmed || session !== authSession.value.version) return;
 
   statusMutation.mutate({
@@ -186,6 +192,7 @@ function submitSchedule() {
 // Release schedule
 async function releaseCurrentSchedule() {
   const session = authSession.value.version;
+
   const action = {
     listingId: props.request.listing.id,
     payload: {
@@ -193,11 +200,14 @@ async function releaseCurrentSchedule() {
       expected_state_version: props.request.state_version,
     },
   };
+
   const confirmed = await requestConfirmation({
     title: "Release meeting schedule?",
-    message: "Are you sure the meeting was unsuccessful and you want to release this schedule?",
+    message:
+      "Are you sure the meeting was unsuccessful and you want to release this schedule?",
     confirmLabel: "Release schedule",
   });
+
   if (!confirmed || session !== authSession.value.version) return;
 
   releaseMutation.mutate(action, {
@@ -206,7 +216,12 @@ async function releaseCurrentSchedule() {
       window.alert("Schedule released successfully.");
     },
     onError: (error) => {
-      if (session !== authSession.value.version || isBrowseReservationConflict(error)) return;
+      if (
+        session !== authSession.value.version ||
+        isBrowseReservationConflict(error)
+      )
+        return;
+
       window.alert("Failed to release schedule.");
     },
   });
@@ -214,7 +229,20 @@ async function releaseCurrentSchedule() {
 
 // Complete listing
 async function markAsDone() {
+  const request = props.request;
+
+  if (
+    !request.meeting_at ||
+    new Date(request.meeting_at).getTime() > Date.now()
+  ) {
+    window.alert(
+      "Mark the listing done at or after the scheduled meeting time.",
+    );
+    return;
+  }
+
   const session = authSession.value.version;
+
   const action = {
     listingId: props.request.listing.id,
     payload: {
@@ -222,11 +250,13 @@ async function markAsDone() {
       expected_state_version: props.request.state_version,
     },
   };
+
   const confirmed = await requestConfirmation({
-    title: "Mark listing as sold?",
-    message: "Confirm that the transaction is completed and this item has been sold?",
-    confirmLabel: "Mark as sold",
+    title: "Record transaction completion?",
+    message: "Confirm that the handover is complete?",
+    confirmLabel: "Record completion",
   });
+
   if (!confirmed || session !== authSession.value.version) return;
 
   completeMutation.mutate(action, {
@@ -235,7 +265,12 @@ async function markAsDone() {
       window.alert("Listing marked as completed.");
     },
     onError: (error) => {
-      if (session !== authSession.value.version || isBrowseReservationConflict(error)) return;
+      if (
+        session !== authSession.value.version ||
+        isBrowseReservationConflict(error)
+      )
+        return;
+
       window.alert("Failed to complete listing.");
     },
   });
@@ -261,7 +296,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
         </div>
 
         <div>
-          <h3>{{ request.requester?.name || "Student" }}</h3>
+          <h3>{{ request.requester?.name || "Buyer" }}</h3>
           <p class="listing-title">{{ request.listing.title }}</p>
         </div>
       </div>
@@ -382,7 +417,10 @@ const isSold = computed(() => props.request.listing.status === "sold");
         <div class="modal-header">
           <div>
             <h2>Schedule Meeting</h2>
-            <p>Arrange a meeting with {{ request.requester?.name || "the student" }}.</p>
+            <p>
+              Arrange a meeting with
+              {{ request.requester?.name || "the requester" }}.
+            </p>
           </div>
 
           <button
@@ -708,6 +746,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
     padding: 18px;
   }
 }
+
 .seller-request-card {
   padding: 20px;
   border: 1px solid var(--line);
@@ -849,6 +888,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   color: var(--muted);
   font-size: 12px;
 }
+
 .requests-header {
   display: flex;
   align-items: center;
@@ -881,6 +921,7 @@ const isSold = computed(() => props.request.listing.status === "sold");
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
+
 .confirmation-required {
   margin: 16px 0;
   padding: 14px;

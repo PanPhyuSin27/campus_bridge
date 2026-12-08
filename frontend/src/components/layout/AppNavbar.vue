@@ -69,6 +69,7 @@ onMounted(async () => {
 
     <div class="userbar">
       <NotificationBell :user-id="currentUser?.id" />
+
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
