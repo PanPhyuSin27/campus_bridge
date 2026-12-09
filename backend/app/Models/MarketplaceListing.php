@@ -22,6 +22,15 @@ class MarketplaceListing extends Model
 {
     public const AVAILABLE_STATUSES = ['pending', 'active'];
 
+    public const MATCH_DISCOVERY_ATTRIBUTES = [
+        'title',
+        'description',
+        'listing_type',
+        'category_id',
+        'condition',
+        'price',
+    ];
+
     /**
      * Get the attributes that should be cast.
      *

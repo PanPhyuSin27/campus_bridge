@@ -8,13 +8,16 @@ export interface ToastItem {
   type: ToastType
   message: string
   duration: number
+  title?: string
 }
 
 export interface ToastOptions {
   duration?: number
+  title?: string
 }
 
 const DEFAULT_TOAST_DURATION = 3000
+const MAX_VISIBLE_TOASTS = 3
 const toasts = ref<ToastItem[]>([])
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 let nextToastId = 0
@@ -41,14 +44,14 @@ function show(type: ToastType, message: string, options: ToastOptions = {}): num
   const duration = Number.isFinite(requestedDuration)
     ? Math.max(0, requestedDuration)
     : DEFAULT_TOAST_DURATION
-  const id = ++nextToastId
-
   // Vue Query calls each hook's onSuccess once per hook instance. Several
   // components create the same mutation hook, so one action can report success
   // several times. Collapse identical active toasts into one and restart its
   // timer instead of stacking duplicates on screen.
   const duplicate = toasts.value.find(
-    (toast) => toast.type === type && toast.message === message,
+    (toast) => toast.type === type
+      && toast.message === message
+      && toast.title === options.title,
   )
 
   if (duplicate !== undefined) {
@@ -59,7 +62,11 @@ function show(type: ToastType, message: string, options: ToastOptions = {}): num
     return duplicate.id
   }
 
-  toasts.value = [...toasts.value, { id, type, message, duration }]
+  const oldest = toasts.value[0]
+  if (toasts.value.length >= MAX_VISIBLE_TOASTS && oldest) dismiss(oldest.id)
+
+  const id = ++nextToastId
+  toasts.value = [...toasts.value, { ...options, id, type, message, duration }]
   timers.set(
     id,
     setTimeout(() => dismiss(id), duration),

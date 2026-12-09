@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { PackageSearch, RefreshCw } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -32,7 +32,9 @@ const tabs = [
   },
 ] satisfies { id: MarketplaceMatchDirection; label: string; resultLabel: string; emptyTitle: string; emptyDescription: string }[]
 
-const activeTab = ref<MarketplaceMatchDirection>('items')
+const route = useRoute()
+const router = useRouter()
+const activeTab = computed<MarketplaceMatchDirection>(() => route.query.direction === 'wanted' ? 'wanted' : 'items')
 const selectedMatch = ref<{ context: MarketplaceMatchContext; listing: MarketplaceMatchListing } | null>(null)
 
 const {
@@ -74,8 +76,11 @@ const {
 
 watch(authSession, () => {
   selectedMatch.value = null
-  activeTab.value = 'items'
 }, { flush: 'sync' })
+
+function selectTab(direction: MarketplaceMatchDirection) {
+  void router.replace({ query: { ...route.query, direction } })
+}
 
 function moveTabFocus(event: KeyboardEvent, index: number) {
   const offsets: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, Home: -index, End: tabs.length - 1 - index }
@@ -116,7 +121,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           :aria-controls="`matches-panel-${tab.id}`"
           :aria-selected="activeTab === tab.id"
           :tabindex="activeTab === tab.id ? 0 : -1"
-          @click="activeTab = tab.id"
+          @click="selectTab(tab.id)"
           @keydown="moveTabFocus($event, index)"
         >
           {{ tab.label }}

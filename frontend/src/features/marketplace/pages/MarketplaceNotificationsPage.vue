@@ -139,6 +139,10 @@ function formatDate(date: string | null): string {
             <span class="notification-date">
               {{ formatDate(notification.created_at) }}
             </span>
+
+            <span v-if="notification.data.action_label && notification.data.action_url">
+              {{ notification.data.action_label }}
+            </span>
           </span>
 
           <span

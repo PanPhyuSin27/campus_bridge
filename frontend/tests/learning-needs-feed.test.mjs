@@ -134,12 +134,36 @@ function fixtureApi(profiles, feed) {
         ? send(404, { message: 'Mentor profile not found.' })
         : send(200, { data: { id: accountIds[account], introduction: null, experience: null, ...details.get(account), is_active: active } })
     }
+    const accountInbox = feed.inboxes.get(account)
     if (path === '/notifications/unread-count') {
       feed.unreadRequests.push(account)
-      if (feed.notificationScenario) {
-        return send(200, { data: { unread_count: account === 'mentor' ? 12 : 3 } })
+      const unread_count = accountInbox
+        ? accountInbox.filter(({ read_at }) => !read_at).length
+        : feed.notificationScenario ? (account === 'mentor' ? 12 : 3) : (account === 'second-mentor' ? 2 : 0)
+      const data = { unread_count }
+      if (feed.holdUnreadCount === account) {
+        feed.holdUnreadCount = undefined
+        feed.releaseUnreadCount = () => send(200, { data })
+        return
       }
-      return send(200, { data: { unread_count: account === 'second-mentor' ? 2 : 0 } })
+      return send(200, { data })
+    }
+    if (request.method === 'GET' && /^\/notifications\/[^/]+$/.test(path)) {
+      feed.notificationDetailRequests.push({ account, path })
+      return send(404, {})
+    }
+    if (request.method === 'PATCH' && path === '/notifications/read-all' && accountInbox) {
+      const unread = accountInbox.filter(({ read_at }) => !read_at)
+      for (const item of unread) item.read_at = '2026-12-07T00:00:00Z'
+      return send(200, { updated_count: unread.length })
+    }
+    const notificationRead = /^\/notifications\/([^/]+)\/read$/.exec(path)
+    if (request.method === 'PATCH' && notificationRead && accountInbox) {
+      const item = accountInbox.find(({ id }) => id === notificationRead[1])
+      if (!item) return send(404, {})
+      item.read_at = '2026-12-07T00:00:00Z'
+      feed.inboxReads.push({ account, id: item.id })
+      return send(200, { message: 'Notification marked as read.' })
     }
     if (path === '/notifications/fixture-delayed/read' && request.method === 'PATCH') {
       feed.notificationWrites.push(account)
@@ -151,9 +175,16 @@ function fixtureApi(profiles, feed) {
       return send(200, {})
     }
     if (path === '/notifications') {
+      const page = Number(url.searchParams.get('page'))
+      feed.notificationRequests.push({ account, page })
+      if (accountInbox) {
+        const perPage = Number(url.searchParams.get('per_page'))
+        return send(200, {
+          data: accountInbox.slice((page - 1) * perPage, page * perPage),
+          meta: { total: accountInbox.length, current_page: page, last_page: Math.max(1, Math.ceil(accountInbox.length / perPage)) },
+        })
+      }
       if (feed.notificationScenario) {
-        const page = Number(url.searchParams.get('page'))
-        feed.notificationRequests.push({ account, page })
         const item = (id, title, action_url, read_at = '2026-12-07T00:00:00Z') => ({
           id,
           type: 'fixture',
@@ -190,6 +221,9 @@ function fixtureApi(profiles, feed) {
     }
     if (path.startsWith('/mentors/posts/')) {
       return send(200, { data: publishedPost(account, Number(path.split('/').at(-1))) })
+    }
+    if (request.method === 'POST' && path === '/peer-learning/bookings/101/confirm') {
+      return send(200, { data: { id: 101, status: 'confirmed' } })
     }
     if (request.method === 'PATCH' && path === '/mentor/posts/101'
       || request.method === 'POST' && /^\/mentor\/posts\/101\/(publish|pause|resume|archive)$/.test(path)
@@ -235,6 +269,9 @@ function fixtureApi(profiles, feed) {
       }] })
     }
     if (path === '/marketplace/my-requests') feed.marketplaceRequests.push(account)
+    if (path === '/marketplace/matches/items' || path === '/marketplace/matches/wanted') {
+      return send(200, { data: [], meta: { matched_creation_enabled: false, pagination: null } })
+    }
 
     return send(200, { data: [], meta: { total: 0, current_page: 1, last_page: 1 } })
   }
@@ -309,6 +346,7 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   const feed = {
     requests: [], profileStatusChanges: [], unreadRequests: [], marketplaceRequests: [], writes: [],
     notificationWrites: [], notificationRequests: [], publishedRequests: [],
+    inboxes: new Map(), inboxReads: [], notificationDetailRequests: [],
   }
   const server = await createServer({
     root,
@@ -332,12 +370,16 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
           return `
             export default class Echo {
               constructor(options) {
+                if (window.fixtureEchoUnavailable) throw new Error('Echo is unavailable')
                 this.options = options
                 ;(window.fixtureSockets ??= []).push(this)
               }
               private(channel) {
                 this.channel = channel
-                return { notification: (handler) => { this.handler = handler } }
+                return {
+                  notification: (handler) => { this.handler = handler },
+                  subscribed: (handler) => { this.connected = handler; queueMicrotask(handler) },
+                }
               }
               leave(channel) { this.left = channel }
               disconnect() { this.disconnected = true }
@@ -358,7 +400,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
             import { marketplaceApi } from '@/features/marketplace/api/marketplaceApi'
             import { useSaveMentorPost, useTransitionMentorPost } from '@/features/mentor/queries/useMentor'
             import { useRespondToMentorRequest } from '@/features/mentor/queries/useIncomingMentorRequests'
-            import { useCancelLearnerMatch } from '@/features/peer-learning/queries/useMentoringBooking'
+            import { useCancelLearnerMatch, useConfirmBooking } from '@/features/peer-learning/queries/useMentoringBooking'
+            import { useSendListingRequest } from '@/features/marketplace/composables/useMarketplace'
 
             export { onlineManager }
 
@@ -377,6 +420,14 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
                 }
                 if (action === 'cancel') {
                   const { mutateAsync } = useCancelLearnerMatch()
+                  return () => mutateAsync(101)
+                }
+                if (action === 'request-item') {
+                  const { mutateAsync } = useSendListingRequest(90)
+                  return () => mutateAsync({ message: 'Local request feedback' })
+                }
+                if (action === 'confirm-booking') {
+                  const { mutateAsync } = useConfirmBooking()
                   return () => mutateAsync(101)
                 }
                 const { mutateAsync } = useTransitionMentorPost()
@@ -845,8 +896,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
       window.previousNotificationSocket.handler(event)
       window.previousNotificationSocket.handler(event)
     })`)
-    assert.equal(await tab.evaluate('window.notificationInvalidations'), 1)
-    assert.equal(await hasToast('A marketplace meeting was scheduled.'), true)
+    await until(() => tab.evaluate('window.notificationInvalidations === 1'), 'The duplicate event did not refresh the inbox once')
+    assert.equal(await hasToast('A marketplace meeting was scheduled.'), false)
 
     const authorize = `window.fixtureSockets.at(-1).options.channelAuthorization.customHandler`
     const authParams = "{ socketId: 'fixture.1', channelName: 'private-' + window.fixtureSockets.at(-1).channel }"
@@ -938,5 +989,225 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     await until(() => hasText('.post-list', 'learner published post 1'), 'Ordinary learner could not browse after switching')
     assert.equal(await hasText('.post-list', 'mentor published post 1'), false)
     assert.equal(await hasFeedLink(), false)
+  })
+
+  const toastCount = (text) => tab.evaluate(`[...document.querySelectorAll('.toast')]
+    .filter(toast => toast.textContent.includes(${JSON.stringify(text)})).length`)
+  const bellShows = (count) => tab.evaluate(`document.querySelector('.notification-bell')?.getAttribute('aria-label')
+    === ${JSON.stringify(count ? 'Notifications, ' + count + ' unread' : 'Notifications')}`)
+  const welcome = 'Welcome back, mentor!'
+  const emitNotification = (id) => tab.evaluate(`window.fixtureSockets.at(-1).handler({ id: ${JSON.stringify(id)} })`)
+  const addToInbox = (account, ...items) => feed.inboxes.get(account).unshift(...items)
+  const notification = (id, type, title, data = {}) => ({
+    id, type, read_at: null, created_at: '2026-12-07T00:00:00Z',
+    data: { title, message: title, ...data },
+  })
+
+  async function openLogin() {
+    await tab.evaluate('localStorage.removeItem("campusbridge_token")')
+    await tab.navigate(origin + '/login')
+    await until(() => tab.evaluate('!!document.querySelector("#login-email")'), 'The login form is missing')
+  }
+
+  async function submitLogin(account) {
+    await tab.evaluate(`(() => {
+      const values = ${JSON.stringify([['login-email', account + '@campus.example'], ['login-password', 'fixture-password']])};
+      for (const [id, value] of values) {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      document.querySelector('.login-form').requestSubmit();
+    })()`)
+  }
+
+  async function watchPopups() {
+    await tab.evaluate(`(() => {
+      window.popupObserver?.disconnect()
+      window.popups = []
+      const observed = new WeakSet()
+      window.popupObserver = new MutationObserver((changes) => {
+        for (const change of changes) {
+          for (const node of change.addedNodes) {
+            if (!(node instanceof Element)) continue
+            for (const popup of node.matches('.toast') ? [node] : node.querySelectorAll('.toast')) {
+              if (observed.has(popup)) continue
+              observed.add(popup)
+              window.popups.push(popup.textContent)
+            }
+          }
+        }
+      })
+      window.popupObserver.observe(document.body, { childList: true, subtree: true })
+    })()`)
+  }
+
+  const clickInboxRow = (title) => tab.evaluate(`[...document.querySelectorAll('.notification-row')]
+    .find(row => row.querySelector('.notification-title').textContent.trim() === ${JSON.stringify(title)}).click()`)
+
+  await t.test('explicit login keeps the welcome and shows offline unread notifications only in the bell and inbox', async () => {
+    const offlineMatch = notification('match-item', 'marketplace_matching_item_found', 'New Matching Item Found', {
+      action_url: '/marketplace/matched-items?direction=items', action_label: 'View Match',
+    })
+    feed.inboxes.set('mentor', [offlineMatch])
+    feed.inboxes.set('learner', [notification('learner-notice', 'booking_confirmed', 'Learner-only booking')])
+
+    await openLogin()
+    await watchPopups()
+    await submitLogin('unknown')
+    await until(() => hasText('.login-form', 'Unable to sign in.'), 'Login error was missing')
+    assert.equal(await toastCount('Welcome back'), 0)
+
+    await submitLogin('mentor')
+    await until(() => at('/dashboard'), 'Successful login did not reach the dashboard')
+    await until(() => bellShows(1), 'The bell did not display the authoritative offline unread count')
+    await until(() => hasToast(welcome), 'Welcome toast did not survive navigation')
+    assert.equal(await toastCount(welcome), 1)
+    const popups = await tab.evaluate('window.popups')
+    assert.equal(popups.length, 1)
+    assert.match(popups[0], /Welcome back, mentor!/)
+    await tab.evaluate('document.querySelector(".notification-bell").click()')
+    await until(() => hasText('.notification-list', offlineMatch.data.title), 'Offline match was missing from the inbox')
+    assert.equal(await hasText('.notification-list', 'View Match'), true)
+    await clickInboxRow(offlineMatch.data.title)
+    await until(() => tab.evaluate('document.querySelector("#matches-tab-items")?.ariaSelected === "true"'),
+      'Opening the Wanted owner notification did not show Matching Items')
+    assert.deepEqual(feed.inboxReads, [{ account: 'mentor', id: offlineMatch.id }])
+    await until(() => bellShows(0), 'Opening the offline match did not update the bell')
+    assert.deepEqual(feed.notificationDetailRequests, [])
+
+    await tab.navigate(origin + '/dashboard')
+    await until(() => currentSocket(2), 'Session restoration did not subscribe')
+    assert.equal(await toastCount(welcome), 0)
+    assert.equal(await toastCount('Unread Notifications'), 0)
+  })
+
+  await t.test('incoming Marketplace, Peer Learning and booking events refresh both inbox views without popups', async () => {
+    await navigateInApp('/notifications/marketplace')
+    await until(() => hasText('.notification-list', 'New Matching Item Found'), 'Marketplace inbox was missing')
+    await watchPopups()
+
+    const request = notification('marketplace-request', 'marketplace_transaction', 'New Marketplace request', { event: 'request_created' })
+    const offer = notification('marketplace-offer', 'marketplace_transaction', 'New Marketplace offer', { event: 'offer_created' })
+    addToInbox('mentor', request, offer)
+    await emitNotification(request.id)
+    await emitNotification(request.id)
+    await emitNotification(offer.id)
+    await until(() => hasText('.notification-list', offer.data.title), 'Marketplace inbox did not refresh for the offer')
+    assert.equal(await hasText('.notification-list', request.data.title), true)
+    await until(() => bellShows(2), 'Marketplace events did not refresh the bell with the server count')
+    assert.equal(await tab.evaluate('document.querySelectorAll(".notification-item.unread").length'), 2)
+
+    await navigateInApp('/notifications')
+    await until(() => hasText('.notification-list', request.data.title), 'Global inbox was missing')
+    const match = notification('match-wanted', 'marketplace_matching_wanted_found', 'New Matching Wanted Post', {
+      message: 'A student is looking for your donation post "<b>Laptop</b>".',
+      action_url: '/marketplace/matched-items?direction=wanted',
+      action_label: 'View Match',
+    })
+    const incoming = [
+      match,
+      notification('request-accepted', 'marketplace_transaction', 'Marketplace meeting scheduled', { event: 'scheduled' }),
+      notification('request-rejected', 'marketplace_transaction', 'Marketplace transaction declined', { event: 'rejected' }),
+      notification('listing-saved', 'marketplace_listing_saved', 'A student saved your listing'),
+      notification('mentor-request', 'peer_learning.mentor_request_received', 'New mentor request'),
+      notification('mentor-response', 'peer_learning.mentor_request_responded', 'Mentor responded to your request'),
+      notification('booking-confirmed', 'peer_learning.booking_confirmed', 'Your session was confirmed'),
+      notification('booking-cancelled', 'peer_learning.booking_cancelled', 'Your session was cancelled'),
+      notification('arrangement-updated', 'peer_learning.mentor_arrangement_changed', 'Mentor arrangement changed'),
+    ]
+    addToInbox('mentor', ...incoming)
+    await tab.evaluate(`for (const id of ${JSON.stringify(incoming.map(({ id }) => id))}) {
+      window.fixtureSockets.at(-1).handler({ id })
+    }`)
+    await until(() => bellShows(11), 'Incoming events did not refresh the authoritative count')
+    for (const item of incoming) {
+      await until(() => hasText('.notification-list', item.data.title), item.data.title + ' was missing from the global inbox')
+    }
+    assert.equal(await hasText('.notification-list', '<b>Laptop</b>'), true)
+    assert.equal(await tab.evaluate('!!document.querySelector(".notification-message b")'), false)
+    assert.deepEqual(await tab.evaluate('window.popups'), [])
+    assert.deepEqual(feed.notificationDetailRequests, [])
+
+    await navigateInApp('/notifications/marketplace')
+    await until(() => hasText('.notification-list', 'New Matching Wanted Post'), 'Supply match was missing from Marketplace inbox')
+    await tab.evaluate(`[...document.querySelectorAll('.notification-item')]
+      .find(row => row.textContent.includes('New Matching Wanted Post') && row.textContent.includes('View Match')).click()`)
+    await until(() => tab.evaluate('document.querySelector("#matches-tab-wanted")?.ariaSelected === "true"'),
+      'Opening the supply owner notification did not show Matching Wanted Posts')
+    assert.deepEqual(feed.inboxReads.at(-1), { account: 'mentor', id: match.id })
+    await until(() => bellShows(10), 'Reading the match did not update the bell')
+    assert.deepEqual(await tab.evaluate('window.popups'), [])
+  })
+
+  await t.test('local Marketplace and booking actions still display success toasts', async () => {
+    await tab.evaluate(`import('/fixture-mutations.js').then(({ runDiscoveryMutation }) => runDiscoveryMutation('request-item'))`)
+    assert.equal(await hasToast('Marketplace request sent successfully.'), true)
+    await tab.evaluate(`import('/fixture-mutations.js').then(({ runDiscoveryMutation }) => runDiscoveryMutation('confirm-booking'))`)
+    assert.equal(await hasToast('Booking confirmed!'), true)
+  })
+
+  await t.test('reconnect catches up and retired socket callbacks cannot refresh the next account', async () => {
+    await navigateInApp('/notifications')
+    await until(() => hasText('.notification-list', 'Marketplace meeting scheduled'), 'Inbox did not reopen')
+    await watchPopups()
+
+    const missed = notification('while-disconnected', 'peer_learning.booking_confirmed', 'Saved during socket disconnect')
+    addToInbox('mentor', missed)
+    await tab.evaluate('window.fixtureSockets.at(-1).connected()')
+    await until(() => hasText('.notification-list', missed.data.title), 'Re-subscription did not catch up on saved events')
+    await until(() => bellShows(11), 'Re-subscription did not refresh the bell')
+
+    feed.holdUnreadCount = 'mentor'
+    feed.releaseUnreadCount = undefined
+    await emitNotification('hold-mentor-count')
+    await until(() => feed.releaseUnreadCount, 'The previous account count request did not start')
+    await tab.evaluate('window.retiredSocket = window.fixtureSockets.at(-1)')
+    await switchAccount('learner')
+    await until(() => currentSocket(3), 'The new account did not subscribe')
+    await until(() => hasText('.notification-list', 'Learner-only booking'), 'The next account inbox was missing')
+    await until(() => bellShows(1), 'The new account did not receive its unread count')
+    feed.releaseUnreadCount()
+    await delay(150)
+    const previousCalls = feed.unreadRequests.length
+    await tab.evaluate(`window.retiredSocket.handler({ id: 'retired-inbox-event' }); window.retiredSocket.connected();`)
+    await delay(150)
+    assert.equal(feed.unreadRequests.length, previousCalls)
+    assert.equal(await hasText('.notification-list', missed.data.title), false)
+    assert.equal(await bellShows(1), true)
+    assert.deepEqual(await tab.evaluate('window.popups'), [])
+
+    await clickButton('Mark all as read')
+    await until(() => bellShows(0), 'Read All did not update the active account')
+    assert.equal(feed.inboxes.get('mentor').filter(item => !item.read_at).length, 11)
+  })
+
+  await t.test('when Echo cannot start, login feedback and notification polling still work', async () => {
+    feed.inboxes.set('admin', [])
+    await openLogin()
+    await watchPopups()
+    await tab.evaluate(`(() => {
+      window.fixtureEchoUnavailable = true
+      const nativeSetInterval = window.setInterval.bind(window)
+      window.setInterval = (callback, timeout, ...args) =>
+        nativeSetInterval(callback, timeout === 30000 ? 200 : timeout, ...args)
+    })()`)
+    await submitLogin('admin')
+    await until(() => at('/admin/dashboard'), 'Administrator login did not reach its dashboard')
+    await until(() => hasToast('Welcome back, admin!'), 'Welcome was coupled to Echo startup')
+    await tab.evaluate('document.querySelector(".notification-bell").click()')
+    await until(() => hasText('.notifications-panel', 'No notifications yet'), 'Administrator inbox did not load')
+    const readsBeforePolling = feed.unreadRequests.length
+
+    const polled = notification('offline-socket', 'peer_learning.mentor_response', 'New activity while Echo is down')
+    addToInbox('admin', polled)
+    await until(() => bellShows(1), 'Polling did not discover the new unread count')
+    await until(() => hasText('.notification-list', polled.data.title), 'Polling did not update the inbox')
+    assert.ok(feed.unreadRequests.slice(readsBeforePolling).includes('admin'))
+    assert.equal(await tab.evaluate('window.fixtureSockets?.length ?? 0'), 0)
+    assert.deepEqual(feed.notificationDetailRequests, [])
+    const popups = await tab.evaluate('window.popups')
+    assert.equal(popups.length, 1)
+    assert.match(popups[0], /Welcome back, admin!/)
   })
 })

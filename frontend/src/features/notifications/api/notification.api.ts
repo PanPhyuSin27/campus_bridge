@@ -1,12 +1,6 @@
 import { http } from '@/services/http'
 import type { NotificationsPage } from '../interfaces/notification.interface'
 
-interface UnreadCountResponse {
-  data: {
-    unread_count: number
-  }
-}
-
 interface MarkAllReadResponse {
   message: string
   updated_count: number
@@ -26,9 +20,9 @@ export async function fetchNotifications(
 }
 
 export async function fetchUnreadNotificationCount(signal?: AbortSignal): Promise<number> {
-  const response = await http.get<UnreadCountResponse>(
+  const response = await http.get<{ data: { unread_count: number } }>(
     '/notifications/unread-count',
-    { signal },
+    { signal, timeout: 10_000 },
   )
 
   return response.data.data.unread_count

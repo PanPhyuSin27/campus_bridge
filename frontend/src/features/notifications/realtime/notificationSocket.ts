@@ -3,8 +3,6 @@ import Pusher from 'pusher-js'
 import { authApi } from '@/modules/auth/api/authApi'
 import { authSession, getToken, isAuthSessionCurrent } from '@/modules/auth/authToken'
 
-type BroadcastNotificationHandler = (payload: unknown) => void
-
 let echo: Echo<'reverb'> | null = null
 let disconnectCurrent: (() => void) | undefined
 const seenNotificationIds = new Set<string>()
@@ -13,7 +11,7 @@ const maxSeenNotifications = 250
 
 export function connectNotificationSocket(
   userId: number,
-  onNotification: BroadcastNotificationHandler,
+  refreshNotifications: () => void,
 ): (() => void) | undefined {
   const version = authSession.value.version
   const token = getToken()
@@ -93,7 +91,12 @@ export function connectNotificationSocket(
   echo = socket
   disconnectCurrent = disconnect
   try {
-    socket.private(channelName).notification((payload: unknown) => {
+    const channel = socket.private(channelName)
+    channel.subscribed(() => {
+      // Catch up on notifications saved while the socket was disconnected.
+      if (isCurrent()) refreshNotifications()
+    })
+    channel.notification((payload: unknown) => {
       if (!isCurrent() || !payload || typeof payload !== 'object' || !('id' in payload)) return
       const id = payload.id
       if (typeof id !== 'string' || !id || seenNotificationIds.has(id)) return
@@ -103,7 +106,7 @@ export function connectNotificationSocket(
         const oldest = seenNotificationIds.values().next().value
         if (oldest !== undefined) seenNotificationIds.delete(oldest)
       }
-      onNotification(payload)
+      refreshNotifications()
     })
   } catch (error) {
     disconnect()

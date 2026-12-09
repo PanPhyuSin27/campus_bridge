@@ -155,6 +155,9 @@ async function markAllAsRead(): Promise<void> {
               <time v-if="notification.created_at" :datetime="notification.created_at">
                 {{ formatDate(notification.created_at) }}
               </time>
+              <span v-if="notification.data.action_label && notification.data.action_url">
+                {{ notification.data.action_label }}
+              </span>
             </span>
 
             <span v-if="!notification.read_at" class="unread-indicator">
