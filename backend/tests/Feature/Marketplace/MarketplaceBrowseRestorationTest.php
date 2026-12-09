@@ -127,6 +127,29 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         );
     }
 
+    public function test_browse_broadcast_is_discarded_when_the_outer_transaction_rolls_back(): void
+    {
+        Event::fake([BroadcastNotificationCreated::class]);
+        $listing = $this->listing($this->seller);
+
+        DB::beginTransaction();
+        try {
+            $this->browse($this->buyer, $listing)->assertOk();
+            $this->assertDatabaseCount('notifications', 1);
+            Event::assertNotDispatched(BroadcastNotificationCreated::class);
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertDatabaseCount('listing_requests', 0);
+        $this->assertDatabaseCount('notifications', 0);
+        Event::assertNotDispatched(BroadcastNotificationCreated::class);
+
+        $this->browse($this->buyer, $listing)->assertOk();
+        $this->assertDatabaseCount('notifications', 1);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class, 1);
+    }
+
     public function test_account_notification_pages_counts_and_read_all_share_the_same_scope(): void
     {
         $listing = $this->listing($this->seller);

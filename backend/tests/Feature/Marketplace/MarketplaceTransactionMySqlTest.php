@@ -244,7 +244,11 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertDatabaseHas('listing_requests', ['id' => $first->id, 'status' => 'rejected', 'state_version' => 3]);
         $this->assertDatabaseHas('listing_requests', ['id' => $waiting->id, 'status' => 'accepted', 'state_version' => 2]);
         $this->assertSame('reserved', $supply->fresh()->status);
-        $this->assertDatabaseCount('notifications', 3);
+        $this->assertDatabaseCount('notifications', 5);
+        $this->assertEqualsCanonicalizing([$first->id, $waiting->id], $this->isolatedDb()->table('notifications')
+            ->where('notifiable_id', $owner->id)
+            ->where('data->event', 'request_created')
+            ->pluck('data')->map(fn (string $data): int => json_decode($data, true)['transaction_id'])->all());
         $this->assertSame([$first->id], $this->isolatedDb()->table('notifications')
             ->where('data->event', 'schedule_released')
             ->pluck('data')->map(fn (string $data): int => json_decode($data, true)['transaction_id'])->all());
@@ -271,7 +275,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             'id' => $request->id, 'status' => 'rejected', 'rejection_reason' => 'schedule_released', 'state_version' => 3,
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
-        $this->assertDatabaseCount('notifications', 2);
+        $this->assertDatabaseCount('notifications', 3);
+        $created = $this->isolatedDb()->table('notifications')->where('data->event', 'request_created')->sole();
+        $this->assertSame($request->id, json_decode($created->data, true)['transaction_id']);
+        $this->assertSame($owner->id, $created->notifiable_id);
         $event = $this->isolatedDb()->table('notifications')->where('data->event', 'schedule_released')->sole();
         $this->assertSame($request->id, json_decode($event->data, true)['transaction_id']);
         $this->assertSame($buyer->id, $event->notifiable_id);

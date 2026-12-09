@@ -7,13 +7,16 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use PDO;
+use Ramsey\Uuid\Uuid;
 use Tests\Support\MarketplaceTransactionSchema;
 use Tests\TestCase;
 
@@ -112,6 +115,51 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertDatabaseCount('notifications', 4);
         $this->assertSame([$this->buyer->id, $this->provider->id, $this->buyer->id, $this->buyer->id],
             DB::table('notifications')->get()->sortBy(fn ($row) => array_search(json_decode($row->data, true)['event'], ['offer_created', 'buyer_confirmed', 'scheduled', 'completed']))->pluck('notifiable_id')->values()->all());
+    }
+
+    public function test_notification_uuids_are_recipient_specific_and_stable_on_safe_replay(): void
+    {
+        Event::fake([BroadcastNotificationCreated::class]);
+        $key = Str::uuid()->toString();
+        $offer = $this->match($this->provider, $this->supply, $this->wanted, $key)
+            ->assertCreated()
+            ->json('data.id');
+        $initial = DB::table('notifications')->sole();
+        $initialKey = "campusbridge:marketplace:{$offer}:1:offer_created:{$this->buyer->id}";
+        $this->assertSame($this->buyer->id, $initial->notifiable_id);
+        $this->assertSame(Uuid::uuid5(Uuid::NAMESPACE_URL, $initialKey)->toString(), $initial->id);
+
+        $this->match($this->provider, $this->supply, $this->wanted, $key)
+            ->assertOk()
+            ->assertJsonPath('data.id', $offer);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame($initial->id, DB::table('notifications')->sole()->id);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class, 1);
+
+        Sanctum::actingAs($this->buyer);
+        $this->putJson(self::ROOT."/listings/{$this->wanted->id}", ['description' => 'Revised exchange terms.'])
+            ->assertOk()
+            ->assertJsonPath('data.terms_version', 2);
+
+        $rejections = DB::table('notifications')->where('data->event', 'rejected')->get()->keyBy('notifiable_id');
+        $this->assertCount(2, $rejections);
+        $this->assertNotSame($rejections[$this->buyer->id]->id, $rejections[$this->provider->id]->id);
+        foreach ([$this->buyer, $this->provider] as $recipient) {
+            $stored = $rejections[$recipient->id];
+            $payload = json_decode($stored->data, true, flags: JSON_THROW_ON_ERROR);
+            $notificationKey = "campusbridge:marketplace:{$offer}:2:rejected:{$recipient->id}";
+            $this->assertSame($recipient->id, $stored->notifiable_id);
+            $this->assertSame(Uuid::uuid5(Uuid::NAMESPACE_URL, $notificationKey)->toString(), $stored->id);
+            $this->assertSame($offer, $payload['transaction_id']);
+            Event::assertDispatched(
+                BroadcastNotificationCreated::class,
+                fn (BroadcastNotificationCreated $event): bool => $event->notifiable->is($recipient)
+                    && $event->notification->id === $stored->id
+                    && $event->data === $payload,
+            );
+        }
+        $this->assertDatabaseCount('notifications', 3);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class, 3);
     }
 
     public function test_marketplace_notification_feed_contains_only_the_recipients_safe_events(): void
