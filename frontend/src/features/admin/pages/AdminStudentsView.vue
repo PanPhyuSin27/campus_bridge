@@ -1,16 +1,20 @@
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
+import { Pencil, Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useToast } from '@/composables/useToast'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import {
   createStudentWithEnrollment,
@@ -37,7 +41,6 @@ import type {
 const route = useRoute()
 const queryClient = useQueryClient()
 const toast = useToast()
-const STUDENTS_PER_PAGE = 10
 
 // PAGE STATE
 const searchQuery = ref('')
@@ -175,27 +178,29 @@ const filteredStudents = computed(() => {
 })
 
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil(filteredStudents.value.length / STUDENTS_PER_PAGE)),
+  Math.max(
+    1,
+    Math.ceil(filteredStudents.value.length / ITEMS_PER_PAGE),
+  ),
 )
+
 const paginatedStudents = computed(() => {
-  const start = (currentPage.value - 1) * STUDENTS_PER_PAGE
-  return filteredStudents.value.slice(start, start + STUDENTS_PER_PAGE)
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+
+  return filteredStudents.value.slice(
+    start,
+    start + ITEMS_PER_PAGE,
+  )
 })
-const firstVisibleStudent = computed(() =>
-  filteredStudents.value.length === 0
-    ? 0
-    : (currentPage.value - 1) * STUDENTS_PER_PAGE + 1,
-)
-const lastVisibleStudent = computed(() =>
-  Math.min(currentPage.value * STUDENTS_PER_PAGE, filteredStudents.value.length),
-)
 
 watch([searchQuery, statusFilter], () => {
   currentPage.value = 1
 })
 
 watch(totalPages, (pageCount) => {
-  if (currentPage.value > pageCount) currentPage.value = pageCount
+  if (currentPage.value > pageCount) {
+    currentPage.value = pageCount
+  }
 })
 
 const selectedStudent = computed(
@@ -342,7 +347,6 @@ function resetEnrollmentData() {
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
-  // Temporarily store student data. No API request yet.
   pendingStudentPayload.value = payload
 
   enrollmentStudent.value = {
@@ -561,47 +565,9 @@ const statusOptions = [
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="admin-students-title">Student management</h1>
+        <h1 id="admin-students-title">Student Management List</h1>
       </div>
     </header>
-
-    <!-- SEARCH AND FILTER -->
-    <div class="toolbar" aria-label="Student filters">
-      <label class="search-box">
-        <Search :size="16" aria-hidden="true" />
-
-        <input
-          v-model="searchQuery"
-          type="search"
-          placeholder="Search by name, email or roll no"
-          aria-label="Search students by name, email or roll number"
-        />
-
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="clear-btn"
-          aria-label="Clear search"
-          @click="searchQuery = ''"
-        >
-          Clear
-        </button>
-      </label>
-
-      <label class="status-filter">
-        <span>Status</span>
-
-        <select v-model="statusFilter" aria-label="Filter students by account status">
-          <option
-            v-for="option in statusOptions"
-            :key="option.value"
-            :value="option.value"
-          >
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
-    </div>
 
     <!-- LOADING -->
     <div v-if="isLoading" class="empty-state-wrap">
@@ -627,96 +593,152 @@ const statusOptions = [
       </BaseEmptyState>
     </div>
 
-    <!-- EMPTY -->
-    <div v-else-if="!filteredStudents.length" class="empty-state-wrap">
-      <BaseEmptyState
-        title="No matching students"
-        description="Try a different search term or change the status filter."
-      >
-        <template #icon>
-          <Search :size="42" />
-        </template>
-      </BaseEmptyState>
-    </div>
-
     <!-- STUDENT TABLE -->
-    <div v-else class="student-list-wrap" aria-label="Student list">
-      <div class="student-table-wrap">
-        <table class="student-table">
-          <thead>
-            <tr>
-              <th>Roll No</th>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            <tr
-              v-for="student in paginatedStudents"
-              :key="student.id"
-              :class="{ active: selectedStudentId === student.id }"
-            >
-              <td>{{ student.student_number ?? '—' }}</td>
-              <td>{{ student.name }}</td>
-              <td>{{ student.email }}</td>
-
-              <td>
-                <span class="status-pill" :class="`status-${student.status}`">
-                  {{ student.status }}
-                </span>
-              </td>
-
-              <td>
-                <button
-                  type="button"
-                  class="row-action"
-                  @click="openEditModal(student)"
-                >
-                  Edit
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <nav
-        v-if="filteredStudents.length > 0"
-        class="student-pagination"
-        aria-label="Student list pagination"
-      >
-        <p class="student-pagination__summary" aria-live="polite">
-          Showing {{ firstVisibleStudent }}-{{ lastVisibleStudent }} of
-          {{ filteredStudents.length }} students
-        </p>
-        <div class="student-pagination__controls">
-          <BaseButton
-            type="button"
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1"
-            @click="currentPage--"
-          >
-            Previous
-          </BaseButton>
-          <span class="student-pagination__page">
-            Page {{ currentPage }} of {{ totalPages }}
-          </span>
-          <BaseButton
-            type="button"
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= totalPages"
-            @click="currentPage++"
-          >
-            Next
-          </BaseButton>
+    <BaseCard v-else class="student-list-card" padded>
+      <div class="student-list-wrap" aria-label="Student list">
+        <div class="list-header">
+          <div class="list-heading">
+            <p>View and manage all student accounts.</p>
+          </div>
         </div>
-      </nav>
-    </div>
+
+        <!-- SEARCH AND FILTER -->
+        <form
+          class="filters-toolbar"
+          aria-label="Student search and filters"
+          @submit.prevent="currentPage = 1"
+        >
+          <label class="search-input-wrapper">
+            <Search :size="17" aria-hidden="true" />
+            <input
+              v-model="searchQuery"
+              type="search"
+              placeholder="Search student name, email or roll no..."
+              aria-label="Search students by name, email or roll number"
+            />
+          </label>
+
+          <div class="filter-group">
+            <select
+              v-model="statusFilter"
+              class="filter-input"
+              aria-label="Filter students by account status"
+            >
+              <option
+                v-for="option in statusOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label === 'All statuses' ? 'All Status' : option.label }}
+              </option>
+            </select>
+          </div>
+
+          <button
+            v-if="searchQuery || statusFilter !== 'all'"
+            type="button"
+            class="clear-filter-button"
+            @click="searchQuery = ''; statusFilter = 'all'; currentPage = 1"
+          >
+            Clear
+          </button>
+        </form>
+
+        <!-- EMPTY SEARCH RESULT -->
+        <div v-if="!filteredStudents.length" class="empty-state-wrap">
+          <BaseEmptyState
+            title="No matching students"
+            description="Try a different search term or change the status filter."
+          >
+            <template #icon>
+              <Search :size="42" />
+            </template>
+          </BaseEmptyState>
+        </div>
+
+        <template v-else>
+          <!-- TABLE -->
+          <div class="student-table-wrap">
+            <table class="student-table">
+              <thead>
+                <tr>
+                  <th class="number-column">No.</th>
+                  <th class="roll-column">Roll No</th>
+                  <th class="student-column">Student</th>
+                  <th class="status-column">Status</th>
+                  <th class="actions-heading">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr
+                  v-for="(student, index) in paginatedStudents"
+                  :key="student.id"
+                  :class="{ active: selectedStudentId === student.id }"
+                >
+                  <td class="number-cell">
+                    {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
+                  </td>
+
+                  <td>
+                    <span class="roll-number">
+                      {{ student.student_number ?? '—' }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <div class="student-info">
+                      <span class="student-name">
+                        {{ student.name }}
+                      </span>
+
+                      <span class="student-email">
+                        {{ student.email }}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td>
+                    <span
+                      class="status-pill"
+                      :class="`status-${student.status}`"
+                    >
+                      <span class="status-dot" />
+                      {{ student.status }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <div class="table-actions">
+                      <BaseButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title="Edit student"
+                        @click="openEditModal(student)"
+                      >
+                        <Pencil :size="14" aria-hidden="true" />
+                        Edit
+                      </BaseButton>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- GLOBAL PAGINATION -->
+          <BasePagination
+            :current-page="currentPage"
+            :last-page="totalPages"
+            :total="filteredStudents.length"
+            :per-page="ITEMS_PER_PAGE"
+            item-label="students"
+            @page="currentPage = $event"
+          />
+        </template>
+      </div>
+    </BaseCard>
 
     <!-- CREATE STUDENT MODAL -->
     <Teleport to="body">
@@ -999,209 +1021,297 @@ h1 {
   font-size: 13px;
 }
 
-.toolbar {
-  display: flex;
-  align-items: end;
-  gap: 14px;
-  margin-bottom: 18px;
+.student-list-card {
+  width: 100%;
+  min-width: 0;
+  margin-top: 12px;
 }
 
-.search-box {
+.student-list-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.list-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.list-heading {
+  min-width: 0;
+}
+
+.list-heading p {
+  margin: 0;
+  color: #8a849b;
+  font-size: 12px;
+}
+
+/* SEARCH AND FILTER */
+.filters-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px auto;
+  align-items: center;
   gap: 10px;
-  flex: 1;
-  min-height: 44px;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.search-input-wrapper,
+.filter-group {
+  width: 100%;
+  min-width: 0;
+}
+
+.search-input-wrapper {
+  display: flex;
+  height: 39px;
+  align-items: center;
+  gap: 9px;
   padding: 0 12px;
   border: 1px solid #e2ddef;
-  border-radius: 12px;
+  border-radius: 9px;
   background: #fff;
-  color: #8233f4;
-  transition: all 0.2s ease;
+  color: #9b93ac;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.search-box:focus-within {
+.search-input-wrapper:focus-within {
   border-color: #8233f4;
-  box-shadow: 0 0 0 3px rgba(130, 51, 244, 0.1);
+  box-shadow: 0 0 0 3px #8233f41a;
 }
 
-.search-box input {
-  flex: 1;
+.search-input-wrapper input {
+  width: 100%;
   min-width: 0;
   border: 0;
-  outline: 0;
+  outline: none;
   background: transparent;
   color: #302744;
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.search-box input::placeholder {
+.search-input-wrapper input::placeholder {
   color: #aaa3b8;
 }
 
-.clear-btn {
-  padding: 6px 12px;
-  border: 1px solid #e2ddef;
-  border-radius: 8px;
-  background: #fff;
-  color: #6b5b85;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
+.filter-group {
+  width: 100%;
 }
 
-.clear-btn:hover {
+.filter-input {
+  width: 100%;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #49415d;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.filter-input:hover {
+  border-color: #c8b2f2;
+}
+
+.filter-input:focus {
+  border-color: #8233f4;
+  box-shadow: 0 0 0 3px #8233f41a;
+}
+
+.clear-filter-button {
+  display: inline-flex;
+  height: 39px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fff;
+  color: #5e566f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.clear-filter-button:hover {
   border-color: #8233f4;
   background: #f7f2ff;
   color: #8233f4;
 }
 
-.clear-btn:focus-visible {
-  outline: 2px solid #8233f4;
-  outline-offset: 2px;
-}
-
-.status-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #e0dbf3;
-  border-radius: 12px;
-  background: #fff;
-  color: var(--muted);
-}
-
-.status-filter select {
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  outline: none;
-}
-
-.student-list-wrap {
-  width: 100%;
-}
-
+/* STUDENT TABLE */
 .student-table-wrap {
+  width: 100%;
   overflow-x: auto;
-  border: 1px solid #e5e0fb;
-  border-radius: 16px;
-  background: #fff;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.student-table-wrap::-webkit-scrollbar {
+  display: none;
 }
 
 .student-table {
   width: 100%;
-  min-width: 760px;
+  min-width: 950px;
   border-collapse: collapse;
-  color: var(--text);
+  table-layout: fixed;
+  color: #5e566f;
+  text-align: left;
 }
 
-.student-table th,
-.student-table td {
-  padding: 16px 14px;
-  border-bottom: 1px solid #f0ebff;
-  text-align: left;
-  vertical-align: middle;
-  font-size: 13px;
+.student-table thead {
+  background: #f8f6fb;
 }
 
 .student-table th {
-  background: #faf8ff;
-  color: var(--muted);
+  padding: 13px 14px;
+  color: #817991;
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 700;
+  white-space: nowrap;
+  border-bottom: 1px solid #eeeaf3;
 }
 
-.student-table td:nth-child(3) {
-  min-width: 260px;
+.student-table td {
+  padding: 14px;
+  border-bottom: 1px solid #f0edf4;
+  color: #514963;
+  font-size: 12px;
+  vertical-align: middle;
 }
 
 .student-table tbody tr {
-  transition: background 0.2s ease;
+  transition: background 0.15s;
 }
 
 .student-table tbody tr:hover {
-  background: #faf7ff;
+  background: #fcfbfe;
 }
 
 .student-table tbody tr.active {
   background: #f6f0ff;
 }
 
-.student-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-  padding: 12px 2px 2px;
+/* COLUMN WIDTHS */
+.number-column {
+  width: 65px;
 }
 
-.student-pagination__summary {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
+.roll-column {
+  width: 170px;
 }
 
-.student-pagination__controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+.student-column {
+  width: 360px;
 }
 
-.student-pagination__page {
-  min-width: 88px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
+.status-column {
+  width: 150px;
+}
+
+.actions-heading {
+  width: 180px;
   text-align: center;
 }
 
-.row-action {
-  padding: 8px 12px;
-  border: 1px solid #ddd6f7;
-  border-radius: 9px;
-  background: #fff;
-  color: var(--text);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+/* ROW CONTENT */
+.number-cell {
+  color: #8a849b !important;
+  font-size: 12px;
 }
 
+.roll-number {
+  color: #514963;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.student-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.student-name {
+  overflow: hidden;
+  color: #302744;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.student-email {
+  overflow: hidden;
+  color: #8a849b;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* STATUS */
 .status-pill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 82px;
-  padding: 7px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 650;
   text-transform: capitalize;
+  white-space: nowrap;
 }
 
 .status-active {
-  background: #daf8ea;
-  color: #0b7b58;
+  background: #e8f8ef;
+  color: #16845b;
 }
 
 .status-suspended {
-  background: #ffe7d7;
-  color: #b05d0b;
+  background: #fff0f1;
+  color: #cf3f55;
 }
 
 .status-inactive {
-  background: #eceaf9;
-  color: #4c4b66;
+  background: #f1eff5;
+  color: #817993;
 }
 
+.status-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ACTION BUTTON */
+.table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.table-actions :deep(.base-button) {
+  flex-shrink: 0;
+}
+
+/* EDIT DIALOG */
 .edit-dialog {
   position: fixed;
   inset: 0;
@@ -1295,28 +1405,41 @@ h1 {
   margin-top: 20px;
 }
 
-@media (max-width: 760px) {
+/* RESPONSIVE */
+@media (max-width: 900px) {
+  .filters-toolbar {
+    grid-template-columns: minmax(0, 1fr) 190px auto;
+  }
+
+  .student-table {
+    min-width: 900px;
+  }
+}
+
+@media (max-width: 640px) {
   .page-header {
     align-items: flex-start;
   }
 
-  .toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .actions {
-    flex-direction: column;
-  }
-
-  .student-pagination {
+  .list-header {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .student-pagination__controls {
+  .filters-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .search-input-wrapper {
+    grid-column: 1 / -1;
+  }
+
+  .filter-group {
+    grid-column: 1 / 2;
+  }
+
+  .clear-filter-button {
     width: 100%;
-    justify-content: space-between;
   }
 
   .edit-dialog__card {

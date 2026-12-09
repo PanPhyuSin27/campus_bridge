@@ -29,7 +29,7 @@ const emit = defineEmits<{
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

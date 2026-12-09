@@ -948,54 +948,6 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Subjects</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <BookOpen :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Displayed (Current Page)</p>
-            <h2 class="active-number">
-              {{ subjects.length }}
-            </h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Subjects Per Page</p>
-            <h2 class="inactive-number">
-              {{ pagination.per_page }}
-            </h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <Layers :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- SUBJECT LIST -->
     <BaseCard padded class="academic-list-card">
 
@@ -1298,7 +1250,7 @@ function handlePageChange(page: number) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

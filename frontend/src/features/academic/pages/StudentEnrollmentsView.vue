@@ -659,7 +659,7 @@ function handlePageChange(page: number) {
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
         <h1 id="campus-locations-title">
-          Student Enrollments
+          Student Enrollment List
         </h1>
       </div>
     </header>
@@ -670,17 +670,12 @@ function handlePageChange(page: number) {
       <!-- LIST HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <h2>Student Enrollment List</h2>
           <p>
             View and manage all student academic enrollments.
           </p>
         </div>
 
         <div class="list-header-actions">
-          <div class="total-count">
-            <span>Total Enrollments</span>
-            <strong>{{ totalEnrollments }}</strong>
-          </div>
 
           <button
             v-if="student"

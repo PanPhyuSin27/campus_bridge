@@ -441,53 +441,6 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <!-- TOTAL -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Year Levels</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <School :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- CURRENT PAGE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Displayed on Current Page</p>
-            <h2>{{ yearLevels.length }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- HIGHEST SORT ORDER -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Highest Sort Order (Current Page)</p>
-            <h2 class="sort-number">{{ highestSortOrder }}</h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <ListOrdered :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- YEAR LEVEL LIST -->
     <BaseCard padded class="academic-list-card">
 
@@ -704,7 +657,7 @@ function handlePageChange(page: number) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

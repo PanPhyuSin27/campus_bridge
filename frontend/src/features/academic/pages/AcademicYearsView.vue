@@ -329,57 +329,6 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <!-- TOTAL -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Academic Years</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <CalendarRange :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- ACTIVE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Active (Current Page)</p>
-            <h2 class="active-number">
-              {{ activeCount }}
-            </h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- INACTIVE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Inactive (Current Page)</p>
-            <h2 class="inactive-number">
-              {{ inactiveCount }}
-            </h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <Layers :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- ACADEMIC YEAR LIST -->
     <BaseCard padded class="academic-list-card">
 
@@ -408,6 +357,7 @@ function handlePageChange(page: number) {
         <div class="search-input-wrapper">
           <Search :size="17" />
 
+          
           <input
             v-model="search"
             type="search"
@@ -588,7 +538,7 @@ function handlePageChange(page: number) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

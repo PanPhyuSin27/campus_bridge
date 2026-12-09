@@ -372,77 +372,17 @@ watch(
       </BaseButton>
     </header>
 
-    <!-- Statistics -->
-    <div class="stats-grid">
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Total Categories</p>
-            <h2 class="stat-value">
-              {{ totalCategories }}
-            </h2>
-          </div>
-
-          <div class="stat-icon purple">
-            <Tags :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Total Listings</p>
-            <h2 class="stat-value">
-              {{ totalListings }}
-            </h2>
-          </div>
-
-          <div class="stat-icon blue">
-            <Package :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Categories With Listings</p>
-            <h2 class="stat-value">
-              {{
-                categories.filter(
-                  (category) => (category.listings_count ?? 0) > 0,
-                ).length
-              }}
-            </h2>
-          </div>
-
-          <div class="stat-icon lavender">
-            <Layers :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </div>
-
     <!-- Category List -->
     <BaseCard class="category-list-card">
 
       <div class="list-header">
         <div>
-          <h2 class="section-title">
-            Category List
-          </h2>
 
           <p class="section-description">
             View, create, edit, and manage marketplace categories.
           </p>
         </div>
 
-        <span class="total-badge">
-          {{ filteredCategories.length }} Categories
-        </span>
       </div>
 
       <!-- Filters -->

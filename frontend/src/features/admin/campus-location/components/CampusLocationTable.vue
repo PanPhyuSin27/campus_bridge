@@ -5,11 +5,16 @@ import {
   Pencil,
   Trash2,
   Power,
+  PowerOff,
   MapPin,
 } from '@lucide/vue'
 
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import type {
   CampusLocation,
@@ -52,18 +57,6 @@ function confirmDelete() {
 
   closeDeleteDialog()
 }
-
-function previousPage(currentPage: number) {
-  if (currentPage > 1) {
-    emit('page', currentPage - 1)
-  }
-}
-
-function nextPage(currentPage: number, lastPage: number) {
-  if (currentPage < lastPage) {
-    emit('page', currentPage + 1)
-  }
-}
 </script>
 
 <template>
@@ -93,7 +86,7 @@ function nextPage(currentPage: number, lastPage: number) {
               :key="location.id"
             >
               <td class="number-cell">
-                {{ (currentPage - 1) * 10 + index + 1 }}
+                {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
               </td>
 
               <td>
@@ -132,45 +125,51 @@ function nextPage(currentPage: number, lastPage: number) {
 
               <td>
                 <div class="action-buttons">
-                  <button
-                    type="button"
-                    class="action-button edit-button"
+                  <!-- Edit -->
+                  <BaseButton
+                    variant="ghost"
+                    size="sm"
                     title="Edit location"
                     @click="emit('edit', location)"
                   >
-                    <Pencil :size="16" />
-                  </button>
+                    <Pencil :size="14" />
+                    Edit
+                  </BaseButton>
 
                   <!-- Active: Deactivate -->
-                  <button
+                  <BaseButton
                     v-if="location.is_active"
-                    type="button"
-                    class="action-button deactivate-button"
+                    variant="subtle"
+                    size="sm"
                     title="Deactivate location"
                     @click="emit('deactivate', location)"
                   >
-                    <Power :size="16" />
-                  </button>
+                    <PowerOff :size="14" />
+                    Deactivate
+                  </BaseButton>
 
                   <!-- Inactive: Activate -->
-                  <button
+                  <BaseButton
                     v-else
-                    type="button"
-                    class="action-button activate-button"
+                    variant="green"
+                    size="sm"
                     title="Activate location"
                     @click="emit('activate', location)"
                   >
-                    <Power :size="16" />
-                  </button>
+                    <Power :size="14" />
+                    Activate
+                  </BaseButton>
 
-                  <button
-                    type="button"
-                    class="action-button delete-button"
+                  <!-- Delete -->
+                  <BaseButton
+                    variant="danger"
+                    size="sm"
                     title="Delete location"
                     @click="openDeleteDialog(location)"
                   >
-                    <Trash2 :size="16" />
-                  </button>
+                    <Trash2 :size="14" />
+                    Delete
+                  </BaseButton>
                 </div>
               </td>
             </tr>
@@ -184,42 +183,15 @@ function nextPage(currentPage: number, lastPage: number) {
         description="There are no campus locations to display."
       />
 
-      <!-- Pagination -->
-      <div v-if="total > 0" class="pagination-wrapper">
-        <p class="pagination-info">
-          Showing
-          <strong>{{ (currentPage - 1) * 10 + 1 }}</strong>
-          to
-          <strong>{{ Math.min(currentPage * 10, total) }}</strong>
-          of
-          <strong>{{ total }}</strong>
-          locations
-        </p>
-
-        <div class="pagination-actions">
-          <button
-            type="button"
-            class="pagination-button"
-            :disabled="currentPage <= 1"
-            @click="previousPage(currentPage)"
-          >
-            Previous
-          </button>
-
-          <span class="page-number">
-            {{ currentPage }} / {{ lastPage }}
-          </span>
-
-          <button
-            type="button"
-            class="pagination-button"
-            :disabled="currentPage >= lastPage"
-            @click="nextPage(currentPage, lastPage)"
-          >
-            Next
-          </button>
-        </div>
-      </div>
+      <!-- Global Pagination -->
+      <BasePagination
+        v-if="total > 0"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :total="total"
+        item-label="locations"
+        @page="emit('page', $event)"
+      />
     </template>
 
     <!-- Delete Confirmation Dialog -->
@@ -251,9 +223,10 @@ function nextPage(currentPage: number, lastPage: number) {
 
 .location-table {
   width: 100%;
-  min-width: 850px;
+  min-width: 1050px;
   border-collapse: collapse;
   text-align: left;
+  table-layout: fixed;
 }
 
 .location-table thead {
@@ -289,8 +262,20 @@ function nextPage(currentPage: number, lastPage: number) {
   width: 55px;
 }
 
-.number-cell {
-  color: #9991a8 !important;
+.location-table th:nth-child(2) {
+  width: 220px;
+}
+
+.location-table th:nth-child(3) {
+  width: 150px;
+}
+
+.location-table th:nth-child(4) {
+  width: 220px;
+}
+
+.location-table th:nth-child(5) {
+  width: 110px;
 }
 
 .location-name {
@@ -300,6 +285,12 @@ function nextPage(currentPage: number, lastPage: number) {
   min-width: 160px;
   color: #302744;
   font-weight: 650;
+}
+
+.location-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .location-icon {
@@ -356,7 +347,7 @@ function nextPage(currentPage: number, lastPage: number) {
 }
 
 .actions-column {
-  width: 130px;
+  width: 290px;
   text-align: center;
 }
 
@@ -364,63 +355,12 @@ function nextPage(currentPage: number, lastPage: number) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
-.action-button {
-  display: grid;
-  width: 31px;
-  height: 31px;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.edit-button {
-  border-color: #e9ddff;
-  background: #f5efff;
-  color: #7138e5;
-}
-
-.edit-button:hover {
-  background: #7138e5;
-  color: #fff;
-}
-
-.deactivate-button {
-  border-color: #f3e5c8;
-  background: #fff8e9;
-  color: #bd8423;
-}
-
-.deactivate-button:hover {
-  background: #bd8423;
-  color: #fff;
-}
-
-.activate-button {
-  border-color: #cceedd;
-  background: #e8f8ef;
-  color: #16845b;
-}
-
-.activate-button:hover {
-  background: #16845b;
-  color: #fff;
-}
-
-.delete-button {
-  border-color: #f8dada;
-  background: #fff1f1;
-  color: #dc4545;
-}
-
-.delete-button:hover {
-  background: #dc4545;
-  color: #fff;
+.action-buttons :deep(.base-button) {
+  flex-shrink: 0;
 }
 
 .table-loading {
@@ -446,70 +386,6 @@ function nextPage(currentPage: number, lastPage: number) {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-.pagination-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding-top: 17px;
-  margin-top: 5px;
-}
-
-.pagination-info {
-  margin: 0;
-  color: #8a849b;
-  font-size: 11px;
-}
-
-.pagination-info strong {
-  color: #514963;
-}
-
-.pagination-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pagination-button {
-  padding: 7px 11px;
-  border: 1px solid #e4deed;
-  border-radius: 7px;
-  background: #fff;
-  color: #514963;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.pagination-button:hover:not(:disabled) {
-  border-color: #8233f4;
-  color: #7138e5;
-}
-
-.pagination-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.page-number {
-  color: #514963;
-  font-size: 11px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .pagination-wrapper {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .pagination-actions {
-    width: 100%;
-    justify-content: space-between;
   }
 }
 </style>

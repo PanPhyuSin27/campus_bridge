@@ -438,55 +438,10 @@ async function handleDeactivate(location: CampusLocation) {
       </div>
     </header>
 
-    <!-- Statistics -->
-    <section class="stats-grid">
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Locations</p>
-            <h2>{{ totalLocations }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <MapPin :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Active Locations</p>
-            <h2>{{ activeLocations }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Inactive Locations</p>
-            <h2 class="count-number">
-              {{ inactiveLocations }}
-            </h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <Building2 :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-    </section>
-
     <!-- Campus Location List -->
     <BaseCard padded class="campus-list-card">
       <div class="list-header">
         <div class="list-heading">
-          <h2>Campus Location List</h2>
           <p>
             View and manage all campus locations.
           </p>
@@ -679,7 +634,7 @@ async function handleDeactivate(location: CampusLocation) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { ref } from 'vue'
 
@@ -7,8 +8,12 @@ import {
   Tag,
 } from '@lucide/vue'
 
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import type {
   MarketplaceCategory,
@@ -18,7 +23,7 @@ import {
   formatMarketplaceCategoryDate,
 } from '../utils/marketplaceCategory.helpers'
 
-const props = defineProps<{
+defineProps<{
   categories: MarketplaceCategory[]
   loading: boolean
   currentPage: number
@@ -31,8 +36,6 @@ const emit = defineEmits<{
   delete: [category: MarketplaceCategory]
   page: [page: number]
 }>()
-
-const PAGE_SIZE = 10
 
 // Delete confirmation dialog
 const showDeleteDialog = ref(false)
@@ -55,77 +58,26 @@ function confirmDelete() {
 
   closeDeleteDialog()
 }
-
-function previousPage() {
-  if (props.currentPage > 1) {
-    emit('page', props.currentPage - 1)
-  }
-}
-
-function nextPage() {
-  if (props.currentPage < props.lastPage) {
-    emit('page', props.currentPage + 1)
-  }
-}
-
-function getRowNumber(index: number): number {
-  return (props.currentPage - 1) * PAGE_SIZE + index + 1
-}
-
-function getStartNumber(): number {
-  if (props.total === 0) return 0
-
-  return (props.currentPage - 1) * PAGE_SIZE + 1
-}
-
-function getEndNumber(): number {
-  return Math.min(
-    props.currentPage * PAGE_SIZE,
-    props.total,
-  )
-}
 </script>
 
 <template>
   <div class="category-table-wrapper">
-
-    <!-- Loading -->
     <div v-if="loading" class="table-loading">
       <div class="loading-spinner" />
       <p>Loading marketplace categories...</p>
     </div>
 
     <template v-else>
-
-      <!-- Table -->
       <div v-if="categories.length > 0" class="table-scroll">
         <table class="category-table">
-
           <thead>
             <tr>
-              <th class="number-column">
-                No.
-              </th>
-
-              <th>
-                Category Name
-              </th>
-
-              <th>
-                Description
-              </th>
-
-              <th class="listings-column">
-                Listings
-              </th>
-
-              <th class="date-column">
-                Created At
-              </th>
-
-              <th class="actions-column">
-                Actions
-              </th>
+              <th class="number-column">No.</th>
+              <th>Category Name</th>
+              <th>Description</th>
+              <th>Listings</th>
+              <th>Created Date</th>
+              <th class="actions-column">Actions</th>
             </tr>
           </thead>
 
@@ -134,13 +86,10 @@ function getEndNumber(): number {
               v-for="(category, index) in categories"
               :key="category.id"
             >
-
-              <!-- Number -->
               <td class="number-cell">
-                {{ getRowNumber(index) }}
+                {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
               </td>
 
-              <!-- Category Name -->
               <td>
                 <div class="category-name">
                   <div class="category-icon">
@@ -153,54 +102,47 @@ function getEndNumber(): number {
                 </div>
               </td>
 
-              <!-- Description -->
               <td>
-                <span
-                  class="description-text"
-                  :title="category.description || ''"
-                >
+                <span class="description-text">
                   {{ category.description || '-' }}
                 </span>
               </td>
 
-              <!-- Listings -->
-              <td class="listings-cell">
-                <span class="listings-badge">
+              <td>
+                <span class="listing-count">
                   {{ category.listings_count ?? 0 }}
                 </span>
               </td>
 
-              <!-- Created At -->
-              <td class="date-cell">
-                {{ formatMarketplaceCategoryDate(category.created_at) }}
+              <td>
+                <span class="date-text">
+                  {{ formatMarketplaceCategoryDate(category.created_at) }}
+                </span>
               </td>
 
-              <!-- Actions -->
               <td>
                 <div class="action-buttons">
-
                   <!-- Edit -->
-                  <button
-                    type="button"
-                    class="action-button edit-button"
+                  <BaseButton
+                    variant="ghost"
+                    size="sm"
                     title="Edit category"
-                    aria-label="Edit category"
                     @click="emit('edit', category)"
                   >
-                    <Pencil :size="16" />
-                  </button>
+                    <Pencil :size="14" />
+                    Edit
+                  </BaseButton>
 
                   <!-- Delete -->
-                  <button
-                    type="button"
-                    class="action-button delete-button"
+                  <BaseButton
+                    variant="danger"
+                    size="sm"
                     title="Delete category"
-                    aria-label="Delete category"
                     @click="openDeleteDialog(category)"
                   >
-                    <Trash2 :size="16" />
-                  </button>
-
+                    <Trash2 :size="14" />
+                    Delete
+                  </BaseButton>
                 </div>
               </td>
             </tr>
@@ -208,58 +150,21 @@ function getEndNumber(): number {
         </table>
       </div>
 
-      <!-- Empty State -->
       <BaseEmptyState
         v-else
         title="No marketplace categories found"
         description="There are no marketplace categories to display."
       />
 
-      <!-- Pagination -->
-      <div
+      <!-- Global Pagination -->
+      <BasePagination
         v-if="total > 0"
-        class="pagination-wrapper"
-      >
-
-        <!-- Pagination Information -->
-        <p class="pagination-info">
-          Showing
-          <strong>{{ getStartNumber() }}</strong>
-          to
-          <strong>{{ getEndNumber() }}</strong>
-          of
-          <strong>{{ total }}</strong>
-          categories
-        </p>
-
-        <!-- Pagination Actions -->
-        <div class="pagination-actions">
-
-          <button
-            type="button"
-            class="pagination-button"
-            :disabled="currentPage <= 1"
-            @click="previousPage"
-          >
-            Previous
-          </button>
-
-          <span class="page-number">
-            {{ currentPage }} / {{ lastPage }}
-          </span>
-
-          <button
-            type="button"
-            class="pagination-button"
-            :disabled="currentPage >= lastPage"
-            @click="nextPage"
-          >
-            Next
-          </button>
-
-        </div>
-      </div>
-
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :total="total"
+        item-label="categories"
+        @page="emit('page', $event)"
+      />
     </template>
 
     <!-- Delete Confirmation Dialog -->
@@ -275,7 +180,6 @@ function getEndNumber(): number {
       @confirm="confirmDelete"
       @cancel="closeDeleteDialog"
     />
-
   </div>
 </template>
 
@@ -292,9 +196,10 @@ function getEndNumber(): number {
 
 .category-table {
   width: 100%;
-  min-width: 850px;
+  min-width: 1050px;
   border-collapse: collapse;
   text-align: left;
+  table-layout: fixed;
 }
 
 .category-table thead {
@@ -330,8 +235,20 @@ function getEndNumber(): number {
   width: 55px;
 }
 
-.number-cell {
-  color: #9991a8 !important;
+.category-table th:nth-child(2) {
+  width: 210px;
+}
+
+.category-table th:nth-child(3) {
+  width: 250px;
+}
+
+.category-table th:nth-child(4) {
+  width: 100px;
+}
+
+.category-table th:nth-child(5) {
+  width: 155px;
 }
 
 .category-name {
@@ -341,6 +258,12 @@ function getEndNumber(): number {
   min-width: 160px;
   color: #302744;
   font-weight: 650;
+}
+
+.category-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .category-icon {
@@ -356,23 +279,14 @@ function getEndNumber(): number {
 
 .description-text {
   display: block;
-  max-width: 210px;
+  max-width: 230px;
   overflow: hidden;
   color: #8a849b;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.listings-column {
-  width: 100px;
-  text-align: center;
-}
-
-.listings-cell {
-  text-align: center;
-}
-
-.listings-badge {
+.listing-count {
   display: inline-flex;
   min-width: 28px;
   align-items: center;
@@ -380,22 +294,18 @@ function getEndNumber(): number {
   padding: 5px 9px;
   border-radius: 20px;
   background: #f2ecff;
-  color: #7138e5;
-  font-size: 10px;
+  color: #8233f4;
+  font-size: 11px;
   font-weight: 650;
 }
 
-.date-column {
-  width: 135px;
-}
-
-.date-cell {
-  color: #8a849b !important;
+.date-text {
+  color: #817991;
   white-space: nowrap;
 }
 
 .actions-column {
-  width: 110px;
+  width: 180px;
   text-align: center;
 }
 
@@ -403,41 +313,12 @@ function getEndNumber(): number {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
-.action-button {
-  display: grid;
-  width: 31px;
-  height: 31px;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.edit-button {
-  border-color: #e9ddff;
-  background: #f5efff;
-  color: #7138e5;
-}
-
-.edit-button:hover {
-  background: #7138e5;
-  color: #fff;
-}
-
-.delete-button {
-  border-color: #f8dada;
-  background: #fff1f1;
-  color: #dc4545;
-}
-
-.delete-button:hover {
-  background: #dc4545;
-  color: #fff;
+.action-buttons :deep(.base-button) {
+  flex-shrink: 0;
 }
 
 .table-loading {
@@ -463,71 +344,6 @@ function getEndNumber(): number {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-.pagination-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding-top: 17px;
-  margin-top: 5px;
-}
-
-.pagination-info {
-  margin: 0;
-  color: #8a849b;
-  font-size: 11px;
-}
-
-.pagination-info strong {
-  color: #514963;
-}
-
-.pagination-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pagination-button {
-  padding: 7px 11px;
-  border: 1px solid #e4deed;
-  border-radius: 7px;
-  background: #fff;
-  color: #514963;
-  font-size: 11px;
-  cursor: pointer;
-  transition: 0.2s;
-}
-
-.pagination-button:hover:not(:disabled) {
-  border-color: #8233f4;
-  color: #7138e5;
-}
-
-.pagination-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.page-number {
-  color: #514963;
-  font-size: 11px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-@media (max-width: 640px) {
-  .pagination-wrapper {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .pagination-actions {
-    width: 100%;
-    justify-content: space-between;
   }
 }
 </style>

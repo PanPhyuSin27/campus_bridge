@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import {
   Pencil,
@@ -7,6 +8,7 @@ import {
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
 import BaseEmptyState from '../../../../components/ui/BaseEmptyState.vue'
+import BasePagination from '../../../../components/ui/BasePagination.vue'
 
 import type {
   StudentEnrollment,
@@ -130,7 +132,6 @@ function getStatusClass(status: string) {
                 <!-- ACTIONS -->
                 <td>
                   <div class="action-buttons">
-
                     <!-- VIEW DETAIL -->
                     <BaseButton
                       variant="ghost"
@@ -138,7 +139,7 @@ function getStatusClass(status: string) {
                       @click="emit('viewDetail', enrollment)"
                     >
                       <ClipboardList :size="15" />
-                      View Detail
+                      View
                     </BaseButton>
 
                     <!-- EDIT -->
@@ -160,7 +161,6 @@ function getStatusClass(status: string) {
                       <Trash2 :size="15" />
                       Delete
                     </BaseButton>
-
                   </div>
                 </td>
               </tr>
@@ -168,34 +168,15 @@ function getStatusClass(status: string) {
           </table>
         </div>
 
-        <!-- PAGINATION -->
-        <div class="pagination">
-          <p>
-            Showing page {{ pagination.current_page }}
-            of {{ pagination.last_page }}
-            ({{ pagination.total }} records)
-          </p>
-
-          <div class="pagination-buttons">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="pagination.current_page <= 1"
-              @click="emit('page', pagination.current_page - 1)"
-            >
-              Previous
-            </BaseButton>
-
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="pagination.current_page >= pagination.last_page"
-              @click="emit('page', pagination.current_page + 1)"
-            >
-              Next
-            </BaseButton>
-          </div>
-        </div>
+        <!-- GLOBAL PAGINATION -->
+        <BasePagination
+          :current-page="pagination.current_page"
+          :last-page="pagination.last_page"
+          :total="pagination.total"
+          :per-page="pagination.per_page"
+          item-label="students"
+          @page="emit('page', $event)"
+        />
       </template>
     </template>
   </div>
@@ -204,13 +185,12 @@ function getStatusClass(status: string) {
 <style scoped>
 .student-enrollment-table {
   width: 100%;
+  min-width: 0;
 }
 
 .table-wrapper {
   width: 100%;
   overflow-x: auto;
-
-  /* Hide scrollbar */
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -221,86 +201,103 @@ function getStatusClass(status: string) {
 
 table {
   width: 100%;
+  min-width: 850px;
   border-collapse: collapse;
   text-align: left;
 }
 
 thead {
-  background: #faf8ff;
+  background: #f8f6fb;
 }
 
 th {
-  padding: 14px 16px;
-  color: #817993;
-  font-size: 12px;
+  padding: 13px 14px;
+  color: #817991;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+  border-bottom: 1px solid #eeeaf3;
 }
 
 td {
-  padding: 15px 16px;
-  border-top: 1px solid #f0edf6;
-  color: #5e566f;
-  font-size: 13px;
+  padding: 14px;
+  color: #514963;
+  font-size: 12px;
+  border-bottom: 1px solid #f0edf4;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
-tbody tr:hover {
-  background: #fcfbff;
+tbody tr {
+  transition: background 0.15s;
 }
 
+tbody tr:hover {
+  background: #fcfbfe;
+}
+
+/* STUDENT */
 .student-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 150px;
 }
 
 .student-name {
   color: #302744;
-  font-weight: 700;
-}
-
-.student-email {
-  color: #9690a3;
-  font-size: 11px;
-}
-
-.academic-year {
-  color: #302744;
+  font-size: 12px;
   font-weight: 650;
 }
 
+.student-email {
+  color: #8a849b;
+  font-size: 11px;
+}
+
+/* ACADEMIC YEAR */
+.academic-year {
+  color: #302744;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* YEAR LEVEL */
 .year-level-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
   background: #eaf2ff;
   color: #3972c6;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 650;
 }
 
+/* MAJOR */
 .major-name {
-  color: #5e566f;
+  color: #514963;
+  font-size: 12px;
   font-weight: 600;
 }
 
+/* SEMESTER */
 .semester-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
   background: #f2ecff;
-  color: #8233f4;
-  font-size: 11px;
-  font-weight: 700;
+  color: #7138e5;
+  font-size: 10px;
+  font-weight: 650;
 }
 
+/* STATUS */
 .status-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 650;
   text-transform: capitalize;
 }
 
@@ -324,46 +321,29 @@ tbody tr:hover {
   color: #cf3f55;
 }
 
+/* ACTIONS */
 .actions-heading {
+  width: 170px;
   text-align: center;
 }
 
 .action-buttons {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 7px;
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #f0edf6;
-}
-
-.pagination p {
-  margin: 0;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.pagination-buttons {
-  display: flex;
-  gap: 8px;
-}
-
+/* LOADING */
 .loading-state {
   display: flex;
-  min-height: 180px;
+  min-height: 220px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 12px;
   color: #8a849b;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .loading-state p {
@@ -371,14 +351,15 @@ tbody tr:hover {
 }
 
 .loading-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid #eee8fa;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #eee7fa;
   border-top-color: #8233f4;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
 
+/* EMPTY STATE */
 .empty-wrapper {
   padding: 15px 0;
 }
@@ -386,17 +367,6 @@ tbody tr:hover {
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 640px) {
-  .pagination {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .action-buttons {
-    justify-content: flex-start;
   }
 }
 </style>

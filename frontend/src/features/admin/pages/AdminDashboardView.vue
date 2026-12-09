@@ -8,7 +8,10 @@ import {
   Plus,
   ShieldCheck,
   UserRoundCheck,
+  UserRoundPlus,
   UserRoundX,
+  Users,
+  Building2,
 } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 
@@ -166,21 +169,24 @@ const totalStudents = computed(() => students.value.length)
 
 const quickActions = [
   {
-    title: 'Manage students',
+    title: 'Student Management',
     description: 'Review accounts, filter by status and keep records current.',
     to: { name: 'admin-students' },
+    icon: Users,
   },
   {
-    title: 'Student enrollments',
+    title: 'Student enrollment',
     description: 'View and manage student academic enrollments.',
     to: { name: 'admin-student-enrollments' },
+    icon: UserRoundPlus,
   },
   {
-    title: 'Academic setup',
+    title: 'Academic Management',
     description: 'Open academic sections for programs, year levels and offerings.',
     to: { name: 'admin-academics' },
+    icon: Building2,
   },
-]
+];
 
 // ==========================================
 // DIALOG
@@ -482,7 +488,7 @@ const createErrorMessage = computed(() => {
         :to="action.to"
       >
         <div class="quick-action__icon" aria-hidden="true">
-          <ArrowRight :size="20" />
+          <component :is="action.icon" :size="20" />
         </div>
 
         <div>
