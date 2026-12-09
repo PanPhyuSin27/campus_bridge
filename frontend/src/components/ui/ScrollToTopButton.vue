@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
 
 .scroll-to-top-button:hover {
   transform: translateY(-2px);
-  background: #f4efff;
+  background: #8f65eb88;
 }
 
 .scroll-to-top-button:focus-visible {

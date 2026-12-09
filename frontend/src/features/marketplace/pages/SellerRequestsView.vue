@@ -222,7 +222,7 @@ async function rejectRequest(request: ListingRequest) {
       requestId: request.id,
       payload: {
         status: "rejected",
-        seller_message: "Sorry, your request has been rejected by the seller.",
+        seller_message: "Your request has been rejected by the seller.",
       },
     },
     {

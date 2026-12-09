@@ -638,10 +638,10 @@ final class MarketplaceTransactionService
                 'created_at' => now(),
             ]);
 
-            DB::afterCommit(function () use ($recipientId, $notificationId, $data): void {
+            DB::afterCommit(function () use ($recipient, $notificationId, $data): void {
                 $notification = new MarketplaceTransactionNotification($notificationId);
 
-                event(new BroadcastNotificationCreated($recipientId, $notification, $data));
+                event(new BroadcastNotificationCreated($recipient, $notification, $data));
             });
         }
     }
