@@ -1,6 +1,10 @@
-
 <script setup lang="ts">
 import { computed } from 'vue'
+
+import {
+  ChevronLeft,
+  ChevronRight,
+} from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
@@ -23,12 +27,29 @@ const emit = defineEmits<{
   page: [page: number]
 }>()
 
-const pages = computed(() =>
-  Array.from(
-    { length: Math.max(1, props.lastPage) },
-    (_, index) => index + 1
+const visiblePageCount = 5
+
+const pages = computed(() => {
+  const totalPages = Math.max(1, props.lastPage)
+  const current = Math.min(Math.max(1, props.currentPage), totalPages)
+
+  let startPage = Math.max(
+    1,
+    current - Math.floor(visiblePageCount / 2)
   )
-)
+
+  let endPage = startPage + visiblePageCount - 1
+
+  if (endPage > totalPages) {
+    endPage = totalPages
+    startPage = Math.max(1, endPage - visiblePageCount + 1)
+  }
+
+  return Array.from(
+    { length: endPage - startPage + 1 },
+    (_, index) => startPage + index
+  )
+})
 
 const firstVisible = computed(() =>
   props.total === 0
@@ -39,15 +60,36 @@ const firstVisible = computed(() =>
 const lastVisible = computed(() =>
   Math.min(props.currentPage * props.perPage, props.total)
 )
+
+const goToPrevious = () => {
+  if (props.currentPage > 1) {
+    emit('page', props.currentPage - 1)
+  }
+}
+
+const goToNext = () => {
+  if (props.currentPage < props.lastPage) {
+    emit('page', props.currentPage + 1)
+  }
+}
 </script>
 
 <template>
   <div class="pagination">
     <p class="pagination-info">
-      Showing {{ firstVisible }} - {{ lastVisible }} 
+      Showing {{ firstVisible }} - {{ lastVisible }}
     </p>
 
     <div class="pagination-buttons">
+      <BaseButton
+        variant="outline"
+        size="sm"
+        :disabled="currentPage <= 1"
+        @click="goToPrevious"
+      >
+        <ChevronLeft :size="15" />
+      </BaseButton>
+
       <BaseButton
         v-for="page in pages"
         :key="page"
@@ -58,6 +100,15 @@ const lastVisible = computed(() =>
         @click="emit('page', page)"
       >
         {{ page }}
+      </BaseButton>
+
+      <BaseButton
+        variant="outline"
+        size="sm"
+        :disabled="currentPage >= lastPage"
+        @click="goToNext"
+      >
+        <ChevronRight :size="15" />
       </BaseButton>
     </div>
   </div>
