@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
@@ -10,6 +10,7 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   X,
@@ -34,6 +35,8 @@ import { useDeletePeerLearningRequest } from '../mutations/useDeletePeerLearning
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const academicYearId = ref<number | null>(null)
+const searchInput = ref('')
+const searchTerm = ref('')
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
@@ -105,6 +108,7 @@ const yearLevelOptions = computed(() => {
   return [...options].map(([id, name]) => ({ id, name }))
 })
 const requestFilters = computed(() => ({
+  search: searchTerm.value || undefined,
   academic_year_id: academicYearId.value
     ? academicYearId.value
     : undefined,
@@ -115,7 +119,7 @@ const requestFilters = computed(() => ({
   per_page: 10,
 }))
 const hasActiveFilters = computed(() =>
-  Boolean(topicType.value || academicYearId.value || yearLevelId.value),
+  Boolean(searchInput.value.trim() || searchTerm.value || topicType.value || academicYearId.value || yearLevelId.value),
 )
 const {
   data: requestPage,
@@ -123,6 +127,19 @@ const {
   isError: isRequestsError,
   error: requestsError,
 } = usePeerLearningRequests(requestFilters)
+
+let searchDebounce: ReturnType<typeof setTimeout> | undefined
+
+watch(searchInput, (value) => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchDebounce = setTimeout(() => {
+    searchTerm.value = value.trim()
+  }, 350)
+})
+
+onBeforeUnmount(() => {
+  if (searchDebounce) clearTimeout(searchDebounce)
+})
 
 const {
   mutate: createRequest,
@@ -242,6 +259,9 @@ function openEdit(request: PeerLearningRequest): void {
 }
 
 function clearFilters(): void {
+  if (searchDebounce) clearTimeout(searchDebounce)
+  searchInput.value = ''
+  searchTerm.value = ''
   topicType.value = ''
   academicYearId.value = null
   yearLevelId.value = null
@@ -311,52 +331,62 @@ function formatDate(value: string | null): string {
 
     <BaseCard as="section" padded class="panel" aria-labelledby="requests-heading">
       <div class="requests-toolbar">
-        <div class="panel-heading">
-        </div>
-        <div class="request-filters" aria-label="Filter my learning needs">
-          <div class="filter-field">
-          
-            <select id="my-topic-type" v-model="topicType">
-              <option value="">All topics</option>
-              <option value="official">Official subjects</option>
-              <option value="custom">Custom topics</option>
-            </select>
-          </div>
-          <div class="filter-field">
-            
-            <select
-              id="my-academic-year"
-              v-model="academicYearId"
-              :disabled="topicType === 'custom' || !academicYearOptions.length"
-            >
-              <option :value="null">All years</option>
-              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </div>
-          <div class="filter-field">
-          
-            <select
-              id="my-year-level"
-              v-model="yearLevelId"
-              :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
-            >
-              <option :value="null">All levels</option>
-              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </div>
-          <ClearFiltersButton
-            v-if="hasActiveFilters"
-            @clear="clearFilters"
+        <label class="request-search-field">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search your learning requests</span>
+          <input
+            v-model="searchInput"
+            type="search"
+            maxlength="100"
+            placeholder="Search requests or topics..."
           />
+        </label>
+        <div class="request-toolbar-actions">
+          <div class="request-filters" aria-label="Filter my learning needs">
+            <div class="filter-field">
+              <select id="my-topic-type" v-model="topicType">
+                <option value="">All topics</option>
+                <option value="official">Official subjects</option>
+                <option value="custom">Custom topics</option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <select
+                id="my-academic-year"
+                v-model="academicYearId"
+                :disabled="topicType === 'custom' || !academicYearOptions.length"
+              >
+                <option :value="null">All years</option>
+                <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </div>
+            <div class="filter-field">
+              <select
+                id="my-year-level"
+                v-model="yearLevelId"
+                :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
+              >
+                <option :value="null">All levels</option>
+                <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </div>
+            <ClearFiltersButton
+              v-if="hasActiveFilters"
+              @clear="clearFilters"
+            />
+          </div>
+          <BaseButton class="create-button" @click="openCreateDialog">
+            <Plus :size="17" aria-hidden="true" />
+            Create Learning Needs
+          </BaseButton>
         </div>
-        <BaseButton class="create-button" @click="openCreateDialog">
-          <Plus :size="17" aria-hidden="true" />
-          Create Learning Needs
-        </BaseButton>
+      </div>
+      <div v-if="requestPage" class="requests-summary" aria-live="polite">
+        {{ requestPage.meta.total }} {{ requestPage.meta.total === 1 ? 'request' : 'requests' }}
       </div>
 
       <BaseEmptyState
@@ -660,15 +690,62 @@ function formatDate(value: string | null): string {
 
 .requests-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 17px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.requests-toolbar .panel-heading {
+.request-search-field {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 8px;
+  min-width: 180px;
+  max-width: 330px;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
+  background: #fff;
+  color: #85809a;
+}
+
+.request-search-field:focus-within {
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
+}
+
+.request-search-field input {
+  width: 100%;
   min-width: 0;
-  margin-right: auto;
-  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.request-toolbar-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.requests-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .create-button {
@@ -718,6 +795,7 @@ function formatDate(value: string | null): string {
   display: flex;
   flex-wrap: wrap;
   flex: none;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -1090,17 +1168,26 @@ function formatDate(value: string | null): string {
 
 @media (max-width: 760px) {
   .requests-toolbar {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
 
-  .requests-toolbar .panel-heading {
+  .request-search-field {
     width: 100%;
-    margin-right: 0;
+    max-width: 330px;
+    flex-basis: auto;
+  }
+
+  .request-toolbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
   }
 
   .request-filters {
     width: 100%;
+    flex: 1 1 auto;
+    justify-content: flex-start;
   }
 
   .create-button {

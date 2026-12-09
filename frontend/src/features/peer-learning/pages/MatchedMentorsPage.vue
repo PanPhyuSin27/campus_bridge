@@ -8,8 +8,9 @@
     />
 
     <BaseCard as="section" padded class="panel" aria-labelledby="matches-heading">
-      <div class="panel-heading">
-        <span v-if="matches.length" class="total-count">{{ matches.length }} total</span>
+      <h2 id="matches-heading" class="sr-only">Mentor matches</h2>
+      <div v-if="matches.length" class="matches-summary" aria-live="polite">
+        {{ matches.length }} {{ matches.length === 1 ? 'match' : 'matches' }}
       </div>
 
       <BaseEmptyState
@@ -472,6 +473,16 @@ function formatDateTime(value: string): string {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.matches-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .error-state {

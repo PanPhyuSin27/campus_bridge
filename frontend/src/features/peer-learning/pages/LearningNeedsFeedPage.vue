@@ -152,9 +152,6 @@ function formatDate(value: string | null): string {
 
     <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
       <div class="feed-toolbar">
-        <div>
-            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
-        </div>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search learning requests</span>
@@ -202,6 +199,9 @@ function formatDate(value: string | null): string {
             @clear="clearFilters"
           />
         </div>
+      </div>
+      <div v-if="feedPage" class="feed-summary" aria-live="polite">
+        {{ feedPage.meta.total }} {{ feedPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
       <BaseEmptyState
@@ -380,12 +380,10 @@ function formatDate(value: string | null): string {
 
 .feed-toolbar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 14px;
-}
-
-.feed-toolbar > div:first-child {
-  margin-right: auto;
 }
 
 .feed-toolbar h2 {
@@ -408,6 +406,15 @@ function formatDate(value: string | null): string {
   vertical-align: 2px;
 }
 
+.feed-summary {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
 .feed-toolbar p {
   margin: 5px 0 0;
   color: var(--muted);
@@ -416,13 +423,17 @@ function formatDate(value: string | null): string {
 
 .search-field {
   display: flex;
-  width: min(250px, 100%);
-  min-height: 36px;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
+  min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 10px;
-  border: 1px solid #ded7f2;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
   border-radius: 9px;
+  background: #fff;
   color: #817998;
 }
 
@@ -682,10 +693,6 @@ function formatDate(value: string | null): string {
   .feed-toolbar {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .feed-toolbar > div:first-child {
-    margin-right: 0;
   }
 
   .search-field {

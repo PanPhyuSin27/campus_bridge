@@ -8,7 +8,6 @@
         <h2 id="mentor-bookings-heading">Mentor bookings</h2>
         <p>Sessions you have proposed to your accepted learners.</p>
       </div>
-      <span v-if="bookings.length" class="total-count">{{ bookings.length }} total</span>
     </div>
 
     <div class="booking-filter-toolbar" role="group" aria-label="Search and filter mentor bookings">
@@ -77,6 +76,10 @@
         </label>
         <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
       </div>
+    </div>
+    <div v-if="!loading && !error" class="bookings-summary" aria-live="polite">
+      {{ bookings.length }} {{ hasActiveFilters ? 'matching' : 'total' }}
+      {{ bookings.length === 1 ? 'booking' : 'bookings' }}
     </div>
 
     <BaseEmptyState
@@ -597,10 +600,21 @@ function onComplete(booking: MentoringBooking) {
 
 .panel :deep(.booking-filter-toolbar) {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 18px;
+  margin: 0;
+}
+
+.panel :deep(.bookings-summary) {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .panel :deep(.booking-search-field) {
@@ -609,7 +623,7 @@ function onComplete(booking: MentoringBooking) {
   align-items: center;
   gap: 8px;
   min-width: 180px;
-  max-width: 360px;
+  max-width: 330px;
   height: 38px;
   padding: 0 11px;
   border: 1px solid #e2dcf2;
@@ -647,6 +661,7 @@ function onComplete(booking: MentoringBooking) {
 
 .panel :deep(.booking-filter-field select) {
   width: 132px;
+  min-width: 125px;
   height: 36px;
   padding: 0 26px 0 9px;
   border: 1px solid #e2dcf2;
@@ -654,7 +669,7 @@ function onComplete(booking: MentoringBooking) {
   background-color: #fff;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .panel :deep(.booking-filter-field select:focus) {
@@ -862,7 +877,7 @@ function onComplete(booking: MentoringBooking) {
 
   .panel :deep(.booking-search-field) {
     flex-basis: auto;
-    max-width: none;
+    max-width: 330px;
   }
 
   .panel :deep(.booking-filter-controls) {
@@ -871,7 +886,8 @@ function onComplete(booking: MentoringBooking) {
   }
 
   .panel :deep(.booking-filter-field) {
-    flex: 1 1 135px;
+    flex: 1 1 145px;
+    min-width: 125px;
   }
 
   .panel :deep(.booking-filter-field select) {

@@ -1083,14 +1083,10 @@ function profileErrorMessage(): string {
         <div class="panel-heading">
           <span class="heading-icon" aria-hidden="true"><Calendar :size="20" /></span>
           <div>
-            <h2 id="posts-heading">My mentor posts <span v-if="!postsLoading" class="total-count">{{ posts.length }} posts</span></h2>
+            <h2 id="posts-heading">My mentor posts</h2>
             <p>Posts you have created for the campus community.</p>
           </div>
         </div>
-        <BaseButton :disabled="isBusy" @click="openPostDialog()">
-          <Plus :size="17" aria-hidden="true" />
-          Create Mentor Post
-        </BaseButton>
       </div>
 
       <div class="post-filters" aria-label="Search and filter mentor posts">
@@ -1157,7 +1153,15 @@ function profileErrorMessage(): string {
             </select>
           </label>
           <ClearFiltersButton v-if="hasActivePostFilters" @clear="clearPostFilters" />
+          <BaseButton :disabled="isBusy" @click="openPostDialog()">
+            <Plus :size="17" aria-hidden="true" />
+            Create Mentor Post
+          </BaseButton>
         </div>
+      </div>
+      <div v-if="!postsLoading && !postsHasError" class="posts-summary" aria-live="polite">
+        {{ posts.length }} {{ hasActivePostFilters ? 'matching' : 'total' }}
+        {{ posts.length === 1 ? 'post' : 'posts' }}
       </div>
 
       <BaseEmptyState
@@ -2049,21 +2053,31 @@ function profileErrorMessage(): string {
         }
 
         .post-filters {
+          display: grid;
+          grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+          align-items: start;
+          gap: 10px 14px;
+          margin: 0;
+        }
+
+        .posts-summary {
           display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin: 0 0 17px;
+          justify-content: flex-end;
+          margin: 10px 0 18px;
+          color: var(--muted);
+          font-size: 12px;
+          font-weight: 650;
+          text-align: right;
         }
 
         .post-search-field {
           display: flex;
-          width: min(300px, 100%);
-          min-width: min(220px, 100%);
-          min-height: 36px;
+          width: 100%;
+          min-width: 0;
+          max-width: 330px;
+          min-height: 38px;
           align-items: center;
-          gap: 9px;
+          gap: 8px;
           padding: 0 11px;
           border: 1px solid #ded8ed;
           border-radius: 9px;
@@ -2093,24 +2107,27 @@ function profileErrorMessage(): string {
           align-items: center;
           justify-content: flex-end;
           gap: 7px;
-          margin-left: auto;
+          width: 100%;
+          min-width: 0;
         }
 
         .post-filter-field {
-          flex: 0 1 auto;
+          flex: 0 1 145px;
+          min-width: 125px;
         }
 
         .post-filter-field select {
-          width: 138px;
-          min-width: 0;
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 125px;
           min-height: 36px;
           padding: 6px 26px 6px 9px;
           border: 1px solid #ded8ed;
-          border-radius: 9px;
+          border-radius: 8px;
           background: #fff;
           color: var(--text);
           font: inherit;
-          font-size: 11px;
+          font-size: 12px;
         }
 
         .post-filter-field select:focus-visible {
@@ -2777,17 +2794,16 @@ function profileErrorMessage(): string {
           }
 
           .post-filters {
-            align-items: stretch;
-            flex-direction: column;
+            grid-template-columns: minmax(0, 1fr);
           }
 
           .post-search-field {
             width: 100%;
+            max-width: 330px;
           }
 
           .post-filter-controls {
             justify-content: flex-start;
-            margin-left: 0;
           }
 
           .post-list {

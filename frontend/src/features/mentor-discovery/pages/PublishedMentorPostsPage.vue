@@ -215,22 +215,8 @@ function closeOnBackdrop(event: MouseEvent): void {
       as="section"
       padded
       class="panel"
-      aria-labelledby="published-posts-list-title"
+      aria-label="Published mentor posts"
     >
-      <div class="posts-toolbar">
-        <div class="panel-heading">
-
-          <div>
-            <h2 id="published-posts-list-title">
-             
-              <span v-if="!isPending && postPage" class="total-count">
-                {{ postPage.meta.total }} posts
-              </span>
-            </h2>
-          </div>
-        </div>
-      </div>
-
       <!-- Search and Filters -->
       <div class="post-filters">
         <div class="post-search">
@@ -246,7 +232,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 
         <div class="post-filter-controls">
           <div class="post-filter-field">
-            <label for="post-teaching-mode">Teaching Mode</label>
+            <!-- <label for="post-teaching-mode">Teaching Mode</label> -->
             <select
               id="post-teaching-mode"
               v-model="teachingModeFilter"
@@ -259,7 +245,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-topic-type">Topic Type</label>
+            <!-- <label for="post-topic-type">Topic Type</label> -->
             <select
               id="post-topic-type"
               v-model="topicTypeFilter"
@@ -271,7 +257,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-academic-year">Academic Year</label>
+            <!-- <label for="post-academic-year">Academic Year</label> -->
             <select
               id="post-academic-year"
               v-model="academicYearFilter"
@@ -289,7 +275,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-year-level">Year Level</label>
+            <!-- <label for="post-year-level">Year Level</label> -->
             <select
               id="post-year-level"
               v-model="yearLevelFilter"
@@ -320,6 +306,9 @@ function closeOnBackdrop(event: MouseEvent): void {
             Clear Filters
           </BaseButton>
         </div>
+      </div>
+      <div v-if="!isPending && postPage" class="posts-summary" aria-live="polite">
+        {{ postPage.meta.total }} {{ postPage.meta.total === 1 ? 'mentor post' : 'mentor posts' }}
       </div>
 
       <BaseEmptyState
@@ -509,9 +498,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </BaseButton>
 
           <span>
-            Page {{ paginationMeta.current_page }} of
-            {{ paginationMeta.last_page }}
-            · {{ paginationMeta.total }} posts
+            Page {{ paginationMeta.current_page }} of {{ paginationMeta.last_page }}
           </span>
 
           <BaseButton
@@ -983,20 +970,32 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 /* Published post search and filters */
 .post-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 14px;
+  margin-bottom: 0;
+}
+
+.posts-summary {
   display: flex;
-  align-items: flex-end;
-  flex-wrap: nowrap;
-  gap: 10px;
-  margin-bottom: 20px;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .post-search {
   display: flex;
-  flex: 1 1 240px;
   align-items: center;
   gap: 10px;
-  min-width: 180px;
-  padding: 0 13px;
+  width: 100%;
+  min-width: 0;
+  max-width: 330px;
+  min-height: 38px;
+  padding: 0 11px;
   border: 1px solid #e5def2;
   border-radius: 9px;
   background: #fff;
@@ -1011,7 +1010,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 .post-search input {
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: 36px;
   box-sizing: border-box;
   border: 0;
   outline: none;
@@ -1031,17 +1030,18 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 .post-filter-controls {
   display: flex;
-  flex: 2 1 auto;
   align-items: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
   min-width: 0;
+  width: 100%;
 }
 
 .post-filter-field {
   display: grid;
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 1 145px;
+  min-width: 125px;
   gap: 6px;
 }
 
@@ -1052,9 +1052,10 @@ function closeOnBackdrop(event: MouseEvent): void {
 }
 
 .post-filter-field select {
+  box-sizing: border-box;
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+  min-height: 36px;
+  padding: 6px 9px;
   border: 1px solid #e5def2;
   border-radius: 8px;
   outline: none;
@@ -1081,22 +1082,19 @@ function closeOnBackdrop(event: MouseEvent): void {
   white-space: nowrap;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 760px) {
   .post-filters {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .post-search {
-    flex: 1 1 100%;
+    max-width: 330px;
   }
 
   .post-filter-controls {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-  }
-
-  .post-filter-field {
-    flex: 1 1 140px;
+    width: 100%;
+    justify-content: flex-start;
+    justify-self: stretch;
   }
 }
 
