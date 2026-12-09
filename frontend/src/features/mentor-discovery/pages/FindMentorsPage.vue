@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
+  Handshake,
   Sparkles,
   UsersRound,
 } from '@lucide/vue'
@@ -217,10 +218,10 @@ function closeOnBackdrop(
 <template>
   <section class="find-mentors" aria-labelledby="find-mentors-title">
     <PageHero
-      title="Find Mentors"
+      title="Available Mentors"
       title-id="find-mentors-title"
       description="Discover experienced CampusBridge learners who are ready to guide you through subjects and topics you want to master."
-      :icon="GraduationCap"
+      :icon="Handshake"
     />
 
     <BaseCard
@@ -291,10 +292,7 @@ function closeOnBackdrop(
       aria-labelledby="mentor-list-title"
     >
       <div class="mentor-toolbar">
-        <div>
-          <h2 id="mentor-list-title">Available mentors</h2>
-          <p>One card per mentor, with every topic they currently teach.</p>
-        </div>
+        <div> </div>
       </div>
 
       <MentorFilters

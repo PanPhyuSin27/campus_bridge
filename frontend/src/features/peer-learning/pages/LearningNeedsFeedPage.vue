@@ -144,7 +144,7 @@ function formatDate(value: string | null): string {
 <template>
   <section class="learning-feed" aria-labelledby="feed-title">
     <PageHero
-      title="Learning Needs Feed"
+      title="Learning Demand"
       title-id="feed-title"
       description="Browse learning needs of learners who are looking to study the topics and help each other."
       :icon="Search"

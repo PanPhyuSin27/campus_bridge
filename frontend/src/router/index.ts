@@ -85,7 +85,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/PeerLearningRequestsPage.vue"),
           meta: {
-            title: "My Learning Requests",
+            title: "My Learning Needs",
           },
         },
         {
@@ -94,7 +94,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MyMentoringBookingsPage.vue"),
           meta: {
-            title: "My Mentoring Bookings",
+            title: "My Bookings ",
           },
         },
         {
@@ -103,7 +103,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MatchedMentorsPage.vue"),
           meta: {
-            title: "Matched Mentors",
+            title: "Learning Requests",
           },
         },
         {
@@ -130,7 +130,7 @@ const router = createRouter({
           component: () =>
             import("../features/mentor/pages/MentorCenterPage.vue"),
           meta: {
-            title: "Mentor Center",
+            title: "Mentor Space",
           },
         },
 
@@ -168,7 +168,7 @@ const router = createRouter({
           component: () =>
             import("../features/mentor-discovery/pages/PublishedMentorPostsPage.vue"),
           meta: {
-            title: "Published Mentor Posts",
+            title: "Mentor Feed",
           },
         },
 

@@ -1,7 +1,7 @@
 <template>
   <section class="matched-mentors" aria-labelledby="matched-mentors-title">
     <PageHero
-      title="Learning Requests"
+      title="Learning Progress"
       title-id="matched-mentors-title"
       description="Mentors you have been requested to learn with, your session status, and whether a session has been scheduled yet."
       :icon="Sparkles"

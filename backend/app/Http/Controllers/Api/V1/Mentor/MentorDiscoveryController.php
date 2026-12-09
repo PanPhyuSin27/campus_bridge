@@ -25,7 +25,11 @@ class MentorDiscoveryController extends Controller
         unset($filters['per_page']);
 
         return PublicMentorSummaryResource::collection(
-            $this->service->paginateMentors($filters, $perPage)
+            $this->service->paginateMentors(
+                $filters,
+                $perPage,
+                (int) $request->user()->getAuthIdentifier()
+            )
         );
     }
 
@@ -66,7 +70,11 @@ class MentorDiscoveryController extends Controller
         $perPage = $filters['per_page'] ?? 12;
 
         return PublicMentorPostResource::collection(
-            $this->service->paginatePublishedPosts($filters, $perPage)
+            $this->service->paginatePublishedPosts(
+                $filters,
+                $perPage,
+                (int) $request->user()->getAuthIdentifier()
+            )
         );
     }
 }

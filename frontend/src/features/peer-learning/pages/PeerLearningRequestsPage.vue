@@ -299,10 +299,10 @@ function formatDate(value: string | null): string {
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
     <PageHero
-      title="Learning Needs"
+      title="My Learning posts"
       title-id="peer-learning-title"
       description="Ask for help with a topic and connect with mentor who can support your goals."
-      :icon="Handshake"
+      :icon="FileText"
     />
 
     <p v-if="isDeleteError" class="error-message page-error" role="alert">
@@ -312,7 +312,6 @@ function formatDate(value: string | null): string {
     <BaseCard as="section" padded class="panel" aria-labelledby="requests-heading">
       <div class="requests-toolbar">
         <div class="panel-heading">
-
         </div>
         <div class="request-filters" aria-label="Filter my learning needs">
           <div class="filter-field">

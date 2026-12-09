@@ -22,7 +22,8 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
 
     public function paginateMentors(
         array $filters = [],
-        ?int $perPage = null
+        ?int $perPage = null,
+        ?int $excludeUserId = null
     ): LengthAwarePaginator {
         $perPage ??= self::DEFAULT_PER_PAGE;
         $now = AvailabilityWindow::now();
@@ -31,6 +32,10 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
         unset($postFilters['search'], $postFilters['per_page'], $postFilters['page']);
 
         $query = $this->eligibleMentorQuery()
+            ->when(
+                $excludeUserId !== null,
+                fn(Builder $mentorQuery) => $mentorQuery->where('user_id', '!=', $excludeUserId)
+            )
             ->whereHas('mentorPosts', function (Builder $postQuery) use ($postFilters, $now): void {
                 $this->applyPublishedPostScope($postQuery, $now);
                 $this->applyPostFilters($postQuery, $postFilters, $now);
@@ -63,7 +68,8 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
 
     public function paginatePublishedPosts(
         array $filters = [],
-        ?int $perPage = null
+        ?int $perPage = null,
+        ?int $excludeUserId = null
     ): LengthAwarePaginator {
         $perPage ??= self::DEFAULT_PER_PAGE;
         $now = AvailabilityWindow::now();
@@ -76,8 +82,12 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
 
         $this->applyPublishedPostScope($query, $now);
 
-        $query->whereHas('mentorProfile', function (Builder $profileQuery): void {
+        $query->whereHas('mentorProfile', function (Builder $profileQuery) use ($excludeUserId): void {
             $this->applyEligibleMentorScope($profileQuery);
+
+            if ($excludeUserId !== null) {
+                $profileQuery->where('user_id', '!=', $excludeUserId);
+            }
         });
 
         $this->applyPostFilters($query, $filters, $now);

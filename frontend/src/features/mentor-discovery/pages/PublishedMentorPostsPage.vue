@@ -205,7 +205,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 <template>
   <section class="published-posts" aria-labelledby="published-posts-title">
     <PageHero
-      title="Browse Peer Learning"
+      title="Knowledge Sharing"
       title-id="published-posts-title"
       description="Explore learning opportunities published by CampusBridge mentors."
       :icon="GraduationCap"
@@ -219,17 +219,14 @@ function closeOnBackdrop(event: MouseEvent): void {
     >
       <div class="posts-toolbar">
         <div class="panel-heading">
-          <span class="heading-icon" aria-hidden="true">
-            <CalendarDays :size="20" />
-          </span>
+
           <div>
             <h2 id="published-posts-list-title">
-              Published mentor posts
+             
               <span v-if="!isPending && postPage" class="total-count">
                 {{ postPage.meta.total }} posts
               </span>
             </h2>
-            <p>Learning opportunities available from campus mentors.</p>
           </div>
         </div>
       </div>

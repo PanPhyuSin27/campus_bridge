@@ -187,7 +187,7 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: sidebarIcons.mentorSpace,
-        label: 'Browse Peer Learning',
+        label: 'Mentor Feed',
         routeName: 'published-mentor-posts',
       },
       {
