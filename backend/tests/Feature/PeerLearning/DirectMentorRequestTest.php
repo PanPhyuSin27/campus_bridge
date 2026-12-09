@@ -9,11 +9,20 @@ use App\Models\MentorProfile;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\User;
+use App\Notifications\PeerLearning\MentorRequestReceived;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -32,6 +41,12 @@ class DirectMentorRequestTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $connection = DB::connection();
+        $this->assertSame('sqlite', $connection->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $this->assertSame(':memory:', $connection->getDatabaseName());
+        $this->assertSame('', $connection->selectOne('PRAGMA database_list')->file);
+        $this->assertSame('array', config('cache.default'));
 
         Carbon::setTestNow(Carbon::parse('2026-11-27 09:00:00', 'Asia/Yangon'));
         CarbonImmutable::setTestNow(
@@ -71,6 +86,112 @@ class DirectMentorRequestTest extends TestCase
 
         $this->assertSame(1, PeerLearningRequest::query()->count());
         $this->assertSame(1, PeerLearningMatch::query()->count());
+    }
+
+    public static function notificationQueueDrivers(): array
+    {
+        return [
+            'synchronous queue' => ['sync'],
+            'database queue' => ['database'],
+        ];
+    }
+
+    #[DataProvider('notificationQueueDrivers')]
+    public function test_direct_request_broadcast_waits_for_outer_commit_and_matches_its_notification(string $driver): void
+    {
+        $frames = $this->captureNotificationBroadcasts($driver);
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+
+        DB::beginTransaction();
+        $matchId = $this->send($this->student(), $post)->assertCreated()->json('data.id');
+        $notification = $mentor->notifications()->sole();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+        DB::commit();
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame('/peer-learning/mentor?section=incoming&request='.$matchId, $notification->data['action_url']);
+        if ($driver === 'database') {
+            $this->assertEmpty($frames);
+            $this->assertDatabaseCount('jobs', 1);
+            $job = Queue::connection('database')->pop();
+            $this->assertNotNull($job);
+            $job->fire();
+            $this->assertDatabaseCount('jobs', 0);
+        }
+
+        $this->assertSame([
+            'channel' => 'private-App.Models.User.'.$mentor->id,
+            'event' => BroadcastNotificationCreated::class,
+            'payload' => [...$notification->data, 'id' => $notification->id, 'type' => MentorRequestReceived::class, 'socket' => null],
+        ], $frames->sole());
+    }
+
+    #[DataProvider('notificationQueueDrivers')]
+    public function test_outer_and_nested_rollbacks_discard_direct_request_broadcasts(string $driver): void
+    {
+        $frames = $this->captureNotificationBroadcasts($driver);
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+
+        DB::beginTransaction();
+        $this->send($learner, $post)->assertCreated();
+        $this->assertDatabaseCount('notifications', 1);
+        DB::rollBack();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('notifications', 0);
+
+        DB::beginTransaction();
+        DB::beginTransaction();
+        $this->send($learner, $post)->assertCreated();
+        $rolledBackId = $mentor->notifications()->sole()->id;
+        DB::rollBack();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+
+        $this->send($learner, $post)->assertCreated();
+        $survivingId = $mentor->notifications()->sole()->id;
+        $this->assertNotSame($rolledBackId, $survivingId);
+        DB::commit();
+
+        if ($driver === 'database') {
+            $this->assertDatabaseCount('jobs', 1);
+            $job = Queue::connection('database')->pop();
+            $this->assertNotNull($job);
+            $job->fire();
+        }
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame($survivingId, $frames->sole()['payload']['id']);
+    }
+
+    private function captureNotificationBroadcasts(string $driver): Collection
+    {
+        (require database_path('migrations/0001_01_01_000002_create_jobs_table.php'))->up();
+        config([
+            'queue.default' => $driver,
+            'queue.connections.database.connection' => 'sqlite',
+            'queue.connections.database.after_commit' => false,
+            'broadcasting.default' => 'recording',
+            'broadcasting.connections.recording.driver' => 'recording',
+        ]);
+
+        $frames = collect();
+        $broadcaster = Mockery::mock(Broadcaster::class);
+        $broadcaster->shouldReceive('broadcast')->andReturnUsing(
+            function (array $channels, string $event, array $payload) use ($frames): void {
+                $frames->push(['channel' => (string) $channels[0], 'event' => $event, 'payload' => $payload]);
+            }
+        );
+        app(BroadcastManager::class)->extend('recording', fn () => $broadcaster);
+
+        return $frames;
     }
 
     public function test_message_is_optional_and_may_be_empty(): void
