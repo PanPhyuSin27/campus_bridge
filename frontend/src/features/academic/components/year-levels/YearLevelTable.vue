@@ -8,6 +8,7 @@ import {
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
 import BaseEmptyState from '../../../../components/ui/BaseEmptyState.vue'
+import BasePagination from '../../../../components/ui/BasePagination.vue'
 
 import type {
   YearLevel,
@@ -30,49 +31,53 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="year-level-table">
+  <div class="app-table-wrapper">
     <!-- Loading -->
-    <div v-if="loading" class="loading-state">
-      <div class="loading-spinner"></div>
+    <div v-if="loading" class="app-table-loading">
+      <div class="app-table-spinner" />
       <p>Loading year levels...</p>
     </div>
 
     <template v-else>
       <!-- Empty State -->
-      <div v-if="yearLevels.length === 0" class="empty-wrapper">
-        <BaseEmptyState
-          title="No Year Levels Found"
-          description="There are currently no year levels to display."
-        >
-          <template #icon>
-            <School :size="36" />
-          </template>
-        </BaseEmptyState>
-      </div>
+      <BaseEmptyState
+        v-if="yearLevels.length === 0"
+        title="No Year Levels Found"
+        description="There are currently no year levels to display."
+      >
+        <template #icon>
+          <School :size="36" />
+        </template>
+      </BaseEmptyState>
 
       <!-- Table -->
       <template v-else>
-        <div class="table-wrapper">
-          <table>
+        <div class="app-table-scroll">
+          <table class="app-table">
             <thead>
               <tr>
+                <th class="number-column">No.</th>
                 <th>Year Level</th>
                 <th>Sort Order</th>
                 <th>Created Date</th>
-                <th class="actions-heading">Actions</th>
+                <th class="actions-column">Actions</th>
               </tr>
             </thead>
 
             <tbody>
               <tr
-                v-for="yearLevel in yearLevels"
+                v-for="(yearLevel, index) in yearLevels"
                 :key="yearLevel.id"
               >
+                <td class="number-cell">
+                  {{ (pagination.current_page - 1) * (pagination.per_page ?? yearLevels.length) + index + 1 }}
+                </td>
+
                 <td>
-                  <div class="year-level-name">
-                    <span class="year-level-icon">
-                      <School :size="17" />
-                    </span>
+                  <div class="table-name">
+                    <div class="table-icon">
+                      <School :size="16" />
+                    </div>
 
                     <span>{{ yearLevel.name }}</span>
                   </div>
@@ -85,7 +90,9 @@ const emit = defineEmits<{
                 </td>
 
                 <td>
-                  {{ formatYearLevelDate(yearLevel.created_at) }}
+                  <span class="table-text">
+                    {{ formatYearLevelDate(yearLevel.created_at) }}
+                  </span>
                 </td>
 
                 <td>
@@ -93,18 +100,20 @@ const emit = defineEmits<{
                     <BaseButton
                       variant="ghost"
                       size="sm"
+                      title="Edit year level"
                       @click="emit('edit', yearLevel)"
                     >
-                      <Pencil :size="15" />
+                      <Pencil :size="14" />
                       Edit
                     </BaseButton>
 
                     <BaseButton
                       variant="danger"
                       size="sm"
+                      title="Delete year level"
                       @click="emit('delete', yearLevel)"
                     >
-                      <Trash2 :size="15" />
+                      <Trash2 :size="14" />
                       Delete
                     </BaseButton>
                   </div>
@@ -113,102 +122,22 @@ const emit = defineEmits<{
             </tbody>
           </table>
         </div>
-
-        <!-- Pagination -->
-        <div class="pagination">
-          <p>
-            Showing page {{ pagination.current_page }}
-            of {{ pagination.last_page }}
-            ({{ pagination.total }} records)
-          </p>
-
-          <div class="pagination-buttons">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="pagination.current_page <= 1 || loading"
-              @click="emit('page', pagination.current_page - 1)"
-            >
-              Previous
-            </BaseButton>
-
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="
-                pagination.current_page >= pagination.last_page ||
-                loading
-              "
-              @click="emit('page', pagination.current_page + 1)"
-            >
-              Next
-            </BaseButton>
-          </div>
-        </div>
       </template>
+
+      <!-- Global Pagination -->
+      <BasePagination
+        v-if="pagination.total > 0"
+        :current-page="pagination.current_page"
+        :last-page="pagination.last_page"
+        :total="pagination.total"
+        item-label="year levels"
+        @page="emit('page', $event)"
+      />
     </template>
   </div>
 </template>
 
 <style scoped>
-.year-level-table {
-  width: 100%;
-}
-
-.table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-thead {
-  background: #faf8ff;
-}
-
-th {
-  padding: 14px 16px;
-  color: #817993;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-td {
-  padding: 15px 16px;
-  border-top: 1px solid #f0edf6;
-  color: #5e566f;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-tbody tr:hover {
-  background: #fcfbff;
-}
-
-.year-level-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #302744;
-  font-weight: 700;
-}
-
-.year-level-icon {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 9px;
-  background: #f2ecff;
-  color: #8233f4;
-}
-
 .sort-order-badge {
   display: inline-flex;
   min-width: 30px;
@@ -221,79 +150,19 @@ tbody tr:hover {
   font-weight: 700;
 }
 
-.actions-heading {
-  text-align: center;
+.app-table th:nth-child(2) {
+  width: 220px;
 }
 
-.action-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
+.app-table th:nth-child(3) {
+  width: 140px;
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #f0edf6;
+.app-table th:nth-child(4) {
+  width: 180px;
 }
 
-.pagination p {
-  margin: 0;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.pagination-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.loading-state {
-  display: flex;
-  min-height: 180px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #8a849b;
-  font-size: 13px;
-}
-
-.loading-state p {
-  margin: 0;
-}
-
-.loading-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid #eee8fa;
-  border-top-color: #8233f4;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-.empty-wrapper {
-  padding: 15px 0;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 640px) {
-  .pagination {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .action-buttons {
-    justify-content: flex-start;
-  }
+.app-table .actions-column {
+  width: 190px;
 }
 </style>

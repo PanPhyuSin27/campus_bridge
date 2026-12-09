@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -657,16 +656,16 @@ const statusOptions = [
         </div>
 
         <template v-else>
-          <!-- TABLE -->
-          <div class="student-table-wrap">
-            <table class="student-table">
+          <!-- GLOBAL TABLE -->
+          <div class="app-table-scroll">
+            <table class="app-table student-table">
               <thead>
                 <tr>
                   <th class="number-column">No.</th>
                   <th class="roll-column">Roll No</th>
                   <th class="student-column">Student</th>
                   <th class="status-column">Status</th>
-                  <th class="actions-heading">Actions</th>
+                  <th class="actions-column">Actions</th>
                 </tr>
               </thead>
 
@@ -1151,80 +1150,29 @@ h1 {
   color: #8233f4;
 }
 
-/* STUDENT TABLE */
-.student-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.student-table-wrap::-webkit-scrollbar {
-  display: none;
-}
-
+/* GLOBAL TABLE OVERRIDES */
 .student-table {
-  width: 100%;
   min-width: 950px;
-  border-collapse: collapse;
-  table-layout: fixed;
-  color: #5e566f;
-  text-align: left;
 }
 
-.student-table thead {
-  background: #f8f6fb;
-}
-
-.student-table th {
-  padding: 13px 14px;
-  color: #817991;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  border-bottom: 1px solid #eeeaf3;
-}
-
-.student-table td {
-  padding: 14px;
-  border-bottom: 1px solid #f0edf4;
-  color: #514963;
-  font-size: 12px;
-  vertical-align: middle;
-}
-
-.student-table tbody tr {
-  transition: background 0.15s;
-}
-
-.student-table tbody tr:hover {
-  background: #fcfbfe;
-}
-
-.student-table tbody tr.active {
-  background: #f6f0ff;
-}
-
-/* COLUMN WIDTHS */
-.number-column {
+.student-table th:nth-child(1) {
   width: 65px;
 }
 
-.roll-column {
+.student-table th:nth-child(2) {
   width: 170px;
 }
 
-.student-column {
+.student-table th:nth-child(3) {
   width: 360px;
 }
 
-.status-column {
+.student-table th:nth-child(4) {
   width: 150px;
 }
 
-.actions-heading {
+.student-table .actions-column {
   width: 180px;
-  text-align: center;
 }
 
 /* ROW CONTENT */

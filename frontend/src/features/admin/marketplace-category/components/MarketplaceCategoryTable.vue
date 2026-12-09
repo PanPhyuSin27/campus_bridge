@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { ref } from 'vue'
 
@@ -61,15 +60,17 @@ function confirmDelete() {
 </script>
 
 <template>
-  <div class="category-table-wrapper">
-    <div v-if="loading" class="table-loading">
-      <div class="loading-spinner" />
+  <div class="app-table-wrapper">
+    <!-- Loading -->
+    <div v-if="loading" class="app-table-loading">
+      <div class="app-table-spinner" />
       <p>Loading marketplace categories...</p>
     </div>
 
     <template v-else>
-      <div v-if="categories.length > 0" class="table-scroll">
-        <table class="category-table">
+      <!-- Table -->
+      <div v-if="categories.length > 0" class="app-table-scroll">
+        <table class="app-table">
           <thead>
             <tr>
               <th class="number-column">No.</th>
@@ -91,8 +92,8 @@ function confirmDelete() {
               </td>
 
               <td>
-                <div class="category-name">
-                  <div class="category-icon">
+                <div class="table-name">
+                  <div class="table-icon">
                     <Tag :size="16" />
                   </div>
 
@@ -103,7 +104,7 @@ function confirmDelete() {
               </td>
 
               <td>
-                <span class="description-text">
+                <span class="table-description">
                   {{ category.description || '-' }}
                 </span>
               </td>
@@ -115,7 +116,7 @@ function confirmDelete() {
               </td>
 
               <td>
-                <span class="date-text">
+                <span class="table-text">
                   {{ formatMarketplaceCategoryDate(category.created_at) }}
                 </span>
               </td>
@@ -150,6 +151,7 @@ function confirmDelete() {
         </table>
       </div>
 
+      <!-- Empty State -->
       <BaseEmptyState
         v-else
         title="No marketplace categories found"
@@ -184,106 +186,40 @@ function confirmDelete() {
 </template>
 
 <style scoped>
-.category-table-wrapper {
-  width: 100%;
-  min-width: 0;
-}
-
-.table-scroll {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.category-table {
-  width: 100%;
+.app-table {
   min-width: 1050px;
-  border-collapse: collapse;
-  text-align: left;
-  table-layout: fixed;
 }
 
-.category-table thead {
-  background: #f8f6fb;
-}
-
-.category-table th {
-  padding: 13px 14px;
-  color: #817991;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  border-bottom: 1px solid #eeeaf3;
-}
-
-.category-table td {
-  padding: 14px;
-  color: #514963;
-  font-size: 12px;
-  border-bottom: 1px solid #f0edf4;
-  vertical-align: middle;
-}
-
-.category-table tbody tr {
-  transition: background 0.15s;
-}
-
-.category-table tbody tr:hover {
-  background: #fcfbfe;
-}
-
-.number-column {
+.app-table th:nth-child(1) {
   width: 55px;
 }
 
-.category-table th:nth-child(2) {
+.app-table th:nth-child(2) {
   width: 210px;
 }
 
-.category-table th:nth-child(3) {
+.app-table th:nth-child(3) {
   width: 250px;
 }
 
-.category-table th:nth-child(4) {
+.app-table th:nth-child(4) {
   width: 100px;
 }
 
-.category-table th:nth-child(5) {
+.app-table th:nth-child(5) {
   width: 155px;
 }
 
-.category-name {
-  display: flex;
-  align-items: center;
-  gap: 9px;
+.app-table .actions-column {
+  width: 180px;
+}
+
+.app-table .table-name {
   min-width: 160px;
-  color: #302744;
-  font-weight: 650;
 }
 
-.category-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.category-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 8px;
-  background: #f2ecff;
-  color: #8233f4;
-}
-
-.description-text {
-  display: block;
+.app-table .table-description {
   max-width: 230px;
-  overflow: hidden;
-  color: #8a849b;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .listing-count {
@@ -299,51 +235,12 @@ function confirmDelete() {
   font-weight: 650;
 }
 
-.date-text {
-  color: #817991;
-  white-space: nowrap;
-}
-
-.actions-column {
-  width: 180px;
-  text-align: center;
-}
-
-.action-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.app-table .action-buttons {
   flex-wrap: nowrap;
   gap: 6px;
 }
 
-.action-buttons :deep(.base-button) {
+.app-table .action-buttons :deep(.base-button) {
   flex-shrink: 0;
-}
-
-.table-loading {
-  display: flex;
-  min-height: 220px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.loading-spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid #eee7fa;
-  border-top-color: #8233f4;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

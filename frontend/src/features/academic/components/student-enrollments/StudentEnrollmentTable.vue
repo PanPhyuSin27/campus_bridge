@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import {
   Pencil,
@@ -34,33 +33,29 @@ function getStatusClass(status: string) {
 </script>
 
 <template>
-  <div class="student-enrollment-table">
+  <div class="app-table-wrapper">
     <!-- LOADING -->
-    <div v-if="loading" class="loading-state">
-      <div class="loading-spinner"></div>
+    <div v-if="loading" class="app-table-loading">
+      <div class="app-table-spinner" />
       <p>Loading student enrollments...</p>
     </div>
 
     <template v-else>
       <!-- EMPTY STATE -->
-      <div
+      <BaseEmptyState
         v-if="enrollments.length === 0"
-        class="empty-wrapper"
+        title="No Student Enrollments Found"
+        description="There are currently no student enrollments to display."
       >
-        <BaseEmptyState
-          title="No Student Enrollments Found"
-          description="There are currently no student enrollments to display."
-        >
-          <template #icon>
-            <ClipboardList :size="36" />
-          </template>
-        </BaseEmptyState>
-      </div>
+        <template #icon>
+          <ClipboardList :size="36" />
+        </template>
+      </BaseEmptyState>
 
       <template v-else>
         <!-- TABLE -->
-        <div class="table-wrapper">
-          <table>
+        <div class="app-table-scroll">
+          <table class="app-table">
             <thead>
               <tr>
                 <th>Student</th>
@@ -69,7 +64,7 @@ function getStatusClass(status: string) {
                 <th>Major</th>
                 <th>Semester</th>
                 <th>Status</th>
-                <th class="actions-heading">Actions</th>
+                <th class="actions-column">Actions</th>
               </tr>
             </thead>
 
@@ -138,7 +133,7 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('viewDetail', enrollment)"
                     >
-                      <ClipboardList :size="15" />
+                      <ClipboardList :size="14" />
                       View
                     </BaseButton>
 
@@ -148,7 +143,7 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('edit', enrollment)"
                     >
-                      <Pencil :size="15" />
+                      <Pencil :size="14" />
                       Edit
                     </BaseButton>
 
@@ -158,7 +153,7 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('delete', enrollment)"
                     >
-                      <Trash2 :size="15" />
+                      <Trash2 :size="14" />
                       Delete
                     </BaseButton>
                   </div>
@@ -170,6 +165,7 @@ function getStatusClass(status: string) {
 
         <!-- GLOBAL PAGINATION -->
         <BasePagination
+          v-if="pagination.total > 0"
           :current-page="pagination.current_page"
           :last-page="pagination.last_page"
           :total="pagination.total"
@@ -183,57 +179,36 @@ function getStatusClass(status: string) {
 </template>
 
 <style scoped>
-.student-enrollment-table {
-  width: 100%;
-  min-width: 0;
+.app-table {
+  min-width: 1100px;
 }
 
-.table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+.app-table th:nth-child(1) {
+  width: 190px;
 }
 
-.table-wrapper::-webkit-scrollbar {
-  display: none;
+.app-table th:nth-child(2) {
+  width: 150px;
 }
 
-table {
-  width: 100%;
-  min-width: 850px;
-  border-collapse: collapse;
-  text-align: left;
+.app-table th:nth-child(3) {
+  width: 130px;
 }
 
-thead {
-  background: #f8f6fb;
+.app-table th:nth-child(4) {
+  width: 150px;
 }
 
-th {
-  padding: 13px 14px;
-  color: #817991;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  border-bottom: 1px solid #eeeaf3;
+.app-table th:nth-child(5) {
+  width: 130px;
 }
 
-td {
-  padding: 14px;
-  color: #514963;
-  font-size: 12px;
-  border-bottom: 1px solid #f0edf4;
-  vertical-align: middle;
-  white-space: nowrap;
+.app-table th:nth-child(6) {
+  width: 120px;
 }
 
-tbody tr {
-  transition: background 0.15s;
-}
-
-tbody tr:hover {
-  background: #fcfbfe;
+.app-table .actions-column {
+  width: 210px;
 }
 
 /* STUDENT */
@@ -322,51 +297,11 @@ tbody tr:hover {
 }
 
 /* ACTIONS */
-.actions-heading {
-  width: 170px;
-  text-align: center;
-}
-
-.action-buttons {
+.app-table .action-buttons {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-}
-
-/* LOADING */
-.loading-state {
-  display: flex;
-  min-height: 220px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.loading-state p {
-  margin: 0;
-}
-
-.loading-spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid #eee7fa;
-  border-top-color: #8233f4;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-/* EMPTY STATE */
-.empty-wrapper {
-  padding: 15px 0;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 </style>

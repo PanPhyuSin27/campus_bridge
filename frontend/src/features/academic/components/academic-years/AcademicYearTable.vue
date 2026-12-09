@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { Pencil, CalendarRange } from '@lucide/vue'
 
@@ -27,15 +26,15 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="academic-table-wrapper">
-    <div v-if="loading" class="table-loading">
-      <div class="loading-spinner" />
+  <div class="app-table-wrapper">
+    <div v-if="loading" class="app-table-loading">
+      <div class="app-table-spinner" />
       <p>Loading academic years...</p>
     </div>
 
     <template v-else>
-      <div v-if="academicYears.length > 0" class="table-scroll">
-        <table class="academic-table">
+      <div v-if="academicYears.length > 0" class="app-table-scroll">
+        <table class="app-table">
           <thead>
             <tr>
               <th class="number-column">No.</th>
@@ -57,8 +56,8 @@ const emit = defineEmits<{
               </td>
 
               <td>
-                <div class="year-name">
-                  <div class="year-icon">
+                <div class="table-name">
+                  <div class="table-icon">
                     <CalendarRange :size="16" />
                   </div>
 
@@ -132,102 +131,20 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.academic-table-wrapper {
-  width: 100%;
-  min-width: 0;
-}
-
-.table-scroll {
-  width: 100%;
-  overflow-x: auto;
-}
-
-.academic-table {
-  width: 100%;
-  min-width: 950px;
-  border-collapse: collapse;
-  text-align: left;
-  table-layout: fixed;
-}
-
-.academic-table thead {
-  background: #f8f6fb;
-}
-
-.academic-table th {
-  padding: 13px 14px;
-  color: #817991;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  border-bottom: 1px solid #eeeaf3;
-}
-
-.academic-table td {
-  padding: 14px;
-  color: #514963;
-  font-size: 12px;
-  border-bottom: 1px solid #f0edf4;
-  vertical-align: middle;
-}
-
-.academic-table tbody tr {
-  transition: background 0.15s;
-}
-
-.academic-table tbody tr:hover {
-  background: #fcfbfe;
-}
-
-.number-column {
-  width: 55px;
-}
-
-.number-cell {
-  color: #8a849b !important;
-  font-weight: 600;
-}
-
-.academic-table th:nth-child(2) {
+.app-table th:nth-child(2) {
   width: 220px;
 }
 
-.academic-table th:nth-child(3) {
+.app-table th:nth-child(3) {
   width: 160px;
 }
 
-.academic-table th:nth-child(4) {
+.app-table th:nth-child(4) {
   width: 160px;
 }
 
-.academic-table th:nth-child(5) {
+.app-table th:nth-child(5) {
   width: 110px;
-}
-
-.year-name {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 160px;
-  color: #302744;
-  font-weight: 650;
-}
-
-.year-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.year-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  place-items: center;
-  border-radius: 8px;
-  background: #f2ecff;
-  color: #8233f4;
 }
 
 .date-text {
@@ -235,78 +152,12 @@ const emit = defineEmits<{
   white-space: nowrap;
 }
 
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border-radius: 20px;
-  font-size: 10px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.status-badge.active {
-  background: #e8f8ef;
-  color: #16845b;
-}
-
-.status-badge.inactive {
-  background: #f1eff5;
-  color: #817993;
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .actions-column {
   width: 150px;
   text-align: center;
 }
 
-.action-buttons {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-}
-
-.action-buttons :deep(.base-button) {
-  flex-shrink: 0;
-}
-
-.table-loading {
-  display: flex;
-  min-height: 220px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.table-loading p {
+.app-table-loading p {
   margin: 0;
-}
-
-.loading-spinner {
-  width: 30px;
-  height: 30px;
-  border: 3px solid #eee7fa;
-  border-top-color: #8233f4;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>
