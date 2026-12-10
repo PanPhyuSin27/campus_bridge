@@ -70,7 +70,7 @@ withDefaults(
 }
 
 .base-button--subtle {
-  min-height:34px;
+  min-height: 34px;
   padding: 0 11px;
   border: 1px solid var(--line, #e7e0f5);
   border-radius: 9px;
@@ -92,14 +92,32 @@ withDefaults(
 }
 
 .base-button--ghost {
+  border: 1px solid transparent;
   background: #f2eeff;
   color: #652ece;
+  transition: border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.base-button--ghost:hover:not(:disabled) {
+  border-color: #a68af9;
+  background: #f8f5ff;
+  color: #5727ce;
 }
 
 .base-button--danger {
-  border: 1px solid #ffc0c9;
-  background: #fff6f6;
+  border: 1px solid transparent;
+  background: #ffe8ec;
   color: #c92f49;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.base-button--danger:hover:not(:disabled) {
+  border-color: #e98a99;
+  background: #ffeded;
 }
 
 .base-button--green {

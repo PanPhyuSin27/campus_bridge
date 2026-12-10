@@ -3,6 +3,7 @@
 namespace App\Repositories\Contracts\Marketplace;
 
 use App\Models\ListingRequest;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 
 interface ListingRequestRepositoryInterface
@@ -24,16 +25,18 @@ interface ListingRequestRepositoryInterface
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection;
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator;
 
     public function getListingRequests(
         int $listingId,
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection;
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator;
 
     public function findById(int $id): ?ListingRequest;
 }

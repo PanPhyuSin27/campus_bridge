@@ -6,7 +6,7 @@ import { GraduationCap } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
-import type { MarketplaceListing } from "../types/marketplace";
+import type { MarketplaceBrowseTermsSnapshot, MarketplaceListing } from "../types/marketplace";
 import type { MarketplaceMatchDetails, MarketplaceMatchListing } from "../types/marketplaceMatches";
 import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
@@ -23,6 +23,7 @@ const props = defineProps<{
   listing: MarketplaceListing | MarketplaceMatchListing | MarketplaceMatchDetails | null;
   request?: ListingRequest | null;
   showActions?: boolean;
+  requestActionPending?: boolean;
   readOnly?: boolean;
   loading?: boolean;
   errorMessage?: string;
@@ -31,7 +32,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:modelValue": [value: boolean];
-  confirm: [requestId: number];
+  confirm: [requestId: number, expectedStateVersion: number];
   cancel: [];
   retry: [];
 }>();
@@ -55,6 +56,101 @@ const currentImage = computed(
 const formattedPrice = computed(() => {
   const listing = props.listing;
   return listing ? formatMarketplaceListingPrice(listing) : "";
+});
+
+function isReliableBrowseSnapshot(value: unknown): value is MarketplaceBrowseTermsSnapshot {
+  if (!value || typeof value !== "object") return false;
+  const snapshot = value as Partial<MarketplaceBrowseTermsSnapshot>;
+  return Number.isInteger(snapshot.id)
+    && Number.isInteger(snapshot.version)
+    && typeof snapshot.title === "string"
+    && (typeof snapshot.description === "string" || snapshot.description === null)
+    && ["sale", "donation", "wanted"].includes(snapshot.listing_type ?? "")
+    && (typeof snapshot.price === "string" || snapshot.price === null)
+    && Number.isInteger(snapshot.category_id)
+    && (snapshot.condition === null || typeof snapshot.condition === "string")
+    && Array.isArray(snapshot.images);
+}
+
+function displayCondition(value: string | null): string {
+  return value ? value.replaceAll("_", " ") : "Not specified";
+}
+
+const browseSnapshot = computed(() => {
+  const value = props.request?.terms_snapshot?.browse;
+  return isReliableBrowseSnapshot(value) ? value : null;
+});
+
+const changedFields = computed(() => {
+  const snapshot = browseSnapshot.value;
+  const listing = props.listing;
+  if (!snapshot || !listing) return [];
+
+  const currentImages = [...(listing.images ?? [])].sort(
+    (left, right) => left.sort_order - right.sort_order || left.id - right.id,
+  );
+  const previousImages = [...snapshot.images].sort(
+    (left, right) => left.sort_order - right.sort_order || left.id - right.id,
+  );
+  const changedImages = JSON.stringify(previousImages) !== JSON.stringify(
+    currentImages.map(({ id, url, sort_order }) => ({ id, url, sort_order })),
+  );
+  const categoryName = listing.category?.name || "Uncategorized";
+  const previousCategoryName = snapshot.category?.name || `Category ${snapshot.category_id}`;
+  const fields = [
+    {
+      key: "title",
+      label: "Title",
+      changed: snapshot.title !== listing.title,
+      previous: snapshot.title,
+      current: listing.title,
+    },
+    {
+      key: "price",
+      label: "Price",
+      changed: snapshot.price !== listing.price
+        && !(snapshot.price !== null && listing.price !== null && Number(snapshot.price) === Number(listing.price)),
+      previous: formatMarketplaceListingPrice({ listing_type: snapshot.listing_type, price: snapshot.price }),
+      current: formatMarketplaceListingPrice(listing),
+    },
+    {
+      key: "description",
+      label: "Description",
+      changed: snapshot.description !== listing.description,
+      previous: snapshot.description || "No description provided.",
+      current: listing.description || "No description provided.",
+    },
+    {
+      key: "category",
+      label: "Category",
+      changed: snapshot.category_id !== listing.category?.id || previousCategoryName !== categoryName,
+      previous: previousCategoryName,
+      current: categoryName,
+    },
+    {
+      key: "condition",
+      label: "Condition",
+      changed: snapshot.condition !== listing.condition,
+      previous: displayCondition(snapshot.condition),
+      current: displayCondition(listing.condition),
+    },
+    {
+      key: "listing_type",
+      label: "Listing type",
+      changed: snapshot.listing_type !== listing.listing_type,
+      previous: (snapshot.listing_type?.[0]?.toUpperCase() ?? '') + (snapshot.listing_type?.slice(1) ?? ''),
+      current: (listing.listing_type?.[0]?.toUpperCase() ?? '') + (listing.listing_type?.slice(1) ?? ''),
+    },
+    {
+      key: "images",
+      label: "Images",
+      changed: changedImages,
+      previousImages,
+      currentImages,
+    },
+  ];
+
+  return fields.filter((field) => field.changed);
 });
 
 // ============================================
@@ -150,7 +246,8 @@ watch(
     v-if="listing"
     :model-value="modelValue"
     :title="listing.title"
-    :manage-focus="readOnly"
+    :manage-focus="readOnly || Boolean(request)"
+    :dismissible="!requestActionPending"
     :subtitle="
       (listing.category?.name || 'Marketplace item') +
       ' · ' +
@@ -268,17 +365,65 @@ watch(
             <p class="request-description">
               Please review the updated listing before confirming.
             </p>
+            <p class="listing-update-notice" role="status">
+              <strong>Listing updated.</strong> Review the latest listing details above.
+            </p>
+            <section
+              v-if="browseSnapshot && changedFields.length"
+              class="listing-change-review"
+              aria-label="Changed listing details"
+            >
+              <h3>Changed details</h3>
+              <dl>
+                <div v-for="field in changedFields" :key="field.key">
+                  <dt>{{ field.label }}</dt>
+                  <dd v-if="field.key === 'images'" class="image-change-values">
+                <div class="image-change-set">
+                  <span class="image-change-label">Previous</span>
+                  <div v-if="field.previousImages?.length" class="image-change-thumbnails">
+                    <template v-for="image in field.previousImages" :key="image.id">
+                      <img v-if="image.url" :src="image.url" alt="Previous listing image" />
+                      <span v-else>Image preview unavailable</span>
+                    </template>
+                  </div>
+                  <span v-else>No images</span>
+                </div>
+                <span class="change-arrow" aria-hidden="true">→</span>
+                <div class="image-change-set">
+                  <span class="image-change-label">Current <span class="updated-label">Updated</span></span>
+                  <div v-if="field.currentImages?.length" class="image-change-thumbnails">
+                    <img
+                      v-for="image in field.currentImages"
+                      :key="image.id"
+                      :src="image.url"
+                      alt="Current listing image"
+                    />
+                  </div>
+                  <span v-else>No images</span>
+                </div>
+              </dd>
+              <dd v-else class="change-values">
+                <del class="change-old">{{ field.previous }}</del>
+                <span class="change-arrow" aria-hidden="true">→</span>
+                <span class="updated-value">
+                  <span class="change-new">{{ field.current }}</span>
+                  <span class="updated-label">Updated</span>
+                </span>
+              </dd>
+                </div>
+              </dl>
+            </section>
 
             <div class="review-action-buttons">
+              <BaseButton variant="danger" :disabled="requestActionPending" @click="emit('cancel')">
+                Cancel
+              </BaseButton>
               <BaseButton
                 variant="primary"
-                @click="emit('confirm', request.id)"
+                :disabled="requestActionPending"
+                @click="emit('confirm', request.id, request.state_version)"
               >
-                Confirm
-              </BaseButton>
-
-              <BaseButton variant="outline" @click="emit('cancel')">
-                Cancel
+                {{ requestActionPending ? "Saving…" : "Confirm" }}
               </BaseButton>
             </div>
           </div>
@@ -566,6 +711,153 @@ watch(
   font-size: 13px;
 }
 
+.listing-update-notice {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #f5d58b;
+  border-radius: 9px;
+  background: #fffbeb;
+  color: #854d0e;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.listing-change-review {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #f5d58b;
+  border-radius: 10px;
+  background: #fffcf2;
+}
+
+.listing-change-review h3 {
+  margin: 0 0 10px;
+  color: #854d0e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.listing-change-review dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.listing-change-review > dl > div {
+  display: grid;
+  gap: 6px;
+}
+
+.listing-change-review dt {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.listing-change-review dd {
+  margin: 0;
+  color: #172244;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.change-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.change-old {
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}
+
+.change-arrow {
+  color: #a16207;
+  font-weight: 700;
+  flex: none;
+}
+
+.updated-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.change-new {
+  color: #172244;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.updated-label {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.image-change-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+
+.image-change-set {
+  display: grid;
+  gap: 6px;
+  min-width: min(180px, 100%);
+}
+
+.image-change-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.image-change-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.image-change-thumbnails img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #fff;
+}
+
+.review-action-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.review-action-buttons :deep(.base-button) {
+  min-height: 40px;
+}
+
 .request-message {
   padding: 12px;
   border-radius: 9px;
@@ -621,6 +913,10 @@ watch(
 
   .request-actions {
     min-width: 0;
+  }
+
+  .review-action-buttons {
+    width: 100%;
   }
 }
 </style>

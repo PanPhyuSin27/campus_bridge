@@ -339,7 +339,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertNull($supply->fresh()->description);
     }
 
-    public function test_cancel_and_completion_cannot_both_commit(): void
+    public function test_provider_release_and_completion_cannot_both_commit(): void
     {
         $owner = $this->student();
         $buyer = $this->student();
@@ -354,17 +354,23 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             'seller_phone' => '09123456789',
             'meeting_at' => now()->addHour()->toIso8601String(),
         ]);
-        $this->isolatedDb()->table('listing_requests')->where('id', $accepted->id)->update(['meeting_at' => now()->subMinute()]);
         $result = $this->race(
-            ['actor' => $buyer, 'method' => 'PATCH', 'path' => "/transactions/{$accepted->id}/cancel", 'body' => ['expected_state_version' => 2]],
+            ['actor' => $owner, 'method' => 'PATCH', 'path' => "/transactions/{$accepted->id}/release", 'body' => ['expected_state_version' => 2]],
             ['actor' => $owner, 'method' => 'PATCH', 'path' => "/transactions/{$accepted->id}/complete", 'body' => ['expected_state_version' => 2]],
         );
 
         $this->assertSame([200, 409], $result);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $completed = $accepted->fresh()->status === 'completed';
+        $this->assertDatabaseHas('listing_requests', [
+            'id' => $accepted->id,
+            'status' => $completed ? 'completed' : 'rejected',
+            'rejection_reason' => $completed ? null : 'schedule_released',
+            'state_version' => 3,
+        ]);
         $this->assertSame($completed ? 'sold' : 'pending', $supply->fresh()->status);
         $this->assertSame($completed ? 'closed' : 'pending', $wanted->fresh()->status);
+        $this->assertSame(1, $buyer->notifications()->whereIn('data->event', ['schedule_released', 'completed'])->count());
     }
 
     public function test_mysql_rehearses_a_legacy_backfill_and_history_safe_schema_down(): void
@@ -641,10 +647,9 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             ->assertJsonPath('data.0.created_at', '2026-12-07T03:00:00.000000Z');
 
         $this->actingAs($provider, 'sanctum')->patchJson($path.'/complete', ['expected_state_version' => 2])
-            ->assertConflict()->assertJsonPath('code', 'meeting_not_reached');
-        $this->travel(1)->hour();
-        $this->patchJson($path.'/complete', ['expected_state_version' => 2])->assertOk()
-            ->assertJsonPath('data.status', 'completed');
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.completed_at', '2026-12-07T03:00:00.000000Z');
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
     }
 

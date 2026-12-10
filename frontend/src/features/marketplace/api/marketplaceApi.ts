@@ -5,6 +5,7 @@ import {
   type MarketplaceMatchDetails,
   type MarketplaceMatchResponse,
 } from "../types/marketplaceMatches";
+import { ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import type {
   MarketplaceListing,
@@ -18,8 +19,9 @@ import type {
   UpdateListingRequestStatusPayload,
   CampusLocationsResponse,
   AcceptListingRequestPayload,
+  ConfirmListingRequestPayload,
   MarketplaceRequestHistoryFilters,
-  MarketplaceRequestHistoryRow,
+  MarketplaceRequestHistoryPage,
 } from "../types/marketplace";
 
 export interface MarketplaceListingFilters {
@@ -62,6 +64,7 @@ export const marketplaceApi = {
   ): Promise<MarketplaceListingsResponse> {
     const params = {
       page: filters.page ?? 1,
+      per_page: ITEMS_PER_PAGE,
       ...(filters.search?.trim()
         ? { search: filters.search.trim() }
         : {}),
@@ -201,14 +204,17 @@ export const marketplaceApi = {
     listingId: number | null,
     filters: MarketplaceRequestHistoryFilters,
     signal: AbortSignal,
-  ): Promise<{ data: MarketplaceRequestHistoryRow[] }> {
+    page: number,
+  ): Promise<MarketplaceRequestHistoryPage> {
     const path = listingId === null ? "/marketplace/my-requests" : `/marketplace/listings/${listingId}/requests`;
-    const response = await http.get<{ data: MarketplaceRequestHistoryRow[] }>(path, {
+    const response = await http.get<MarketplaceRequestHistoryPage>(path, {
       params: {
         include_matched: 1,
         status: filters.status || undefined,
         search: filters.search?.trim() || undefined,
         request_id: filters.requestId ?? undefined,
+        page,
+        per_page: ITEMS_PER_PAGE,
       },
       signal,
     });
@@ -221,6 +227,7 @@ export const marketplaceApi = {
   ): Promise<MarketplaceListingsResponse> {
     const params = {
       page: filters.page ?? 1,
+      per_page: ITEMS_PER_PAGE,
       ...(filters.search?.trim()
         ? { search: filters.search.trim() }
         : {}),
@@ -338,6 +345,7 @@ export const marketplaceApi = {
     ): Promise<MarketplaceListingsResponse> {
       const params = {
         page: filters.page ?? 1,
+        per_page: ITEMS_PER_PAGE,
         ...(filters.search?.trim()
           ? { search: filters.search.trim() }
           : {}),
@@ -362,9 +370,13 @@ export const marketplaceApi = {
   // PATCH /marketplace/requests/{id}/confirm
   // ============================================
 
-  async confirmListingRequest(requestId: number): Promise<ListingRequest> {
+  async confirmListingRequest(
+    requestId: number,
+    payload: ConfirmListingRequestPayload,
+  ): Promise<ListingRequest> {
     const response = await http.patch<ListingRequestResponse>(
       `/marketplace/requests/${requestId}/confirm`,
+      payload,
     );
 
     return response.data.data;

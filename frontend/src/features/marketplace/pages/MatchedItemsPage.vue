@@ -6,6 +6,7 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { authSession } from '@/modules/auth/authToken'
 import ListingDetailsModal from '../components/ListingDetailsModal.vue'
 import MatchedTransactionDialog from '../components/MatchedTransactionDialog.vue'
@@ -203,14 +204,22 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
             @start-transaction="openTransaction($event, tab.id === 'items' ? 'matched_request' : 'matched_offer')"
           />
 
-          <div v-if="hasNextPage" class="match-pagination">
+          <BasePagination
+            v-if="hasNextPage"
+            class="match-pagination"
+            mode="load-more"
+            label="Matching listings pagination"
+            button-size="default"
+            :busy="isFetching"
+            @more="loadMore"
+          >
             <p v-if="isFetchNextPageError" class="match-pagination-error" role="alert">
               Couldn’t load more sources. Your current results are still available.
             </p>
-            <BaseButton variant="outline" :disabled="isFetching" @click="loadMore">
+            <template #more>
               {{ isFetchingNextPage ? 'Loading more sources…' : isFetchNextPageError ? 'Retry loading sources' : 'Load more sources' }}
-            </BaseButton>
-          </div>
+            </template>
+          </BasePagination>
         </template>
       </template>
     </section>

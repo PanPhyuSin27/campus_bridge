@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, ref, watch } from 'vue'
 import {
   useNotifications,
@@ -17,6 +18,8 @@ const markAllMutation = useMarkAllNotificationsAsRead()
 const openNotification = useOpenNotification()
 const notifications = computed(() => notificationsQuery.data.value?.data ?? [])
 const lastPage = computed(() => notificationsQuery.data.value?.meta.last_page)
+const total = computed(() => notificationsQuery.data.value?.meta.total)
+const perPage = computed(() => notificationsQuery.data.value?.meta.per_page ?? 10)
 const unreadCount = computed(() => unreadCountQuery.data.value)
 
 watch(lastPage, (last) => {
@@ -152,25 +155,18 @@ function formatDate(date: string | null): string {
           />
         </button>
       </div>
-      <nav v-if="page > 1 || (lastPage ?? 1) > 1" class="pagination" aria-label="Notification pages">
-        <button
-          type="button"
-          class="retry-button"
-          :disabled="page <= 1 || notificationsQuery.isPending.value"
-          @click="page--"
-        >
-          Previous
-        </button>
-        <span>Page {{ page }}<template v-if="lastPage"> of {{ lastPage }}</template></span>
-        <button
-          type="button"
-          class="retry-button"
-          :disabled="lastPage === undefined || page >= lastPage || notificationsQuery.isPending.value"
-          @click="page++"
-        >
-          Next
-        </button>
-      </nav>
+      <BasePagination
+        v-if="page > 1 || (lastPage ?? 1) > 1"
+        class="pagination"
+        label="Notification pages"
+        :current-page="page"
+        :last-page="lastPage"
+        :total="total"
+        :per-page="perPage"
+        item-label="notifications"
+        :busy="notificationsQuery.isPending.value"
+        @page="page = $event"
+      />
     </section>
   </div>
 </template>
@@ -221,6 +217,7 @@ function formatDate(date: string | null): string {
 }
 
 .mark-all-button,
+.pagination :deep(.retry-button),
 .retry-button {
   padding: 10px 16px;
   border: 0;
@@ -359,6 +356,7 @@ function formatDate(date: string | null): string {
   color: #b42318;
 }
 
+.pagination :deep(.retry-button),
 .retry-button {
   display: block;
   margin: 15px auto 0;

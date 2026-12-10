@@ -19,6 +19,9 @@ class MarketplaceRequestHistoryResource extends JsonResource
             return (new MarketplaceTransactionResource($this->resource))->toArray($request);
         }
 
-        return ['intent' => ListingRequest::BROWSE] + (new ListingRequestResource($this->resource))->toArray($request);
+        return [
+            'intent' => ListingRequest::BROWSE,
+            'status' => $this->resource->status,
+        ] + (new ListingRequestResource($this->resource))->toArray($request);
     }
 }

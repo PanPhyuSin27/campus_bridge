@@ -80,6 +80,8 @@ final class MarketplaceTransactionApiTest extends TestCase
             ->assertJsonPath('data.0.pending_stage', 'awaiting_buyer_confirmation')
             ->assertJsonPath('data.0.allowed_actions', ['reject', 'confirm']);
         $this->action($this->buyer, $offer, 'accept', 1, $this->schedule())->assertForbidden();
+        $this->action($this->provider, $offer, 'complete', 1)
+            ->assertConflict()->assertJsonPath('code', 'invalid_transition');
         $this->action($this->provider, $offer, 'accept', 1, $this->schedule())
             ->assertConflict()->assertJsonPath('code', 'buyer_confirmation_required');
 
@@ -99,17 +101,30 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertSame('reserved', $this->wanted->fresh()->status);
         $this->assertSame('reserved', $this->supply->fresh()->status);
 
+        Sanctum::actingAs($this->buyer);
+        $this->getJson(self::ROOT.'/transactions/'.$offer)->assertOk()
+            ->assertJsonPath('data.allowed_actions', [])
+            ->assertJsonPath('data.schedule.seller_phone', '09123456789')
+            ->assertJsonPath('data.schedule.campus_location.name', $this->location->name);
+        $this->action($this->buyer, $offer, 'cancel', 3)->assertForbidden()->assertJsonPath('code', 'action_forbidden');
+        $this->action($this->buyer, $offer, 'release', 3)->assertForbidden();
         $this->action($this->buyer, $offer, 'complete', 3)->assertForbidden();
-        $this->action($this->provider, $offer, 'complete', 3)->assertConflict()->assertJsonPath('code', 'meeting_not_reached');
-        $this->travel(2)->hours();
+        $this->action($this->other, $offer, 'complete', 3)->assertNotFound();
+        Sanctum::actingAs($this->provider);
+        $this->getJson($sent)->assertOk()->assertJsonPath('data.0.allowed_actions', ['release', 'complete']);
+        $this->action($this->provider, $offer, 'complete', 2)->assertConflict()->assertJsonPath('code', 'stale_transaction');
         $this->action($this->provider, $offer, 'complete', 3)->assertOk()
             ->assertJsonPath('data.status', 'completed')->assertJsonPath('data.schedule.seller_phone', null);
         $this->action($this->provider, $offer, 'complete', 3)->assertOk()->assertJsonPath('data.state_version', 4);
-        $this->action($this->buyer, $offer, 'cancel', 4)->assertConflict();
+        $this->action($this->buyer, $offer, 'cancel', 4)->assertForbidden();
         $this->assertSame('sold', $this->supply->fresh()->status);
         $this->assertSame('closed', $this->wanted->fresh()->status);
         Sanctum::actingAs($this->provider);
         $this->getJson($sent.'&status=completed')->assertOk()->assertJsonPath('data.0.id', $offer)
+            ->assertJsonPath('data.0.allowed_actions', []);
+        Sanctum::actingAs($this->buyer);
+        $this->getJson(self::ROOT.'/transactions?intent=matched_offer&box=incoming&status=completed&target_listing_id='.$this->wanted->id)
+            ->assertOk()->assertJsonPath('data.0.id', $offer)
             ->assertJsonPath('data.0.allowed_actions', []);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $this->assertDatabaseCount('notifications', 4);
@@ -283,6 +298,17 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->getJson($sent.$otherSource->id)->assertOk()->assertJsonCount(12, 'data');
         $this->getJson($sent.$otherSource->id.'&page=2')->assertOk()->assertJsonCount(2, 'data')
             ->assertJsonFragment(['id' => $other, 'state_version' => 1]);
+        $this->getJson($sent.$otherSource->id.'&per_page=10&page=1')->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('meta.total', 14)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2);
+        $this->getJson($sent.$otherSource->id.'&per_page=10&page=2')->assertOk()
+            ->assertJsonCount(4, 'data')
+            ->assertJsonPath('meta.total', 14)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2);
         $this->getJson($sent.$this->wanted->id)->assertNotFound();
         $this->getJson($received.$this->wanted->id)->assertNotFound();
         $this->getJson($path.'&box=incoming&source_listing_id='.$this->supply->id)->assertUnprocessable();
@@ -373,7 +399,7 @@ final class MarketplaceTransactionApiTest extends TestCase
             ->assertJsonPath('data.0.allowed_actions', ['reject', 'confirm']);
     }
 
-    public function test_meeting_offsets_are_persisted_as_utc_and_completion_checks_the_same_instant(): void
+    public function test_meeting_offsets_are_persisted_as_utc_and_completion_can_be_recorded_at_the_meeting(): void
     {
         $this->travelTo(Carbon::parse('2026-12-07 03:00:00', 'UTC'));
         $id = $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated()->json('data.id');
@@ -382,9 +408,36 @@ final class MarketplaceTransactionApiTest extends TestCase
         ] + $this->schedule())->assertOk()
             ->assertJsonPath('data.schedule.meeting_at', '2026-12-07T04:00:00.000000Z');
         $this->assertDatabaseHas('listing_requests', ['id' => $id, 'meeting_at' => '2026-12-07 04:00:00']);
-        $this->action($this->provider, $id, 'complete', 2)->assertConflict()->assertJsonPath('code', 'meeting_not_reached');
         $this->travel(1)->hour();
-        $this->action($this->provider, $id, 'complete', 2)->assertOk()->assertJsonPath('data.status', 'completed');
+        $this->action($this->provider, $id, 'complete', 2)->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.completed_at', '2026-12-07T04:00:00.000000Z');
+    }
+
+    public function test_matched_completion_requires_an_existing_confirmed_schedule(): void
+    {
+        $id = $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated()->json('data.id');
+        $this->action($this->provider, $id, 'accept', 1, $this->schedule())->assertOk();
+        $request = ListingRequest::findOrFail($id);
+        $meeting = $request->meeting_at;
+
+        $request->update(['meeting_at' => null]);
+        $this->getJson(self::ROOT.'/transactions/'.$id)->assertOk()->assertJsonPath('data.allowed_actions', []);
+        $this->action($this->provider, $id, 'complete', 2)
+            ->assertConflict()->assertJsonPath('code', 'invalid_transition');
+        $this->action($this->provider, $id, 'release', 2)
+            ->assertConflict()->assertJsonPath('code', 'invalid_transition');
+
+        $request->update(['meeting_at' => $meeting, 'confirmation' => false]);
+        $this->getJson(self::ROOT.'/transactions/'.$id)->assertOk()->assertJsonPath('data.allowed_actions', []);
+        $this->action($this->provider, $id, 'complete', 2)
+            ->assertConflict()->assertJsonPath('code', 'buyer_confirmation_required');
+        $this->action($this->provider, $id, 'release', 2)
+            ->assertConflict()->assertJsonPath('code', 'buyer_confirmation_required');
+
+        $this->assertDatabaseHas('listing_requests', ['id' => $id, 'status' => 'accepted', 'state_version' => 2]);
+        $this->assertSame([$id, $id], DB::table('marketplace_listing_reservations')->orderBy('listing_id')->pluck('listing_request_id')->all());
+        $this->assertSame(0, $this->buyer->notifications()->where('data->event', 'completed')->count());
     }
 
     public function test_request_allocates_two_listings_rejects_competitors_and_releases_only_owned_reservations(): void
@@ -405,15 +458,42 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertSame('pending', $anotherWanted->fresh()->status);
         $this->assertSame('pending', $anotherSupply->fresh()->status);
 
-        $this->action($this->buyer, $main, 'cancel', 2)->assertOk();
-        $notifications = DB::table('notifications')->count();
-        $this->action($this->buyer, $main, 'cancel', 2)->assertOk();
-        $this->assertDatabaseCount('notifications', $notifications);
+        Sanctum::actingAs($this->buyer);
+        $this->getJson(self::ROOT.'/transactions/'.$main)->assertOk()->assertJsonPath('data.allowed_actions', []);
+        $this->action($this->buyer, $main, 'cancel', 2)->assertForbidden();
+        $this->action($this->buyer, $main, 'release', 2)->assertForbidden();
+        $this->action($this->provider, $main, 'cancel', 2)->assertForbidden();
+        $this->action($this->provider, $main, 'release', 1)->assertConflict()->assertJsonPath('code', 'stale_transaction');
+        $this->action($this->provider, $main, 'release', 2)->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.reason', 'schedule_released')
+            ->assertJsonPath('data.state_version', 3);
+        $this->action($this->provider, $main, 'release', 2)->assertOk()->assertJsonPath('data.state_version', 3);
+        $this->assertSame(1, $this->buyer->notifications()->where('data->event', 'schedule_released')->count());
         $this->assertSame('active', $this->supply->fresh()->status);
         $this->assertSame('pending', $this->wanted->fresh()->status);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $this->assertDatabaseHas('listing_requests', ['id' => $browse, 'status' => 'rejected']);
         $this->match($this->provider, $this->supply, $this->wanted)->assertCreated();
+    }
+
+    public function test_provider_releases_a_scheduled_donation_offer_and_reopens_both_listings(): void
+    {
+        $donation = $this->listing($this->provider, 'donation', 'active');
+        $offer = $this->match($this->provider, $donation, $this->wanted)->assertCreated()->json('data.id');
+        $this->action($this->buyer, $offer, 'confirm', 1, ['source_terms_version' => 1, 'target_terms_version' => 1])
+            ->assertOk();
+        $this->action($this->provider, $offer, 'accept', 2, $this->schedule())->assertOk();
+
+        $this->action($this->provider, $offer, 'release', 3)->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.reason', 'schedule_released')
+            ->assertJsonPath('data.state_version', 4)
+            ->assertJsonPath('data.allowed_actions', []);
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+        $this->assertSame('active', $donation->fresh()->status);
+        $this->assertSame('pending', $this->wanted->fresh()->status);
+        $this->assertSame(1, $this->buyer->notifications()->where('data->event', 'schedule_released')->count());
     }
 
     public function test_direct_and_reverse_duplicate_rules_preserve_distinct_matched_pairs(): void
@@ -507,11 +587,12 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->putJson($path, ['user_id' => $this->other->id])->assertUnprocessable()->assertJsonValidationErrors('user_id');
         $this->deleteJson($path)->assertConflict()->assertJsonPath('code', 'listing_reserved');
         $this->patchJson($path.'/withdraw')->assertConflict();
-        $this->action($this->buyer, $match, 'cancel', 2)->assertOk();
+        $this->action($this->provider, $match, 'release', 2)->assertOk();
+        Sanctum::actingAs($this->buyer);
 
         $this->deleteJson($path)->assertOk();
         $this->assertDatabaseHas('marketplace_listings', ['id' => $this->wanted->id, 'status' => 'closed']);
-        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'cancelled']);
+        $this->assertDatabaseHas('listing_requests', ['id' => $match, 'status' => 'rejected', 'rejection_reason' => 'schedule_released']);
         $this->patchJson($path.'/withdraw')->assertOk()->assertJsonPath('data.status', 'closed');
         $this->assertSame('active', $this->supply->fresh()->status);
     }
@@ -542,19 +623,19 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->getJson(self::ROOT.'/matches/items')->assertOk()->assertJsonPath('meta.returned_match_count', 2);
     }
 
-    public function test_suspension_keeps_the_reservation_until_an_active_participant_releases_it(): void
+    public function test_scheduled_buyer_cannot_cancel_even_if_the_provider_is_suspended(): void
     {
         $match = $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated()->json('data.id');
         $this->action($this->provider, $match, 'accept', 1, $this->schedule())->assertOk();
         $this->provider->update(['status' => 'suspended']);
         $this->assertDatabaseCount('marketplace_listing_reservations', 2);
-        $this->action($this->provider, $match, 'cancel', 2)->assertForbidden();
-        $this->action($this->buyer, $match, 'cancel', 2)->assertOk();
-        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
-        $this->assertSame('closed', $this->supply->fresh()->status);
-        $this->assertSame('pending', $this->wanted->fresh()->status);
+        $this->action($this->provider, $match, 'release', 2)->assertForbidden();
+        $this->action($this->buyer, $match, 'cancel', 2)->assertForbidden();
+        $this->assertDatabaseCount('marketplace_listing_reservations', 2);
         Sanctum::actingAs($this->buyer);
-        $this->getJson(self::ROOT.'/transactions/'.$match)->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->getJson(self::ROOT.'/transactions/'.$match)->assertOk()
+            ->assertJsonPath('data.status', 'accepted')
+            ->assertJsonPath('data.allowed_actions', []);
     }
 
     public function test_only_an_active_administrator_can_resolve_an_unavailable_transaction_through_admin_routes(): void
@@ -583,10 +664,25 @@ final class MarketplaceTransactionApiTest extends TestCase
         $donation = $this->listing($this->provider, 'donation');
         $match = $this->match($this->buyer, $this->wanted, $donation)->assertCreated()->json('data.id');
         $this->action($this->provider, $match, 'accept', 1, $this->schedule())->assertOk();
-        $this->travel(1)->hour();
+        $this->travel(2)->hours();
         $this->action($this->provider, $match, 'complete', 2)->assertOk()->assertJsonPath('data.status', 'completed');
         $this->assertSame('closed', $this->wanted->fresh()->status);
         $this->assertSame('closed', $donation->fresh()->status);
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+    }
+
+    public function test_the_transaction_endpoint_completes_a_browse_donation_before_the_meeting(): void
+    {
+        $donation = $this->listing($this->provider, 'donation');
+        $id = $this->browse($this->buyer, $donation)->assertOk()->json('data.id');
+        Sanctum::actingAs($this->provider);
+        $this->postJson(self::ROOT."/requests/{$id}/accept", $this->schedule())->assertOk();
+
+        $this->action($this->provider, $id, 'complete', 2)->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.target_listing.status', 'sold');
+        $this->assertDatabaseCount('marketplace_listing_reservations', 0);
+        $this->assertSame(1, $this->buyer->notifications()->where('data->event', 'completed')->count());
     }
 
     public function test_pair_exclusions_clear_after_rejection_and_hide_suspended_owners(): void
@@ -662,6 +758,92 @@ final class MarketplaceTransactionApiTest extends TestCase
             'status' => $status,
             'price' => $type === 'sale' ? 5000 : null,
         ])->refresh();
+    }
+
+    public function test_my_request_history_prioritizes_browse_requests_needing_confirmation(): void
+    {
+        $extraSellers = User::factory()->count(2)->create(['role' => 'student', 'status' => 'active']);
+        $listings = [
+            $this->listing($this->provider, 'sale', 'active'),
+            $this->listing($extraSellers[0], 'sale', 'active'),
+            $this->listing($extraSellers[1], 'sale', 'active'),
+        ];
+
+        $requests = [];
+        foreach ($listings as $index => $listing) {
+            $requests[$index] = ListingRequest::create([
+                'listing_id' => $listing->id,
+                'requester_id' => $this->buyer->id,
+                'status' => 'pending',
+                'confirmation' => true,
+                'message' => 'Request '.$index,
+            ]);
+        }
+
+        foreach ([1, 2] as $index) {
+            $listing = $listings[$index];
+            $listing->update([
+                'title' => $listing->title.' Updated',
+                'terms_version' => $listing->terms_version + 1,
+            ]);
+            $requests[$index]->update([
+                'confirmation' => false,
+                'terms_snapshot' => ['browse' => [
+                    'id' => $listing->id,
+                    'version' => $listing->terms_version - 1,
+                    'title' => $listing->title.' Old',
+                    'description' => $listing->description,
+                    'listing_type' => $listing->listing_type,
+                    'price' => $listing->price,
+                    'category_id' => $listing->category_id,
+                    'category' => ['id' => $this->category->id, 'name' => $this->category->name],
+                    'condition' => $listing->condition,
+                    'images' => [],
+                ]],
+            ]);
+        }
+
+        $normal = ListingRequest::create([
+            'listing_id' => $this->listing($this->provider, 'donation', 'active')->id,
+            'requester_id' => $this->buyer->id,
+            'status' => 'pending',
+            'confirmation' => true,
+            'message' => 'Normal pending',
+        ]);
+
+        // Initial matched-offer confirmation (never confirmed before edit) must not be prioritized.
+        $matchedSource = $this->listing($this->buyer, 'sale', 'active');
+        $matchedTarget = $this->listing($this->provider, 'wanted', 'active');
+        $initialMatchedOffer = ListingRequest::create([
+            'source_listing_id' => $matchedSource->id,
+            'listing_id' => $matchedTarget->id,
+            'requester_id' => $this->provider->id,
+            'intent' => ListingRequest::MATCHED_OFFER,
+            'status' => 'pending',
+            'confirmation' => false,
+            'message' => 'Initial matched offer',
+            'terms_snapshot' => [
+                'source' => ['id' => $matchedSource->id, 'version' => $matchedSource->terms_version, 'title' => $matchedSource->title, 'listing_type' => $matchedSource->listing_type, 'price' => $matchedSource->price],
+                'target' => ['id' => $matchedTarget->id, 'version' => $matchedTarget->terms_version, 'title' => $matchedTarget->title, 'listing_type' => $matchedTarget->listing_type, 'price' => $matchedTarget->price],
+            ],
+        ]);
+
+        Sanctum::actingAs($this->buyer);
+        $response = $this->getJson(self::ROOT.'/my-requests?include_matched=1&per_page=2&page=1')
+            ->assertOk();
+
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertSame([$requests[2]->id, $requests[1]->id], $ids);
+        $this->assertSame(4, $response->json('meta.total'));
+
+        $page2 = $this->getJson(self::ROOT.'/my-requests?include_matched=1&per_page=2&page=2')
+            ->assertOk();
+        $page2Ids = collect($page2->json('data'))->pluck('id')->all();
+        $allIds = array_merge($ids, $page2Ids, collect($this->getJson(self::ROOT.'/my-requests?include_matched=1&per_page=2&page=3')->assertOk()->json('data'))->pluck('id')->all());
+        $this->assertSame([$requests[2]->id, $requests[1]->id], array_slice($allIds, 0, 2));
+        $this->assertContains($requests[0]->id, $allIds);
+        $this->assertContains($normal->id, $allIds);
+        $this->assertNotContains($initialMatchedOffer->id, $ids); // initial matched-offer confirmation is not review-priority
     }
 
     private function match(User $actor, MarketplaceListing $source, MarketplaceListing $target, ?string $key = null, array $overrides = []): TestResponse

@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import { isAxiosError } from "axios";
 
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
@@ -16,6 +16,7 @@ import type {
   ListingRequestStatus,
   ListingReservationRevision,
   MarketplaceRequestHistoryFilters,
+  ConfirmListingRequestPayload,
 } from "../types/marketplace";
 
 import type { MarketplaceListingFilters } from "../api/marketplaceApi";
@@ -56,7 +57,6 @@ export const marketplaceKeys = {
 function invalidateMarketplaceState(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: marketplaceKeys.all }),
-    queryClient.invalidateQueries({ queryKey: marketplaceKeys.transactions() }),
     queryClient.invalidateQueries({ queryKey: notificationQueryKeys.all }),
   ]);
 }
@@ -189,22 +189,40 @@ export function useListingRequests(
 export function useMarketplaceRequestHistory(
   listingId: () => number | null,
   filters: () => MarketplaceRequestHistoryFilters,
+  page: () => number,
   enabled: () => boolean = () => true,
 ) {
   return useQuery({
     queryKey: computed(() => {
       const id = listingId();
-      const context = { id, filters: filters(), session: authSession.value.version };
+      const context = { id, filters: filters(), page: page(), session: authSession.value.version };
       return id === null
         ? [...marketplaceKeys.myRequestsRoot(), id, "history", context] as const
         : [...marketplaceKeys.all, "listing-requests", id, "history", context] as const;
     }),
     queryFn: ({ queryKey: [, , , , context], signal }) =>
-      marketplaceApi.getRequestHistory(context.id, context.filters, signal),
+      marketplaceApi.getRequestHistory(context.id, context.filters, signal, context.page),
     enabled: computed(() => {
       const id = listingId();
       return authSession.value.authenticated && enabled() && (id === null || id > 0);
     }),
+  });
+}
+
+export function useIncomingMarketplaceRequestHistory(
+  listingId: () => number,
+  filters: () => Omit<MarketplaceRequestHistoryFilters, "requestId">,
+  page: () => number,
+  enabled: () => boolean,
+) {
+  return useQuery({
+    queryKey: computed(() => [
+      ...marketplaceKeys.all, "listing-requests", listingId(), "incoming-history",
+      { id: listingId(), filters: filters(), page: page(), session: authSession.value.version },
+    ] as const),
+    queryFn: ({ queryKey: [, , , , context], signal }) =>
+      marketplaceApi.getRequestHistory(context.id, context.filters, signal, context.page),
+    enabled: computed(() => authSession.value.authenticated && enabled() && listingId() > 0),
   });
 }
 
@@ -223,25 +241,7 @@ export function useSendListingRequest(listingId: number) {
     onSuccess: async () => {
       toast.success("Marketplace request sent successfully.");
 
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.listing(listingId),
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.listingRequests(listingId),
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.myRequestsRoot(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.transactions(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: notificationQueryKeys.all,
-        }),
-      ]);
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
@@ -313,8 +313,13 @@ export function useConfirmListingRequest() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (requestId: number) =>
-      marketplaceApi.confirmListingRequest(requestId),
+    mutationFn: ({
+      requestId,
+      payload,
+    }: {
+      requestId: number;
+      payload: ConfirmListingRequestPayload;
+    }) => marketplaceApi.confirmListingRequest(requestId, payload),
 
     onSuccess: async () => {
       // Refresh buyer requests, seller requests,
@@ -504,13 +509,8 @@ export function useUpdateListing() {
       formData: FormData;
     }) => marketplaceApi.updateListing(listingId, formData),
 
-    onSuccess: async (_data, variables) => {
-      await Promise.all([
-        invalidateMarketplaceState(queryClient),
-        queryClient.invalidateQueries({
-          queryKey: marketplaceKeys.listing(variables.listingId),
-        }),
-      ]);
+    onSuccess: async () => {
+      await invalidateMarketplaceState(queryClient);
     },
   });
 }
