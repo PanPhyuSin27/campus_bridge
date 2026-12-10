@@ -29,7 +29,13 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
             ->when($filters['search'] ?? null, function ($query, $search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('title', 'like', "%{$search}%")
-                        ->orWhere('description', 'like', "%{$search}%");
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhereHas('customTopic', function ($topicQuery) use ($search) {
+                            $topicQuery->where('title', 'like', "%{$search}%");
+                        })
+                        ->orWhereHas('subjectOffering.subject', function ($subjectQuery) use ($search) {
+                            $subjectQuery->where('subject_name', 'like', "%{$search}%");
+                        });
                 });
             })
             ->when($filters['status'] ?? null, function ($query, $status) {
@@ -77,6 +83,15 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
             ->with([
                 'customTopic:id,title',
                 'learner:id,name',
+                'learner.studentProfile:id,user_id,avatar_url,bio',
+                'learner.academicEnrollments' => fn ($query) => $query
+                    ->with([
+                        'academicYear:id,name',
+                        'yearLevel:id,name',
+                        'major:id,name,code',
+                        'semester:id,name',
+                    ])
+                    ->orderByDesc('id'),
                 'subjectOffering.subject',
             ])
             ->when($filters['search'] ?? null, function ($query, $search) {

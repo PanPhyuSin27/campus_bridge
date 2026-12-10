@@ -20,6 +20,14 @@ export interface LearnerBookingFilters {
   date_to?: string
 }
 
+export interface LearnerMatchFilters {
+  search?: string
+  status?: 'pending' | 'accepted' | 'completed'
+  topic_type?: 'official' | 'custom'
+  academic_year_id?: number
+  year_level_id?: number
+}
+
 export interface MentoringBooking {
   id: number
   peer_learning_match_id: number

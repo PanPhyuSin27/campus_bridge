@@ -72,6 +72,11 @@ interface PeerLearningMatchRepositoryInterface
 
     public function activeMatchesForLearner(int $learnerId): Collection;
 
+    /** @param array<string, int|string|null> $filters
+     *  @return Collection<int, PeerLearningMatch>
+     */
+    public function learnerMatchesForLearner(int $learnerId, array $filters = []): Collection;
+
     public function activeBookingsForLearner(int $learnerId): Collection;
 
     /** @return Collection<int, PeerLearningMatch> */

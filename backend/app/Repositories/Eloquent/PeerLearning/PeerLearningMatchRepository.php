@@ -8,6 +8,7 @@ use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\User;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterface
@@ -182,6 +183,102 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
                 fn ($query) => $query->where('learner_id', $learnerId)
             )
             ->with(['mentorPost.availabilities'])
+            ->get();
+    }
+
+    /** @param array<string, int|string|null> $filters
+     *  @return Collection<int, PeerLearningMatch>
+     */
+    public function learnerMatchesForLearner(int $learnerId, array $filters = []): Collection
+    {
+        return $this->model
+            ->newQuery()
+            ->whereHas(
+                'peerLearningRequest',
+                fn (Builder $query) => $query->where('learner_id', $learnerId)
+            )
+            ->where(function (Builder $query): void {
+                $query->whereIn('status', ['accepted', 'completed'])
+                    ->orWhere(function (Builder $query): void {
+                        $query->where('status', 'pending')
+                            ->whereHas(
+                                'mentorPost',
+                                fn (Builder $post) => $post->whereColumn(
+                                    'mentor_posts.arrangement_version',
+                                    '>',
+                                    'peer_learning_matches.confirmed_arrangement_version'
+                                )
+                            );
+                    });
+            })
+            ->when(
+                $filters['status'] ?? null,
+                fn (Builder $query, string $status) => $query->where('status', $status)
+            )
+            ->when($filters['topic_type'] ?? null, function (Builder $query, string $topicType): void {
+                if ($topicType === 'custom') {
+                    $query->where(function (Builder $customQuery): void {
+                        $customQuery->whereHas(
+                            'peerLearningRequest',
+                            fn (Builder $request) => $request->whereNotNull('custom_topic_id')
+                        )->orWhereHas('mentorPost.customTopics');
+                    });
+                } else {
+                    $query->whereHas('peerLearningRequest', function (Builder $request): void {
+                        $request->whereNotNull('subject_offering_id');
+                    });
+                }
+            })
+            ->when($filters['academic_year_id'] ?? null, function (Builder $query, int|string $yearId): void {
+                $query->whereHas(
+                    'peerLearningRequest.subjectOffering',
+                    fn (Builder $offering) => $offering->where('academic_year_id', $yearId)
+                );
+            })
+            ->when($filters['year_level_id'] ?? null, function (Builder $query, int|string $levelId): void {
+                $query->whereHas(
+                    'peerLearningRequest.subjectOffering',
+                    fn (Builder $offering) => $offering->where('year_level_id', $levelId)
+                );
+            })
+            ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
+                $term = '%'.$search.'%';
+
+                $query->where(function (Builder $searchQuery) use ($term): void {
+                    $searchQuery
+                        ->whereHas(
+                            'mentorProfile.user',
+                            fn (Builder $mentor) => $mentor->where('name', 'like', $term)
+                        )
+                        ->orWhereHas(
+                            'mentorPost',
+                            fn (Builder $post) => $post->where('title', 'like', $term)
+                        )
+                        ->orWhereHas('mentorPost.customTopics', function (Builder $topic) use ($term): void {
+                            $topic->where('title', 'like', $term);
+                        })
+                        ->orWhereHas('peerLearningRequest', function (Builder $request) use ($term): void {
+                            $request
+                                ->where('title', 'like', $term)
+                                ->orWhereHas(
+                                    'customTopic',
+                                    fn (Builder $topic) => $topic->where('title', 'like', $term)
+                                )
+                                ->orWhereHas('subjectOffering.subject', function (Builder $subject) use ($term): void {
+                                    $subject->where('subject_name', 'like', $term)
+                                        ->orWhere('subject_code', 'like', $term);
+                                });
+                        });
+                });
+            })
+            ->with([
+                'mentorPost',
+                'mentorProfile.user.studentProfile',
+                'peerLearningRequest.customTopic',
+                'peerLearningRequest.subjectOffering.subject',
+                'mentoringBookings',
+            ])
+            ->latest()
             ->get();
     }
 

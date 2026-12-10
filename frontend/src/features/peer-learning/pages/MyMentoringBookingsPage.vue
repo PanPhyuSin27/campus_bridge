@@ -220,6 +220,7 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
   useLearnerBookings,
@@ -236,13 +237,12 @@ import type {
   MentoringBooking,
 } from '../interfaces/mentoringBooking.interface'
 
-const searchInput = ref('')
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const route = useRoute()
 const focusedBookingId = computed(() => {
   const value = Number(route.query.booking)
   return Number.isInteger(value) && value > 0 ? value : null
 })
-const searchTerm = ref('')
 const mentorPostId = ref<number | null>(null)
 const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
@@ -251,8 +251,6 @@ const dateTo = ref('')
 const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
-let searchDebounce: ReturnType<typeof setTimeout> | undefined
-
 const filters = computed<LearnerBookingFilters>(() => ({
   search: searchTerm.value || undefined,
   mentor_post_id: mentorPostId.value ?? undefined,
@@ -267,17 +265,8 @@ const hasActiveFilters = computed(() => Boolean(
   || dateFrom.value || dateTo.value,
 ))
 
-watch(searchInput, (value) => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => {
-    searchTerm.value = value.trim()
-  }, 350)
-})
-
 function clearFilters(): void {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchInput.value = ''
-  searchTerm.value = ''
+  clearSearch()
   mentorPostId.value = null
   modeFilter.value = ''
   statusFilter.value = ''
@@ -361,10 +350,6 @@ const isPending = computed(() => pendingId.value !== null)
 const loadErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(query.error.value, 'load your mentoring bookings'),
 )
-
-onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-})
 
 function refetch() {
   void query.refetch()
@@ -735,6 +720,7 @@ function onCancel(id: number) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: auto;
   padding-top: 11px;

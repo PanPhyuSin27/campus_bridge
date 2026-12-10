@@ -168,10 +168,6 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
 <template>
   <BaseCard as="section" padded class="incoming-requests" aria-labelledby="incoming-requests-title">
     <header class="requests-heading">
-      <div>
-        <h2 id="incoming-requests-title">Incoming Requests</h2>
-        <p>Requests learners sent to your mentor posts.</p>
-      </div>
     </header>
 
     <div v-if="pendingRequests.length" class="request-toolbar" aria-label="Search and filter incoming requests">

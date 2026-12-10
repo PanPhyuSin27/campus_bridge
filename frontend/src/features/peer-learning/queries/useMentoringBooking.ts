@@ -24,6 +24,7 @@ import { useToast } from '@/composables/useToast'
 import type { QueryClient } from '@tanstack/vue-query'
 import type {
   LearnerBookingFilters,
+  LearnerMatchFilters,
   MentorBookingFilters,
 } from '../interfaces/mentoringBooking.interface'
 
@@ -125,10 +126,15 @@ export function useAvailableMatches(
   })
 }
 
-export function useLearnerMatches(options: { live?: boolean } = {}) {
+export function useLearnerMatches(
+  filters: MaybeRefOrGetter<LearnerMatchFilters> = {},
+  options: { live?: boolean } = {},
+) {
+  const currentFilters = computed(() => ({ ...toValue(filters) }))
+
   return useQuery({
-    queryKey: mentoringBookingQueryKeys.learnerMatches(),
-    queryFn: fetchLearnerMatches,
+    queryKey: computed(() => mentoringBookingQueryKeys.learnerMatches(currentFilters.value)),
+    queryFn: () => fetchLearnerMatches(currentFilters.value),
     ...liveRefreshOptions(options.live ?? true),
   })
 }

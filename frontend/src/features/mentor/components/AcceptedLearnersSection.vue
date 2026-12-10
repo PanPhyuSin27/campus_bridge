@@ -1,13 +1,6 @@
 <template>
   <BaseCard as="section" padded class="panel" aria-labelledby="accepted-learners-heading">
     <div class="panel-heading">
-      <span class="heading-icon" aria-hidden="true">
-        <UserRoundCheck :size="20" />
-      </span>
-      <div>
-        <h2 id="accepted-learners-heading">Accepted Learners</h2>
-        <p>Learners waiting for you to propose a session.</p>
-      </div>
       <div v-if="matches.length" class="heading-controls">
         <label class="sr-only" for="accepted-learner-post-filter">Filter learners by mentor post</label>
         <select id="accepted-learner-post-filter" v-model="selectedPostId">

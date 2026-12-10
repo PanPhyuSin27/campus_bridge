@@ -1,34 +1,59 @@
 <script setup lang="ts">
-import { CalendarDays, Clock3, Eye, UserRound } from '@lucide/vue'
+import { computed, ref } from 'vue'
+import { CalendarDays, Clock3, Eye, UserRound, UsersRound, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
+import type {
+  LearningNeedFeedItem,
+  PeerLearningRequest,
+} from '../interfaces/peerLearningRequest.interface'
 
-defineProps<{
-  request: LearningNeedFeedItem
-}>()
+type LearningNeedCardRequest = Omit<PeerLearningRequest, 'matches_count'> & {
+  matches_count?: number
+  learner?: LearningNeedFeedItem['learner']
+}
+
+const props = withDefaults(defineProps<{
+  request: LearningNeedCardRequest
+  showLearnerProfile?: boolean
+}>(), {
+  showLearnerProfile: true,
+})
 
 const emit = defineEmits<{
-  view: [request: LearningNeedFeedItem]
+  view: []
 }>()
+
+const avatarFailed = ref(false)
+const learner = computed(() => props.showLearnerProfile ? props.request.learner ?? null : null)
 
 function formatDate(value: string): string {
   const [year, month, day] = value.slice(0, 10).split('-')
   return `${month}/${day}/${year}`
 }
+
+function formatMode(mode: LearningNeedFeedItem['preferred_mode']): string {
+  if (mode === 'online') return 'Online'
+  if (mode === 'in_person') return 'In person'
+  return 'Either'
+}
+
+function formatLearnerAcademicInformation(): string {
+  const information = learner.value?.academic_information
+
+  if (!information) return 'Academic information unavailable'
+
+  return [information.year_level, information.semester, information.major_code]
+    .filter((value): value is string => Boolean(value))
+    .join(' · ') || 'Academic information unavailable'
+}
 </script>
 
 <template>
-  <article class="feed-card">
+  <li class="feed-card">
     <header class="feed-card-top">
-      <div class="feed-topic-author">
-        <span class="topic-chip">
-          {{ request.topic_title || request.custom_topic?.title || 'Peer learning topic' }}
-        </span>
-        <span class="feed-author">
-          <UserRound :size="14" aria-hidden="true" />
-          {{ request.learner.name }}
-        </span>
-      </div>
+      <span class="topic-chip">
+        {{ request.topic_title || request.custom_topic?.title || 'Peer learning topic' }}
+      </span>
       <span class="request-status">{{ request.status }}</span>
     </header>
 
@@ -37,122 +62,130 @@ function formatDate(value: string): string {
       <p>{{ request.description || 'No description provided.' }}</p>
     </div>
 
-    <div class="feed-card-schedule">
-      <span v-if="request.preferred_start_date" class="schedule-item">
-        <CalendarDays :size="14" aria-hidden="true" />
-        {{ formatDate(request.preferred_start_date) }}
-        <template v-if="request.preferred_end_date">
-          to {{ formatDate(request.preferred_end_date) }}
-        </template>
+    <div v-if="learner" class="feed-learner">
+      <img
+        v-if="learner.avatar_url && !avatarFailed"
+        :src="learner.avatar_url"
+        :alt="`${learner.name}'s profile photo`"
+        class="feed-learner__avatar"
+        @error="avatarFailed = true"
+      />
+      <span v-else class="feed-learner__avatar feed-learner__avatar--empty" aria-hidden="true">
+        <UserRound :size="18" />
       </span>
-      <span v-else class="schedule-item">
-        <CalendarDays :size="14" aria-hidden="true" />
-        No preferred date selected.
-      </span>
-      <span
-        v-if="request.preferred_start_time && request.preferred_end_time"
-        class="schedule-item"
-      >
-        <Clock3 :size="14" aria-hidden="true" />
-        {{ request.preferred_start_time }} to {{ request.preferred_end_time }}
-      </span>
-      <span v-else class="schedule-item">
-        <Clock3 :size="14" aria-hidden="true" />
-        No preferred time selected.
-      </span>
+      <div class="feed-learner__copy">
+        <strong>{{ learner.name }}</strong>
+        <span>{{ formatLearnerAcademicInformation() }}</span>
+      </div>
     </div>
 
     <div class="feed-card-meta">
-      <span class="request-mode">
-        {{ request.preferred_mode?.replace('_', ' ') || 'Either' }}
-      </span>
-      <span class="request-notes">
-        {{ request.preferred_availability || 'No additional availability notes.' }}
-      </span>
+      <div class="feed-meta-item">
+        <template v-if="request.preferred_mode === 'online'">
+          <Video :size="16" class="feed-meta-icon" aria-hidden="true" />
+        </template>
+        <template v-else>
+          <UsersRound :size="16" class="feed-meta-icon" aria-hidden="true" />
+        </template>
+        <strong>{{ formatMode(request.preferred_mode) }}</strong>
+      </div>
+
+      <div class="feed-meta-item">
+        <CalendarDays :size="16" class="feed-meta-icon" aria-hidden="true" />
+        <div class="feed-meta-values">
+          <strong v-if="request.preferred_start_date && request.preferred_end_date">
+            From: {{ formatDate(request.preferred_start_date) }}
+          </strong>
+          <strong v-if="request.preferred_start_date && request.preferred_end_date">
+            To: {{ formatDate(request.preferred_end_date) }}
+          </strong>
+          <strong v-else-if="request.preferred_start_date">
+            Date: {{ formatDate(request.preferred_start_date) }}
+          </strong>
+          <strong v-else-if="request.preferred_end_date">
+            Date: {{ formatDate(request.preferred_end_date) }}
+          </strong>
+          <strong v-else class="feed-meta-empty">No preferred date</strong>
+        </div>
+      </div>
+
+      <div class="feed-meta-item">
+        <Clock3 :size="16" class="feed-meta-icon" aria-hidden="true" />
+        <div class="feed-meta-values">
+          <strong v-if="request.preferred_start_time && request.preferred_end_time">
+            From: {{ request.preferred_start_time }}
+          </strong>
+          <strong v-if="request.preferred_start_time && request.preferred_end_time">
+            To: {{ request.preferred_end_time }}
+          </strong>
+          <strong v-else-if="request.preferred_start_time">
+            Time: {{ request.preferred_start_time }}
+          </strong>
+          <strong v-else-if="request.preferred_end_time">
+            Time: {{ request.preferred_end_time }}
+          </strong>
+          <strong v-else class="feed-meta-empty">No preferred time</strong>
+        </div>
+      </div>
+
     </div>
 
+    <p class="feed-notes">
+      {{ request.preferred_availability || 'No additional notes.' }}
+    </p>
+
     <footer class="feed-card-actions">
-      <BaseButton variant="ghost" size="sm" @click="emit('view', request)">
-        <Eye :size="15" aria-hidden="true" />
-        View
-      </BaseButton>
+      <slot name="actions">
+        <BaseButton variant="outline" size="sm" @click="emit('view')">
+          <Eye :size="15" aria-hidden="true" />
+          View Details
+        </BaseButton>
+      </slot>
     </footer>
-  </article>
+  </li>
 </template>
 
 <style scoped>
 .feed-card {
   display: flex;
+  flex-direction: column;
+  gap: 13px;
   min-width: 0;
   height: 100%;
-  min-height: 300px;
-  flex-direction: column;
-  gap: 14px;
   padding: 18px;
-  border: 1px solid #e6e1f2;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 8px 22px #2413440a;
-}
-.feed-card:hover {
-  transform: translateY(-2px);
-  border-color: #cfc4e7;
-  box-shadow: 0 5px 14px rgb(25 20 45 / 8%);
-}
-
-.feed-card.selected {
-  border-color: var(--purple);
-  box-shadow: 0 0 0 2px rgb(114 70 219 / 12%);
-}
-
-.feed-card-top,
-.feed-topic-author,
-.feed-card-meta,
-.feed-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+  border: 1px solid #e9e3f7;
+  border-radius: 15px;
+  background: linear-gradient(160deg, #fff, #fcfaff);
+  box-shadow: 0 7px 20px #2617480a;
 }
 
 .feed-card-top {
-  align-items: flex-start;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-}
-
-.feed-topic-author {
-  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
 }
 
 .topic-chip {
-  max-width: min(100%, 240px);
+  min-width: 0;
+  max-width: 100%;
   padding: 5px 10px;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   border-radius: 999px;
   background: #f1eaff;
   color: #6335c5;
   font-size: 11px;
   font-weight: 750;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.feed-author {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: #655d7e;
-  font-size: 12px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .request-status {
   flex: none;
   padding: 4px 9px;
   border-radius: 999px;
-  background: #f3edff;
-  color: #6541bb;
+  background: #e9f7f1;
+  color: #197b5d;
   font-size: 11px;
   font-weight: 750;
   text-transform: capitalize;
@@ -164,73 +197,153 @@ function formatDate(value: string): string {
 }
 
 .feed-card-copy h2 {
-  display: -webkit-box;
-  overflow: hidden;
   margin: 0;
   color: var(--text);
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .feed-card-copy p {
   display: -webkit-box;
   overflow: hidden;
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   color: var(--muted);
+  font-size: 13px;
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.feed-learner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.feed-learner__avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.feed-learner__avatar--empty {
+  background: #f3edff;
+  color: #6335c5;
+}
+
+.feed-learner__copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.feed-learner__copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-learner__copy span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .feed-card-meta {
-  flex-wrap: wrap;
-  gap: 7px 12px;
-  margin-top: auto;
-  padding-top: 11px;
-  border-top: 1px solid #f0ecfa;
-  color: #716b88;
-  font-size: 11px;
-}
-
-.feed-card-schedule {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px 8px;
   width: 100%;
   min-width: 0;
-  box-sizing: border-box;
-  padding: 11px 12px;
-  border: 1px solid #eee9f8;
-  border-radius: 11px;
-  background: #faf8ff;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #f0ecfa;
   color: #716b88;
-  font-size: 11px;
-  line-height: 1.45;
 }
 
-.request-mode {
-  text-transform: capitalize;
-}
-
-.request-notes {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.schedule-item {
+.feed-meta-item {
   display: flex;
-  min-height: 20px;
+  min-width: 0;
+  flex-direction: column;
   align-items: center;
   gap: 5px;
+  text-align: center;
+}
+
+.feed-meta-icon {
+  flex: none;
+  color: #7545ce;
+}
+
+.feed-meta-item strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: #37304c;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feed-meta-values {
+  display: grid;
+  grid-template-rows: repeat(2, 1.4em);
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.feed-meta-item strong.feed-meta-empty {
+  color: #817998;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.feed-notes {
+  display: -webkit-box;
+  flex: 0 0 36px;
+  height: 36px;
+  margin: 0;
+  overflow: hidden;
+  color: #716b88;
+  font-size: 12px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .feed-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid #f0ecfa;
+}
+
+@media (max-width: 420px) {
+  .feed-card-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
 }
 </style>

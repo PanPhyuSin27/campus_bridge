@@ -1,14 +1,5 @@
 <template>
   <BaseCard as="section" padded class="panel" aria-labelledby="mentor-bookings-heading">
-    <div class="panel-heading">
-      <span class="heading-icon" aria-hidden="true">
-        <CalendarCheck :size="20" />
-      </span>
-      <div>
-        <h2 id="mentor-bookings-heading">Mentor bookings</h2>
-        <p>Sessions you have proposed to your accepted learners.</p>
-      </div>
-    </div>
 
     <div class="booking-filter-toolbar" role="group" aria-label="Search and filter mentor bookings">
       <label class="booking-search-field">
@@ -229,6 +220,7 @@ import {
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
@@ -266,8 +258,7 @@ const listElement = ref<HTMLElement | null>(null)
  */
 const focusedBookingId = ref<number | null>(null)
 
-const searchInput = ref('')
-const searchTerm = ref('')
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
 const topicType = ref<'official' | 'custom' | ''>('')
@@ -277,7 +268,6 @@ const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
 const { data: subjectOfferingPage } = useSubjectOfferings()
-let searchDebounce: ReturnType<typeof setTimeout> | undefined
 
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
@@ -317,12 +307,6 @@ const hasActiveFilters = computed(() => Boolean(
   || topicType.value || academicYearId.value || yearLevelId.value,
 ))
 
-watch(searchInput, (value) => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => {
-    searchTerm.value = value.trim()
-  }, 350)
-})
 watch(topicType, (type) => {
   if (type !== 'official') {
     academicYearId.value = null
@@ -334,9 +318,7 @@ watch(academicYearId, () => {
 })
 
 function clearFilters(): void {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchInput.value = ''
-  searchTerm.value = ''
+  clearSearch()
   modeFilter.value = ''
   statusFilter.value = ''
   topicType.value = ''
@@ -417,10 +399,6 @@ watch(
   },
   { immediate: true },
 )
-
-onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-})
 
 function refetch() {
   void query.refetch()

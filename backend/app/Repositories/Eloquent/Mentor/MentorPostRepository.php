@@ -8,6 +8,7 @@ use App\Models\MentorProfile;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,7 +20,8 @@ use Illuminate\Validation\ValidationException;
 class MentorPostRepository implements MentorPostRepositoryInterface
 {
     public function __construct(
-        protected MentorPost $model
+        protected MentorPost $model,
+        protected PeerLearningMatchRepositoryInterface $matches
     ) {}
 
     public function findProfileForUser(int $userId, bool $lock = false): MentorProfile
@@ -35,7 +37,7 @@ class MentorPostRepository implements MentorPostRepositoryInterface
 
     public function listForProfile(int $profileId, array $filters = []): Collection
     {
-        return $this->model
+        $posts = $this->model
             ->newQuery()
             ->where('mentor_profile_id', $profileId)
             ->when($filters['search'] ?? null, function (Builder $query, string $search): void {
@@ -123,6 +125,17 @@ class MentorPostRepository implements MentorPostRepositoryInterface
             )
             ->latest('id')
             ->get();
+
+        $occupiedCounts = $this->matches->occupiedParticipantCounts($posts->modelKeys());
+
+        $posts->each(function (MentorPost $post) use ($occupiedCounts): void {
+            $post->setAttribute(
+                'occupied_participants_count',
+                $occupiedCounts[$post->id] ?? 0
+            );
+        });
+
+        return $posts;
     }
 
     public function createForProfile(int $profileId, array $data): MentorPost

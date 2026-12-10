@@ -482,14 +482,6 @@ onMounted(() => {
             {{ passwordError }}
           </p>
           <footer class="editor-actions">
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="isChangingPassword"
-              @click="passwordStep = 'current'"
-            >
-              Back
-            </BaseButton>
             <BaseButton type="submit" :disabled="isChangingPassword">
               {{ isChangingPassword ? 'Updating password…' : 'Update Password' }}
             </BaseButton>
@@ -548,9 +540,6 @@ onMounted(() => {
           <footer class="editor-actions">
             <BaseButton type="button" variant="outline" :disabled="isSavingBio" @click="closeProfileEditor">
               Cancel
-            </BaseButton>
-            <BaseButton type="button" variant="ghost" :disabled="isSavingBio" @click="openChangePasswordDialog">
-              Change Password
             </BaseButton>
             <BaseButton type="submit" :disabled="isSavingBio">
               {{ isSavingBio ? 'Saving…' : 'Save changes' }}

@@ -428,41 +428,54 @@ function closeOnBackdrop(event: MouseEvent): void {
                 <strong>{{ formatTeachingMode(post.teaching_mode) }}</strong>
               </div>
 
-              <!-- Student Capacity -->
-              <div class="post-meta-item post-meta-item--capacity">
-                <UsersRound
-                  :size="16"
-                  class="post-meta-icon"
-                  aria-hidden="true"
-                />
-                <strong>
-                  {{ post.occupied_participants_count }} /
-                  {{ post.max_participants }}
-                </strong>
-              </div>
-
-              <!-- Next Session -->
-              <div class="post-meta-item post-meta-item--availability">
+              <!-- Next available dates -->
+              <div class="post-meta-item">
                 <CalendarDays
                   :size="16"
                   class="post-meta-icon"
                   aria-hidden="true"
                 />
-
-                <template v-if="post.next_available_at">
-                  <strong>
+                <div class="post-meta-values">
+                  <strong
+                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
+                  >
+                    From: {{ formatDate(post.next_available_at.start_date) }}
+                  </strong>
+                  <strong
+                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
+                  >
+                    To: {{ formatDate(post.next_available_at.end_date) }}
+                  </strong>
+                  <strong v-else-if="post.next_available_at?.start_date">
                     {{ formatDate(post.next_available_at.start_date) }}
                   </strong>
+                  <strong v-else class="post-meta-empty">No availability</strong>
+                </div>
+              </div>
 
-                  <span class="post-meta-time">
-                    <Clock :size="12" aria-hidden="true" />
+              <!-- Next available times -->
+              <div class="post-meta-item">
+                <Clock
+                  :size="16"
+                  class="post-meta-icon"
+                  aria-hidden="true"
+                />
+                <div class="post-meta-values">
+                  <strong
+                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
+                  >
+                    From: {{ post.next_available_at.start_time }}
+                  </strong>
+                  <strong
+                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
+                  >
+                    To: {{ post.next_available_at.end_time }}
+                  </strong>
+                  <strong v-else-if="post.next_available_at?.start_time">
                     {{ post.next_available_at.start_time }}
-                  </span>
-                </template>
-
-                <strong v-else class="post-meta-empty">
-                  No availability
-                </strong>
+                  </strong>
+                  <strong v-else class="post-meta-empty">No time</strong>
+                </div>
               </div>
             </div>
 
@@ -471,6 +484,13 @@ function closeOnBackdrop(event: MouseEvent): void {
             </p>
 
             <div class="post-card-actions">
+              <span class="post-capacity">
+                <UsersRound :size="15" aria-hidden="true" />
+                <strong>
+                  {{ post.occupied_participants_count }} / {{ post.max_participants }}
+                </strong>
+                <span>learners</span>
+              </span>
               <BaseButton
                 variant="outline"
                 size="sm"
@@ -769,27 +789,22 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 .post-meta-item strong {
   max-width: 100%;
+  overflow: hidden;
   color: #37304c;
   font-size: 11px;
   font-weight: 750;
   line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.post-meta-time {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: #716b88;
-  font-size: 10px;
-  line-height: 1.4;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.post-meta-time svg {
-  flex: none;
-  color: #8f50f8;
+.post-meta-values {
+  display: grid;
+  grid-template-rows: repeat(2, 1.4em);
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .post-meta-item .post-meta-empty {
@@ -808,11 +823,30 @@ function closeOnBackdrop(event: MouseEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid #f0ecfa;
+}
+
+.post-capacity {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: #716b88;
+  font-size: 11px;
+}
+
+.post-capacity svg {
+  flex: none;
+  color: #7545ce;
+}
+
+.post-capacity strong {
+  color: #37304c;
+  font-weight: 750;
 }
 
 .error-state {
@@ -999,7 +1033,10 @@ function closeOnBackdrop(event: MouseEvent): void {
   border: 1px solid #e5def2;
   border-radius: 9px;
   background: #fff;
-  color: #7545ce;
+  /* color: #7545ce; */
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 
 .post-search:focus-within {

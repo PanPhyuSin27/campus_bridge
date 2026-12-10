@@ -114,12 +114,12 @@ const statistics = computed(() => [
     value: isLearnerMatchesPending.value ? "—" : learnerMatches.value.length,
     to: { name: "matched-mentors" },
   },
-  {
-    icon: Bell,
-    label: "Unread notifications",
-    value: unreadNotificationCount.value ?? "—",
-    to: { name: "notifications", query: { filter: "unread" } },
-  },
+  // {
+  //   icon: Bell,
+  //   label: "Unread notifications",
+  //   value: unreadNotificationCount.value ?? "—",
+  //   to: { name: "notifications", query: { filter: "unread" } },
+  // },
 ]);
 
 const quickActions: {
@@ -229,13 +229,14 @@ const quickActions: {
 
     <div class="layout2">
       <div class="card-column">
-        <RouterLink :to="{ name: 'matched-mentors' }" class="dashboard-matches-link">
           <BaseCard as="section" padded>
             <div class="card-head">
               <h2>Recently approved bookings</h2>
+              <RouterLink :to="{ name: 'matched-mentors' }" class="dashboard-matches-link">
               <span class="section-link">
                 View matches <span aria-hidden="true">>></span>
               </span>
+              </RouterLink>
             </div>
             <BaseEmptyState
               v-if="isLearnerMatchesPending"
@@ -274,7 +275,7 @@ const quickActions: {
               </li>
             </ul>
           </BaseCard>
-        </RouterLink>
+
 
         <BaseCard as="section" padded>
           <div class="card-head">
@@ -333,13 +334,14 @@ const quickActions: {
       </div>
 
       <div class="card-column">
-        <RouterLink :to="{ name: 'notifications' }" class="dashboard-notification-link">
           <BaseCard as="section" padded>
             <div class="card-head">
               <h2>Recent notifications</h2>
+              <RouterLink :to="{ name: 'notifications' }" class="dashboard-notification-link">
               <span class="section-link">
                 View all <span aria-hidden="true"> >> </span>
               </span>
+              </RouterLink> 
             </div>
             <BaseEmptyState
               v-if="isRecentNotificationsPending"
@@ -382,7 +384,6 @@ const quickActions: {
               </li>
             </ul>
           </BaseCard>
-        </RouterLink>
 
         <BaseCard as="section" padded>
           <div class="card-head">

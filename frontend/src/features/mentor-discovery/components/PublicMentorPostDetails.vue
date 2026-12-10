@@ -36,6 +36,7 @@ const emit = defineEmits<{
 
 const postId = computed(() => props.postId)
 const recommendationRequestId = computed(() => props.recommendationRequestId)
+const mentorAvatarFailed = ref(false)
 const toast = useToast()
 const queryClient = useQueryClient()
 const currentUserQuery = useQuery({
@@ -100,6 +101,7 @@ watch(
   () => postId.value,
   () => {
     // A different post is a different request attempt.
+    mentorAvatarFailed.value = false
     requestSent.value = false
     requestMessage.value = ''
     sendRequestMutation.reset()
@@ -192,17 +194,47 @@ function sendRequest(): void {
 
     <div v-else-if="post" class="post-content">
       <div v-if="post.mentor" class="mentor-summary">
-        <span class="mentor-summary__icon" aria-hidden="true">
-          <GraduationCap :size="19" />
+        <span class="mentor-summary__avatar">
+          <img
+            v-if="post.mentor.avatar_url && !mentorAvatarFailed"
+            :src="post.mentor.avatar_url"
+            :alt="`${post.mentor.name || 'Mentor'} profile photo`"
+            @error="mentorAvatarFailed = true"
+          />
+          <GraduationCap v-else :size="23" aria-hidden="true" />
         </span>
-        <div>
-          <p class="mentor-summary__label">Mentored by</p>
+
+        <div class="mentor-summary__content">
+          <p class="mentor-summary__label">Mentor profile</p>
           <p class="mentor-summary__name">
             {{ post.mentor.name || 'CampusBridge mentor' }}
           </p>
-          <p v-if="post.mentor.introduction" class="mentor-summary__bio">
-            {{ post.mentor.introduction }}
+          <p class="mentor-summary__bio">
+            {{ post.mentor.introduction || 'No introduction has been provided.' }}
           </p>
+          <p class="mentor-summary__experience">
+            <strong>Experience:</strong>
+            {{ post.mentor.experience || 'No experience details have been provided.' }}
+          </p>
+
+          <dl v-if="post.mentor.academic_summary" class="mentor-summary__academics">
+            <div v-if="post.mentor.academic_summary.academic_year">
+              <dt>Academic year</dt>
+              <dd>{{ post.mentor.academic_summary.academic_year }}</dd>
+            </div>
+            <div v-if="post.mentor.academic_summary.year_level">
+              <dt>Year level</dt>
+              <dd>{{ post.mentor.academic_summary.year_level }}</dd>
+            </div>
+            <div v-if="post.mentor.academic_summary.semester">
+              <dt>Semester</dt>
+              <dd>{{ post.mentor.academic_summary.semester }}</dd>
+            </div>
+            <div v-if="post.mentor.academic_summary.major">
+              <dt>Major</dt>
+              <dd>{{ post.mentor.academic_summary.major }}</dd>
+            </div>
+          </dl>
         </div>
       </div>
 
@@ -309,14 +341,6 @@ function sendRequest(): void {
         >
           <header class="request-modal__header">
             <h3 id="request-mentor-title">Request Mentor</h3>
-            <BaseButton
-              variant="ghost"
-              size="sm"
-              aria-label="Cancel this mentor request"
-              @click="emit('close')"
-            >
-              <X :size="16" aria-hidden="true" />
-            </BaseButton>
           </header>
 
           <dl class="request-modal__summary">
@@ -428,15 +452,28 @@ function sendRequest(): void {
   background: linear-gradient(160deg, #fff, #fbf8ff);
 }
 
-.mentor-summary__icon {
+.mentor-summary__avatar {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 58px;
+  height: 58px;
   flex: none;
+  overflow: hidden;
   place-items: center;
-  border-radius: 11px;
+  border: 1px solid #dfd5f8;
+  border-radius: 50%;
   background: #f1eaff;
   color: #6335c5;
+}
+
+.mentor-summary__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mentor-summary__content {
+  flex: 1;
+  min-width: 0;
 }
 
 .mentor-summary__label {
@@ -460,6 +497,49 @@ function sendRequest(): void {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mentor-summary__experience {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mentor-summary__experience strong {
+  color: var(--text);
+}
+
+.mentor-summary__academics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 7px;
+  margin: 10px 0 0;
+}
+
+.mentor-summary__academics div {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #eee8fa;
+  border-radius: 9px;
+  background: #fdfbff;
+}
+
+.mentor-summary__academics dt {
+  color: #817998;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.mentor-summary__academics dd {
+  margin: 3px 0 0;
+  font-size: 11px;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 

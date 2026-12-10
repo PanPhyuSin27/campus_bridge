@@ -137,6 +137,14 @@ class MentorDiscoveryRepository implements MentorDiscoveryRepositoryInterface
             ->addSelect(['occupied_participants_count' => $this->occupiedParticipantsSubquery()])
             ->with([
                 'mentorProfile.user.studentProfile',
+                'mentorProfile.user.academicEnrollments' => fn ($query) => $query
+                    ->with([
+                        'academicYear:id,name',
+                        'yearLevel:id,name',
+                        'major:id,name',
+                        'semester:id,name',
+                    ])
+                    ->orderByDesc('id'),
                 ...$this->postRelations(),
             ])
             ->firstOrFail();

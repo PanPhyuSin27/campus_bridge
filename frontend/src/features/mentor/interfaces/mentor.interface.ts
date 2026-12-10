@@ -65,6 +65,7 @@ export interface MentorPost {
   archive_blockers?: ArchiveBlockers | null;
   availability_expired: boolean;
   max_participants: number;
+  occupied_participants_count?: number;
   availability_slots: MentorAvailabilitySlot[];
   created_at: string | null;
   updated_at: string | null;
