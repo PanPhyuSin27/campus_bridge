@@ -227,6 +227,18 @@ const modalTitle = computed(() =>
     : 'Edit Year Level',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW YEAR LEVEL'
+    : 'EDIT YEAR LEVEL',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new year level to your academic management.'
+    : 'Update the year level information.',
+)
+
 const submitLabel = computed(() =>
   editingId.value === null
     ? 'Create Year Level'
@@ -441,60 +453,12 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <!-- TOTAL -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Year Levels</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <School :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- CURRENT PAGE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Displayed on Current Page</p>
-            <h2>{{ yearLevels.length }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- HIGHEST SORT ORDER -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Highest Sort Order (Current Page)</p>
-            <h2 class="sort-number">{{ highestSortOrder }}</h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <ListOrdered :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- YEAR LEVEL LIST -->
     <BaseCard padded class="academic-list-card">
 
       <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <h2>Year Level List</h2>
           <p>View and manage all year levels.</p>
         </div>
 
@@ -504,7 +468,7 @@ function handlePageChange(page: number) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Year Level
+          Create Year Level
         </BaseButton>
       </div>
 
@@ -536,7 +500,11 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <YearLevelForm
@@ -557,9 +525,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete '${selectedYearLevel?.name ?? 'this year level'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Year Level"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
@@ -704,7 +672,7 @@ function handlePageChange(page: number) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }

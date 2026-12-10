@@ -200,16 +200,6 @@ function getStatusClass(status: string) {
 
     </template>
 
-    <!-- FOOTER -->
-    <div class="modal-footer">
-      <BaseButton
-        variant="outline"
-        @click="emit('close')"
-      >
-        Close
-      </BaseButton>
-    </div>
-
   </div>
 </template>
 

@@ -6,7 +6,7 @@ import {
   GraduationCap,
   NotebookText,
   School,
-  Sparkles,
+  Layers,
 } from '@lucide/vue'
 
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -45,7 +45,7 @@ const academicSections = [
   {
     title: 'Subject Offerings',
     description: 'Map subjects to terms, majors and year groups.',
-    icon: Sparkles,
+    icon: Layers,
     route: 'admin-subject-offerings',
   },
 ]
@@ -56,7 +56,7 @@ const academicSections = [
     <header class="page-header">
       <div>
         <p class="eyebrow">ACADEMIC OPERATIONS</p>
-        <h1 id="admin-academics-title">Academic management</h1>
+        <h1>Academic Management</h1>
       </div>
     </header>
 

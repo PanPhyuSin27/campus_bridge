@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
@@ -225,6 +224,18 @@ const modalTitle = computed(() =>
     : 'Edit Major',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW MAJOR'
+    : 'EDIT MAJOR',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new major to your academic management.'
+    : 'Update the major information.',
+)
+
 // ==========================================
 // CREATE MODAL
 // ==========================================
@@ -407,55 +418,6 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- STATISTICS -->
-    <section class="stats-grid">
-
-      <!-- TOTAL -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Majors</p>
-            <h2>{{ pagination.total }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <GraduationCap :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- CURRENT PAGE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Displayed on Current Page</p>
-            <h2>{{ majors.length }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <!-- PER PAGE -->
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Majors Per Page</p>
-            <h2 class="count-number">
-              {{ pagination.per_page }}
-            </h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <Code :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </section>
-
     <!-- MAJOR LIST -->
     <BaseCard padded class="academic-list-card">
 
@@ -463,7 +425,6 @@ function handlePageChange(page: number) {
       <div class="list-header">
 
         <div class="list-heading">
-          <h2>Major List</h2>
           <p>View and manage all majors.</p>
         </div>
 
@@ -473,7 +434,7 @@ function handlePageChange(page: number) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Major
+          Create Major
         </BaseButton>
 
       </div>
@@ -508,12 +469,17 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <MajorForm
         :initial-data="formData"
         :is-submitting="saving"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -526,9 +492,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete '${selectedMajor?.name ?? 'this major'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Major"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
@@ -673,7 +639,7 @@ function handlePageChange(page: number) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }
@@ -757,5 +723,4 @@ function handlePageChange(page: number) {
   color: #8f50f8;
   text-decoration: none;
 }
-
 </style>

@@ -11,9 +11,11 @@ const props = withDefaults(
   defineProps<{
     initialData: MajorFormData
     isSubmitting?: boolean
+    isEditing?: boolean
   }>(),
   {
     isSubmitting: false,
+    isEditing: false,
   },
 )
 
@@ -89,7 +91,6 @@ function handleSubmit() {
     class="major-form"
     @submit.prevent="handleSubmit"
   >
-  
     <!-- MAJOR CODE -->
     <div class="form-group">
       <label for="major-code">
@@ -105,6 +106,7 @@ function handleSubmit() {
         required
         class="form-input"
         :class="{ 'form-input-error': errors.code }"
+        :disabled="isSubmitting"
       />
 
       <small
@@ -134,6 +136,7 @@ function handleSubmit() {
         required
         class="form-input"
         :class="{ 'form-input-error': errors.name }"
+        :disabled="isSubmitting"
       />
 
       <small
@@ -151,20 +154,17 @@ function handleSubmit() {
     <!-- ACTIONS -->
     <div class="form-actions">
       <BaseButton
-        variant="outline"
-        type="button"
-        :disabled="isSubmitting"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
-
-      <BaseButton
         variant="primary"
         type="submit"
         :disabled="isSubmitting"
       >
-        {{ isSubmitting ? 'Saving...' : 'Save Major' }}
+        {{
+          isSubmitting
+            ? 'Saving...'
+            : isEditing
+              ? 'Update Major'
+              : 'Create Major'
+        }}
       </BaseButton>
     </div>
   </form>
@@ -243,6 +243,11 @@ function handleSubmit() {
 .form-input-error:focus {
   border-color: #dc4660;
   box-shadow: 0 0 0 3px rgb(220 70 96 / 10%);
+}
+
+.form-input:disabled {
+  cursor: not-allowed;
+  background: #f7f5fa;
 }
 
 /* HINT AND ERROR */

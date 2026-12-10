@@ -5,6 +5,7 @@ namespace App\Services\Academic;
 use App\Models\Major;
 use App\Repositories\Contracts\Academic\MajorRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class MajorService
 {
@@ -49,6 +50,20 @@ class MajorService
      */
     public function delete(Major $major): bool
     {
+        $isUsedInSubjectOfferings = $major
+            ->subjectOfferings()
+            ->exists();
+
+        $isUsedInStudentEnrollments = $major
+            ->studentAcademicEnrollments()
+            ->exists();
+
+        if ($isUsedInSubjectOfferings || $isUsedInStudentEnrollments) {
+            throw new ConflictHttpException(
+                'This major is currently being used by other academic records and cannot be deleted.'
+            );
+        }
+
         return $this->majorRepository->delete($major);
     }
 }

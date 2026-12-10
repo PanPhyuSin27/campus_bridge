@@ -232,7 +232,10 @@ function closeOnBackdrop(event: MouseEvent): void {
 
         <div class="post-filter-controls">
           <div class="post-filter-field">
+<<<<<<< HEAD
             <!-- <label for="post-teaching-mode">Teaching Mode</label> -->
+=======
+>>>>>>> feature/academic
             <select
               id="post-teaching-mode"
               v-model="teachingModeFilter"
@@ -245,7 +248,10 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
+<<<<<<< HEAD
             <!-- <label for="post-topic-type">Topic Type</label> -->
+=======
+>>>>>>> feature/academic
             <select
               id="post-topic-type"
               v-model="topicTypeFilter"
@@ -257,7 +263,10 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
+<<<<<<< HEAD
             <!-- <label for="post-academic-year">Academic Year</label> -->
+=======
+>>>>>>> feature/academic
             <select
               id="post-academic-year"
               v-model="academicYearFilter"
@@ -275,7 +284,10 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
+<<<<<<< HEAD
             <!-- <label for="post-year-level">Year Level</label> -->
+=======
+>>>>>>> feature/academic
             <select
               id="post-year-level"
               v-model="yearLevelFilter"

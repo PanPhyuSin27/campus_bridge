@@ -11,9 +11,11 @@ const props = withDefaults(
   defineProps<{
     initialData: SemesterFormData
     isSubmitting?: boolean
+    isEditing?: boolean
   }>(),
   {
     isSubmitting: false,
+    isEditing: false,
   },
 )
 
@@ -76,7 +78,6 @@ function handleSubmit() {
     sort_order: isFirst ? 1 : 2,
   })
 }
-
 </script>
 
 <template>
@@ -110,21 +111,19 @@ function handleSubmit() {
 
     <!-- Actions -->
     <div class="form-actions">
-      <BaseButton
-        type="button"
-        variant="outline"
-        :disabled="isSubmitting"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
-
+      
       <BaseButton
         type="submit"
         variant="primary"
         :disabled="isSubmitting"
       >
-        {{ isSubmitting ? 'Saving...' : 'Save Semester' }}
+        {{
+          isSubmitting
+            ? 'Saving...'
+            : isEditing
+              ? 'Update Semester'
+              : 'Create Semester'
+        }}
       </BaseButton>
     </div>
   </form>
@@ -177,6 +176,11 @@ function handleSubmit() {
 
 .form-input.input-error {
   border-color: #e34b68;
+}
+
+.form-input:disabled {
+  cursor: not-allowed;
+  background: #f7f5fa;
 }
 
 .field-hint {
