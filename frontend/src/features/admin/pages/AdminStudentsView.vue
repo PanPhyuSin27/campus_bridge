@@ -15,6 +15,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { useToast } from '@/composables/useToast'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
+import BaseClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 
 import {
   createStudentWithEnrollment,
@@ -302,6 +303,12 @@ function closeEditModal() {
 function handleEditModalClose() {
   selectedStudentId.value = null
   resetEditForm()
+}
+
+function clearFilters() {
+  searchQuery.value = ''
+  statusFilter.value = 'all'
+  currentPage.value = 1
 }
 
 // MUTATIONS
@@ -639,6 +646,8 @@ const statusOptions = [
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
         <div class="list-header">
+          <p>View and Manage all students.</p>
+
           <BaseButton
             type="button"
             @click="openCreateStudentForm"
@@ -680,14 +689,10 @@ const statusOptions = [
             </select>
           </div>
 
-          <button
+          <BaseClearFiltersButton
             v-if="searchQuery || statusFilter !== 'all'"
-            type="button"
-            class="clear-filter-button"
-            @click="searchQuery = ''; statusFilter = 'all'; currentPage = 1"
-          >
-            Clear
-          </button>
+            @clear="clearFilters"
+          />
         </form>
 
         <!-- EMPTY SEARCH RESULT -->
@@ -854,20 +859,18 @@ const statusOptions = [
       :dismissible="!createEnrollmentMutation.isPending.value"
       @close="handleCreateEnrollmentModalClose"
     >
-      
-    <StudentEnrollmentForm
-      v-if="selectedEnrollmentStudent"
-      v-model="enrollmentFormData"
-      :student="{
-        id: selectedEnrollmentStudent.id,
-        name: selectedEnrollmentStudent.name,
-        email: selectedEnrollmentStudent.email,
-      }"
-      :loading="createEnrollmentMutation.isPending.value"
-      @submit="handleCreateEnrollmentForStudent"
-      @cancel="cancelCreateEnrollment"
-    />
-
+      <StudentEnrollmentForm
+        v-if="selectedEnrollmentStudent"
+        v-model="enrollmentFormData"
+        :student="{
+          id: selectedEnrollmentStudent.id,
+          name: selectedEnrollmentStudent.name,
+          email: selectedEnrollmentStudent.email,
+        }"
+        :loading="createEnrollmentMutation.isPending.value"
+        @submit="handleCreateEnrollmentForStudent"
+        @cancel="cancelCreateEnrollment"
+      />
     </BaseModal>
 
     <!-- EDIT STUDENT GLOBAL MODAL -->
@@ -948,7 +951,6 @@ const statusOptions = [
 
         <!-- ACTIONS -->
         <div class="actions">
-
           <BaseButton
             type="button"
             :disabled="updateMutation.isPending.value"
@@ -1021,9 +1023,16 @@ h1 {
 .list-header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 16px;
+  width: 100%;
   margin-bottom: 22px;
+}
+
+.list-header p {
+  margin: 0;
+  color: #8a849b;
+  font-size: 12px;
 }
 
 .list-heading {
@@ -1039,7 +1048,7 @@ h1 {
 /* SEARCH AND FILTER */
 .filters-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px auto;
+  grid-template-columns: minmax(0, 280px) 180px 75px;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -1054,6 +1063,7 @@ h1 {
 
 .search-input-wrapper {
   display: flex;
+  width: 100%;
   height: 39px;
   align-items: center;
   gap: 9px;
@@ -1085,7 +1095,7 @@ h1 {
 }
 
 .filter-group {
-  width: 100%;
+  width: 180px;
 }
 
 .filter-input {
@@ -1112,29 +1122,14 @@ h1 {
   box-shadow: 0 0 0 3px #8233f41a;
 }
 
-.clear-filter-button {
-  display: inline-flex;
+/* GLOBAL CLEAR FILTER BUTTON */
+.filters-toolbar :deep(.clear-filters-button) {
+  width: 75px;
+  min-width: 75px;
   height: 39px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  padding: 0 13px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fff;
-  color: #5e566f;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.clear-filter-button:hover {
-  border-color: #8233f4;
-  background: #f7f2ff;
-  color: #8233f4;
+  min-height: 39px;
+  justify-self: start;
+  padding: 0 6px;
 }
 
 /* GLOBAL TABLE OVERRIDES */
@@ -1329,7 +1324,7 @@ h1 {
 /* RESPONSIVE */
 @media (max-width: 900px) {
   .filters-toolbar {
-    grid-template-columns: minmax(0, 1fr) 190px auto;
+    grid-template-columns: minmax(0, 1fr) 180px 100px;
   }
 
   .student-table {
@@ -1348,7 +1343,7 @@ h1 {
   }
 
   .filters-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 100px;
   }
 
   .search-input-wrapper {
@@ -1357,10 +1352,13 @@ h1 {
 
   .filter-group {
     grid-column: 1 / 2;
+    width: 100%;
   }
 
-  .clear-filter-button {
-    width: 100%;
+  .filters-toolbar :deep(.clear-filters-button) {
+    grid-column: 2 / 3;
+    width: 75px;
+    min-width: 75px;
   }
 }
 </style>

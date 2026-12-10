@@ -6,6 +6,7 @@ use App\Models\Semester;
 use App\Repositories\Contracts\Academic\SemesterRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class SemesterService
 {
@@ -94,6 +95,20 @@ class SemesterService
      */
     public function delete(Semester $semester): bool
     {
+        $isUsedInSubjectOfferings = $semester
+            ->subjectOfferings()
+            ->exists();
+
+        $isUsedInStudentEnrollments = $semester
+            ->studentAcademicEnrollments()
+            ->exists();
+
+        if ($isUsedInSubjectOfferings || $isUsedInStudentEnrollments) {
+            throw new ConflictHttpException(
+                'This semester is currently being used by other academic records and cannot be deleted.'
+            );
+        }
+
         return $this->semesterRepository->delete($semester);
     }
 }

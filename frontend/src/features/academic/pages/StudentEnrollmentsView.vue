@@ -6,12 +6,12 @@ import { http } from '@/services/http'
 
 import {
   Search,
-  RotateCcw,
 } from '@lucide/vue'
 
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BaseClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 
 import { useToast } from '@/composables/useToast'
 
@@ -779,15 +779,10 @@ function handlePageChange(page: number) {
         </div>
 
         <!-- CLEAR FILTERS -->
-        <button
+        <BaseClearFiltersButton
           v-if="isFilterActive"
-          type="button"
-          class="clear-filter-button"
-          @click="clearFilters"
-        >
-          <RotateCcw :size="15" />
-          Clear
-        </button>
+          @clear="clearFilters"
+        />
 
       </div>
 
@@ -1072,32 +1067,6 @@ function handlePageChange(page: number) {
   box-shadow: 0 0 0 3px #8233f41a;
 }
 
-.clear-filter-button {
-  display: inline-flex;
-  height: 39px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 13px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fff;
-  color: #5e566f;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.clear-filter-button:hover {
-  border-color: #8233f4;
-  background: #f7f2ff;
-  color: #8233f4;
-}
-
 @media (max-width: 1200px) {
   .filters-toolbar {
     grid-template-columns:
@@ -1110,10 +1079,6 @@ function handlePageChange(page: number) {
   .filter-input {
     padding: 0 8px;
     font-size: 11px;
-  }
-
-  .clear-filter-button {
-    padding: 0 10px;
   }
 }
 
@@ -1150,7 +1115,7 @@ function handlePageChange(page: number) {
     grid-column: span 1;
   }
 
-  .clear-filter-button {
+  :deep(.clear-filters-button) {
     width: 100%;
   }
 }

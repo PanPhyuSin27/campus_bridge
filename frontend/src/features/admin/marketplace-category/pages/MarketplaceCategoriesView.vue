@@ -452,10 +452,8 @@ watch(
 
 <style scoped>
 .marketplace-category-page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
   width: 100%;
+  min-width: 0;
 }
 
 .page-header {

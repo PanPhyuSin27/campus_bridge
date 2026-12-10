@@ -8,6 +8,7 @@ import {
   BookOpen,
 } from '@lucide/vue'
 
+import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
@@ -977,15 +978,17 @@ function handlePageChange(page: number) {
         </div>
 
         <!-- CLEAR FILTERS -->
-        <button
+        <BaseButton
           v-if="isFilterActive"
           type="button"
+          variant="outline"
+          size="sm"
           class="clear-filter-button"
           @click="clearFilters"
         >
           <RotateCcw :size="15" />
           Clear
-        </button>
+        </BaseButton>
 
       </div>
 
@@ -1277,15 +1280,18 @@ function handlePageChange(page: number) {
 .clear-filter-button {
   display: inline-flex;
   height: 39px;
+  min-height: 39px;
+  width: 85px;
+  min-width: 85px;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 13px;
-  border: 1px solid #e2ddef;
+  padding: 0 8px;
+  border: 1px solid #dcd8ef;
   border-radius: 9px;
   background: #fff;
-  color: #5e566f;
+  color: #6a43cc;
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -1294,10 +1300,20 @@ function handlePageChange(page: number) {
   transition: all 0.2s;
 }
 
+.clear-filter-button :deep(svg) {
+  color: #6a43cc;
+  stroke: #6a43cc;
+}
+
 .clear-filter-button:hover {
-  border-color: #8233f4;
-  background: #f7f2ff;
-  color: #8233f4;
+  border-color: #966cf0;
+  background: #faf8ff;
+  color: #6a43cc;
+}
+
+.clear-filter-button:hover :deep(svg) {
+  color: #6a43cc;
+  stroke: #6a43cc;
 }
 
 /* RESPONSIVE */

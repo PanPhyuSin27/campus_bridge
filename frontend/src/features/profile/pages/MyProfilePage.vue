@@ -287,122 +287,121 @@ onMounted(() => {
     <div v-if="isLoading" class="loading-state" role="status">Loading your profile…</div>
 
     <template v-else-if="user">
-    <div class="profile-grid">
-      <BaseCard as="section" padded class="profile-card profile-actions-card" aria-label="Profile photo and actions">
-        <div class="profile-identity">
-          <div class="avatar-wrap">
-            <img v-if="avatarUrl" class="profile-avatar" :src="avatarUrl" alt="Profile photo" />
-            <span v-else class="profile-avatar avatar-fallback" aria-label="No profile photo">
-              <CircleUserRound v-if="!initials" :size="42" />
-              <span v-else>{{ initials }}</span>
-            </span>
-            <input
-              ref="avatarInput"
-              class="visually-hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label="Choose a profile photo"
-              @change="uploadAvatar"
-            />
-            <button
-              v-if="user.role === 'student'"
-              class="avatar-camera"
-              type="button"
-              aria-label="Update profile photo"
-              title="Update profile photo"
-              :disabled="isUploading"
-              @click="openAvatarPicker"
-            >
-              <Camera :size="16" aria-hidden="true" />
-            </button>
+      <div class="profile-grid">
+        <BaseCard as="section" padded class="profile-card profile-actions-card" aria-label="Profile photo and actions">
+          <div class="profile-identity">
+            <div class="avatar-wrap">
+              <img v-if="avatarUrl" class="profile-avatar" :src="avatarUrl" alt="Profile photo" />
+              <span v-else class="profile-avatar avatar-fallback" aria-label="No profile photo">
+                <CircleUserRound v-if="!initials" :size="42" />
+                <span v-else>{{ initials }}</span>
+              </span>
+              <input
+                ref="avatarInput"
+                class="visually-hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Choose a profile photo"
+                @change="uploadAvatar"
+              />
+              <button
+                v-if="user.role === 'student'"
+                class="avatar-camera"
+                type="button"
+                aria-label="Update profile photo"
+                title="Update profile photo"
+                :disabled="isUploading"
+                @click="openAvatarPicker"
+              >
+                <Camera :size="16" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div class="identity-copy">
+              <h3>{{ user.name }}</h3>
+              <p>{{ user.email }}</p>
+            </div>
           </div>
 
-          <div class="identity-copy">
-            <h3>{{ user.name }}</h3>
-            <p>{{ user.email }}</p>
-          </div>
-        </div>
-
-        <div class="profile-actions">
-          <template v-if="user.role === 'student'">
-            <BaseButton type="button" variant="subtle" @click="openProfileEditor">
-              Edit Profile
+          <div class="profile-actions">
+            <template v-if="user.role === 'student'">
+              <BaseButton type="button" variant="subtle" @click="openProfileEditor">
+                Edit Profile
+              </BaseButton>
+              <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
+                Manage Mentor Profile
+              </BaseButton>
+            </template>
+            <BaseButton type="button" @click="openChangePasswordDialog">
+              Change Password
             </BaseButton>
-            <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
-              Manage Mentor Profile
-            </BaseButton>
-          </template>
-          <BaseButton type="button" @click="openChangePasswordDialog">
-            Change Password
-          </BaseButton>
-        </div>
-
-        <section v-if="user.role === 'student'" class="academic-info-card" aria-labelledby="academic-info-title">
-          <div class="academic-info-heading">
-            <GraduationCap :size="18" aria-hidden="true" />
-            <h2 id="academic-info-title">Academic Information</h2>
           </div>
-          <dl class="academic-info-list">
+
+          <section v-if="user.role === 'student'" class="academic-info-card" aria-labelledby="academic-info-title">
+            <div class="academic-info-heading">
+              <GraduationCap :size="18" aria-hidden="true" />
+              <h2 id="academic-info-title">Academic Information</h2>
+            </div>
+            <dl class="academic-info-list">
+              <div>
+                <dt>Academic year</dt>
+                <dd>{{ user.academic_information?.academic_year || 'Not set' }}</dd>
+              </div>
+              <div>
+                <dt>Year</dt>
+                <dd>{{ user.academic_information?.year_level || 'Not set' }}</dd>
+              </div>
+              <div>
+                <dt>Semester</dt>
+                <dd>{{ user.academic_information?.semester || 'Not set' }}</dd>
+              </div>
+              <div>
+                <dt>Major</dt>
+                <dd>{{ user.academic_information?.major || 'Not set' }}</dd>
+              </div>
+            </dl>
+          </section>
+        </BaseCard>
+
+        <BaseCard as="section" padded class="profile-card" aria-labelledby="student-info-title">
+          <div class="section-heading">
+            <span class="section-icon" aria-hidden="true"><UserRound :size="19" /></span>
             <div>
-              <dt>Academic year</dt>
-              <dd>{{ user.academic_information?.academic_year || 'Not set' }}</dd>
+              <h2 id="student-info-title">Account Information</h2>
+              <p>Your CampusBridge account details.</p>
+            </div>
+          </div>
+
+          <dl class="info-list">
+            <div>
+              <dt>Full name</dt>
+              <dd>{{ user.name }}</dd>
             </div>
             <div>
-              <dt>Year</dt>
-              <dd>{{ user.academic_information?.year_level || 'Not set' }}</dd>
+              <dt>University email</dt>
+              <dd>{{ user.email }}</dd>
             </div>
             <div>
-              <dt>Semester</dt>
-              <dd>{{ user.academic_information?.semester || 'Not set' }}</dd>
+              <dt>Account role</dt>
+              <dd class="capitalize">{{ user.role }}</dd>
             </div>
             <div>
-              <dt>Major</dt>
-              <dd>{{ user.academic_information?.major || 'Not set' }}</dd>
+              <dt>Account status</dt>
+              <dd class="capitalize">{{ user.status }}</dd>
+            </div>
+            <div>
+              <dt>Member since</dt>
+              <dd>{{ memberSince }}</dd>
+            </div>
+            <div>
+              <dt>Bio</dt>
+              <dd class="bio-value" :class="{ 'bio-preview--empty': !bio }">
+                {{ bio || 'No bio added yet.' }}
+              </dd>
             </div>
           </dl>
-        </section>
-      </BaseCard>
-
-      <BaseCard as="section" padded class="profile-card" aria-labelledby="student-info-title">
-        <div class="section-heading">
-          <span class="section-icon" aria-hidden="true"><UserRound :size="19" /></span>
-          <div>
-            <h2 id="student-info-title">Account Information</h2>
-            <p>Your CampusBridge account details.</p>
-          </div>
-        </div>
-
-        <dl class="info-list">
-          <div>
-            <dt>Full name</dt>
-            <dd>{{ user.name }}</dd>
-          </div>
-          <div>
-            <dt>University email</dt>
-            <dd>{{ user.email }}</dd>
-          </div>
-          <div>
-            <dt>Account role</dt>
-            <dd class="capitalize">{{ user.role }}</dd>
-          </div>
-          <div>
-            <dt>Account status</dt>
-            <dd class="capitalize">{{ user.status }}</dd>
-          </div>
-          <div>
-            <dt>Member since</dt>
-            <dd>{{ memberSince }}</dd>
-          </div>
-          <div>
-            <dt>Bio</dt>
-            <dd class="bio-value" :class="{ 'bio-preview--empty': !bio }">
-              {{ bio || 'No bio added yet.' }}
-            </dd>
-          </div>
-        </dl>
-      </BaseCard>
-    </div>
-
+        </BaseCard>
+      </div>
     </template>
 
     <dialog
@@ -450,9 +449,6 @@ onMounted(() => {
             {{ passwordError }}
           </p>
           <footer class="editor-actions">
-            <BaseButton type="button" variant="outline" @click="closeChangePasswordDialog">
-              Cancel
-            </BaseButton>
             <BaseButton type="submit" :disabled="isVerifyingPassword">
               {{ isVerifyingPassword ? 'Verifying…' : 'Continue' }}
             </BaseButton>
@@ -495,14 +491,6 @@ onMounted(() => {
             {{ passwordError }}
           </p>
           <footer class="editor-actions">
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="isChangingPassword"
-              @click="passwordStep = 'current'"
-            >
-              Back
-            </BaseButton>
             <BaseButton type="submit" :disabled="isChangingPassword">
               {{ isChangingPassword ? 'Updating password…' : 'Update Password' }}
             </BaseButton>
@@ -573,6 +561,7 @@ onMounted(() => {
         </form>
       </section>
     </dialog>
+
     <MentorProfileManagementDialog
       v-if="user?.role === 'student'"
       ref="mentorProfileManager"
@@ -637,19 +626,22 @@ onMounted(() => {
 .avatar-wrap {
   position: relative;
   display: grid;
-  width: 88px;
-  height: 88px;
+  width: 120px;
+  height: 120px;
   flex: none;
+  margin: 0 auto;
 }
 
 .profile-avatar {
   display: grid;
-  width: 88px;
-  height: 88px;
+  width: 120px;
+  height: 120px;
   place-items: center;
   overflow: hidden;
+  border: 4px solid #f0e9ff;
   border-radius: 50%;
   object-fit: cover;
+  box-shadow: 0 4px 15px #6c2dea18;
 }
 
 .avatar-fallback {
@@ -751,59 +743,111 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  margin-top: 17px;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
 }
 
-.academic-info-card { width: 100%; box-sizing: border-box; margin-top: 4px; padding: 15px; border: 1px solid #e5d9ff; border-radius: 13px; background: #f7f2ff; }
-.academic-info-heading { display: flex; align-items: center; gap: 8px; color: #6844bb; }
-.academic-info-heading h2 { margin: 0; font-size: 14px; font-weight: 750; }
-.academic-info-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px 16px; margin: 13px 0 0; }
-.academic-info-list > div { display: grid; gap: 4px; min-width: 0; }
-.academic-info-list dt { color: var(--muted); font-size: 11px; }
-.academic-info-list dd { margin: 0; color: var(--text); font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.academic-info-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 15px;
+  border: 1px solid #e5d9ff;
+  border-radius: 13px;
+  background: #f7f2ff;
+}
+
+.academic-info-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6844bb;
+}
+
+.academic-info-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.academic-info-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 16px;
+  margin: 13px 0 0;
+}
+
+.academic-info-list > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.academic-info-list dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.academic-info-list dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 
 .profile-actions-card {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
   min-height: 100%;
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .profile-actions-card .profile-actions {
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 .profile-identity {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 17px;
+  justify-content: center;
+  gap: 15px;
+  width: 100%;
   min-width: 0;
+  text-align: center;
 }
 
 .identity-copy {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 7px;
+  width: 100%;
   min-width: 0;
-}
-
-.identity-copy h3,
-.identity-copy p {
-  margin: 0;
-  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .identity-copy h3 {
+  margin: 0;
   color: #172244;
-  font-size: 18px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .identity-copy p {
+  margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .info-list dd.bio-value {
@@ -1066,13 +1110,13 @@ onMounted(() => {
   }
 
   .profile-avatar {
-    width: 72px;
-    height: 72px;
+    width: 120px;
+    height: 120px;
   }
 
   .avatar-wrap {
-    width: 72px;
-    height: 72px;
+    width: 120px;
+    height: 120px;
   }
 
   .info-list > div {
@@ -1081,12 +1125,13 @@ onMounted(() => {
   }
 
   .profile-actions {
-    align-items: stretch;
+    align-items: center;
     flex-direction: column;
+    width: 100%;
   }
 
   .profile-actions :deep(button) {
-    width: 100%;
+    width: min(100%, 260px);
   }
 
   .editor-form {

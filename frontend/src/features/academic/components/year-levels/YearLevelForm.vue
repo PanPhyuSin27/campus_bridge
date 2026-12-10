@@ -2,11 +2,12 @@
 import { computed } from 'vue'
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
-import { requestConfirmation } from '@/composables/useConfirmationDialog'
-
+import { useToast } from '@/composables/useToast'
 import type {
   YearLevelFormData,
 } from '../../interfaces/yearLevel.interface'
+
+const toast = useToast()
 
 const formData = defineModel<YearLevelFormData>({
   required: true,
@@ -38,7 +39,6 @@ const standardNames = [
   'third year',
   'fourth year',
   'fifth year',
-  'sixth year',
 ]
 
 const isFinalName = computed(() => {
@@ -49,7 +49,7 @@ const wasAlreadyFinal = computed(() => {
   return /\bfinal\b/i.test(props.originalName.trim())
 })
 
-async function handleSubmit() {
+function handleSubmit() {
   const name = formData.value.name.trim()
   const normalizedName = name.toLowerCase()
 
@@ -62,28 +62,10 @@ async function handleSubmit() {
   }
 
   // Reject custom names that do not contain "Final".
-  if (!/\bfinal\b/i.test(name)) {
-    alert(
-      'Only First Year to Sixth Year or a custom name containing "Final" is allowed.',
+  if (!isFinalName.value) {
+    toast.warning(
+      'Only First Year to Fifth Year or a custom name containing "Final" is allowed.',
     )
-    return
-  }
-
-  // Existing Final Year does not need confirmation again.
-  if (props.isEditMode && wasAlreadyFinal.value) {
-    emit('submit')
-    return
-  }
-
-  // Ask confirmation when creating or changing to a Final Year.
-  const confirmed = await requestConfirmation({
-    title: 'Confirm final year?',
-    message: 'Confirm that this is the final year of your university?',
-    confirmLabel: 'Confirm year level',
-    confirmVariant: 'primary',
-  })
-
-  if (!confirmed) {
     return
   }
 

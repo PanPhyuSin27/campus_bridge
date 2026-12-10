@@ -6,7 +6,7 @@ use App\Models\YearLevel;
 use App\Repositories\Contracts\Academic\YearLevelRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
-
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 class YearLevelService
 {
     /**
@@ -18,7 +18,6 @@ class YearLevelService
         'third year' => 3,
         'fourth year' => 4,
         'fifth year' => 5,
-        'sixth year' => 6,
     ];
 
     public function __construct(
@@ -163,6 +162,20 @@ class YearLevelService
      */
     public function delete(YearLevel $yearLevel): bool
     {
+        $isUsedInSubjectOfferings = $yearLevel
+            ->subjectOfferings()
+            ->exists();
+
+        $isUsedInStudentEnrollments = $yearLevel
+            ->studentAcademicEnrollments()
+            ->exists();
+
+        if ($isUsedInSubjectOfferings || $isUsedInStudentEnrollments) {
+            throw new ConflictHttpException(
+                'This year level is currently being used by other academic records and cannot be deleted.'
+            );
+        }
+
         return $this->yearLevelRepository->delete($yearLevel);
     }
 }

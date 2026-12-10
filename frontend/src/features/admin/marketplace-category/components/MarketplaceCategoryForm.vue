@@ -104,7 +104,6 @@ function handleSubmit() {
           v-else
           class="helper-text"
         >
-          Category name is required.
         </span>
 
         <span class="character-count">
