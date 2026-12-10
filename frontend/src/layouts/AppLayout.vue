@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
@@ -8,7 +8,6 @@ import { useConfirmationDialog } from '../composables/useConfirmationDialog'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import { useNotificationRealtime } from '@/services/echo'
-import { profileAvatarUpdateKey } from '@/features/profile/avatarUpdate'
 
 const {
   isOpen: confirmationOpen,
@@ -45,18 +44,8 @@ withDefaults(
 const sidebarOpen = ref(false)
 const isMobile = ref(false)
 const currentUser = ref<AuthUser | null>(null)
-const avatarChange = ref<{ userId: number; url: string } | null>(null)
 const startNotifications = useNotificationRealtime()
 const sessionVersion = authSession.value.version
-const navbarUser = computed(() => {
-  const user = currentUser.value
-  const avatar = avatarChange.value
-  return user && avatar?.userId === user.id ? { ...user, avatar_url: avatar.url } : user
-})
-
-provide(profileAvatarUpdateKey, (userId, url) => {
-  if (isAuthSessionCurrent(sessionVersion)) avatarChange.value = { userId, url }
-})
 let mounted = false
 let mobileMediaQuery: MediaQueryList | undefined
 
@@ -134,7 +123,7 @@ onBeforeUnmount(() => {
       ref="navbarRef"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
-      :current-user="navbarUser"
+      :current-user="currentUser"
       @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
