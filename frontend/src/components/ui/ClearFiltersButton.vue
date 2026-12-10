@@ -26,10 +26,17 @@ const emit = defineEmits<{
 
 <style scoped>
 .clear-filters-button {
-  align-self: end;
+  width: 85px;
+  min-width: 85px;
+  height: 39px;
+  min-height: 39px;
+  align-self: center;
+  padding: 0 8px;
   border-color: #dcd8ef;
   color: #6a43cc;
-  font-size: 11px;
+  font-size: 12px;
+  justify-content: center;
+  gap: 5px;
 }
 
 .clear-filters-button:hover:not(:disabled) {

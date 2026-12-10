@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import {
   Plus,
+  Search,
   Tags,
   Package,
   Layers,
@@ -15,7 +16,6 @@ import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 
 import { useToast } from '@/composables/useToast'
 
-import MarketplaceCategoryFilters from '../components/MarketplaceCategoryFilters.vue'
 import MarketplaceCategoryTable from '../components/MarketplaceCategoryTable.vue'
 import MarketplaceCategoryForm from '../components/MarketplaceCategoryForm.vue'
 
@@ -356,100 +356,41 @@ watch(
       <div class="page-heading-content">
         <div>
           <p class="eyebrow">ADMINISTRATION</p>
-          <h1 id="marketplace-categories-title">
-            Marketplace Categories
-          </h1>
+          <h1>Marketplace Category</h1>
         </div>
       </div>
-
-      <BaseButton
-        variant="primary"
-        :disabled="isSubmitting || isDeleting"
-        @click="openCreateModal"
-      >
-        <Plus :size="18" />
-        Add Category
-      </BaseButton>
     </header>
 
-    <!-- Statistics -->
-    <div class="stats-grid">
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Total Categories</p>
-            <h2 class="stat-value">
-              {{ totalCategories }}
-            </h2>
-          </div>
-
-          <div class="stat-icon purple">
-            <Tags :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Total Listings</p>
-            <h2 class="stat-value">
-              {{ totalListings }}
-            </h2>
-          </div>
-
-          <div class="stat-icon blue">
-            <Package :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p class="stat-label">Categories With Listings</p>
-            <h2 class="stat-value">
-              {{
-                categories.filter(
-                  (category) => (category.listings_count ?? 0) > 0,
-                ).length
-              }}
-            </h2>
-          </div>
-
-          <div class="stat-icon lavender">
-            <Layers :size="22" />
-          </div>
-        </div>
-      </BaseCard>
-
-    </div>
-
     <!-- Category List -->
-    <BaseCard class="category-list-card">
-
+    <BaseCard padded class="category-list-card">
       <div class="list-header">
-        <div>
-          <h2 class="section-title">
-            Category List
-          </h2>
-
-          <p class="section-description">
-            View, create, edit, and manage marketplace categories.
+        <div class="list-heading">
+          <p>
+            View and manage all marketplace categories.
           </p>
         </div>
 
-        <span class="total-badge">
-          {{ filteredCategories.length }} Categories
-        </span>
+        <BaseButton
+          variant="primary"
+          :disabled="isSubmitting || isDeleting"
+          @click="openCreateModal"
+        >
+          <Plus :size="18" />
+          Create Category
+        </BaseButton>
       </div>
 
-      <!-- Filters -->
-      <div class="filters-wrapper">
-        <MarketplaceCategoryFilters
-          v-model="search"
-        />
+      <!-- Search -->
+      <div class="search-form">
+        <div class="search-input-wrapper">
+          <Search :size="17" />
+
+          <input
+            v-model="search"
+            type="search"
+            placeholder="Search category..."
+          />
+        </div>
       </div>
 
       <!-- Table -->
@@ -463,21 +404,29 @@ watch(
         @delete="openDeleteModal"
         @page="handlePageChange"
       />
-
     </BaseCard>
 
     <!-- Create / Edit Modal -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="editingCategory ? 'EDIT CATEGORY' : 'NEW CATEGORY'"
       :title="
         editingCategory
           ? 'Edit Marketplace Category'
           : 'Add Marketplace Category'
       "
+      :subtitle="
+        editingCategory
+          ? 'Update the marketplace category information.'
+          : 'Create a new category for marketplace listings.'
+      "
+      :manage-focus="true"
+      :dismissible="!isSubmitting"
     >
       <MarketplaceCategoryForm
         :initial-data="formData"
         :is-submitting="isSubmitting"
+        :is-editing="!!editingCategory"
         @submit="handleSubmit"
         @cancel="showModal = false"
       />
@@ -490,7 +439,7 @@ watch(
       :message="
         `Are you sure you want to delete '${deletingCategory?.name ?? 'this category'}'? Categories that are being used by marketplace listings cannot be deleted.`
       "
-      confirm-label="Delete Category"
+      confirm-label="Delete"
       cancel-label="Cancel"
       confirm-variant="danger"
       :busy="isDeleting"
@@ -503,10 +452,8 @@ watch(
 
 <style scoped>
 .marketplace-category-page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
   width: 100%;
+  min-width: 0;
 }
 
 .page-header {
@@ -531,67 +478,12 @@ watch(
   font-size: clamp(28px, 2.7vw, 36px);
 }
 
-/* Statistics */
-
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-}
-
-.stat-card {
-  padding: 20px;
-}
-
-.stat-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.stat-label {
-  margin: 0 0 10px;
-  color: #858092;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.stat-value {
-  margin: 0;
-  color: #302744;
-  font-size: 27px;
-  font-weight: 700;
-}
-
-.stat-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
-}
-
-.stat-icon.purple {
-  background: #f0eaff;
-  color: #7138e5;
-}
-
-.stat-icon.blue {
-  background: #eaf3ff;
-  color: #397bd8;
-}
-
-.stat-icon.lavender {
-  background: #f5edff;
-  color: #9252d8;
-}
-
 /* Category List */
 
 .category-list-card {
-  padding: 22px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 12px;
 }
 
 .list-header {
@@ -599,60 +491,83 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 }
 
-.section-title {
+.list-heading {
+  min-width: 0;
+}
+
+.list-heading p {
   margin: 0;
-  color: #302744;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.section-description {
-  margin: 6px 0 0;
-  color: #858092;
-  font-size: 13px;
-}
-
-.total-badge {
-  padding: 7px 12px;
-  border-radius: 20px;
-  background: #f0eaff;
-  color: #7138e5;
+  color: #8a849b;
   font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
-.filters-wrapper {
-  margin-bottom: 18px;
+.search-form {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  margin-bottom: 19px;
+}
+
+.search-input-wrapper {
+  display: flex;
+  width: 280px;
+  height: 39px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  background: #fff;
+  color: #9b93ac;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.search-input-wrapper:focus-within {
+  border-color: #8233f4;
+  box-shadow: 0 0 0 3px #8233f41a;
+}
+
+.search-input-wrapper input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #302744;
+  font-size: 12px;
+}
+
+.search-input-wrapper input::placeholder {
+  color: #aaa3b8;
 }
 
 /* Responsive */
-
-@media (max-width: 900px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 
 @media (max-width: 640px) {
   .page-header {
     align-items: flex-start;
   }
 
-  .page-title {
-    font-size: 20px;
-  }
-
-  .stats-grid {
-    grid-template-columns: 1fr;
-  }
-
   .list-header {
     align-items: flex-start;
-    flex-direction: column;
+    flex-wrap: wrap;
+  }
+
+  .list-header :deep(button) {
+    width: 100%;
+  }
+
+  .search-form {
+    width: 100%;
+  }
+
+  .search-input-wrapper {
+    width: auto;
+    flex: 1;
   }
 
   .category-list-card {

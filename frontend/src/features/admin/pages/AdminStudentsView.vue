@@ -2,21 +2,37 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
+import {
+  Pencil,
+  Plus,
+  Search,
+  ShieldX,
+  Trash2,
+  UserCog,
+} from '@lucide/vue'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BaseClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+
 import { useToast } from '@/composables/useToast'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import {
   createStudentWithEnrollment,
   deleteStudent,
+  downloadStudentImportTemplate,
   fetchAllStudents,
   updateStudent,
+  previewStudentImport,
+  confirmStudentImport,
 } from '@/features/admin/api/adminStudents.api'
 
 import type {
@@ -24,38 +40,31 @@ import type {
   CreateStudentPayload,
   CreateStudentWithEnrollmentPayload,
   StudentUpdatePayload,
+  StudentImportPreviewResponse,
+  StudentImportResult,
 } from '@/features/admin/api/adminStudents.api'
+
+import { studentEnrollmentApi } from '@/features/academic/api/studentEnrollment.api'
 
 import CreateStudentForm from '../components/CreateStudentForm.vue'
 import StudentEnrollmentForm from '@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue'
 
-import type {
-  StudentEnrollmentFormData,
-} from '@/features/academic/interfaces/studentEnrollment.interface'
+import type { StudentEnrollmentFormData } from '@/features/academic/interfaces/studentEnrollment.interface'
 
 // INITIALIZATION
 const route = useRoute()
 const queryClient = useQueryClient()
 const toast = useToast()
-const STUDENTS_PER_PAGE = 10
 
 // PAGE STATE
 const searchQuery = ref('')
 const statusFilter = ref('all')
 const currentPage = ref(1)
 
-const allowedStatusFilters = [
-  'all',
-  'active',
-  'suspended',
-  'inactive',
-]
+const allowedStatusFilters = ['all', 'active', 'suspended', 'inactive']
 
 function isAllowedStatus(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    allowedStatusFilters.includes(value)
-  )
+  return typeof value === 'string' && allowedStatusFilters.includes(value)
 }
 
 if (isAllowedStatus(route.query.status)) {
@@ -73,7 +82,29 @@ watch(
 
 const selectedStudentId = ref<number | null>(null)
 
+// STUDENT BULK IMPORT STATE
+const studentImportFile = ref<File | null>(null)
+
+const studentImportPreview = ref<
+  StudentImportPreviewResponse['data'] | null
+>(null)
+
+const isPreviewingStudentImport = ref(false)
+const isConfirmingStudentImport = ref(false)
+
+const canConfirmStudentImport = computed(
+  () =>
+    !!studentImportFile.value &&
+    !!studentImportPreview.value &&
+    studentImportPreview.value.total_rows > 0 &&
+    studentImportPreview.value.valid_rows > 0 &&
+    studentImportPreview.value.invalid_rows === 0 &&
+    !isPreviewingStudentImport.value &&
+    !isConfirmingStudentImport.value,
+)
+
 // CREATE STUDENT + ENROLLMENT STATE
+const showCreateStudentModal = ref(false)
 const pendingStudentPayload = ref<CreateStudentPayload | null>(null)
 
 const enrollmentStudent = ref<{
@@ -97,8 +128,12 @@ const enrollmentFormData = ref<StudentEnrollmentFormData>(
   emptyEnrollmentForm(),
 )
 
-// EDIT DIALOG STATE
-const editDialog = ref<HTMLDialogElement | null>(null)
+// CREATE ENROLLMENT FOR EXISTING STUDENT STATE
+const showCreateEnrollmentModal = ref(false)
+const selectedEnrollmentStudent = ref<AdminStudent | null>(null)
+
+// EDIT MODAL STATE
+const showEditModal = ref(false)
 const deleteConfirmOpen = ref(false)
 const statusConfirmOpen = ref(false)
 
@@ -109,52 +144,50 @@ const statusAction = ref<
 // EDIT FORM VALIDATION
 const editStudentSchema = toTypedSchema(
   z.object({
-    name: z.string()
+    name: z
+      .string()
       .trim()
       .min(1, 'Enter the student name.')
       .max(120, 'Name is too long.'),
 
-    email: z.string()
+    email: z
+      .string()
       .trim()
       .min(1, 'Enter the student email.')
       .email('Enter a valid university email address.')
       .refine(
-        (value) =>
-          /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value),
+        (value) => /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value),
         {
           message: 'Use a valid @ucspyay.edu.mm university email.',
         },
       ),
+
+    status: z.enum(['active', 'suspended', 'inactive']),
   }),
 )
 
-const {
-  errors,
-  resetForm,
-  defineField,
-  handleSubmit,
-} = useForm({
+const { errors, resetForm, defineField, handleSubmit } = useForm({
   validationSchema: editStudentSchema,
   initialValues: {
     name: '',
     email: '',
+    status: 'active' as 'active' | 'suspended' | 'inactive',
   },
 })
 
 const [name, nameAttrs] = defineField('name')
 const [email, emailAttrs] = defineField('email')
+const [status, statusAttrs] = defineField('status')
 
 // FETCH STUDENTS
-const {
-  data,
-  isLoading,
-  isError,
-} = useQuery({
+const { data, isLoading, isError } = useQuery({
   queryKey: ['admin-students'],
   queryFn: fetchAllStudents,
 })
 
 const students = computed(() => data.value ?? [])
+
+const totalStudents = computed(() => students.value.length)
 
 const filteredStudents = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -175,27 +208,29 @@ const filteredStudents = computed(() => {
 })
 
 const totalPages = computed(() =>
-  Math.max(1, Math.ceil(filteredStudents.value.length / STUDENTS_PER_PAGE)),
+  Math.max(
+    1,
+    Math.ceil(filteredStudents.value.length / ITEMS_PER_PAGE),
+  ),
 )
+
 const paginatedStudents = computed(() => {
-  const start = (currentPage.value - 1) * STUDENTS_PER_PAGE
-  return filteredStudents.value.slice(start, start + STUDENTS_PER_PAGE)
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+
+  return filteredStudents.value.slice(
+    start,
+    start + ITEMS_PER_PAGE,
+  )
 })
-const firstVisibleStudent = computed(() =>
-  filteredStudents.value.length === 0
-    ? 0
-    : (currentPage.value - 1) * STUDENTS_PER_PAGE + 1,
-)
-const lastVisibleStudent = computed(() =>
-  Math.min(currentPage.value * STUDENTS_PER_PAGE, filteredStudents.value.length),
-)
 
 watch([searchQuery, statusFilter], () => {
   currentPage.value = 1
 })
 
 watch(totalPages, (pageCount) => {
-  if (currentPage.value > pageCount) currentPage.value = pageCount
+  if (currentPage.value > pageCount) {
+    currentPage.value = pageCount
+  }
 })
 
 const selectedStudent = computed(
@@ -205,17 +240,144 @@ const selectedStudent = computed(
     ) ?? null,
 )
 
+// DOWNLOAD STUDENT IMPORT TEMPLATE
+async function handleDownloadStudentTemplate() {
+  try {
+    await downloadStudentImportTemplate()
+    toast.success('Student import template downloaded successfully.')
+  } catch (error) {
+    toast.error(
+      getErrorMessage(
+        error,
+        'Unable to download the student import template. Please try again.',
+      ),
+    )
+  }
+}
+
+// STUDENT BULK IMPORT
+function handleStudentImportFileChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0] ?? null
+
+  studentImportFile.value = file
+  studentImportPreview.value = null
+
+  if (!file) return
+
+  if (!file.name.toLowerCase().endsWith('.xlsx')) {
+    studentImportFile.value = null
+    target.value = ''
+    toast.error('Please select a valid .xlsx Excel file.')
+    return
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    studentImportFile.value = null
+    target.value = ''
+    toast.error('The Excel file must not exceed 5 MB.')
+  }
+}
+
+async function handlePreviewStudentImport() {
+  const file = studentImportFile.value
+
+  if (!file) {
+    toast.error('Please select an Excel file first.')
+    return
+  }
+
+  isPreviewingStudentImport.value = true
+  studentImportPreview.value = null
+
+  try {
+    const response = await previewStudentImport(file)
+
+    studentImportPreview.value = response.data
+
+    if (response.data.total_rows === 0) {
+      toast.error('No student data found in the Excel file.')
+    } else if (response.data.invalid_rows > 0) {
+      toast.error(
+        `${response.data.invalid_rows} invalid row(s) found. Please fix them before importing.`,
+      )
+    } else {
+      toast.success(
+        `${response.data.valid_rows} valid student row(s) ready to import.`,
+      )
+    }
+  } catch (error) {
+    toast.error(
+      getErrorMessage(
+        error,
+        'Unable to preview the Excel file. Please check the template and try again.',
+      ),
+    )
+  } finally {
+    isPreviewingStudentImport.value = false
+  }
+}
+
+async function handleConfirmStudentImport() {
+  const file = studentImportFile.value
+  const preview = studentImportPreview.value
+
+  if (!file || !preview || !canConfirmStudentImport.value) {
+    toast.error('Please preview a valid Excel file before importing.')
+    return
+  }
+
+  isConfirmingStudentImport.value = true
+
+  try {
+    const response: StudentImportResult = await confirmStudentImport(file)
+    const result = response.data
+
+    if (result.failed_count > 0 || result.imported_count === 0) {
+      toast.error(
+        `${result.failed_count} row(s) failed. No students were imported.`,
+      )
+      studentImportPreview.value = null
+      return
+    }
+
+    await refreshStudentQueries()
+
+    toast.success(
+      `${result.imported_count} student(s) imported successfully.`,
+    )
+
+    studentImportFile.value = null
+    studentImportPreview.value = null
+  } catch (error) {
+    toast.error(
+      getErrorMessage(
+        error,
+        'Student import failed. Please check the Excel file and try again.',
+      ),
+    )
+  } finally {
+    isConfirmingStudentImport.value = false
+  }
+}
+
 // ERROR HANDLING
 function isSafeErrorMessage(message: unknown): message is string {
   return (
     typeof message === 'string' &&
     message.length <= 240 &&
-    !/(?:stack trace|sqlstate|vendor\/|#\d+\s| in \S+\.php:\d+)/i.test(message)
+    !/(?:stack trace|sqlstate|vendor\/|#\d+\s| in \S+\.php:\d+)/i.test(
+      message,
+    )
   )
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (typeof error !== 'object' || error === null || !('response' in error)) {
+  if (
+    typeof error !== 'object' ||
+    error === null ||
+    !('response' in error)
+  ) {
     return fallback
   }
 
@@ -242,7 +404,10 @@ function getErrorMessage(error: unknown, fallback: string): string {
 
   const validationErrors = response.data?.errors
 
-  if (typeof validationErrors === 'object' && validationErrors !== null) {
+  if (
+    typeof validationErrors === 'object' &&
+    validationErrors !== null
+  ) {
     const firstError = Object.values(validationErrors)[0]
 
     if (
@@ -257,17 +422,19 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-// EDIT DIALOG
+// EDIT MODAL
 function resetEditForm(student?: AdminStudent) {
   resetForm({
     values: student
       ? {
           name: student.name,
           email: student.email,
+          status: student.status,
         }
       : {
           name: '',
           email: '',
+          status: 'active',
         },
   })
 }
@@ -282,23 +449,34 @@ function openEditModal(student: AdminStudent) {
   selectedStudentId.value = student.id
   resetEditForm(student)
   clearConfirmationState()
-  editDialog.value?.showModal()
+  showEditModal.value = true
 }
 
 function closeEditModal() {
-  editDialog.value?.close()
+  showEditModal.value = false
 }
 
-function handleEditDialogClose() {
+function handleEditModalClose() {
   selectedStudentId.value = null
   resetEditForm()
   clearConfirmationState()
+}
+
+function clearFilters() {
+  searchQuery.value = ''
+  statusFilter.value = 'all'
+  currentPage.value = 1
 }
 
 // MUTATIONS
 const createStudentWithEnrollmentMutation = useMutation({
   mutationFn: (payload: CreateStudentWithEnrollmentPayload) =>
     createStudentWithEnrollment(payload),
+})
+
+const createEnrollmentMutation = useMutation({
+  mutationFn: (payload: StudentEnrollmentFormData) =>
+    studentEnrollmentApi.create(payload),
 })
 
 const updateMutation = useMutation({
@@ -324,6 +502,9 @@ async function refreshStudentQueries() {
     queryClient.invalidateQueries({
       queryKey: ['admin-dashboard-students'],
     }),
+    queryClient.invalidateQueries({
+      queryKey: ['student-enrollments'],
+    }),
   ])
 }
 
@@ -334,9 +515,61 @@ function resetEnrollmentData() {
   enrollmentFormData.value = emptyEnrollmentForm()
 }
 
+// GLOBAL CREATE MODAL HEADER
+const modalEyebrow = computed(() =>
+  showEnrollmentForm.value
+    ? 'STUDENT REGISTRATION'
+    : 'NEW STUDENT',
+)
+
+const modalTitle = computed(() =>
+  showEnrollmentForm.value
+    ? 'Student Enrollment'
+    : 'Create Student',
+)
+
+const modalSubtitle = computed(() =>
+  showEnrollmentForm.value
+    ? `Complete the academic information for ${enrollmentStudent.value?.name ?? 'the new student'}.`
+    : "Enter the new student's account information.",
+)
+
+// GLOBAL EDIT MODAL HEADER
+const editModalEyebrow = computed(() => 'STUDENT MANAGEMENT')
+
+const editModalTitle = computed(
+  () => selectedStudent.value?.name ?? 'Edit Student',
+)
+
+const editModalSubtitle = computed(() =>
+  selectedStudent.value
+    ? `Update account information for ${selectedStudent.value.email}.`
+    : 'Update student account information.',
+)
+
+// CREATE STUDENT MODAL
+function openCreateStudentForm() {
+  resetEnrollmentData()
+
+  showEnrollmentForm.value = false
+  showCreateStudentForm.value = true
+  showCreateStudentModal.value = true
+}
+
+function closeCreateDialog() {
+  if (createStudentWithEnrollmentMutation.isPending.value) return
+
+  showCreateStudentModal.value = false
+}
+
+function handleCreateDialogClose() {
+  showCreateStudentForm.value = false
+  showEnrollmentForm.value = false
+  resetEnrollmentData()
+}
+
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
-  // Temporarily store student data. No API request yet.
   pendingStudentPayload.value = payload
 
   enrollmentStudent.value = {
@@ -376,8 +609,7 @@ async function handleCreateEnrollment() {
     const response =
       await createStudentWithEnrollmentMutation.mutateAsync(payload)
 
-    showEnrollmentForm.value = false
-    resetEnrollmentData()
+    showCreateStudentModal.value = false
 
     await refreshStudentQueries()
 
@@ -394,26 +626,75 @@ async function handleCreateEnrollment() {
 
 // CANCEL CREATE / ENROLLMENT
 function cancelEnrollment() {
-  showEnrollmentForm.value = false
-  resetEnrollmentData()
-}
-
-function openCreateStudentForm() {
-  resetEnrollmentData()
-  showEnrollmentForm.value = false
-  showCreateStudentForm.value = true
+  closeCreateDialog()
 }
 
 function cancelCreateStudent() {
-  showCreateStudentForm.value = false
-  resetEnrollmentData()
+  closeCreateDialog()
+}
+
+// CREATE ENROLLMENT FOR EXISTING STUDENT
+function openCreateEnrollmentModal(student: AdminStudent) {
+  selectedEnrollmentStudent.value = student
+
+  enrollmentFormData.value = {
+    ...emptyEnrollmentForm(),
+    user_id: student.id,
+  }
+
+  showCreateEnrollmentModal.value = true
+}
+
+function closeCreateEnrollmentModal() {
+  if (createEnrollmentMutation.isPending.value) return
+
+  showCreateEnrollmentModal.value = false
+}
+
+function handleCreateEnrollmentModalClose() {
+  selectedEnrollmentStudent.value = null
+  enrollmentFormData.value = emptyEnrollmentForm()
+}
+
+async function handleCreateEnrollmentForStudent() {
+  const student = selectedEnrollmentStudent.value
+
+  if (!student || createEnrollmentMutation.isPending.value) {
+    return
+  }
+
+  const payload: StudentEnrollmentFormData = {
+    ...enrollmentFormData.value,
+    user_id: student.id,
+  }
+
+  try {
+    await createEnrollmentMutation.mutateAsync(payload)
+
+    showCreateEnrollmentModal.value = false
+
+    await refreshStudentQueries()
+
+    toast.success('Student enrollment created successfully.')
+  } catch (error) {
+    toast.error(
+      getErrorMessage(
+        error,
+        'The student enrollment could not be created. Please try again.',
+      ),
+    )
+  }
+}
+
+function cancelCreateEnrollment() {
+  closeCreateEnrollmentModal()
 }
 
 // UPDATE STUDENT
 const saveStudentChanges = handleSubmit(async (values) => {
   const student = selectedStudent.value
 
-  if (!student) return
+  if (!student || updateMutation.isPending.value) return
 
   try {
     await updateMutation.mutateAsync({
@@ -421,6 +702,7 @@ const saveStudentChanges = handleSubmit(async (values) => {
       payload: {
         name: values.name.trim(),
         email: values.email.trim(),
+        status: values.status,
       },
     })
 
@@ -470,6 +752,7 @@ async function updateStudentStatus(
 
     closeEditModal()
     await refreshStudentQueries()
+
     toast.success(successMessage)
   } catch (error) {
     const fallback =
@@ -483,7 +766,17 @@ async function updateStudentStatus(
   }
 }
 
-function getStatusConfirmationMessage(student: AdminStudent) {
+const statusConfirmationTitle = computed(() => {
+  if (statusAction.value === 'suspend') return 'Suspend student'
+  if (statusAction.value === 'mark-inactive') return 'Mark student inactive'
+  return 'Reactivate student'
+})
+
+const statusConfirmationMessage = computed(() => {
+  const student = selectedStudent.value
+
+  if (!student) return 'Are you sure you want to update this student status?'
+
   if (statusAction.value === 'suspend') {
     return `Are you sure you want to suspend ${student.email}?`
   }
@@ -493,7 +786,13 @@ function getStatusConfirmationMessage(student: AdminStudent) {
   }
 
   return `Are you sure you want to reactivate ${student.email}?`
-}
+})
+
+const statusConfirmationLabel = computed(() => {
+  if (statusAction.value === 'suspend') return 'Suspend'
+  if (statusAction.value === 'mark-inactive') return 'Mark Inactive'
+  return 'Reactivate'
+})
 
 function openStatusConfirmation(
   student: AdminStudent,
@@ -508,25 +807,32 @@ async function confirmStatusAction() {
   const student = selectedStudent.value
   const action = statusAction.value
 
-  if (!student || !action) return
+  if (!student || !action || updateMutation.isPending.value) return
 
   statusConfirmOpen.value = false
+
   await updateStudentStatus(student, action)
+
   statusAction.value = null
 }
 
 // DELETE STUDENT
-async function handleDelete(student: AdminStudent) {
-  if (!deleteConfirmOpen.value) {
-    deleteConfirmOpen.value = true
-    return
-  }
+function openDeleteConfirmation(student: AdminStudent) {
+  selectedStudentId.value = student.id
+  deleteConfirmOpen.value = true
+}
+
+async function handleDelete() {
+  const student = selectedStudent.value
+
+  if (!student || deleteMutation.isPending.value) return
 
   try {
     await deleteMutation.mutateAsync(student.id)
 
     deleteConfirmOpen.value = false
-    closeEditModal()
+    showEditModal.value = false
+    selectedStudentId.value = null
 
     await refreshStudentQueries()
 
@@ -541,6 +847,11 @@ async function handleDelete(student: AdminStudent) {
   }
 }
 
+function cancelDeleteConfirmation() {
+  deleteConfirmOpen.value = false
+  selectedStudentId.value = null
+}
+
 // STATUS FILTER OPTIONS
 const statusOptions = [
   { value: 'all', label: 'All statuses' },
@@ -550,52 +861,162 @@ const statusOptions = [
 ]
 </script>
 
+
 <template>
   <section class="students-page" aria-labelledby="admin-students-title">
+    <!-- PAGE HEADER -->
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="admin-students-title">Student management</h1>
+        <h1 id="admin-students-title">Student Management</h1>
       </div>
+
+      <BaseButton
+        type="button"
+        variant="outline"
+        @click="handleDownloadStudentTemplate"
+      >
+        Download Excel Template
+      </BaseButton>
     </header>
 
-    <!-- SEARCH AND FILTER -->
-    <div class="toolbar" aria-label="Student filters">
-      <label class="search-box">
-        <Search :size="16" aria-hidden="true" />
+    <!-- STUDENT BULK IMPORT -->
+    <section class="bulk-import-section">
+      <div class="bulk-import-header">
+        <div>
+          <h2>Bulk Import Students</h2>
+          <p>
+            Upload an Excel file, preview the student records, and import all
+            valid rows.
+          </p>
+        </div>
+      </div>
 
-        <input
-          v-model="searchQuery"
-          type="search"
-          placeholder="Search by name, email or roll no"
-          aria-label="Search students by name, email or roll number"
-        />
+      <div class="bulk-import-controls">
+        <label class="bulk-import-file">
+          <span>Select Excel File (.xlsx)</span>
+          <input
+            type="file"
+            accept=".xlsx"
+            @change="handleStudentImportFileChange"
+          />
+        </label>
 
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="clear-btn"
-          aria-label="Clear search"
-          @click="searchQuery = ''"
-        >
-          Clear
-        </button>
-      </label>
+        <span v-if="studentImportFile" class="selected-file">
+          {{ studentImportFile.name }}
+        </span>
 
-      <label class="status-filter">
-        <span>Status</span>
-
-        <select v-model="statusFilter" aria-label="Filter students by account status">
-          <option
-            v-for="option in statusOptions"
-            :key="option.value"
-            :value="option.value"
+        <div class="bulk-import-actions">
+          <BaseButton
+            type="button"
+            variant="outline"
+            :disabled="
+              !studentImportFile ||
+              isPreviewingStudentImport ||
+              isConfirmingStudentImport
+            "
+            @click="handlePreviewStudentImport"
           >
-            {{ option.label }}
-          </option>
-        </select>
-      </label>
-    </div>
+            {{ isPreviewingStudentImport ? 'Previewing...' : 'Preview Excel' }}
+          </BaseButton>
+
+          <BaseButton
+            type="button"
+            :disabled="!canConfirmStudentImport"
+            @click="handleConfirmStudentImport"
+          >
+            {{ isConfirmingStudentImport ? 'Importing...' : 'Confirm Import' }}
+          </BaseButton>
+        </div>
+      </div>
+
+      <!-- PREVIEW SUMMARY -->
+      <div v-if="studentImportPreview" class="import-preview">
+        <h3>Import Preview</h3>
+
+        <div class="import-summary">
+          <div>
+            <span>Total Rows</span>
+            <strong>{{ studentImportPreview.total_rows }}</strong>
+          </div>
+
+          <div>
+            <span>Valid Rows</span>
+            <strong class="valid-count">
+              {{ studentImportPreview.valid_rows }}
+            </strong>
+          </div>
+
+          <div>
+            <span>Invalid Rows</span>
+            <strong class="invalid-count">
+              {{ studentImportPreview.invalid_rows }}
+            </strong>
+          </div>
+        </div>
+
+        <p
+          v-if="studentImportPreview.invalid_rows > 0"
+          class="import-warning"
+        >
+          Import is disabled because some rows contain errors. Please fix the
+          Excel file and preview it again.
+        </p>
+
+        <p
+          v-else-if="studentImportPreview.total_rows > 0"
+          class="import-success"
+        >
+          All rows are valid. You can confirm the import.
+        </p>
+
+        <!-- PREVIEW TABLE -->
+        <div class="import-table-wrap">
+          <table class="import-table">
+            <thead>
+              <tr>
+                <th>Excel Row</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Roll No</th>
+                <th>Academic Year</th>
+                <th>Status</th>
+                <th>Validation</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="row in studentImportPreview.rows"
+                :key="row.row_number"
+              >
+                <td>{{ row.row_number }}</td>
+                <td>{{ row.data.name || '—' }}</td>
+                <td>{{ row.data.email || '—' }}</td>
+                <td>{{ row.data.student_number || '—' }}</td>
+                <td>{{ row.data.academic_year || '—' }}</td>
+                <td>{{ row.data.status || '—' }}</td>
+
+                <td>
+                  <span v-if="row.errors.length === 0" class="import-valid">
+                    Valid
+                  </span>
+
+                  <ul v-else class="import-errors">
+                    <li
+                      v-for="(error, index) in row.errors"
+                      :key="index"
+                    >
+                      {{ error }}
+                    </li>
+                  </ul>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
 
     <!-- LOADING -->
     <div v-if="isLoading" class="empty-state-wrap">
@@ -621,203 +1042,251 @@ const statusOptions = [
       </BaseEmptyState>
     </div>
 
-    <!-- EMPTY -->
-    <div v-else-if="!filteredStudents.length" class="empty-state-wrap">
-      <BaseEmptyState
-        title="No matching students"
-        description="Try a different search term or change the status filter."
-      >
-        <template #icon>
-          <Search :size="42" />
-        </template>
-      </BaseEmptyState>
-    </div>
-
     <!-- STUDENT TABLE -->
-    <div v-else class="student-list-wrap" aria-label="Student list">
-      <div class="student-table-wrap">
-        <table class="student-table">
-          <thead>
-            <tr>
-              <th>Roll No</th>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
+    <BaseCard v-else class="student-list-card" padded>
+      <div class="student-list-wrap" aria-label="Student list">
 
-          <tbody>
-            <tr
-              v-for="student in paginatedStudents"
-              :key="student.id"
-              :class="{ active: selectedStudentId === student.id }"
-            >
-              <td>{{ student.student_number ?? '—' }}</td>
-              <td>{{ student.name }}</td>
-              <td>{{ student.email }}</td>
+        <!-- LIST HEADER -->
+        <div class="list-header">
+          <p>View and Manage all students.</p>
 
-              <td>
-                <span class="status-pill" :class="`status-${student.status}`">
-                  {{ student.status }}
-                </span>
-              </td>
-
-              <td>
-                <button
-                  type="button"
-                  class="row-action"
-                  @click="openEditModal(student)"
-                >
-                  Edit
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <nav
-        v-if="filteredStudents.length > 0"
-        class="student-pagination"
-        aria-label="Student list pagination"
-      >
-        <p class="student-pagination__summary" aria-live="polite">
-          Showing {{ firstVisibleStudent }}-{{ lastVisibleStudent }} of
-          {{ filteredStudents.length }} students
-        </p>
-        <div class="student-pagination__controls">
           <BaseButton
             type="button"
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1"
-            @click="currentPage--"
+            @click="openCreateStudentForm"
           >
-            Previous
-          </BaseButton>
-          <span class="student-pagination__page">
-            Page {{ currentPage }} of {{ totalPages }}
-          </span>
-          <BaseButton
-            type="button"
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= totalPages"
-            @click="currentPage++"
-          >
-            Next
+            <Plus :size="16" aria-hidden="true" />
+            Create Student
           </BaseButton>
         </div>
-      </nav>
-    </div>
 
-    <!-- CREATE STUDENT MODAL -->
-    <Teleport to="body">
-      <div
-        v-if="showCreateStudentForm"
-        class="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4"
-      >
-        <div
-          class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-student-modal-title"
+        <!-- SEARCH AND FILTER -->
+        <form
+          class="filters-toolbar"
+          aria-label="Student search and filters"
+          @submit.prevent="currentPage = 1"
         >
-          <header class="mb-6 flex items-start justify-between border-b border-gray-200 pb-4">
-            <div>
-              <p class="eyebrow">NEW STUDENT</p>
-              <h2 id="create-student-modal-title">Create Student</h2>
-              <p class="section-description">
-                Enter the new student's information.
-              </p>
-            </div>
+          <label class="search-input-wrapper">
+            <Search :size="17" aria-hidden="true" />
 
-            <button
-              type="button"
-              class="rounded-lg px-3 py-1 text-2xl text-gray-500 hover:bg-gray-100"
-              aria-label="Close create student modal"
-              @click="cancelCreateStudent"
+            <input
+              v-model="searchQuery"
+              type="search"
+              placeholder="Search student name, email or roll no..."
+              aria-label="Search students by name, email or roll number"
+            />
+          </label>
+
+          <div class="filter-group">
+            <select
+              v-model="statusFilter"
+              class="filter-input"
+              aria-label="Filter students by account status"
             >
-              &times;
-            </button>
-          </header>
-
-          <CreateStudentForm
-            :submitting="false"
-            @submit="handleCreateStudent"
-          />
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- ENROLLMENT MODAL -->
-    <Teleport to="body">
-      <div
-        v-if="showEnrollmentForm && enrollmentStudent"
-        class="fixed inset-0 z-110 flex items-center justify-center bg-black/50 p-4"
-      >
-        <div
-          class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="student-enrollment-modal-title"
-        >
-          <header class="mb-6 flex items-start justify-between border-b border-gray-200 pb-4">
-            <div>
-              <p class="eyebrow">STUDENT REGISTRATION</p>
-              <h2 id="student-enrollment-modal-title">Student Enrollment</h2>
-              <p class="section-description">
-                Complete the academic information for {{ enrollmentStudent.name }}.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              class="rounded-lg px-3 py-1 text-2xl text-gray-500 hover:bg-gray-100"
-              aria-label="Close enrollment modal"
-              @click="cancelEnrollment"
-            >
-              &times;
-            </button>
-          </header>
-
-          <StudentEnrollmentForm
-            v-model="enrollmentFormData"
-            :student="enrollmentStudent"
-            :loading="createStudentWithEnrollmentMutation.isPending.value"
-            @submit="handleCreateEnrollment"
-            @cancel="cancelEnrollment"
-          />
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- EDIT STUDENT DIALOG -->
-    <dialog
-      ref="editDialog"
-      class="edit-dialog"
-      aria-labelledby="student-edit-title"
-      @cancel.prevent
-      @close="handleEditDialogClose"
-    >
-      <div v-if="selectedStudent" class="edit-dialog__card">
-        <header class="dialog-header">
-          <div>
-            <p class="eyebrow">Account overview</p>
-            <h2 id="student-edit-title">{{ selectedStudent.name }}</h2>
+              <option
+                v-for="option in statusOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.label === 'All statuses' ? 'All Status' : option.label }}
+              </option>
+            </select>
           </div>
 
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            aria-label="Close student editor"
-            @click="closeEditModal"
-          >
-            Close
-          </BaseButton>
-        </header>
+          <BaseClearFiltersButton
+            v-if="searchQuery || statusFilter !== 'all'"
+            @clear="clearFilters"
+          />
+        </form>
 
+        <!-- EMPTY SEARCH RESULT -->
+        <div v-if="!filteredStudents.length" class="empty-state-wrap">
+          <BaseEmptyState
+            title="No matching students"
+            description="Try a different search term or change the status filter."
+          >
+            <template #icon>
+              <Search :size="42" />
+            </template>
+          </BaseEmptyState>
+        </div>
+
+        <template v-else>
+          <!-- GLOBAL TABLE -->
+          <div class="app-table-scroll">
+            <table class="app-table student-table">
+              <thead>
+                <tr>
+                  <th class="number-column">No.</th>
+                  <th class="roll-column">Roll No</th>
+                  <th class="student-column">Student</th>
+                  <th class="status-column">Status</th>
+                  <th class="actions-column">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr
+                  v-for="(student, index) in paginatedStudents"
+                  :key="student.id"
+                  :class="{ active: selectedStudentId === student.id }"
+                >
+                  <td class="number-cell">
+                    {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
+                  </td>
+
+                  <td>
+                    <span class="roll-number">
+                      {{ student.student_number ?? '—' }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <div class="student-info">
+                      <span class="student-name">
+                        {{ student.name }}
+                      </span>
+
+                      <span class="student-email">
+                        {{ student.email }}
+                      </span>
+                    </div>
+                  </td>
+
+                  <td>
+                    <span
+                      class="status-pill"
+                      :class="`status-${student.status}`"
+                    >
+                      <span class="status-dot" />
+                      {{ student.status }}
+                    </span>
+                  </td>
+
+                  <td>
+                    <div class="table-actions">
+                      <BaseButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title="Create enrollment"
+                        @click="openCreateEnrollmentModal(student)"
+                      >
+                        <Plus :size="14" aria-hidden="true" />
+                        Create Enrollment
+                      </BaseButton>
+
+                      <BaseButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        title="Edit student"
+                        @click="openEditModal(student)"
+                      >
+                        <Pencil :size="14" aria-hidden="true" />
+                        Edit
+                      </BaseButton>
+
+                      <BaseButton
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        title="Delete student"
+                        :disabled="deleteMutation.isPending.value"
+                        @click="openDeleteConfirmation(student)"
+                      >
+                        <Trash2 :size="14" aria-hidden="true" />
+                        Delete
+                      </BaseButton>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- GLOBAL PAGINATION -->
+          <BasePagination
+            :current-page="currentPage"
+            :last-page="totalPages"
+            :total="filteredStudents.length"
+            :per-page="ITEMS_PER_PAGE"
+            item-label="students"
+            @page="currentPage = $event"
+          />
+        </template>
+      </div>
+    </BaseCard>
+
+    <!-- CREATE STUDENT / ENROLLMENT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showCreateStudentModal"
+      :eyebrow="modalEyebrow"
+      :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!createStudentWithEnrollmentMutation.isPending.value"
+      @close="handleCreateDialogClose"
+    >
+      <!-- STEP 1: CREATE STUDENT FORM -->
+      <div v-if="showCreateStudentForm">
+        <CreateStudentForm
+          :submitting="false"
+          @submit="handleCreateStudent"
+          @cancel="cancelCreateStudent"
+        />
+      </div>
+
+      <!-- STEP 2: STUDENT ENROLLMENT FORM -->
+      <div v-else-if="showEnrollmentForm">
+        <StudentEnrollmentForm
+          v-model="enrollmentFormData"
+          :student="enrollmentStudent"
+          :loading="createStudentWithEnrollmentMutation.isPending.value"
+          @submit="handleCreateEnrollment"
+          @cancel="cancelEnrollment"
+        />
+      </div>
+    </BaseModal>
+
+    <!-- CREATE ENROLLMENT FOR EXISTING STUDENT -->
+    <BaseModal
+      v-model="showCreateEnrollmentModal"
+      eyebrow="STUDENT REGISTRATION"
+      title="Create Enrollment"
+      :subtitle="
+        selectedEnrollmentStudent
+          ? `Complete the academic information for ${selectedEnrollmentStudent.name}.`
+          : 'Complete the student academic information.'
+      "
+      :manage-focus="true"
+      :dismissible="!createEnrollmentMutation.isPending.value"
+      @close="handleCreateEnrollmentModalClose"
+    >
+      <StudentEnrollmentForm
+        v-if="selectedEnrollmentStudent"
+        v-model="enrollmentFormData"
+        :student="{
+          id: selectedEnrollmentStudent.id,
+          name: selectedEnrollmentStudent.name,
+          email: selectedEnrollmentStudent.email,
+        }"
+        :loading="createEnrollmentMutation.isPending.value"
+        @submit="handleCreateEnrollmentForStudent"
+        @cancel="cancelCreateEnrollment"
+      />
+    </BaseModal>
+
+    <!-- EDIT STUDENT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showEditModal"
+      :eyebrow="editModalEyebrow"
+      :title="editModalTitle"
+      :subtitle="editModalSubtitle"
+      :manage-focus="true"
+      :dismissible="!updateMutation.isPending.value"
+      @close="handleEditModalClose"
+    >
+      <template v-if="selectedStudent">
         <div class="detail-meta">
           <p><strong>ID:</strong> {{ selectedStudent.id }}</p>
           <p><strong>Role:</strong> {{ selectedStudent.role }}</p>
@@ -866,11 +1335,20 @@ const statusOptions = [
 
           <label>
             <span>Status</span>
-            <input
-              :value="selectedStudent.status"
-              type="text"
-              readonly
-            />
+            <select
+              v-model="status"
+              v-bind="statusAttrs"
+              class="edit-status-select"
+              :aria-invalid="Boolean(errors.status)"
+            >
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="inactive">Inactive</option>
+            </select>
+
+            <small v-if="errors.status" class="field-error" role="alert">
+              {{ errors.status }}
+            </small>
           </label>
         </div>
 
@@ -878,17 +1356,23 @@ const statusOptions = [
         <div class="actions">
           <BaseButton
             type="button"
-            :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
+            :disabled="
+              updateMutation.isPending.value ||
+              deleteMutation.isPending.value
+            "
             @click="saveStudentChanges"
           >
-            {{ updateMutation.isPending.value ? 'Saving...' : 'Save changes' }}
+            {{ updateMutation.isPending.value ? 'Updating...' : 'Update Student' }}
           </BaseButton>
 
           <template v-if="selectedStudent.status === 'active'">
             <BaseButton
               type="button"
               variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
+              :disabled="
+                updateMutation.isPending.value ||
+                deleteMutation.isPending.value
+              "
               @click="openStatusConfirmation(selectedStudent, 'suspend')"
             >
               Suspend
@@ -897,8 +1381,13 @@ const statusOptions = [
             <BaseButton
               type="button"
               variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
-              @click="openStatusConfirmation(selectedStudent, 'mark-inactive')"
+              :disabled="
+                updateMutation.isPending.value ||
+                deleteMutation.isPending.value
+              "
+              @click="
+                openStatusConfirmation(selectedStudent, 'mark-inactive')
+              "
             >
               Mark Inactive
             </BaseButton>
@@ -908,7 +1397,10 @@ const statusOptions = [
             <BaseButton
               type="button"
               variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
+              :disabled="
+                updateMutation.isPending.value ||
+                deleteMutation.isPending.value
+              "
               @click="openStatusConfirmation(selectedStudent, 'reactivate')"
             >
               Reactivate
@@ -918,39 +1410,45 @@ const statusOptions = [
           <BaseButton
             type="button"
             variant="danger"
-            :disabled="deleteMutation.isPending.value || updateMutation.isPending.value"
-            @click="handleDelete(selectedStudent)"
+            :disabled="
+              deleteMutation.isPending.value ||
+              updateMutation.isPending.value
+            "
+            @click="openDeleteConfirmation(selectedStudent)"
           >
             <Trash2 :size="16" aria-hidden="true" />
             Delete
           </BaseButton>
         </div>
+      </template>
+    </BaseModal>
 
-        <!-- DELETE CONFIRMATION -->
-        <ConfirmDialog
-          :open="deleteConfirmOpen"
-          title="Delete student"
-          :message="`Are you sure you want to delete ${selectedStudent.email}? This action cannot be undone.`"
-          confirm-label="Delete"
-          confirm-variant="danger"
-          :busy="deleteMutation.isPending.value"
-          @confirm="handleDelete(selectedStudent)"
-          @cancel="deleteConfirmOpen = false"
-        />
+    <!-- DELETE CONFIRMATION GLOBAL MODAL -->
+    <ConfirmDialog
+      :open="deleteConfirmOpen"
+      title="Delete student"
+      :message="
+        selectedStudent
+          ? `Are you sure you want to delete ${selectedStudent.email}? This action cannot be undone.`
+          : 'Are you sure you want to delete this student?'
+      "
+      confirm-label="Delete"
+      confirm-variant="danger"
+      :busy="deleteMutation.isPending.value"
+      @confirm="handleDelete"
+      @cancel="cancelDeleteConfirmation"
+    />
 
-        <!-- STATUS CONFIRMATION -->
-        <ConfirmDialog
-          :open="statusConfirmOpen"
-          title="Confirm status change"
-          :message="getStatusConfirmationMessage(selectedStudent)"
-          confirm-label="Confirm"
-          confirm-variant="outline"
-          :busy="updateMutation.isPending.value"
-          @confirm="confirmStatusAction"
-          @cancel="clearConfirmationState"
-        />
-      </div>
-    </dialog>
+    <!-- STATUS CONFIRMATION GLOBAL MODAL -->
+    <ConfirmDialog
+      :open="statusConfirmOpen"
+      :title="statusConfirmationTitle"
+      :message="statusConfirmationMessage"
+      :confirm-label="statusConfirmationLabel"
+      :busy="updateMutation.isPending.value"
+      @confirm="confirmStatusAction"
+      @cancel="clearConfirmationState"
+    />
   </section>
 </template>
 
@@ -985,259 +1483,253 @@ h1 {
   font-size: clamp(28px, 2.7vw, 36px);
 }
 
-.section-description {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.toolbar {
-  display: flex;
-  align-items: end;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #e2ddef;
-  border-radius: 12px;
-  background: #fff;
-  color: #8233f4;
-  transition: all 0.2s ease;
-}
-
-.search-box:focus-within {
-  border-color: #8233f4;
-  box-shadow: 0 0 0 3px rgba(130, 51, 244, 0.1);
-}
-
-.search-box input {
-  flex: 1;
+.student-list-card {
+  width: 100%;
   min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: #302744;
-  font-size: 13px;
-}
-
-.search-box input::placeholder {
-  color: #aaa3b8;
-}
-
-.clear-btn {
-  padding: 6px 12px;
-  border: 1px solid #e2ddef;
-  border-radius: 8px;
-  background: #fff;
-  color: #6b5b85;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.clear-btn:hover {
-  border-color: #8233f4;
-  background: #f7f2ff;
-  color: #8233f4;
-}
-
-.clear-btn:focus-visible {
-  outline: 2px solid #8233f4;
-  outline-offset: 2px;
-}
-
-.status-filter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #e0dbf3;
-  border-radius: 12px;
-  background: #fff;
-  color: var(--muted);
-}
-
-.status-filter select {
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  outline: none;
+  margin-top: 12px;
 }
 
 .student-list-wrap {
   width: 100%;
+  min-width: 0;
 }
 
-.student-table-wrap {
-  overflow-x: auto;
-  border: 1px solid #e5e0fb;
-  border-radius: 16px;
-  background: #fff;
-}
-
-.student-table {
-  width: 100%;
-  min-width: 760px;
-  border-collapse: collapse;
-  color: var(--text);
-}
-
-.student-table th,
-.student-table td {
-  padding: 16px 14px;
-  border-bottom: 1px solid #f0ebff;
-  text-align: left;
-  vertical-align: middle;
-  font-size: 13px;
-}
-
-.student-table th {
-  background: #faf8ff;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.student-table td:nth-child(3) {
-  min-width: 260px;
-}
-
-.student-table tbody tr {
-  transition: background 0.2s ease;
-}
-
-.student-table tbody tr:hover {
-  background: #faf7ff;
-}
-
-.student-table tbody tr.active {
-  background: #f6f0ff;
-}
-
-.student-pagination {
+.list-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 14px;
-  padding: 12px 2px 2px;
+  width: 100%;
+  margin-bottom: 22px;
 }
 
-.student-pagination__summary {
+.list-header p {
   margin: 0;
-  color: var(--muted);
-  font-size: 13px;
+  color: #8a849b;
+  font-size: 12px;
 }
 
-.student-pagination__controls {
-  display: flex;
+.list-heading {
+  min-width: 0;
+}
+
+.list-heading p {
+  margin: 0;
+  color: #8a849b;
+  font-size: 12px;
+}
+
+/* SEARCH AND FILTER */
+.filters-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 280px) 180px 75px;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 20px;
 }
 
-.student-pagination__page {
-  min-width: 88px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
+.search-input-wrapper,
+.filter-group {
+  width: 100%;
+  min-width: 0;
 }
 
-.row-action {
-  padding: 8px 12px;
-  border: 1px solid #ddd6f7;
+.search-input-wrapper {
+  display: flex;
+  width: 100%;
+  height: 39px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid #e2ddef;
   border-radius: 9px;
   background: #fff;
-  color: var(--text);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
+  color: #9b93ac;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
+.search-input-wrapper:focus-within {
+  border-color: #8233f4;
+  box-shadow: 0 0 0 3px #8233f41a;
+}
+
+.search-input-wrapper input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #302744;
+  font-size: 12px;
+}
+
+.search-input-wrapper input::placeholder {
+  color: #aaa3b8;
+}
+
+.filter-group {
+  width: 180px;
+}
+
+.filter-input {
+  width: 100%;
+  height: 39px;
+  padding: 0 10px;
+  border: 1px solid #e2ddef;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #49415d;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.filter-input:hover {
+  border-color: #c8b2f2;
+}
+
+.filter-input:focus {
+  border-color: #8233f4;
+  box-shadow: 0 0 0 3px #8233f41a;
+}
+
+/* GLOBAL CLEAR FILTER BUTTON */
+.filters-toolbar :deep(.clear-filters-button) {
+  width: 75px;
+  min-width: 75px;
+  height: 39px;
+  min-height: 39px;
+  justify-self: start;
+  padding: 0 6px;
+}
+
+/* GLOBAL TABLE OVERRIDES */
+.student-table {
+  min-width: 1050px;
+}
+
+.student-table th:nth-child(1) {
+  width: 65px;
+}
+
+.student-table th:nth-child(2) {
+  width: 170px;
+}
+
+.student-table th:nth-child(3) {
+  width: 360px;
+}
+
+.student-table th:nth-child(4) {
+  width: 150px;
+}
+
+.student-table .actions-column {
+  width: 300px;
+}
+
+/* ROW CONTENT */
+.number-cell {
+  color: #8a849b !important;
+  font-size: 12px;
+}
+
+.roll-number {
+  color: #514963;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.student-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.student-name {
+  overflow: hidden;
+  color: #302744;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.student-email {
+  overflow: hidden;
+  color: #8a849b;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* STATUS */
 .status-pill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 82px;
-  padding: 7px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 650;
   text-transform: capitalize;
+  white-space: nowrap;
 }
 
 .status-active {
-  background: #daf8ea;
-  color: #0b7b58;
+  background: #e8f8ef;
+  color: #16845b;
 }
 
 .status-suspended {
-  background: #ffe7d7;
-  color: #b05d0b;
+  background: #fff0f1;
+  color: #cf3f55;
 }
 
 .status-inactive {
-  background: #eceaf9;
-  color: #4c4b66;
+  background: #f1eff5;
+  color: #817993;
 }
 
-.edit-dialog {
-  position: fixed;
-  inset: 0;
+.status-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ACTION BUTTON */
+.table-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: min(680px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
-  margin: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 18px;
-  background: transparent;
-  overflow: auto;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
-.edit-dialog::backdrop {
-  background: rgba(31, 20, 52, 0.48);
+.table-actions :deep(.base-button) {
+  flex-shrink: 0;
 }
 
-.edit-dialog__card {
-  display: grid;
-  gap: 18px;
-  width: 100%;
-  max-height: calc(100vh - 24px);
-  padding: 22px;
-  border: 1px solid #e7ddff;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 24px 50px rgba(54, 32, 96, 0.15);
-  overflow-y: auto;
+.total-badge {
+  padding: 6px 11px;
+  border-radius: 20px;
+  background: #f0eaff;
+  color: #7138e5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.dialog-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
+/* EDIT FORM */
 .detail-fields {
   display: grid;
   gap: 14px;
+  margin-top: 18px;
 }
 
 .detail-fields label {
@@ -1247,7 +1739,8 @@ h1 {
   font-size: 13px;
 }
 
-.detail-fields input {
+.detail-fields input,
+.edit-status-select {
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
@@ -1255,6 +1748,18 @@ h1 {
   border-radius: 10px;
   background: #fff;
   color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.edit-status-select {
+  cursor: pointer;
+}
+
+.edit-status-select:focus {
+  border-color: #8233f4;
+  outline: none;
+  box-shadow: 0 0 0 3px #8233f41a;
 }
 
 .detail-fields input[readonly] {
@@ -1273,8 +1778,11 @@ h1 {
 
 .actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+  margin-top: 20px;
 }
 
 .field-error {
@@ -1287,32 +1795,247 @@ h1 {
   margin-top: 20px;
 }
 
-@media (max-width: 760px) {
+/* RESPONSIVE */
+@media (max-width: 900px) {
+  .filters-toolbar {
+    grid-template-columns: minmax(0, 1fr) 180px 100px;
+  }
+
+  .student-table {
+    min-width: 1000px;
+  }
+}
+
+@media (max-width: 640px) {
   .page-header {
     align-items: flex-start;
   }
 
-  .toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .actions {
-    flex-direction: column;
-  }
-
-  .student-pagination {
+  .list-header {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .student-pagination__controls {
-    width: 100%;
-    justify-content: space-between;
+  .filters-toolbar {
+    grid-template-columns: minmax(0, 1fr) 100px;
   }
 
-  .edit-dialog__card {
-    padding: 18px 14px;
+  .search-input-wrapper {
+    grid-column: 1 / -1;
+  }
+
+  .filter-group {
+    grid-column: 1 / 2;
+    width: 100%;
+  }
+
+  .filters-toolbar :deep(.clear-filters-button) {
+    grid-column: 2 / 3;
+    width: 75px;
+    min-width: 75px;
+  }
+}
+
+/* ==========================================
+   STUDENT BULK IMPORT
+========================================== */
+
+.bulk-import-section {
+  margin-bottom: 24px;
+  padding: 22px;
+  border: 1px solid #e5e0fb;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.bulk-import-header {
+  margin-bottom: 18px;
+}
+
+.bulk-import-header h2 {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.bulk-import-header p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.bulk-import-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+}
+
+.bulk-import-file {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.bulk-import-file input {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid #e2ddef;
+  border-radius: 10px;
+  background: #faf9ff;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.selected-file {
+  max-width: 260px;
+  overflow: hidden;
+  color: #6a43cc;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.import-preview {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #eee9f8;
+}
+
+.import-preview h3 {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.import-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.import-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 15px;
+  border: 1px solid #eee9f8;
+  border-radius: 12px;
+  background: #faf9ff;
+}
+
+.import-summary span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.import-summary strong {
+  color: var(--text);
+  font-size: 23px;
+}
+
+.valid-count {
+  color: #16834b !important;
+}
+
+.invalid-count {
+  color: #dc3545 !important;
+}
+
+.import-warning,
+.import-success {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.import-warning {
+  border: 1px solid #f4d69b;
+  background: #fff9eb;
+  color: #95600b;
+}
+
+.import-success {
+  border: 1px solid #b9e5cc;
+  background: #f0fbf4;
+  color: #16834b;
+}
+
+.import-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e5e0fb;
+  border-radius: 12px;
+}
+
+.import-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  color: var(--text);
+}
+
+.import-table th,
+.import-table td {
+  padding: 13px 12px;
+  border-bottom: 1px solid #f0ebff;
+  text-align: left;
+  vertical-align: top;
+  font-size: 12px;
+}
+
+.import-table th {
+  background: #faf8ff;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.import-valid {
+  color: #16834b;
+  font-weight: 750;
+}
+
+.import-errors {
+  margin: 0;
+  padding-left: 17px;
+  color: #dc3545;
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .bulk-import-section {
+    padding: 16px;
+  }
+
+  .bulk-import-controls {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bulk-import-actions {
+    width: 100%;
+  }
+
+  .import-summary {
+    grid-template-columns: 1fr;
   }
 }
 </style>

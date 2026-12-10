@@ -185,15 +185,6 @@ const emit = defineEmits<{
     <!-- Actions -->
     <div class="form-actions">
       <BaseButton
-        variant="outline"
-        type="button"
-        :disabled="loading"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
-
-      <BaseButton
         variant="primary"
         type="submit"
         :disabled="loading || !canSubmit"

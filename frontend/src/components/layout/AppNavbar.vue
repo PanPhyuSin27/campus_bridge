@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Menu } from '@lucide/vue'
-import { useRoute } from 'vue-router'
+import { Menu, Bot } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
@@ -10,41 +10,47 @@ import { getNavigationIcon } from './navigationIcons'
 
 withDefaults(
   defineProps<{
-    sidebarOpen?: boolean
-    pageTitle: string
+    sidebarOpen?: boolean;
+    pageTitle: string;
   }>(),
   {
     sidebarOpen: false,
   },
-)
+);
 
 defineEmits<{
-  'toggle-sidebar': []
-}>()
+  "toggle-sidebar": [];
+}>();
 
-const navbarElement = ref<HTMLElement | null>(null)
+const navbarElement = ref<HTMLElement | null>(null);
 
 function focusMenuButton() {
   navbarElement.value
-    ?.querySelector<HTMLButtonElement>('.menu-button')
-    ?.focus()
+    ?.querySelector<HTMLButtonElement>(".menu-button")
+    ?.focus();
 }
 
 defineExpose({
   focusMenuButton,
-})
+});
 
-const currentUser = ref<AuthUser | null>(null)
-const route = useRoute()
-const pageIcon = computed(() => getNavigationIcon(route.name))
+const currentUser = ref<AuthUser | null>(null);
+const route = useRoute();
+const router = useRouter();
+
+const pageIcon = computed(() => getNavigationIcon(route.name));
+
+function goToAIAssistant() {
+  router.push({ name: "ai-assistant" });
+}
 
 onMounted(async () => {
   try {
-    currentUser.value = await authApi.me()
+    currentUser.value = await authApi.me();
   } catch {
-    currentUser.value = null
+    currentUser.value = null;
   }
-})
+});
 </script>
 
 <template>
@@ -66,6 +72,16 @@ onMounted(async () => {
       <component :is="pageIcon" :size="25" aria-hidden="true" />
       <span>{{ pageTitle }}</span>
     </div>
+
+    <button
+      type="button"
+      class="ai-assistant-link"
+      :class="{ active: route.name === 'ai-assistant' }"
+      @click="goToAIAssistant"
+    >
+      <Bot :size="18" aria-hidden="true" />
+      <span>AI Learning Assistant</span>
+    </button>
 
     <div class="userbar">
       <NotificationBell :user-id="currentUser?.id" />
@@ -109,7 +125,7 @@ onMounted(async () => {
   color: #202344;
   font-size: 18px;
   font-weight: 850;
-  letter-spacing: -.5px;
+  letter-spacing: -0.5px;
   white-space: nowrap;
 }
 
@@ -121,6 +137,31 @@ onMounted(async () => {
 .brand-lockup svg {
   flex: none;
   color: #914df5;
+}
+
+.ai-assistant-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #e4d8fb;
+  border-radius: 10px;
+  background: #f3edff;
+  color: #7138e5;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.ai-assistant-link:hover,
+.ai-assistant-link.active {
+  background: #7138e5;
+  color: #fff;
 }
 
 .userbar {
@@ -146,6 +187,16 @@ onMounted(async () => {
     flex: 1;
     margin-right: 0;
     font-size: 16px;
+  }
+
+  .ai-assistant-link {
+    gap: 5px;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .ai-assistant-link span {
+    display: none;
   }
 
   .userbar {
