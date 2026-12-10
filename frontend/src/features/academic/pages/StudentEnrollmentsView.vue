@@ -1,36 +1,34 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { computed, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 
-import { http } from '@/services/http'
+import { http } from "@/services/http";
 
-import {
-  Search,
-  RotateCcw,
-} from '@lucide/vue'
+import { Search, RotateCcw } from "@lucide/vue";
+import { BookOpen, Download } from "@lucide/vue";
 
-import BaseCard from '@/components/ui/BaseCard.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
-import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseModal from "@/components/ui/BaseModal.vue";
+import BaseConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 
-import { useToast } from '@/composables/useToast'
+import { useToast } from "@/composables/useToast";
 
-import StudentEnrollmentForm from '../components/student-enrollments/StudentEnrollmentForm.vue'
-import StudentEnrollmentTable from '../components/student-enrollments/StudentEnrollmentTable.vue'
-import StudentEnrollmentDetailModal from '../components/student-enrollments/StudentEnrollmentDetailModal.vue'
+import StudentEnrollmentForm from "../components/student-enrollments/StudentEnrollmentForm.vue";
+import StudentEnrollmentTable from "../components/student-enrollments/StudentEnrollmentTable.vue";
+import StudentEnrollmentDetailModal from "../components/student-enrollments/StudentEnrollmentDetailModal.vue";
 
-import { useStudentEnrollments } from '../queries/studentEnrollment.queries'
+import { useStudentEnrollments } from "../queries/studentEnrollment.queries";
 
 import {
   useCreateStudentEnrollment,
   useUpdateStudentEnrollment,
   useDeleteStudentEnrollment,
-} from '../mutations/studentEnrollment.mutations'
+} from "../mutations/studentEnrollment.mutations";
 
 import {
   getEmptyStudentEnrollmentForm,
   validateStudentEnrollmentForm,
-} from '../utils/studentEnrollment.utils'
+} from "../utils/studentEnrollment.utils";
 
 import type {
   StudentEnrollment,
@@ -38,15 +36,15 @@ import type {
   StudentEnrollmentFilters,
   PaginationMeta,
   EnrollmentStatus,
-} from '../interfaces/studentEnrollment.interface'
+} from "../interfaces/studentEnrollment.interface";
 
-import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
+import type { AdminStudent } from "@/features/admin/api/adminStudents.api";
 
 // ==========================================
 // TOAST
 // ==========================================
 
-const toast = useToast()
+const toast = useToast();
 
 // ==========================================
 // API ERROR MESSAGE
@@ -54,88 +52,84 @@ const toast = useToast()
 
 function getApiErrorMessage(
   error: unknown,
-  fallback = 'Something went wrong. Please try again.',
+  fallback = "Something went wrong. Please try again.",
 ): string {
-  if (typeof error !== 'object' || error === null) {
-    return fallback
+  if (typeof error !== "object" || error === null) {
+    return fallback;
   }
 
   const axiosError = error as {
     response?: {
-      status?: number
+      status?: number;
       data?: {
-        message?: string
-        errors?: Record<string, string[] | string>
-      }
-    }
-    message?: string
-  }
+        message?: string;
+        errors?: Record<string, string[] | string>;
+      };
+    };
+    message?: string;
+  };
 
-  const response = axiosError.response
-  const status = response?.status
-  const data = response?.data
+  const response = axiosError.response;
+  const status = response?.status;
+  const data = response?.data;
 
   // Laravel validation errors (422)
   if (status === 422 && data?.errors) {
-    const messages = Object.values(data.errors).flatMap(
-      (value) => Array.isArray(value) ? value : [value],
-    )
+    const messages = Object.values(data.errors).flatMap((value) =>
+      Array.isArray(value) ? value : [value],
+    );
 
-    const firstError = messages.find(
-      (message) => typeof message === 'string',
-    )
+    const firstError = messages.find((message) => typeof message === "string");
 
-    if (firstError) return firstError
+    if (firstError) return firstError;
   }
 
   // Common HTTP errors
   if (status === 401) {
-    return 'Your session has expired. Please log in again.'
+    return "Your session has expired. Please log in again.";
   }
 
   if (status === 403) {
-    return 'You do not have permission to perform this action.'
+    return "You do not have permission to perform this action.";
   }
 
   if (status === 404) {
-    return 'The requested enrollment could not be found.'
+    return "The requested enrollment could not be found.";
   }
 
   if (status === 409) {
-    return data?.message
-      || 'This enrollment conflicts with existing data.'
+    return data?.message || "This enrollment conflicts with existing data.";
   }
 
   if (status === 422) {
-    return data?.message
-      || 'Please check your input and try again.'
+    return data?.message || "Please check your input and try again.";
   }
 
   if (status === 429) {
-    return 'Too many requests. Please wait a moment and try again.'
+    return "Too many requests. Please wait a moment and try again.";
   }
 
   if (status !== undefined && status >= 500) {
-    return 'A server error occurred. Please try again later.'
+    return "A server error occurred. Please try again later.";
   }
 
   // Network error
   if (!response) {
-    return 'Unable to connect to the server. Please check your internet connection.'
+    return "Unable to connect to the server. Please check your internet connection.";
   }
 
-  return data?.message || fallback
+  return data?.message || fallback;
 }
 
 // ==========================================
 // VIEW DETAIL MODAL
 // ==========================================
 
-const selectedDetailEnrollment = ref<StudentEnrollment | null>(null)
+const selectedDetailEnrollment = ref<StudentEnrollment | null>(null);
 
-const showDetailModal = ref(false)
+const showDetailModal = ref(false);
 
-const detailError = ref('')
+const detailError = ref("");
 
 // ==========================================
 // ENROLLMENT DETAIL QUERY
@@ -148,54 +142,54 @@ const {
   error: enrollmentDetailQueryError,
 } = useQuery({
   queryKey: [
-    'student-enrollment-detail',
+    "student-enrollment-detail",
     computed(() => selectedDetailEnrollment.value?.id),
   ],
 
   queryFn: async () => {
-    const id = selectedDetailEnrollment.value?.id
+    const id = selectedDetailEnrollment.value?.id;
 
     if (!id) {
-      throw new Error('Enrollment ID not found.')
+      throw new Error("Enrollment ID not found.");
     }
 
     const response = await http.get(
       `/academic/studentacademicenrollments/${id}`,
-    )
+    );
 
-    return response.data?.data ?? response.data
+    return response.data?.data ?? response.data;
   },
 
   enabled: computed(
     () => showDetailModal.value && !!selectedDetailEnrollment.value?.id,
   ),
-})
+});
 
 const enrollmentDetail = computed<StudentEnrollment | null>(
   () => enrollmentDetailData.value ?? null,
-)
+);
 
 const detailLoading = computed(
   () => isDetailPending.value || isDetailFetching.value,
-)
+);
 
 watch(enrollmentDetailQueryError, (queryError) => {
   detailError.value = queryError
     ? getApiErrorMessage(
         queryError,
-        'Unable to load enrollment details. Please try again.',
+        "Unable to load enrollment details. Please try again.",
       )
-    : ''
-})
+    : "";
+});
 
 // ==========================================
 // VIEW ENROLLMENT DETAIL
 // ==========================================
 
 function openDetailModal(enrollment: StudentEnrollment) {
-  selectedDetailEnrollment.value = enrollment
-  detailError.value = ''
-  showDetailModal.value = true
+  selectedDetailEnrollment.value = enrollment;
+  detailError.value = "";
+  showDetailModal.value = true;
 }
 
 // ==========================================
@@ -203,9 +197,9 @@ function openDetailModal(enrollment: StudentEnrollment) {
 // ==========================================
 
 function closeDetailModal() {
-  showDetailModal.value = false
-  selectedDetailEnrollment.value = null
-  detailError.value = ''
+  showDetailModal.value = false;
+  selectedDetailEnrollment.value = null;
+  detailError.value = "";
 }
 
 // ==========================================
@@ -214,84 +208,78 @@ function closeDetailModal() {
 
 const props = withDefaults(
   defineProps<{
-    student?: Pick<AdminStudent, 'id' | 'name' | 'email'> | null
+    student?: Pick<AdminStudent, "id" | "name" | "email"> | null;
   }>(),
   {
     student: null,
   },
-)
+);
 
 const emit = defineEmits<{
-  cancel: []
-  completed: []
-}>()
+  cancel: [];
+  completed: [];
+}>();
 
 // ==========================================
 // STATE
 // ==========================================
 
-const search = ref('')
-const statusFilter = ref<EnrollmentStatus | ''>('')
-const yearLevelFilter = ref<number | ''>('')
-const majorFilter = ref<number | ''>('')
-const semesterFilter = ref<number | ''>('')
+const search = ref("");
+const statusFilter = ref<EnrollmentStatus | "">("");
+const yearLevelFilter = ref<number | "">("");
+const majorFilter = ref<number | "">("");
+const semesterFilter = ref<number | "">("");
 
-const currentPage = ref(1)
+const currentPage = ref(1);
 
-const showModal = ref(false)
-const editingId = ref<number | null>(null)
+const showModal = ref(false);
+const editingId = ref<number | null>(null);
 
 const formData = ref<StudentEnrollmentFormData>(
   getEmptyStudentEnrollmentForm(),
-)
+);
 
 // ==========================================
 // DELETE CONFIRMATION STATE
 // ==========================================
 
-const selectedDeleteEnrollment = ref<StudentEnrollment | null>(null)
+const selectedDeleteEnrollment = ref<StudentEnrollment | null>(null);
 
-const showDeleteModal = ref(false)
+const showDeleteModal = ref(false);
 
 // ==========================================
 // FILTER OPTIONS
 // ==========================================
 
 const { data: yearLevelsData } = useQuery({
-  queryKey: ['year-levels', 'enrollment-filter'],
+  queryKey: ["year-levels", "enrollment-filter"],
   queryFn: async () => {
-    const { yearLevelsApi } = await import('../api/yearLevels.api')
-    return yearLevelsApi.getAll({ per_page: 100 })
+    const { yearLevelsApi } = await import("../api/yearLevels.api");
+    return yearLevelsApi.getAll({ per_page: 100 });
   },
-})
+});
 
 const { data: majorsData } = useQuery({
-  queryKey: ['majors', 'enrollment-filter'],
+  queryKey: ["majors", "enrollment-filter"],
   queryFn: async () => {
-    const { majorsApi } = await import('../api/majors.api')
-    return majorsApi.getAll({ per_page: 100 })
+    const { majorsApi } = await import("../api/majors.api");
+    return majorsApi.getAll({ per_page: 100 });
   },
-})
+});
 
 const { data: semestersData } = useQuery({
-  queryKey: ['semesters', 'enrollment-filter'],
+  queryKey: ["semesters", "enrollment-filter"],
   queryFn: async () => {
-    const { semestersApi } = await import('../api/semesters.api')
-    return semestersApi.getAll({ per_page: 100 })
+    const { semestersApi } = await import("../api/semesters.api");
+    return semestersApi.getAll({ per_page: 100 });
   },
-})
+});
 
-const yearLevels = computed(
-  () => yearLevelsData.value?.data ?? [],
-)
+const yearLevels = computed(() => yearLevelsData.value?.data ?? []);
 
-const majors = computed(
-  () => majorsData.value?.data ?? [],
-)
+const majors = computed(() => majorsData.value?.data ?? []);
 
-const semesters = computed(
-  () => semestersData.value?.data ?? [],
-)
+const semesters = computed(() => semestersData.value?.data ?? []);
 
 // ==========================================
 // FILTER ACTIVE STATE
@@ -299,13 +287,13 @@ const semesters = computed(
 
 const isFilterActive = computed(() => {
   return (
-    search.value.trim() !== '' ||
-    statusFilter.value !== '' ||
-    yearLevelFilter.value !== '' ||
-    majorFilter.value !== '' ||
-    semesterFilter.value !== ''
-  )
-})
+    search.value.trim() !== "" ||
+    statusFilter.value !== "" ||
+    yearLevelFilter.value !== "" ||
+    majorFilter.value !== "" ||
+    semesterFilter.value !== ""
+  );
+});
 
 // ==========================================
 // QUERY
@@ -316,55 +304,38 @@ const filters = computed<StudentEnrollmentFilters>(() => ({
   status: statusFilter.value || undefined,
 
   year_level_id:
-    yearLevelFilter.value !== ''
-      ? Number(yearLevelFilter.value)
-      : undefined,
+    yearLevelFilter.value !== "" ? Number(yearLevelFilter.value) : undefined,
 
-  major_id:
-    majorFilter.value !== ''
-      ? Number(majorFilter.value)
-      : undefined,
+  major_id: majorFilter.value !== "" ? Number(majorFilter.value) : undefined,
 
   semester_id:
-    semesterFilter.value !== ''
-      ? Number(semesterFilter.value)
-      : undefined,
+    semesterFilter.value !== "" ? Number(semesterFilter.value) : undefined,
 
   page: currentPage.value,
   per_page: 10,
-}))
+}));
 
-const {
-  data,
-  isPending,
-  isFetching,
-  error,
-} = useStudentEnrollments(filters)
+const { data, isPending, isFetching, error } = useStudentEnrollments(filters);
 
-const enrollments = computed<StudentEnrollment[]>(
-  () => data.value?.data ?? [],
-)
+const enrollments = computed<StudentEnrollment[]>(() => data.value?.data ?? []);
 
 const pagination = computed<PaginationMeta>(
-  () => data.value?.meta ?? {
-    current_page: 1,
-    last_page: 1,
-    per_page: 10,
-    total: 0,
-  },
-)
+  () =>
+    data.value?.meta ?? {
+      current_page: 1,
+      last_page: 1,
+      per_page: 10,
+      total: 0,
+    },
+);
 
-const loading = computed(
-  () => isPending.value || isFetching.value,
-)
+const loading = computed(() => isPending.value || isFetching.value);
 
 // ==========================================
 // TOTAL ENROLLMENTS
 // ==========================================
 
-const totalEnrollments = computed(
-  () => pagination.value.total,
-)
+const totalEnrollments = computed(() => pagination.value.total);
 
 // ==========================================
 // QUERY ERROR
@@ -375,29 +346,25 @@ watch(error, (queryError) => {
     toast.error(
       getApiErrorMessage(
         queryError,
-        'Unable to load student enrollments. Please try again.',
+        "Unable to load student enrollments. Please try again.",
       ),
-    )
+    );
   }
-})
+});
 
 // ==========================================
 // MUTATIONS
 // ==========================================
 
-const createEnrollment = useCreateStudentEnrollment()
-const updateEnrollment = useUpdateStudentEnrollment()
-const deleteEnrollmentMutation = useDeleteStudentEnrollment()
+const createEnrollment = useCreateStudentEnrollment();
+const updateEnrollment = useUpdateStudentEnrollment();
+const deleteEnrollmentMutation = useDeleteStudentEnrollment();
 
 const saving = computed(
-  () =>
-    createEnrollment.isPending.value ||
-    updateEnrollment.isPending.value,
-)
+  () => createEnrollment.isPending.value || updateEnrollment.isPending.value,
+);
 
-const deleting = computed(
-  () => deleteEnrollmentMutation.isPending.value,
-)
+const deleting = computed(() => deleteEnrollmentMutation.isPending.value);
 
 // ==========================================
 // EDIT MODAL
@@ -405,31 +372,29 @@ const deleting = computed(
 
 const modalTitle = computed(() =>
   editingId.value !== null
-    ? 'Edit Student Enrollment'
-    : 'Add Student Enrollment',
-)
+    ? "Edit Student Enrollment"
+    : "Add Student Enrollment",
+);
 
 const submitLabel = computed(() =>
-  editingId.value !== null
-    ? 'Update Enrollment'
-    : 'Add Enroll',
-)
+  editingId.value !== null ? "Update Enrollment" : "Add Enroll",
+);
 
 const modalStudent = computed(() => {
   if (editingId.value !== null) {
     const enrollment = enrollments.value.find(
-      item => item.id === editingId.value,
-    )
+      (item) => item.id === editingId.value,
+    );
 
     return {
       id: enrollment?.user?.id ?? 0,
-      name: enrollment?.user?.name ?? '',
-      email: enrollment?.user?.email ?? '',
-    }
+      name: enrollment?.user?.name ?? "",
+      email: enrollment?.user?.email ?? "",
+    };
   }
 
-  return props.student
-})
+  return props.student;
+});
 
 // ==========================================
 // CREATE MODAL
@@ -437,21 +402,19 @@ const modalStudent = computed(() => {
 
 function openCreateModal() {
   if (!props.student?.id) {
-    toast.warning(
-      'Please create a student before creating an enrollment.',
-    )
-    return
+    toast.warning("Please create a student before creating an enrollment.");
+    return;
   }
 
-  editingId.value = null
+  editingId.value = null;
 
   formData.value = {
     ...getEmptyStudentEnrollmentForm(),
     user_id: Number(props.student.id),
-    status: 'active',
-  }
+    status: "active",
+  };
 
-  showModal.value = true
+  showModal.value = true;
 }
 
 // ==========================================
@@ -459,7 +422,7 @@ function openCreateModal() {
 // ==========================================
 
 function openEditModal(enrollment: StudentEnrollment) {
-  editingId.value = enrollment.id
+  editingId.value = enrollment.id;
 
   formData.value = {
     user_id: Number(enrollment.user?.id ?? 0),
@@ -468,9 +431,9 @@ function openEditModal(enrollment: StudentEnrollment) {
     major_id: Number(enrollment.major?.id ?? 0),
     semester_id: Number(enrollment.semester?.id ?? 0),
     status: enrollment.status,
-  }
+  };
 
-  showModal.value = true
+  showModal.value = true;
 }
 
 // ==========================================
@@ -478,11 +441,11 @@ function openEditModal(enrollment: StudentEnrollment) {
 // ==========================================
 
 function closeModal() {
-  if (saving.value) return
+  if (saving.value) return;
 
-  showModal.value = false
-  editingId.value = null
-  formData.value = getEmptyStudentEnrollmentForm()
+  showModal.value = false;
+  editingId.value = null;
+  formData.value = getEmptyStudentEnrollmentForm();
 }
 
 // ==========================================
@@ -491,10 +454,8 @@ function closeModal() {
 
 async function submitForm() {
   if (editingId.value === null && !props.student?.id) {
-    toast.warning(
-      'Please create a student before creating an enrollment.',
-    )
-    return
+    toast.warning("Please create a student before creating an enrollment.");
+    return;
   }
 
   const payload: StudentEnrollmentFormData = {
@@ -508,19 +469,15 @@ async function submitForm() {
     major_id: Number(formData.value.major_id),
     semester_id: Number(formData.value.semester_id),
 
-    status:
-      editingId.value !== null
-        ? formData.value.status
-        : 'active',
-  }
+    status: editingId.value !== null ? formData.value.status : "active",
+  };
 
-  const validationError =
-    validateStudentEnrollmentForm(payload)
+  const validationError = validateStudentEnrollmentForm(payload);
 
   if (validationError) {
-    console.error('Enrollment validation failed:', payload)
-    toast.warning(validationError)
-    return
+    console.error("Enrollment validation failed:", payload);
+    toast.warning(validationError);
+    return;
   }
 
   try {
@@ -528,37 +485,33 @@ async function submitForm() {
       await updateEnrollment.mutateAsync({
         id: editingId.value,
         data: payload,
-      })
+      });
 
-      toast.success(
-        'Student enrollment updated successfully.',
-      )
+      toast.success("Student enrollment updated successfully.");
     } else {
-      await createEnrollment.mutateAsync(payload)
+      await createEnrollment.mutateAsync(payload);
 
-      toast.success(
-        'Student enrollment created successfully.',
-      )
+      toast.success("Student enrollment created successfully.");
     }
 
-    showModal.value = false
-    editingId.value = null
-    formData.value = getEmptyStudentEnrollmentForm()
+    showModal.value = false;
+    editingId.value = null;
+    formData.value = getEmptyStudentEnrollmentForm();
 
-    currentPage.value = 1
+    currentPage.value = 1;
 
     if (props.student) {
-      emit('completed')
+      emit("completed");
     }
   } catch (error: unknown) {
-    console.error('Failed to save enrollment:', error)
+    console.error("Failed to save enrollment:", error);
 
     toast.error(
       getApiErrorMessage(
         error,
-        'Unable to save student enrollment. Please try again.',
+        "Unable to save student enrollment. Please try again.",
       ),
-    )
+    );
   }
 }
 
@@ -567,15 +520,15 @@ async function submitForm() {
 // ==========================================
 
 function openDeleteModal(enrollment: StudentEnrollment) {
-  selectedDeleteEnrollment.value = enrollment
-  showDeleteModal.value = true
+  selectedDeleteEnrollment.value = enrollment;
+  showDeleteModal.value = true;
 }
 
 function closeDeleteModal() {
-  if (deleting.value) return
+  if (deleting.value) return;
 
-  showDeleteModal.value = false
-  selectedDeleteEnrollment.value = null
+  showDeleteModal.value = false;
+  selectedDeleteEnrollment.value = null;
 }
 
 // ==========================================
@@ -583,38 +536,32 @@ function closeDeleteModal() {
 // ==========================================
 
 async function handleDelete() {
-  const enrollment = selectedDeleteEnrollment.value
+  const enrollment = selectedDeleteEnrollment.value;
 
-  if (!enrollment || deleting.value) return
+  if (!enrollment || deleting.value) return;
 
-  const wasLastItem =
-    enrollments.value.length === 1 &&
-    currentPage.value > 1
+  const wasLastItem = enrollments.value.length === 1 && currentPage.value > 1;
 
   try {
-    await deleteEnrollmentMutation.mutateAsync(
-      enrollment.id,
-    )
+    await deleteEnrollmentMutation.mutateAsync(enrollment.id);
 
-    toast.success(
-      'Student enrollment deleted successfully.',
-    )
+    toast.success("Student enrollment deleted successfully.");
 
-    showDeleteModal.value = false
-    selectedDeleteEnrollment.value = null
+    showDeleteModal.value = false;
+    selectedDeleteEnrollment.value = null;
 
     if (wasLastItem) {
-      currentPage.value -= 1
+      currentPage.value -= 1;
     }
   } catch (error: unknown) {
-    console.error('Failed to delete enrollment:', error)
+    console.error("Failed to delete enrollment:", error);
 
     toast.error(
       getApiErrorMessage(
         error,
-        'Unable to delete student enrollment. Please try again.',
+        "Unable to delete student enrollment. Please try again.",
       ),
-    )
+    );
   }
 }
 
@@ -624,22 +571,22 @@ async function handleDelete() {
 
 // Search typing automatically resets the page
 watch(search, () => {
-  currentPage.value = 1
-})
+  currentPage.value = 1;
+});
 
 function handleFilterChange() {
-  currentPage.value = 1
+  currentPage.value = 1;
 }
 
 // Clear all filters
 function clearFilters() {
-  search.value = ''
-  statusFilter.value = ''
-  yearLevelFilter.value = ''
-  majorFilter.value = ''
-  semesterFilter.value = ''
+  search.value = "";
+  statusFilter.value = "";
+  yearLevelFilter.value = "";
+  majorFilter.value = "";
+  semesterFilter.value = "";
 
-  currentPage.value = 1
+  currentPage.value = 1;
 }
 
 // ==========================================
@@ -647,33 +594,27 @@ function clearFilters() {
 // ==========================================
 
 function handlePageChange(page: number) {
-  currentPage.value = page
+  currentPage.value = page;
 }
 </script>
 
 <template>
   <section class="student-enrollments-page space-y-6">
-
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="campus-locations-title">
-          Student Enrollments
-        </h1>
+        <h1 id="campus-locations-title">Student Enrollments</h1>
       </div>
     </header>
 
     <!-- STUDENT ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
-
       <!-- LIST HEADER -->
       <div class="list-header">
         <div class="list-heading">
           <h2>Student Enrollment List</h2>
-          <p>
-            View and manage all student academic enrollments.
-          </p>
+          <p>View and manage all student academic enrollments.</p>
         </div>
 
         <div class="list-header-actions">
@@ -695,7 +636,6 @@ function handlePageChange(page: number) {
 
       <!-- FILTERS -->
       <div class="filters-toolbar">
-
         <!-- SEARCH -->
         <div class="search-input-wrapper">
           <Search :size="17" />
@@ -753,11 +693,7 @@ function handlePageChange(page: number) {
           >
             <option value="">All Majors</option>
 
-            <option
-              v-for="major in majors"
-              :key="major.id"
-              :value="major.id"
-            >
+            <option v-for="major in majors" :key="major.id" :value="major.id">
               {{ major.code }} - {{ major.name }}
             </option>
           </select>
@@ -793,7 +729,6 @@ function handlePageChange(page: number) {
           <RotateCcw :size="15" />
           Clear
         </button>
-
       </div>
 
       <!-- TABLE -->
@@ -806,15 +741,10 @@ function handlePageChange(page: number) {
         @delete="openDeleteModal"
         @page="handlePageChange"
       />
-
     </BaseCard>
 
     <!-- CREATE / EDIT ENROLLMENT MODAL -->
-    <BaseModal
-      v-model="showModal"
-      :title="modalTitle"
-      @close="closeModal"
-    >
+    <BaseModal v-model="showModal" :title="modalTitle" @close="closeModal">
       <StudentEnrollmentForm
         v-model="formData"
         :student="modalStudent"
@@ -844,9 +774,7 @@ function handlePageChange(page: number) {
     <BaseConfirmDialog
       :open="showDeleteModal"
       title="Delete Student Enrollment"
-      :message="
-        `Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`
-      "
+      :message="`Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`"
       confirm-label="Delete Enrollment"
       cancel-label="Cancel"
       confirm-variant="primary"
@@ -854,7 +782,6 @@ function handlePageChange(page: number) {
       @confirm="handleDelete"
       @cancel="closeDeleteModal"
     />
-
   </section>
 </template>
 
@@ -1009,7 +936,9 @@ function handlePageChange(page: number) {
   border-radius: 9px;
   background: #fff;
   color: #9b93ac;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .search-input-wrapper:focus-within {
@@ -1048,7 +977,9 @@ function handlePageChange(page: number) {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .filter-input:hover {

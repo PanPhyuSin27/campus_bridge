@@ -8,11 +8,14 @@ use App\Services\AI\GeminiService;
 use App\Services\AI\Tools\MentorSearchTool;
 use App\Services\AI\Tools\MarketplaceAssistantTool;
 use App\Services\AI\Tools\PublicMarketplaceSearchTool;
+use App\Models\User;
+use App\Services\AI\Tools\StudyMaterialSearchTool;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use App\Services\AI\Tools\MarketplacePurchaseRequestTool;
 use RuntimeException;
 
 class AIChatController extends Controller
@@ -23,8 +26,9 @@ class AIChatController extends Controller
         private readonly MentorSearchTool $mentorSearchTool,
         private readonly MarketplaceAssistantTool $marketplaceAssistantTool,
         private readonly PublicMarketplaceSearchTool $publicMarketplaceSearchTool,
+        private readonly StudyMaterialSearchTool $studyMaterialSearchTool,
+        private readonly MarketplacePurchaseRequestTool $marketplacePurchaseRequestTool,
     ) {}
-
     public function chat(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -178,6 +182,43 @@ class AIChatController extends Controller
     private function getFunctionDeclarations(): array
     {
         return [
+
+            [
+                'name' => 'browse_marketplace',
+                'description' => 'Browse publicly visible Campus_Bridge Marketplace listings. Use this for general Marketplace browsing and public listing counts. Use listing_type to filter by sale, donation, or wanted when the user asks about a specific listing type. Do NOT use get_seller_overview for general public Marketplace questions.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'listing_type' => [
+                            'type' => 'STRING',
+                            'enum' => ['sale', 'donation', 'wanted'],
+                            'description' => 'Optional listing type filter. Omit this to browse all public listing types.',
+                        ],
+                    ],
+                ],
+            ],
+
+            [
+                'name' => 'browse_study_materials',
+                'description' => 'Browse available active Study Materials in Campus_Bridge. Use this when the user asks to browse, view, or list available Study Materials.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                ],
+            ],
+            [
+                'name' => 'search_study_materials',
+                'description' => 'Search available active Campus_Bridge Study Materials by title, filename, or subject name.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                    'properties' => [
+                        'keyword' => [
+                            'type' => 'STRING',
+                            'description' => 'Study Material title, filename, or subject keyword.',
+                        ],
+                    ],
+                    'required' => ['keyword'],
+                ],
+            ],
             [
                 'name' => 'search_public_listings',
                 'description' => 'Search publicly visible Campus_Bridge Marketplace listings by keyword and optional listing type.',
@@ -236,6 +277,14 @@ class AIChatController extends Controller
                     ],
                 ],
             ],
+            [
+                'name' => 'get_my_purchase_requests',
+                'description' => 'Get purchase requests submitted BY the currently authenticated user to other sellers. Use this when the user asks how many Marketplace requests they have sent, their own purchase request history, or details of items they requested from sellers. This is BUYER-SIDE data only. Do NOT use get_seller_overview for this purpose. get_seller_overview is only for requests received on the user own listings.',
+                'parameters' => [
+                    'type' => 'OBJECT',
+                ],
+            ],
+
         ];
     }
 
@@ -245,9 +294,34 @@ class AIChatController extends Controller
     private function executeTool(
         string $name,
         array $arguments,
-        $user
+        User $user
     ): array {
         switch ($name) {
+
+            case 'browse_marketplace':
+                $validated = Validator::make($arguments, [
+                    'listing_type' => [
+                        'nullable',
+                        'in:sale,donation,wanted',
+                    ],
+                ])->validate();
+
+                return $this->publicMarketplaceSearchTool->browse(
+                    $validated['listing_type'] ?? null
+                );
+
+            case 'browse_study_materials':
+                return $this->studyMaterialSearchTool->browse();
+
+            case 'search_study_materials':
+                $validated = Validator::make($arguments, [
+                    'keyword' => ['required', 'string', 'max:100'],
+                ])->validate();
+
+                return $this->studyMaterialSearchTool->search(
+                    trim($validated['keyword'])
+                );
+
             case 'search_public_listings':
                 $validated = Validator::make($arguments, [
                     'keyword' => ['required', 'string', 'max:100'],
@@ -271,6 +345,12 @@ class AIChatController extends Controller
                 return $this->mentorSearchTool->searchByKeyword(
                     trim($validated['keyword'])
                 );
+            case 'get_my_purchase_requests':
+
+                // Always use the authenticated user.
+                // Never accept a buyer_id from Gemini.
+                return $this->marketplacePurchaseRequestTool
+                    ->getMyPurchaseRequests($user);
 
             case 'get_seller_overview':
                 $validated = Validator::make($arguments, [
@@ -306,5 +386,24 @@ class AIChatController extends Controller
                     'The requested AI function is not allowed.'
                 );
         }
+    }
+
+    /**
+     * Delete a conversation belonging to the authenticated user.
+     */
+    public function destroyConversation(
+        Request $request,
+        int $conversation
+    ): JsonResponse {
+        $conversationData = $request->user()
+            ->aiConversations()
+            ->findOrFail($conversation);
+
+        $conversationData->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Conversation deleted successfully.',
+        ]);
     }
 }

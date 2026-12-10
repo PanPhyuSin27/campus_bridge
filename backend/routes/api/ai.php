@@ -25,4 +25,9 @@ Route::prefix('v1/ai')
             AIChatController::class,
             'showConversation',
         ])->name('api.v1.ai.conversations.show');
+        // Delete one conversation
+        Route::delete('/conversations/{conversation}', [
+            AIChatController::class,
+            'destroyConversation',
+        ])->name('api.v1.ai.conversations.destroy');
     });

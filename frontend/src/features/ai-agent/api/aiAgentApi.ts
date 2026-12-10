@@ -37,4 +37,8 @@ export const aiAgentApi = {
 
     return response.data;
   },
+  // Delete one conversation
+  async deleteConversation(conversationId: number): Promise<void> {
+    await http.delete(`/ai/conversations/${conversationId}`);
+  },
 };

@@ -1,37 +1,56 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { Bell, GraduationCap, Menu } from '@lucide/vue'
-import BaseButton from '../ui/BaseButton.vue'
-import ProfileDropdown from './ProfileDropdown.vue'
-import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import { computed, onMounted, ref } from "vue";
+import { Menu, Bot } from "@lucide/vue";
+import { useRoute, useRouter } from "vue-router";
+import BaseButton from "../ui/BaseButton.vue";
+import ProfileDropdown from "./ProfileDropdown.vue";
+import { authApi, type AuthUser } from "@/modules/auth/api/authApi";
 
 withDefaults(
   defineProps<{
-    sidebarOpen?: boolean
-    pageTitle: string
+    sidebarOpen?: boolean;
+    pageTitle: string;
   }>(),
   {
     sidebarOpen: false,
   },
-)
+);
 
 defineEmits<{
-  'toggle-sidebar': []
-}>()
+  "toggle-sidebar": [];
+}>();
 
-const currentUser = ref<AuthUser | null>(null)
+const navbarElement = ref<HTMLElement | null>(null);
+
+function focusMenuButton() {
+  navbarElement.value
+    ?.querySelector<HTMLButtonElement>(".menu-button")
+    ?.focus();
+}
+
+defineExpose({
+  focusMenuButton,
+});
+
+const currentUser = ref<AuthUser | null>(null);
+const route = useRoute();
+const router = useRouter();
+
+function goToAIAssistant() {
+  router.push({ name: "ai-assistant" });
+}
 
 onMounted(async () => {
   try {
-    currentUser.value = await authApi.me()
+    currentUser.value = await authApi.me();
   } catch {
-    currentUser.value = null
+    currentUser.value = null;
   }
-})
+});
 </script>
 
 <template>
-  <header class="topbar">
+  <header ref="navbarElement" class="topbar">
     <BaseButton
       class="menu-button"
       variant="ghost"
@@ -46,15 +65,22 @@ onMounted(async () => {
     </BaseButton>
 
     <div class="brand-lockup" aria-label="Current page">
-      <GraduationCap :size="25" aria-hidden="true" />
       <span>{{ pageTitle }}</span>
     </div>
 
+    <button
+      type="button"
+      class="ai-assistant-link"
+      :class="{ active: route.name === 'ai-assistant' }"
+      @click="goToAIAssistant"
+    >
+      <Bot :size="18" aria-hidden="true" />
+      <span>AI Learning Assistant</span>
+    </button>
+
     <div class="userbar">
-      <button class="bell" type="button" title="Open notifications" aria-label="Open notifications">
-        <Bell :size="21" aria-hidden="true" />
-        <span>3</span>
-      </button>
+      <NotificationBell :user-id="currentUser?.id" />
+
       <ProfileDropdown
         :display-name="currentUser?.name"
         :avatar-url="currentUser?.avatar_url ?? ''"
@@ -94,7 +120,7 @@ onMounted(async () => {
   color: #202344;
   font-size: 18px;
   font-weight: 850;
-  letter-spacing: -.5px;
+  letter-spacing: -0.5px;
   white-space: nowrap;
 }
 
@@ -108,37 +134,37 @@ onMounted(async () => {
   color: #914df5;
 }
 
+.ai-assistant-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #e4d8fb;
+  border-radius: 10px;
+  background: #f3edff;
+  color: #7138e5;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.ai-assistant-link:hover,
+.ai-assistant-link.active {
+  background: #7138e5;
+  color: #fff;
+}
+
 .userbar {
   display: flex;
   align-items: center;
   gap: 13px;
   margin-left: auto;
   white-space: nowrap;
-}
-
-.bell {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: var(--notification-radius);
-  background: #f3efff;
-  font-size: 21px;
-}
-
-.bell span {
-  position: absolute;
-  top: -5px;
-  right: -4px;
-  padding: 0 6px;
-  border-radius: 10px;
-  background: #ff405c;
-  color: #fff;
-  font-size: 10px;
 }
 
 @media (max-width: 760px) {
@@ -156,6 +182,16 @@ onMounted(async () => {
     flex: 1;
     margin-right: 0;
     font-size: 16px;
+  }
+
+  .ai-assistant-link {
+    gap: 5px;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .ai-assistant-link span {
+    display: none;
   }
 
   .userbar {

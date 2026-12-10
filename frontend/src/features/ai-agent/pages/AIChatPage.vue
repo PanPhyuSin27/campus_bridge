@@ -3,7 +3,6 @@ import { nextTick, onMounted, ref } from "vue";
 import { AxiosError } from "axios";
 
 import { aiAgentApi } from "../api/aiAgentApi";
-
 import type { AIMessage, AIConversation } from "../types/aiAgent.types";
 
 const messages = ref<AIMessage[]>([]);
@@ -14,11 +13,19 @@ const conversationId = ref<number | null>(null);
 
 const isLoading = ref(false);
 const isLoadingHistory = ref(false);
+const isDeleting = ref(false);
+
 const errorMessage = ref("");
 const historyError = ref("");
 
 const sidebarOpen = ref(false);
 const messagesContainer = ref<HTMLElement | null>(null);
+
+const currentPage = ref(1);
+const lastPage = ref(1);
+
+const deletingConversationId = ref<number | null>(null);
+const showDeleteConfirm = ref(false);
 
 async function scrollToBottom() {
   await nextTick();
@@ -34,15 +41,19 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return axiosError.response?.data?.message ?? fallback;
 }
 
-// Load conversation list
-async function loadConversations() {
+// Load paginated conversations
+async function loadConversations(page = currentPage.value) {
   isLoadingHistory.value = true;
   historyError.value = "";
 
   try {
-    const response = await aiAgentApi.getConversations();
+    const response = await aiAgentApi.getConversations(page);
 
-    conversations.value = response.data.data;
+    const pagination = response.data;
+
+    conversations.value = pagination.data;
+    currentPage.value = pagination.current_page;
+    lastPage.value = pagination.last_page;
   } catch (error) {
     historyError.value = getErrorMessage(
       error,
@@ -53,10 +64,23 @@ async function loadConversations() {
   }
 }
 
-// Open an existing conversation
+// Change pagination page
+async function changePage(page: number) {
+  if (
+    page < 1 ||
+    page > lastPage.value ||
+    isLoadingHistory.value ||
+    isLoading.value
+  ) {
+    return;
+  }
 
+  await loadConversations(page);
+}
+
+// Open an existing conversation
 async function openConversation(id: number) {
-  if (isLoading.value || isLoadingHistory.value) {
+  if (isLoading.value || isLoadingHistory.value || isDeleting.value) {
     return;
   }
 
@@ -82,7 +106,7 @@ async function openConversation(id: number) {
 
 // Start a new conversation
 function startNewChat() {
-  if (isLoading.value || isLoadingHistory.value) {
+  if (isLoading.value || isLoadingHistory.value || isDeleting.value) {
     return;
   }
 
@@ -92,6 +116,71 @@ function startNewChat() {
   errorMessage.value = "";
 
   sidebarOpen.value = false;
+}
+
+// Request conversation deletion
+function requestDeleteConversation(id: number) {
+  if (isLoading.value || isLoadingHistory.value || isDeleting.value) {
+    return;
+  }
+
+  deletingConversationId.value = id;
+  showDeleteConfirm.value = true;
+}
+
+// Cancel conversation deletion
+function cancelDeleteConversation() {
+  if (isDeleting.value) {
+    return;
+  }
+
+  showDeleteConfirm.value = false;
+  deletingConversationId.value = null;
+}
+
+// Confirm and delete conversation
+async function confirmDeleteConversation() {
+  const id = deletingConversationId.value;
+
+  if (id === null || isDeleting.value) {
+    return;
+  }
+
+  isDeleting.value = true;
+  historyError.value = "";
+
+  try {
+    await aiAgentApi.deleteConversation(id);
+
+    // Clear current chat if the deleted conversation is open
+    if (conversationId.value === id) {
+      conversationId.value = null;
+      messages.value = [];
+      inputMessage.value = "";
+      errorMessage.value = "";
+    }
+
+    showDeleteConfirm.value = false;
+    deletingConversationId.value = null;
+
+    // Move to previous page if the current page becomes empty
+    const targetPage =
+      conversations.value.length === 1 && currentPage.value > 1
+        ? currentPage.value - 1
+        : currentPage.value;
+
+    await loadConversations(targetPage);
+  } catch (error) {
+    historyError.value = getErrorMessage(
+      error,
+      "Conversation ကို ဖျက်၍မရပါ။ ထပ်မံကြိုးစားကြည့်ပါ။",
+    );
+
+    showDeleteConfirm.value = false;
+    deletingConversationId.value = null;
+  } finally {
+    isDeleting.value = false;
+  }
 }
 
 // Send message
@@ -132,7 +221,9 @@ async function sendMessage() {
       response.data.assistant_message,
     ];
 
-    await loadConversations();
+    // Refresh page 1 because the updated conversation moves to the top
+    await loadConversations(1);
+
     await scrollToBottom();
   } catch (error) {
     errorMessage.value = getErrorMessage(
@@ -160,7 +251,7 @@ function formatDate(date: string): string {
 }
 
 onMounted(() => {
-  loadConversations();
+  loadConversations(1);
 });
 </script>
 
@@ -197,7 +288,7 @@ onMounted(() => {
         <button
           type="button"
           class="new-chat-button"
-          :disabled="isLoading || isLoadingHistory"
+          :disabled="isLoading || isLoadingHistory || isDeleting"
           @click="startNewChat"
         >
           <span>＋</span>
@@ -214,35 +305,75 @@ onMounted(() => {
           <div v-else-if="historyError" class="history-status error">
             {{ historyError }}
 
-            <button type="button" @click="loadConversations">Try again</button>
+            <button type="button" @click="loadConversations()">
+              Try again
+            </button>
           </div>
 
           <div v-else-if="conversations.length === 0" class="history-status">
             No conversations yet.
           </div>
 
-          <button
+          <div
             v-for="conversation in conversations"
             :key="conversation.id"
-            type="button"
             class="conversation-item"
             :class="{
               active: conversationId === conversation.id,
             }"
-            :disabled="isLoading || isLoadingHistory"
-            @click="openConversation(conversation.id)"
           >
-            <span class="conversation-icon">◷</span>
+            <button
+              type="button"
+              class="conversation-open-button"
+              :disabled="isLoading || isLoadingHistory || isDeleting"
+              @click="openConversation(conversation.id)"
+            >
+              <span class="conversation-icon">◷</span>
 
-            <span class="conversation-info">
-              <span class="conversation-title">
-                {{ conversation.title }}
-              </span>
+              <span class="conversation-info">
+                <span class="conversation-title">
+                  {{ conversation.title }}
+                </span>
 
-              <span class="conversation-date">
-                {{ formatDate(conversation.updated_at) }}
+                <span class="conversation-date">
+                  {{ formatDate(conversation.updated_at) }}
+                </span>
               </span>
-            </span>
+            </button>
+
+            <button
+              type="button"
+              class="delete-conversation-button"
+              title="Delete conversation"
+              aria-label="Delete conversation"
+              :disabled="isLoading || isLoadingHistory || isDeleting"
+              @click="requestDeleteConversation(conversation.id)"
+            >
+              🗑
+            </button>
+          </div>
+        </div>
+
+        <!-- Pagination -->
+        <div v-if="lastPage > 1" class="pagination-controls">
+          <button
+            type="button"
+            :disabled="currentPage <= 1 || isLoadingHistory || isDeleting"
+            @click="changePage(currentPage - 1)"
+          >
+            Previous
+          </button>
+
+          <span> {{ currentPage }} / {{ lastPage }} </span>
+
+          <button
+            type="button"
+            :disabled="
+              currentPage >= lastPage || isLoadingHistory || isDeleting
+            "
+            @click="changePage(currentPage + 1)"
+          >
+            Next
           </button>
         </div>
 
@@ -276,7 +407,7 @@ onMounted(() => {
           <button
             type="button"
             class="header-new-chat"
-            :disabled="isLoading || isLoadingHistory"
+            :disabled="isLoading || isLoadingHistory || isDeleting"
             @click="startNewChat"
           >
             + New Chat
@@ -395,6 +526,44 @@ onMounted(() => {
         </p>
       </section>
     </section>
+
+    <!-- Delete Confirmation Dialog -->
+    <div
+      v-if="showDeleteConfirm"
+      class="modal-overlay"
+      @click.self="cancelDeleteConversation"
+    >
+      <div class="delete-confirm-dialog">
+        <div class="delete-dialog-icon">🗑</div>
+
+        <h2>Delete Conversation?</h2>
+
+        <p>
+          ဒီ Conversation ကို ဖျက်မှာ သေချာပါသလား။ ဖျက်ပြီးသွားရင်
+          ပြန်လည်ရယူလို့ မရနိုင်ပါ။
+        </p>
+
+        <div class="delete-dialog-actions">
+          <button
+            type="button"
+            class="cancel-delete-button"
+            :disabled="isDeleting"
+            @click="cancelDeleteConversation"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            class="confirm-delete-button"
+            :disabled="isDeleting"
+            @click="confirmDeleteConversation"
+          >
+            {{ isDeleting ? "Deleting..." : "Delete" }}
+          </button>
+        </div>
+      </div>
+    </div>
   </main>
 </template>
 
@@ -492,6 +661,7 @@ onMounted(() => {
 
 .conversation-list {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -515,19 +685,16 @@ onMounted(() => {
   cursor: pointer;
 }
 
+/* Conversation item */
 .conversation-item {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 4px;
   width: 100%;
   margin-bottom: 5px;
-  padding: 11px 9px;
+  padding: 4px;
   color: #374151;
-  text-align: left;
-  background: transparent;
-  border: 0;
   border-radius: 9px;
-  cursor: pointer;
 }
 
 .conversation-item:hover {
@@ -539,7 +706,22 @@ onMounted(() => {
   background: #e0e7ff;
 }
 
-.conversation-item:disabled {
+.conversation-open-button {
+  display: flex;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+  padding: 7px 5px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.conversation-open-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -568,6 +750,70 @@ onMounted(() => {
 .conversation-date {
   color: #9ca3af;
   font-size: 11px;
+}
+
+.delete-conversation-button {
+  flex-shrink: 0;
+  padding: 7px;
+  color: #9ca3af;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: 0.2s ease;
+}
+
+.conversation-item:hover .delete-conversation-button,
+.delete-conversation-button:focus-visible {
+  opacity: 1;
+}
+
+.delete-conversation-button:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.delete-conversation-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* Pagination */
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 12px 2px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.pagination-controls button {
+  padding: 7px 9px;
+  color: #4f46e5;
+  background: white;
+  border: 1px solid #c7d2fe;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.pagination-controls button:hover:not(:disabled) {
+  background: #eef2ff;
+}
+
+.pagination-controls button:disabled {
+  color: #9ca3af;
+  background: #f3f4f6;
+  border-color: #e5e7eb;
+  cursor: not-allowed;
+}
+
+.pagination-controls span {
+  color: #6b7280;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .sidebar-footer {
@@ -818,6 +1064,87 @@ onMounted(() => {
   font-size: 11px;
 }
 
+/* Delete confirmation dialog */
+.modal-overlay {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.delete-confirm-dialog {
+  width: 100%;
+  max-width: 400px;
+  padding: 28px;
+  text-align: center;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 15px 40px rgb(0 0 0 / 15%);
+}
+
+.delete-dialog-icon {
+  margin-bottom: 12px;
+  font-size: 34px;
+}
+
+.delete-confirm-dialog h2 {
+  margin: 0 0 12px;
+  color: #111827;
+  font-size: 20px;
+}
+
+.delete-confirm-dialog p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.delete-dialog-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.cancel-delete-button,
+.confirm-delete-button {
+  min-width: 100px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cancel-delete-button {
+  color: #374151;
+  background: #f3f4f6;
+}
+
+.cancel-delete-button:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+
+.confirm-delete-button {
+  color: white;
+  background: #dc2626;
+}
+
+.confirm-delete-button:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.cancel-delete-button:disabled,
+.confirm-delete-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .sidebar-overlay {
   display: none;
 }
@@ -860,6 +1187,10 @@ onMounted(() => {
   .menu-button,
   .close-sidebar {
     display: block;
+  }
+
+  .delete-conversation-button {
+    opacity: 1;
   }
 
   .chat-header {
