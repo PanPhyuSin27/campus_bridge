@@ -265,6 +265,16 @@ const router = createRouter({
             requiresAuth: true,
           },
         },
+
+        // AI AGENT ROUTE
+        {
+          path: "ai-assistant",
+          name: "ai-assistant",
+          component: () => import("../features/ai-agent/pages/AIChatPage.vue"),
+          meta: {
+            title: "AI Learning Assistant",
+          },
+        },
       ],
     },
 

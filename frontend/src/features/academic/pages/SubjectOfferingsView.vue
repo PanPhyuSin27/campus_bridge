@@ -1,35 +1,36 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref, watch, nextTick } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useQueryClient } from "@tanstack/vue-query";
+
+import { Search, RotateCcw, BookOpen, Download } from "@lucide/vue";
+
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseModal from "@/components/ui/BaseModal.vue";
+import BaseConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+
+import { useToast } from "@/composables/useToast";
+
+import SubjectOfferingForm from "../components/subject-offerings/SubjectOfferingForm.vue";
+import SubjectOfferingTable from "../components/subject-offerings/SubjectOfferingTable.vue";
 
 import {
-  Search,
-  RotateCcw,
-  BookOpen,
-} from '@lucide/vue'
+  useSubjectOfferings,
+  subjectOfferingKeys,
+} from "../queries/subjectOffering.queries";
 
-import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseCard from '@/components/ui/BaseCard.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
-import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-
-import { useToast } from '@/composables/useToast'
-
-import SubjectOfferingForm from '../components/subject-offerings/SubjectOfferingForm.vue'
-import SubjectOfferingTable from '../components/subject-offerings/SubjectOfferingTable.vue'
-
-import { useSubjectOfferings } from '../queries/subjectOffering.queries'
-import { useAcademicYears } from '../queries/academicYear.queries'
-import { useYearLevels } from '../queries/yearLevel.queries'
-import { useSemesters } from '../queries/semester.queries'
-import { useMajors } from '../queries/major.queries'
+import { useAcademicYears } from "../queries/academicYear.queries";
+import { useYearLevels } from "../queries/yearLevel.queries";
+import { useSemesters } from "../queries/semester.queries";
+import { useMajors } from "../queries/major.queries";
 
 import {
   useCreateSubjectOffering,
   useCreateSubjectWithOffering,
   useUpdateSubjectOffering,
   useDeleteSubjectOffering,
-} from '../mutations/subjectOffering.mutations'
+} from "../mutations/subjectOffering.mutations";
 
 import type {
   SubjectDraft,
@@ -37,31 +38,67 @@ import type {
   SubjectOfferingFormData,
   SubjectOfferingFilters,
   PaginationMeta,
-} from '../interfaces/subjectOffering.interface'
+} from "../interfaces/subjectOffering.interface";
 
 import {
   getEmptySubjectOfferingForm,
   validateSubjectOfferingForm,
-} from '../utils/subjectOffering.utils'
+} from "../utils/subjectOffering.utils";
 
-import { subjectsApi } from '../api/subjects.api'
-import type { Subject } from '../interfaces/subject.interface'
+import { subjectsApi } from "../api/subjects.api";
+import type { Subject } from "../interfaces/subject.interface";
+
+import {
+  downloadSubjectOfferingImportTemplate,
+  previewSubjectOfferingImport,
+  confirmSubjectOfferingImport,
+} from "../api/subjectOfferings.api";
+
+import type {
+  SubjectOfferingImportPreviewResponse,
+  SubjectOfferingImportResult,
+} from "../api/subjectOfferings.api";
+
+const queryClient = useQueryClient();
+
+const isDownloadingTemplate = ref(false);
+
+// ==========================================
+// SUBJECT OFFERING BULK IMPORT STATE
+// ==========================================
+
+const subjectOfferingImportFile = ref<File | null>(null);
+
+const subjectOfferingImportPreview = ref<
+  SubjectOfferingImportPreviewResponse["data"] | null
+>(null);
+
+const isPreviewingImport = ref(false);
+const isConfirmingImport = ref(false);
+
+const canConfirmImport = computed(
+  () =>
+    !!subjectOfferingImportFile.value &&
+    !!subjectOfferingImportPreview.value &&
+    subjectOfferingImportPreview.value.total_rows > 0 &&
+    subjectOfferingImportPreview.value.invalid_rows === 0 &&
+    subjectOfferingImportPreview.value.valid_rows > 0 &&
+    !isPreviewingImport.value &&
+    !isConfirmingImport.value,
+);
 
 // ==========================================
 // TYPES
 // ==========================================
 
-type LockedSubject = Pick<
-  Subject,
-  'subject_code' | 'subject_name'
->
+type LockedSubject = Pick<Subject, "subject_code" | "subject_name">;
 
 // ==========================================
 // ROUTER
 // ==========================================
 
-const route = useRoute()
-const router = useRouter()
+const route = useRoute();
+const router = useRouter();
 
 // ==========================================
 // NAVIGATE TO SUBJECTS PAGE
@@ -69,15 +106,15 @@ const router = useRouter()
 
 function goToSubjects() {
   router.push({
-    name: 'admin-subjects',
-  })
+    name: "admin-subjects",
+  });
 }
 
 // ==========================================
 // GLOBAL TOAST
 // ==========================================
 
-const toast = useToast()
+const toast = useToast();
 
 // ==========================================
 // API ERROR MESSAGE
@@ -85,185 +122,294 @@ const toast = useToast()
 
 function getApiErrorMessage(
   error: unknown,
-  fallback = 'Something went wrong. Please try again.',
+  fallback = "Something went wrong. Please try again.",
 ): string {
-  if (typeof error !== 'object' || error === null) {
-    return fallback
+  if (typeof error !== "object" || error === null) {
+    return fallback;
   }
 
   const axiosError = error as {
     response?: {
-      status?: number
+      status?: number;
       data?: {
-        message?: string
-        errors?: Record<string, string[] | string>
-      }
-    }
-    message?: string
-  }
+        message?: string;
+        errors?: Record<string, string[] | string>;
+      };
+    };
+    message?: string;
+  };
 
-  const response = axiosError.response
-  const status = response?.status
-  const data = response?.data
+  const response = axiosError.response;
+  const status = response?.status;
+  const data = response?.data;
 
   // Laravel validation errors (422)
   if (status === 422 && data?.errors) {
-    const messages = Object.values(data.errors).flatMap(
-      (value) => Array.isArray(value) ? value : [value],
-    )
+    const messages = Object.values(data.errors).flatMap((value) =>
+      Array.isArray(value) ? value : [value],
+    );
 
     const firstError = messages.find(
-      (message) => typeof message === 'string',
-    )
+      (message) => typeof message === "string",
+    );
 
-    if (firstError) return firstError
+    if (firstError) return firstError;
   }
 
   // Common HTTP errors
   if (status === 401) {
-    return 'Your session has expired. Please log in again.'
+    return "Your session has expired. Please log in again.";
   }
 
   if (status === 403) {
-    return 'You do not have permission to perform this action.'
+    return "You do not have permission to perform this action.";
   }
 
   if (status === 404) {
-    return 'The requested subject offering could not be found.'
+    return "The requested subject offering could not be found.";
   }
 
   if (status === 409) {
-    return data?.message
-      || 'This subject offering conflicts with existing data.'
+    return (
+      data?.message || "This subject offering conflicts with existing data."
+    );
   }
 
   if (status === 422) {
-    return data?.message
-      || 'Please check your input and try again.'
+    return data?.message || "Please check your input and try again.";
   }
 
   if (status === 429) {
-    return 'Too many requests. Please wait a moment and try again.'
+    return "Too many requests. Please wait a moment and try again.";
   }
 
   if (status !== undefined && status >= 500) {
-    return 'A server error occurred. Please try again later.'
+    return "A server error occurred. Please try again later.";
   }
 
   // Network error
   if (!response) {
-    return 'Unable to connect to the server. Please check your internet connection.'
+    return "Unable to connect to the server. Please check your internet connection.";
   }
 
-  return data?.message || fallback
+  return data?.message || fallback;
+}
+
+// ==========================================
+// DOWNLOAD SUBJECT OFFERING TEMPLATE
+// ==========================================
+
+async function downloadTemplate() {
+  if (isDownloadingTemplate.value) return;
+
+  isDownloadingTemplate.value = true;
+
+  try {
+    await downloadSubjectOfferingImportTemplate();
+
+    toast.success("Subject Offering template downloaded successfully.");
+  } catch (error) {
+    toast.error(
+      getApiErrorMessage(
+        error,
+        "Unable to download Subject Offering template.",
+      ),
+    );
+  } finally {
+    isDownloadingTemplate.value = false;
+  }
+}
+
+// ==========================================
+// HANDLE IMPORT FILE CHANGE
+// ==========================================
+
+function handleSubjectOfferingImportFileChange(event: Event) {
+  const target = event.target as HTMLInputElement;
+  const file = target.files?.[0] ?? null;
+
+  subjectOfferingImportPreview.value = null;
+
+  if (!file) {
+    subjectOfferingImportFile.value = null;
+    return;
+  }
+
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    toast.error("Please select an Excel (.xlsx) file.");
+    target.value = "";
+    subjectOfferingImportFile.value = null;
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    toast.error("File size must not exceed 5 MB.");
+    target.value = "";
+    subjectOfferingImportFile.value = null;
+    return;
+  }
+
+  subjectOfferingImportFile.value = file;
+}
+
+// ==========================================
+// PREVIEW SUBJECT OFFERING IMPORT
+// ==========================================
+
+async function handlePreviewSubjectOfferingImport() {
+  if (!subjectOfferingImportFile.value || isPreviewingImport.value) return;
+
+  isPreviewingImport.value = true;
+
+  try {
+    const response = await previewSubjectOfferingImport(
+      subjectOfferingImportFile.value,
+    );
+
+    subjectOfferingImportPreview.value = response.data;
+
+    if (response.data.total_rows === 0) {
+      toast.warning("The Excel file does not contain any importable rows.");
+    } else if (response.data.invalid_rows > 0) {
+      toast.warning(
+        `Preview completed: ${response.data.invalid_rows} invalid row(s) found.`,
+      );
+    } else {
+      toast.success("Preview completed. All rows are valid.");
+    }
+  } catch (error) {
+    subjectOfferingImportPreview.value = null;
+
+    toast.error(
+      getApiErrorMessage(error, "Unable to preview Subject Offering import."),
+    );
+  } finally {
+    isPreviewingImport.value = false;
+  }
+}
+
+// ==========================================
+// CONFIRM SUBJECT OFFERING IMPORT
+// ==========================================
+
+async function handleConfirmSubjectOfferingImport() {
+  if (!canConfirmImport.value || !subjectOfferingImportFile.value) return;
+
+  isConfirmingImport.value = true;
+
+  try {
+    const response: SubjectOfferingImportResult =
+      await confirmSubjectOfferingImport(subjectOfferingImportFile.value);
+
+    if (!response.data.imported) {
+      toast.error(
+        `Import failed. ${response.data.invalid_rows} invalid row(s) found.`,
+      );
+      return;
+    }
+
+    toast.success(
+      `Import successful: ${response.data.subjects_created} subject(s) and ${response.data.offerings_created} offering(s) created.`,
+    );
+
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: subjectOfferingKeys.all,
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["subjects"],
+      }),
+    ]);
+
+    subjectOfferingImportFile.value = null;
+    subjectOfferingImportPreview.value = null;
+  } catch (error) {
+    toast.error(
+      getApiErrorMessage(error, "Unable to import Subject Offerings."),
+    );
+  } finally {
+    isConfirmingImport.value = false;
+  }
 }
 
 // ==========================================
 // STATE
 // ==========================================
 
-const SUBJECT_DRAFT_KEY = 'campus-bridge-subject-draft'
+const SUBJECT_DRAFT_KEY = "campus-bridge-subject-draft";
 
-const lockedSubject = ref<LockedSubject | null>(null)
-const subjectDraft = ref<SubjectDraft | null>(null)
+const lockedSubject = ref<LockedSubject | null>(null);
+const subjectDraft = ref<SubjectDraft | null>(null);
 
-const isSubjectDraft = ref(false)
-const loadingSubject = ref(false)
+const isSubjectDraft = ref(false);
+const loadingSubject = ref(false);
 
-const search = ref('')
-const currentPage = ref(1)
+const search = ref("");
+const currentPage = ref(1);
 
-const selectedYearLevel = ref<number | ''>('')
-const selectedSemester = ref<number | ''>('')
-const selectedMajor = ref<number | ''>('')
+const selectedYearLevel = ref<number | "">("");
+const selectedSemester = ref<number | "">("");
+const selectedMajor = ref<number | "">("");
 
-const showModal = ref(false)
-const editingId = ref<number | null>(null)
+const showModal = ref(false);
+const editingId = ref<number | null>(null);
 
-const formData = ref<SubjectOfferingFormData>(
-  getEmptySubjectOfferingForm(),
-)
+const formData = ref<SubjectOfferingFormData>(getEmptySubjectOfferingForm());
 
 // ==========================================
 // DELETE CONFIRMATION DIALOG
 // ==========================================
 
-const showDeleteDialog = ref(false)
+const showDeleteDialog = ref(false);
 
-const selectedOffering = ref<SubjectOffering | null>(null)
+const selectedOffering = ref<SubjectOffering | null>(null);
 
 // ==========================================
 // FILTER DROPDOWN QUERIES
 // ==========================================
 
-const {
-  data: yearLevelsData,
-  isPending: yearLevelsLoading,
-} = useYearLevels({
+const { data: yearLevelsData, isPending: yearLevelsLoading } = useYearLevels({
   per_page: 100,
-})
+});
 
-const {
-  data: semestersData,
-  isPending: semestersLoading,
-} = useSemesters({
+const { data: semestersData, isPending: semestersLoading } = useSemesters({
   per_page: 100,
-})
+});
 
-const {
-  data: majorsData,
-  isLoading: majorsLoading,
-} = useMajors({ per_page: 100 })
+const { data: majorsData, isLoading: majorsLoading } = useMajors({
+  per_page: 100,
+});
 
-const yearLevels = computed(
-  () => yearLevelsData.value?.data ?? [],
-)
+const yearLevels = computed(() => yearLevelsData.value?.data ?? []);
 
-const semesters = computed(
-  () => semestersData.value?.data ?? [],
-)
+const semesters = computed(() => semestersData.value?.data ?? []);
 
-const majors = computed(
-  () => majorsData.value?.data ?? [],
-)
+const majors = computed(() => majorsData.value?.data ?? []);
 
 const filterOptionsLoading = computed(
   () =>
-    yearLevelsLoading.value ||
-    semestersLoading.value ||
-    majorsLoading.value,
-)
+    yearLevelsLoading.value || semestersLoading.value || majorsLoading.value,
+);
 
 // ==========================================
 // ACADEMIC YEAR QUERY
 // ==========================================
 
-const {
-  data: academicYearsData,
-  isPending: academicYearsLoading,
-} = useAcademicYears({
-  per_page: 100,
-})
+const { data: academicYearsData, isPending: academicYearsLoading } =
+  useAcademicYears({
+    per_page: 100,
+  });
 
-const academicYears = computed(
-  () => academicYearsData.value?.data ?? [],
-)
+const academicYears = computed(() => academicYearsData.value?.data ?? []);
 
 function isActiveYear(value: unknown): boolean {
-  return (
-    value === true ||
-    value === 1 ||
-    value === '1' ||
-    value === 'true'
-  )
+  return value === true || value === 1 || value === "1" || value === "true";
 }
 
 const activeAcademicYear = computed(
   () =>
-    academicYears.value.find(
-      year => isActiveYear(year.is_active),
-    ) ?? null,
-)
+    academicYears.value.find((year) => isActiveYear(year.is_active)) ?? null,
+);
 
 // ==========================================
 // SET ACTIVE ACADEMIC YEAR
@@ -278,11 +424,11 @@ watch(
       editingId.value === null &&
       !formData.value.academic_year_id
     ) {
-      formData.value.academic_year_id = year.id
+      formData.value.academic_year_id = year.id;
     }
   },
   { immediate: true },
-)
+);
 
 // ==========================================
 // FILTER ACTIVE STATE
@@ -290,12 +436,12 @@ watch(
 
 const isFilterActive = computed(() => {
   return (
-    search.value.trim() !== '' ||
-    selectedYearLevel.value !== '' ||
-    selectedSemester.value !== '' ||
-    selectedMajor.value !== ''
-  )
-})
+    search.value.trim() !== "" ||
+    selectedYearLevel.value !== "" ||
+    selectedSemester.value !== "" ||
+    selectedMajor.value !== ""
+  );
+});
 
 // ==========================================
 // FILTERS
@@ -305,219 +451,181 @@ const filters = computed<SubjectOfferingFilters>(() => ({
   search: search.value.trim() || undefined,
 
   year_level_id:
-    selectedYearLevel.value !== ''
+    selectedYearLevel.value !== ""
       ? Number(selectedYearLevel.value)
       : undefined,
 
   semester_id:
-    selectedSemester.value !== ''
-      ? Number(selectedSemester.value)
-      : undefined,
+    selectedSemester.value !== "" ? Number(selectedSemester.value) : undefined,
 
   major_id:
-    selectedMajor.value === ''
-      ? undefined
-      : Number(selectedMajor.value),
+    selectedMajor.value === "" ? undefined : Number(selectedMajor.value),
 
   page: currentPage.value,
   per_page: 10,
-}))
+}));
 
 // Automatically reset page when search or filters change
-watch(
-  [
-    search,
-    selectedYearLevel,
-    selectedSemester,
-    selectedMajor,
-  ],
-  () => {
-    currentPage.value = 1
-  },
-)
+watch([search, selectedYearLevel, selectedSemester, selectedMajor], () => {
+  currentPage.value = 1;
+});
 
 // ==========================================
 // SUBJECT OFFERINGS QUERY
 // ==========================================
 
-const {
-  data,
-  isPending,
-  isFetching,
-  error,
-} = useSubjectOfferings(filters)
+const { data, isPending, isFetching, error } = useSubjectOfferings(filters);
 
 const subjectOfferings = computed<SubjectOffering[]>(
   () => data.value?.data ?? [],
-)
+);
 
-const pagination = computed<PaginationMeta>(() =>
-  data.value?.meta ?? {
-    current_page: 1,
-    last_page: 1,
-    per_page: 10,
-    total: 0,
-  },
-)
+const pagination = computed<PaginationMeta>(
+  () =>
+    data.value?.meta ?? {
+      current_page: 1,
+      last_page: 1,
+      per_page: 10,
+      total: 0,
+    },
+);
 
-const loading = computed(
-  () => isPending.value || isFetching.value,
-)
+const loading = computed(() => isPending.value || isFetching.value);
 
-const totalSubjectOfferings = computed(
-  () => pagination.value.total,
-)
+const totalSubjectOfferings = computed(() => pagination.value.total);
 
 // ==========================================
 // TANSTACK MUTATIONS
 // ==========================================
 
-const createSubjectOffering = useCreateSubjectOffering()
+const createSubjectOffering = useCreateSubjectOffering();
 
-const createSubjectWithOffering =
-  useCreateSubjectWithOffering()
+const createSubjectWithOffering = useCreateSubjectWithOffering();
 
-const updateSubjectOffering = useUpdateSubjectOffering()
+const updateSubjectOffering = useUpdateSubjectOffering();
 
-const deleteSubjectOfferingMutation =
-  useDeleteSubjectOffering()
+const deleteSubjectOfferingMutation = useDeleteSubjectOffering();
 
 const saving = computed(
   () =>
     createSubjectOffering.isPending.value ||
     createSubjectWithOffering.isPending.value ||
     updateSubjectOffering.isPending.value,
-)
+);
 
-const deleting = computed(
-  () => deleteSubjectOfferingMutation.isPending.value,
-)
+const deleting = computed(() => deleteSubjectOfferingMutation.isPending.value);
 
 // ==========================================
 // AUTO OPEN MODAL AFTER SUBJECT FORM
 // ==========================================
 
 watch(
-  () => [
-    route.query.open,
-    route.query.draft,
-    route.query.subject_id,
-  ],
+  () => [route.query.open, route.query.draft, route.query.subject_id],
   async ([open, draft, subjectId]) => {
-    const openValue = Array.isArray(open) ? open[0] : open
-    const draftValue = Array.isArray(draft) ? draft[0] : draft
-    const subjectIdValue = Array.isArray(subjectId)
-      ? subjectId[0]
-      : subjectId
+    const openValue = Array.isArray(open) ? open[0] : open;
+    const draftValue = Array.isArray(draft) ? draft[0] : draft;
+    const subjectIdValue = Array.isArray(subjectId) ? subjectId[0] : subjectId;
 
-    if (openValue !== 'create') return
+    if (openValue !== "create") return;
 
-    editingId.value = null
-    lockedSubject.value = null
-    subjectDraft.value = null
-    isSubjectDraft.value = false
+    editingId.value = null;
+    lockedSubject.value = null;
+    subjectDraft.value = null;
+    isSubjectDraft.value = false;
 
     formData.value = {
       ...getEmptySubjectOfferingForm(),
       academic_year_id: activeAcademicYear.value?.id ?? 0,
-    }
+    };
 
     // NEW SUBJECT DRAFT
-    if (draftValue === '1') {
-      const savedDraft = sessionStorage.getItem(
-        SUBJECT_DRAFT_KEY,
-      )
+    if (draftValue === "1") {
+      const savedDraft = sessionStorage.getItem(SUBJECT_DRAFT_KEY);
 
       if (!savedDraft) {
         toast.error(
-          'Subject draft not found. Please create the subject again.',
-        )
-        return
+          "Subject draft not found. Please create the subject again.",
+        );
+        return;
       }
 
       try {
-        const parsedDraft = JSON.parse(
-          savedDraft,
-        ) as SubjectDraft
+        const parsedDraft = JSON.parse(savedDraft) as SubjectDraft;
 
-        subjectDraft.value = parsedDraft
+        subjectDraft.value = parsedDraft;
 
         lockedSubject.value = {
           subject_code: parsedDraft.subject_code,
           subject_name: parsedDraft.subject_name,
-        }
+        };
 
-        isSubjectDraft.value = true
+        isSubjectDraft.value = true;
 
-        showModal.value = true
-        await nextTick()
-
+        showModal.value = true;
+        await nextTick();
       } catch (error) {
-        console.error('Invalid subject draft:', error)
+        console.error("Invalid subject draft:", error);
 
         toast.error(
-          'Unable to read subject draft. Please try creating the subject again.',
-        )
+          "Unable to read subject draft. Please try creating the subject again.",
+        );
       }
 
-      return
+      return;
     }
 
     // EXISTING SUBJECT ID FLOW
-    const id = Number(subjectIdValue)
+    const id = Number(subjectIdValue);
 
     if (!Number.isInteger(id) || id <= 0) {
-      toast.error(
-        'Invalid subject ID. Please select a valid subject.',
-      )
-      return
+      toast.error("Invalid subject ID. Please select a valid subject.");
+      return;
     }
 
     try {
-      loadingSubject.value = true
+      loadingSubject.value = true;
 
-      showModal.value = true
-      await nextTick()
+      showModal.value = true;
+      await nextTick();
 
-      const subject = await subjectsApi.getById(id)
+      const subject = await subjectsApi.getById(id);
 
-      if (Number(route.query.subject_id) !== id) return
+      if (Number(route.query.subject_id) !== id) return;
 
       lockedSubject.value = {
         subject_code: subject.subject_code,
         subject_name: subject.subject_name,
-      }
+      };
 
-      subjectDraft.value = null
-      isSubjectDraft.value = false
+      subjectDraft.value = null;
+      isSubjectDraft.value = false;
 
       formData.value = {
         ...getEmptySubjectOfferingForm(),
         academic_year_id: activeAcademicYear.value?.id ?? 0,
         subject_id: subject.id,
-      }
+      };
 
-      showModal.value = true
+      showModal.value = true;
 
-      await nextTick()
-
+      await nextTick();
     } catch (error: unknown) {
-      console.error('Failed to load subject:', error)
+      console.error("Failed to load subject:", error);
 
-      showModal.value = false
+      showModal.value = false;
 
       toast.error(
         getApiErrorMessage(
           error,
-          'Unable to load subject details. Please try again.',
+          "Unable to load subject details. Please try again.",
         ),
-      )
+      );
     } finally {
-      loadingSubject.value = false
+      loadingSubject.value = false;
     }
   },
   { immediate: true },
-)
+);
 
 // ==========================================
 // QUERY ERROR
@@ -528,11 +636,11 @@ watch(error, (queryError) => {
     toast.error(
       getApiErrorMessage(
         queryError,
-        'Unable to load subject offerings. Please try again.',
+        "Unable to load subject offerings. Please try again.",
       ),
-    )
+    );
   }
-})
+});
 
 // ==========================================
 // MODAL COMPUTED
@@ -540,45 +648,45 @@ watch(error, (queryError) => {
 
 const modalEyebrow = computed(() =>
   editingId.value === null
-    ? 'NEW SUBJECT OFFERING'
-    : 'SUBJECT OFFERING MANAGEMENT',
-)
+    ? "NEW SUBJECT OFFERING"
+    : "SUBJECT OFFERING MANAGEMENT",
+);
 
 const modalTitle = computed(() =>
   editingId.value === null
-    ? 'Create Subject Offering'
-    : 'Edit Subject Offering',
-)
+    ? "Create Subject Offering"
+    : "Edit Subject Offering",
+);
 
 const modalSubtitle = computed(() =>
   editingId.value === null
-    ? 'Assign a subject to an academic year, year level, major, and semester.'
-    : 'Update the subject offering information.',
-)
+    ? "Assign a subject to an academic year, year level, major, and semester."
+    : "Update the subject offering information.",
+);
 
 const submitLabel = computed(() =>
   editingId.value === null
-    ? 'Create Subject Offering'
-    : 'Update Subject Offering',
-)
+    ? "Create Subject Offering"
+    : "Update Subject Offering",
+);
 
 // ==========================================
 // CREATE MODAL
 // ==========================================
 
 function openCreateModal() {
-  editingId.value = null
+  editingId.value = null;
 
-  lockedSubject.value = null
-  subjectDraft.value = null
-  isSubjectDraft.value = false
+  lockedSubject.value = null;
+  subjectDraft.value = null;
+  isSubjectDraft.value = false;
 
   formData.value = {
     ...getEmptySubjectOfferingForm(),
     academic_year_id: activeAcademicYear.value?.id ?? 0,
-  }
+  };
 
-  showModal.value = true
+  showModal.value = true;
 }
 
 // ==========================================
@@ -586,11 +694,11 @@ function openCreateModal() {
 // ==========================================
 
 function openEditModal(offering: SubjectOffering) {
-  editingId.value = offering.id
+  editingId.value = offering.id;
 
-  lockedSubject.value = null
-  subjectDraft.value = null
-  isSubjectDraft.value = false
+  lockedSubject.value = null;
+  subjectDraft.value = null;
+  isSubjectDraft.value = false;
 
   formData.value = {
     academic_year_id: offering.academic_year?.id ?? 0,
@@ -598,9 +706,9 @@ function openEditModal(offering: SubjectOffering) {
     major_id: offering.major?.id ?? 0,
     semester_id: offering.semester?.id ?? 0,
     subject_id: offering.subject?.id ?? 0,
-  }
+  };
 
-  showModal.value = true
+  showModal.value = true;
 }
 
 // ==========================================
@@ -608,18 +716,18 @@ function openEditModal(offering: SubjectOffering) {
 // ==========================================
 
 function closeModal() {
-  if (saving.value) return
+  if (saving.value) return;
 
-  showModal.value = false
-  editingId.value = null
+  showModal.value = false;
+  editingId.value = null;
 
-  lockedSubject.value = null
-  subjectDraft.value = null
-  isSubjectDraft.value = false
+  lockedSubject.value = null;
+  subjectDraft.value = null;
+  isSubjectDraft.value = false;
 
-  formData.value = getEmptySubjectOfferingForm()
+  formData.value = getEmptySubjectOfferingForm();
 
-  sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
+  sessionStorage.removeItem(SUBJECT_DRAFT_KEY);
 }
 
 // ==========================================
@@ -627,15 +735,15 @@ function closeModal() {
 // ==========================================
 
 function cancelSubjectOffering() {
-  if (saving.value) return
+  if (saving.value) return;
 
   if (isSubjectDraft.value) {
-    showModal.value = false
-    router.back()
-    return
+    showModal.value = false;
+    router.back();
+    return;
   }
 
-  closeModal()
+  closeModal();
 }
 
 // ==========================================
@@ -643,15 +751,15 @@ function cancelSubjectOffering() {
 // ==========================================
 
 function openDeleteDialog(offering: SubjectOffering) {
-  selectedOffering.value = offering
-  showDeleteDialog.value = true
+  selectedOffering.value = offering;
+  showDeleteDialog.value = true;
 }
 
 function closeDeleteDialog() {
-  if (deleting.value) return
+  if (deleting.value) return;
 
-  showDeleteDialog.value = false
-  selectedOffering.value = null
+  showDeleteDialog.value = false;
+  selectedOffering.value = null;
 }
 
 // ==========================================
@@ -660,22 +768,22 @@ function closeDeleteDialog() {
 
 function validateDraftOffering(): string | null {
   if (!formData.value.academic_year_id) {
-    return 'Please select an Academic Year.'
+    return "Please select an Academic Year.";
   }
 
   if (!formData.value.year_level_id) {
-    return 'Please select a Year Level.'
+    return "Please select a Year Level.";
   }
 
   if (!formData.value.major_id) {
-    return 'Please select a Major.'
+    return "Please select a Major.";
   }
 
   if (!formData.value.semester_id) {
-    return 'Please select a Semester.'
+    return "Please select a Semester.";
   }
 
-  return null
+  return null;
 }
 
 // ==========================================
@@ -683,25 +791,24 @@ function validateDraftOffering(): string | null {
 // ==========================================
 
 async function submitForm() {
-  if (
-    editingId.value === null &&
-    !formData.value.academic_year_id
-  ) {
-    toast.warning('Please select an academic year.')
-    return
+  if (saving.value) return;
+
+  if (editingId.value === null && !formData.value.academic_year_id) {
+    toast.warning("Please select an academic year.");
+    return;
   }
 
-  let validationError: string | null = null
+  let validationError: string | null = null;
 
   if (isSubjectDraft.value) {
-    validationError = validateDraftOffering()
+    validationError = validateDraftOffering();
   } else {
-    validationError = validateSubjectOfferingForm(formData.value)
+    validationError = validateSubjectOfferingForm(formData.value);
   }
 
   if (validationError) {
-    toast.warning(validationError)
-    return
+    toast.warning(validationError);
+    return;
   }
 
   const offeringData = {
@@ -709,12 +816,12 @@ async function submitForm() {
     year_level_id: Number(formData.value.year_level_id),
     major_id: Number(formData.value.major_id),
     semester_id: Number(formData.value.semester_id),
-  }
+  };
 
   const payload: SubjectOfferingFormData = {
     ...offeringData,
     subject_id: Number(formData.value.subject_id),
-  }
+  };
 
   try {
     // UPDATE EXISTING OFFERING
@@ -722,19 +829,19 @@ async function submitForm() {
       await updateSubjectOffering.mutateAsync({
         id: editingId.value,
         data: payload,
-      })
+      });
 
-      toast.success('Subject offering updated successfully.')
+      toast.success("Subject offering updated successfully.");
 
-      showModal.value = false
-      editingId.value = null
-      lockedSubject.value = null
-      subjectDraft.value = null
-      isSubjectDraft.value = false
-      formData.value = getEmptySubjectOfferingForm()
-      currentPage.value = 1
+      showModal.value = false;
+      editingId.value = null;
+      lockedSubject.value = null;
+      subjectDraft.value = null;
+      isSubjectDraft.value = false;
+      formData.value = getEmptySubjectOfferingForm();
+      currentPage.value = 1;
 
-      return
+      return;
     }
 
     // CREATE NEW SUBJECT + FIRST OFFERING
@@ -746,59 +853,54 @@ async function submitForm() {
           description: subjectDraft.value.description,
         },
         offering: offeringData,
-      })
+      });
 
-      sessionStorage.removeItem(SUBJECT_DRAFT_KEY)
+      sessionStorage.removeItem(SUBJECT_DRAFT_KEY);
 
-      toast.success('Subject and offering created successfully.')
+      toast.success("Subject and offering created successfully.");
 
-      showModal.value = false
-      editingId.value = null
-      lockedSubject.value = null
-      subjectDraft.value = null
-      isSubjectDraft.value = false
-      formData.value = getEmptySubjectOfferingForm()
-      currentPage.value = 1
+      showModal.value = false;
+      editingId.value = null;
+      lockedSubject.value = null;
+      subjectDraft.value = null;
+      isSubjectDraft.value = false;
+      formData.value = getEmptySubjectOfferingForm();
+      currentPage.value = 1;
 
-      return
+      return;
     }
 
     // CREATE ANOTHER OFFERING FOR EXISTING SUBJECT
-    const currentSubjectId = Number(
-      formData.value.subject_id,
-    )
+    const currentSubjectId = Number(formData.value.subject_id);
 
-    const currentAcademicYearId = Number(
-      formData.value.academic_year_id,
-    )
+    const currentAcademicYearId = Number(formData.value.academic_year_id);
 
-    await createSubjectOffering.mutateAsync(payload)
+    await createSubjectOffering.mutateAsync(payload);
 
-    toast.success('Subject offering created successfully.')
+    toast.success("Subject offering created successfully.");
 
     // Preserve selected Subject and Academic Year.
     formData.value = {
       ...getEmptySubjectOfferingForm(),
       academic_year_id: currentAcademicYearId,
       subject_id: currentSubjectId,
-    }
+    };
 
-    currentPage.value = 1
+    currentPage.value = 1;
 
     // Keep the modal open for the next offering.
-    showModal.value = true
+    showModal.value = true;
 
-    return
-
+    return;
   } catch (error: unknown) {
-    console.error('Subject offering save error:', error)
+    console.error("Subject offering save error:", error);
 
     toast.error(
       getApiErrorMessage(
         error,
-        'Unable to save subject offering. Please try again.',
+        "Unable to save subject offering. Please try again.",
       ),
-    )
+    );
   }
 }
 
@@ -807,36 +909,33 @@ async function submitForm() {
 // ==========================================
 
 async function confirmDelete() {
-  if (!selectedOffering.value || deleting.value) return
+  if (!selectedOffering.value || deleting.value) return;
 
-  const offering = selectedOffering.value
+  const offering = selectedOffering.value;
 
   const wasLastItem =
-    subjectOfferings.value.length === 1 &&
-    currentPage.value > 1
+    subjectOfferings.value.length === 1 && currentPage.value > 1;
 
   try {
-    await deleteSubjectOfferingMutation.mutateAsync(
-      offering.id,
-    )
+    await deleteSubjectOfferingMutation.mutateAsync(offering.id);
 
-    toast.success('Subject offering deleted successfully.')
+    toast.success("Subject offering deleted successfully.");
 
-    showDeleteDialog.value = false
-    selectedOffering.value = null
+    showDeleteDialog.value = false;
+    selectedOffering.value = null;
 
     if (wasLastItem) {
-      currentPage.value -= 1
+      currentPage.value -= 1;
     }
   } catch (error: unknown) {
-    console.error('Failed to delete subject offering:', error)
+    console.error("Failed to delete subject offering:", error);
 
     toast.error(
       getApiErrorMessage(
         error,
-        'Unable to delete subject offering. Please try again.',
+        "Unable to delete subject offering. Please try again.",
       ),
-    )
+    );
   }
 }
 
@@ -845,12 +944,12 @@ async function confirmDelete() {
 // ==========================================
 
 function clearFilters() {
-  search.value = ''
-  selectedYearLevel.value = ''
-  selectedSemester.value = ''
-  selectedMajor.value = ''
+  search.value = "";
+  selectedYearLevel.value = "";
+  selectedSemester.value = "";
+  selectedMajor.value = "";
 
-  currentPage.value = 1
+  currentPage.value = 1;
 }
 
 // ==========================================
@@ -858,13 +957,12 @@ function clearFilters() {
 // ==========================================
 
 function handlePageChange(page: number) {
-  currentPage.value = page
+  currentPage.value = page;
 }
 </script>
 
 <template>
   <section class="subject-offerings-page space-y-6">
-
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
@@ -878,9 +976,150 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
+    <!-- SUBJECT OFFERING BULK IMPORT -->
+    <section class="subject-import-card">
+      <div class="subject-import-header">
+        <div>
+          <p class="subject-import-eyebrow">BULK IMPORT</p>
+          <h2>Import Subject Offerings</h2>
+          <p>
+            Upload an Excel template to create multiple subjects and offerings
+            at once.
+          </p>
+        </div>
+      </div>
+
+      <div class="subject-import-controls">
+        <div class="subject-import-file">
+          <label for="subject-offering-import-file">
+            Select Excel File (.xlsx)
+          </label>
+
+          <input
+            id="subject-offering-import-file"
+            type="file"
+            accept=".xlsx"
+            @change="handleSubjectOfferingImportFileChange"
+          />
+
+          <span v-if="subjectOfferingImportFile">
+            {{ subjectOfferingImportFile.name }}
+          </span>
+        </div>
+
+        <div class="subject-import-actions">
+          <BaseButton
+            type="button"
+            :disabled="
+              !subjectOfferingImportFile ||
+              isPreviewingImport ||
+              isConfirmingImport
+            "
+            @click="handlePreviewSubjectOfferingImport"
+          >
+            {{ isPreviewingImport ? "Previewing..." : "Preview Import" }}
+          </BaseButton>
+
+          <BaseButton
+            type="button"
+            :disabled="!canConfirmImport"
+            @click="handleConfirmSubjectOfferingImport"
+          >
+            {{ isConfirmingImport ? "Importing..." : "Confirm Import" }}
+          </BaseButton>
+        </div>
+      </div>
+
+      <div v-if="subjectOfferingImportPreview" class="subject-import-preview">
+        <div class="subject-import-summary">
+          <div>
+            <span>Total Rows</span>
+            <strong>{{ subjectOfferingImportPreview.total_rows }}</strong>
+          </div>
+
+          <div>
+            <span>Valid Rows</span>
+            <strong class="subject-import-valid">
+              {{ subjectOfferingImportPreview.valid_rows }}
+            </strong>
+          </div>
+
+          <div>
+            <span>Invalid Rows</span>
+            <strong class="subject-import-invalid">
+              {{ subjectOfferingImportPreview.invalid_rows }}
+            </strong>
+          </div>
+        </div>
+
+        <p
+          v-if="subjectOfferingImportPreview.invalid_rows > 0"
+          class="subject-import-warning"
+        >
+          Please fix all invalid rows in your Excel file and preview again.
+          Import is disabled while errors exist.
+        </p>
+
+        <p
+          v-else-if="subjectOfferingImportPreview.total_rows > 0"
+          class="subject-import-success"
+        >
+          All rows are valid. You can confirm the import.
+        </p>
+
+        <div
+          v-if="subjectOfferingImportPreview.rows.length > 0"
+          class="subject-import-table-wrapper"
+        >
+          <table class="subject-import-table">
+            <thead>
+              <tr>
+                <th>Excel Row</th>
+                <th>Subject Code</th>
+                <th>Subject Name</th>
+                <th>Academic Year</th>
+                <th>Year Level</th>
+                <th>Major Code</th>
+                <th>Semester</th>
+                <th>Validation</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="row in subjectOfferingImportPreview.rows"
+                :key="row.row_number"
+              >
+                <td>{{ row.row_number }}</td>
+                <td>{{ row.data.subject_code || "—" }}</td>
+                <td>{{ row.data.subject_name || "—" }}</td>
+                <td>{{ row.data.academic_year || "—" }}</td>
+                <td>{{ row.data.year_level || "—" }}</td>
+                <td>{{ row.data.major_code || "—" }}</td>
+                <td>{{ row.data.semester || "—" }}</td>
+                <td>
+                  <span
+                    v-if="row.errors.length === 0"
+                    class="subject-import-row-valid"
+                  >
+                    Valid
+                  </span>
+
+                  <ul v-else class="subject-import-errors">
+                    <li v-for="(error, index) in row.errors" :key="index">
+                      {{ error }}
+                    </li>
+                  </ul>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <!-- SUBJECT OFFERING LIST -->
     <BaseCard padded class="academic-list-card">
-
       <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
@@ -888,6 +1127,16 @@ function handlePageChange(page: number) {
         </div>
 
         <div class="list-header-actions">
+          <!-- DOWNLOAD SUBJECT OFFERING TEMPLATE -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            :disabled="isDownloadingTemplate"
+            @click="downloadTemplate"
+          >
+            <Download :size="18" />
+            {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
+          </BaseButton>
 
           <!-- NAVIGATE TO SUBJECTS PAGE -->
           <BaseButton
@@ -900,12 +1149,16 @@ function handlePageChange(page: number) {
             Subjects
           </BaseButton>
 
+          <!-- TOTAL OFFERINGS -->
+          <div class="total-count">
+            <span>Total Offerings</span>
+            <strong>{{ totalSubjectOfferings }}</strong>
+          </div>
         </div>
       </div>
 
       <!-- SEARCH + FILTERS -->
       <div class="filters-toolbar">
-
         <!-- SEARCH INPUT -->
         <div class="search-input-wrapper">
           <Search :size="17" />
@@ -967,11 +1220,7 @@ function handlePageChange(page: number) {
           >
             <option value="">All Majors</option>
 
-            <option
-              v-for="major in majors"
-              :key="major.id"
-              :value="major.id"
-            >
+            <option v-for="major in majors" :key="major.id" :value="major.id">
               {{ major.name }}
             </option>
           </select>
@@ -989,7 +1238,6 @@ function handlePageChange(page: number) {
           <RotateCcw :size="15" />
           Clear
         </BaseButton>
-
       </div>
 
       <!-- TABLE -->
@@ -1001,7 +1249,6 @@ function handlePageChange(page: number) {
         @delete="openDeleteDialog"
         @page="handlePageChange"
       />
-
     </BaseCard>
 
     <!-- CREATE / EDIT MODAL -->
@@ -1016,11 +1263,7 @@ function handlePageChange(page: number) {
     >
       <SubjectOfferingForm
         v-model="formData"
-        :loading="
-          saving ||
-          loadingSubject ||
-          academicYearsLoading
-        "
+        :loading="saving || loadingSubject || academicYearsLoading"
         :locked-subject="lockedSubject"
         :submit-label="submitLabel"
         @submit="submitForm"
@@ -1042,7 +1285,6 @@ function handlePageChange(page: number) {
       @confirm="confirmDelete"
       @cancel="closeDeleteDialog"
     />
-
   </section>
 </template>
 
@@ -1216,7 +1458,9 @@ function handlePageChange(page: number) {
   border-radius: 9px;
   background: #fff;
   color: #9b93ac;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .search-input-wrapper:focus-within {
@@ -1257,7 +1501,9 @@ function handlePageChange(page: number) {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .filter-input:hover:not(:disabled) {
@@ -1404,4 +1650,195 @@ function handlePageChange(page: number) {
   text-decoration: none;
 }
 
+/* ==========================================
+   SUBJECT OFFERING BULK IMPORT
+========================================== */
+
+.subject-import-card {
+  width: 100%;
+  margin: 18px 0;
+  padding: 22px;
+  border: 1px solid #e8ddff;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(48, 39, 68, 0.04);
+}
+
+.subject-import-header h2 {
+  margin: 0;
+  color: #302744;
+  font-size: 18px;
+  font-weight: 750;
+}
+
+.subject-import-header p:not(.subject-import-eyebrow) {
+  margin: 6px 0 0;
+  color: #8a849b;
+  font-size: 12px;
+}
+
+.subject-import-eyebrow {
+  margin: 0 0 7px;
+  color: #7138e5;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.subject-import-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.subject-import-file {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+}
+
+.subject-import-file label {
+  color: #49415d;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.subject-import-file input {
+  max-width: 100%;
+  color: #49415d;
+  font-size: 12px;
+}
+
+.subject-import-file span {
+  color: #7138e5;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.subject-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.subject-import-preview {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid #eee9f7;
+}
+
+.subject-import-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(100px, 1fr));
+  gap: 12px;
+}
+
+.subject-import-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px;
+  border: 1px solid #eee9f7;
+  border-radius: 10px;
+  background: #faf9fc;
+}
+
+.subject-import-summary span {
+  color: #8a849b;
+  font-size: 11px;
+}
+
+.subject-import-summary strong {
+  color: #302744;
+  font-size: 21px;
+}
+
+.subject-import-summary .subject-import-valid {
+  color: #16834a;
+}
+
+.subject-import-summary .subject-import-invalid {
+  color: #d04444;
+}
+
+.subject-import-warning,
+.subject-import-success {
+  margin: 14px 0;
+  font-size: 12px;
+}
+
+.subject-import-warning {
+  color: #c04444;
+}
+
+.subject-import-success {
+  color: #16834a;
+}
+
+.subject-import-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 14px;
+  border: 1px solid #eee9f7;
+  border-radius: 10px;
+}
+
+.subject-import-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.subject-import-table th,
+.subject-import-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #eee9f7;
+  text-align: left;
+  vertical-align: top;
+}
+
+.subject-import-table th {
+  background: #f8f5ff;
+  color: #514568;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.subject-import-table td {
+  color: #49415d;
+}
+
+.subject-import-row-valid {
+  color: #16834a;
+  font-weight: 700;
+}
+
+.subject-import-errors {
+  margin: 0;
+  padding-left: 16px;
+  color: #d04444;
+}
+
+.subject-import-errors li {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 640px) {
+  .subject-import-card {
+    padding: 16px;
+  }
+
+  .subject-import-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .subject-import-actions {
+    width: 100%;
+  }
+}
 </style>

@@ -4,9 +4,7 @@ import { useQuery } from '@tanstack/vue-query'
 
 import { http } from '@/services/http'
 
-import {
-  Search,
-} from '@lucide/vue'
+import { Search } from '@lucide/vue'
 
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
@@ -76,8 +74,8 @@ function getApiErrorMessage(
   const data = response?.data
 
   if (status === 422 && data?.errors) {
-    const messages = Object.values(data.errors).flatMap(
-      (value) => Array.isArray(value) ? value : [value],
+    const messages = Object.values(data.errors).flatMap((value) =>
+      Array.isArray(value) ? value : [value],
     )
 
     const firstError = messages.find(
@@ -100,13 +98,11 @@ function getApiErrorMessage(
   }
 
   if (status === 409) {
-    return data?.message
-      || 'This enrollment conflicts with existing data.'
+    return data?.message || 'This enrollment conflicts with existing data.'
   }
 
   if (status === 422) {
-    return data?.message
-      || 'Please check your input and try again.'
+    return data?.message || 'Please check your input and try again.'
   }
 
   if (status === 429) {
@@ -278,17 +274,11 @@ const { data: semestersData } = useQuery({
   },
 })
 
-const yearLevels = computed(
-  () => yearLevelsData.value?.data ?? [],
-)
+const yearLevels = computed(() => yearLevelsData.value?.data ?? [])
 
-const majors = computed(
-  () => majorsData.value?.data ?? [],
-)
+const majors = computed(() => majorsData.value?.data ?? [])
 
-const semesters = computed(
-  () => semestersData.value?.data ?? [],
-)
+const semesters = computed(() => semestersData.value?.data ?? [])
 
 // ==========================================
 // FILTER ACTIVE STATE
@@ -313,55 +303,38 @@ const filters = computed<StudentEnrollmentFilters>(() => ({
   status: statusFilter.value || undefined,
 
   year_level_id:
-    yearLevelFilter.value !== ''
-      ? Number(yearLevelFilter.value)
-      : undefined,
+    yearLevelFilter.value !== '' ? Number(yearLevelFilter.value) : undefined,
 
-  major_id:
-    majorFilter.value !== ''
-      ? Number(majorFilter.value)
-      : undefined,
+  major_id: majorFilter.value !== '' ? Number(majorFilter.value) : undefined,
 
   semester_id:
-    semesterFilter.value !== ''
-      ? Number(semesterFilter.value)
-      : undefined,
+    semesterFilter.value !== '' ? Number(semesterFilter.value) : undefined,
 
   page: currentPage.value,
   per_page: 10,
 }))
 
-const {
-  data,
-  isPending,
-  isFetching,
-  error,
-} = useStudentEnrollments(filters)
+const { data, isPending, isFetching, error } = useStudentEnrollments(filters)
 
-const enrollments = computed<StudentEnrollment[]>(
-  () => data.value?.data ?? [],
-)
+const enrollments = computed<StudentEnrollment[]>(() => data.value?.data ?? [])
 
 const pagination = computed<PaginationMeta>(
-  () => data.value?.meta ?? {
-    current_page: 1,
-    last_page: 1,
-    per_page: 10,
-    total: 0,
-  },
+  () =>
+    data.value?.meta ?? {
+      current_page: 1,
+      last_page: 1,
+      per_page: 10,
+      total: 0,
+    },
 )
 
-const loading = computed(
-  () => isPending.value || isFetching.value,
-)
+const loading = computed(() => isPending.value || isFetching.value)
 
 // ==========================================
 // TOTAL ENROLLMENTS
 // ==========================================
 
-const totalEnrollments = computed(
-  () => pagination.value.total,
-)
+const totalEnrollments = computed(() => pagination.value.total)
 
 // ==========================================
 // QUERY ERROR
@@ -387,14 +360,10 @@ const updateEnrollment = useUpdateStudentEnrollment()
 const deleteEnrollmentMutation = useDeleteStudentEnrollment()
 
 const saving = computed(
-  () =>
-    createEnrollment.isPending.value ||
-    updateEnrollment.isPending.value,
+  () => createEnrollment.isPending.value || updateEnrollment.isPending.value,
 )
 
-const deleting = computed(
-  () => deleteEnrollmentMutation.isPending.value,
-)
+const deleting = computed(() => deleteEnrollmentMutation.isPending.value)
 
 // ==========================================
 // EDIT MODAL
@@ -419,15 +388,13 @@ const modalSubtitle = computed(() =>
 )
 
 const submitLabel = computed(() =>
-  editingId.value !== null
-    ? 'Update Enrollment'
-    : 'Add Enroll',
+  editingId.value !== null ? 'Update Enrollment' : 'Add Enroll',
 )
 
 const modalStudent = computed(() => {
   if (editingId.value !== null) {
     const enrollment = enrollments.value.find(
-      item => item.id === editingId.value,
+      (item) => item.id === editingId.value,
     )
 
     return {
@@ -446,9 +413,7 @@ const modalStudent = computed(() => {
 
 function openCreateModal() {
   if (!props.student?.id) {
-    toast.warning(
-      'Please create a student before creating an enrollment.',
-    )
+    toast.warning('Please create a student before creating an enrollment.')
     return
   }
 
@@ -502,9 +467,7 @@ async function submitForm() {
   if (saving.value) return
 
   if (editingId.value === null && !props.student?.id) {
-    toast.warning(
-      'Please create a student before creating an enrollment.',
-    )
+    toast.warning('Please create a student before creating an enrollment.')
     return
   }
 
@@ -519,14 +482,10 @@ async function submitForm() {
     major_id: Number(formData.value.major_id),
     semester_id: Number(formData.value.semester_id),
 
-    status:
-      editingId.value !== null
-        ? formData.value.status
-        : 'active',
+    status: editingId.value !== null ? formData.value.status : 'active',
   }
 
-  const validationError =
-    validateStudentEnrollmentForm(payload)
+  const validationError = validateStudentEnrollmentForm(payload)
 
   if (validationError) {
     console.error('Enrollment validation failed:', payload)
@@ -541,15 +500,11 @@ async function submitForm() {
         data: payload,
       })
 
-      toast.success(
-        'Student enrollment updated successfully.',
-      )
+      toast.success('Student enrollment updated successfully.')
     } else {
       await createEnrollment.mutateAsync(payload)
 
-      toast.success(
-        'Student enrollment created successfully.',
-      )
+      toast.success('Student enrollment created successfully.')
     }
 
     showModal.value = false
@@ -598,18 +553,12 @@ async function handleDelete() {
 
   if (!enrollment || deleting.value) return
 
-  const wasLastItem =
-    enrollments.value.length === 1 &&
-    currentPage.value > 1
+  const wasLastItem = enrollments.value.length === 1 && currentPage.value > 1
 
   try {
-    await deleteEnrollmentMutation.mutateAsync(
-      enrollment.id,
-    )
+    await deleteEnrollmentMutation.mutateAsync(enrollment.id)
 
-    toast.success(
-      'Student enrollment deleted successfully.',
-    )
+    toast.success('Student enrollment deleted successfully.')
 
     showDeleteModal.value = false
     selectedDeleteEnrollment.value = null
@@ -662,7 +611,6 @@ function handlePageChange(page: number) {
 
 <template>
   <section class="student-enrollments-page space-y-6">
-
     <!-- PAGE HEADING -->
     <header class="page-header">
       <div>
@@ -673,9 +621,13 @@ function handlePageChange(page: number) {
 
     <!-- STUDENT ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
-
       <!-- LIST HEADER -->
       <div class="list-header">
+        <div class="list-heading">
+          <h2>Student Enrollment List</h2>
+          <p>View and manage all student academic enrollments.</p>
+        </div>
+
         <div class="list-header-actions">
           <button
             v-if="student"
@@ -690,7 +642,6 @@ function handlePageChange(page: number) {
 
       <!-- FILTERS -->
       <div class="filters-toolbar">
-
         <!-- SEARCH -->
         <div class="search-input-wrapper">
           <Search :size="17" />
@@ -783,7 +734,6 @@ function handlePageChange(page: number) {
           v-if="isFilterActive"
           @clear="clearFilters"
         />
-
       </div>
 
       <!-- TABLE -->
@@ -796,7 +746,6 @@ function handlePageChange(page: number) {
         @delete="openDeleteModal"
         @page="handlePageChange"
       />
-
     </BaseCard>
 
     <!-- CREATE / EDIT ENROLLMENT MODAL -->
@@ -841,9 +790,7 @@ function handlePageChange(page: number) {
     <BaseConfirmDialog
       :open="showDeleteModal"
       title="Delete Student Enrollment"
-      :message="
-        `Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`
-      "
+      :message="`Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`"
       confirm-label="Delete"
       cancel-label="Cancel"
       confirm-variant="danger"
@@ -851,7 +798,6 @@ function handlePageChange(page: number) {
       @confirm="handleDelete"
       @cancel="closeDeleteModal"
     />
-
   </section>
 </template>
 
@@ -1016,7 +962,9 @@ function handlePageChange(page: number) {
   border-radius: 9px;
   background: #fff;
   color: #9b93ac;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .search-input-wrapper:focus-within {
@@ -1055,7 +1003,9 @@ function handlePageChange(page: number) {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .filter-input:hover {

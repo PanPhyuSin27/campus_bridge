@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\Campus\CampusLocationController;
+use App\Http\Controllers\Api\V1\Admin\Student\StudentImportController;
+use App\Http\Controllers\Api\V1\Admin\Student\StudentImportTemplateController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Marketplace\MarketplaceTransactionController;
 use Illuminate\Support\Facades\Route;
@@ -49,5 +51,18 @@ Route::prefix('v1/admin')
         Route::patch('/campus/locations/{id}/activate', [
             CampusLocationController::class,
             'activate',
+        ]);
+        Route::get('/students/import-template', [
+            StudentImportTemplateController::class,
+            'download',
+        ]);
+        Route::post('/students/import/preview', [
+            StudentImportController::class,
+            'preview',
+        ]);
+
+        Route::post('/students/import/confirm', [
+            StudentImportController::class,
+            'confirm',
         ]);
     });

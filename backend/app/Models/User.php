@@ -126,4 +126,8 @@ class User extends Authenticatable
             'marketplace_listing_id'
         )->withTimestamps();
     }
+    public function aiConversations(): HasMany
+    {
+        return $this->hasMany(AIConversation::class);
+    }
 }
