@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import { notificationQueryKeys } from '@/features/notifications/queries/notificationQueryKeys'
 import { connectNotificationSocket } from '@/features/notifications/realtime/notificationSocket'
+import { marketplaceKeys } from '@/features/marketplace/composables/useMarketplace'
 
 export function useNotificationRealtime() {
   const client = useQueryClient()
@@ -24,11 +25,13 @@ export function useNotificationRealtime() {
     let active = true
     let refreshing = false
     let refreshPending = false
+    let marketplacePending = false
     const isCurrent = () => active && isAuthSessionCurrent(version)
 
-    async function refreshNotifications() {
+    async function refreshNotifications(refreshMarketplace: boolean) {
       if (!isCurrent()) return
       refreshPending = true
+      marketplacePending ||= refreshMarketplace
       if (refreshing) return
 
       refreshing = true
@@ -38,7 +41,12 @@ export function useNotificationRealtime() {
           await client.cancelQueries({ ...filters, fetchStatus: 'fetching' })
           if (!isCurrent()) return
           refreshPending = false
-          await client.invalidateQueries(filters, { cancelRefetch: false })
+          const refreshMarketplaceQueries = marketplacePending
+          marketplacePending = false
+          await Promise.all([
+            client.invalidateQueries(filters, { cancelRefetch: false }),
+            refreshMarketplaceQueries ? client.invalidateQueries({ queryKey: marketplaceKeys.all }) : undefined,
+          ])
         }
       } finally {
         refreshing = false

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
@@ -8,6 +8,7 @@ import { useConfirmationDialog } from '../composables/useConfirmationDialog'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import { useNotificationRealtime } from '@/services/echo'
+import { profileAvatarUpdateKey } from '@/features/profile/avatarUpdate'
 
 const {
   isOpen: confirmationOpen,
@@ -21,7 +22,7 @@ const {
 } = useConfirmationDialog()
 
 const route = useRoute()
-const mobileBreakpoint = '(max-width: 760px)'
+const overlayNavigation = '(max-width: 760px), (max-width: 1100px) and (hover: none)'
 const pageTitle = computed(() => {
   if (typeof route.meta.title === 'string') return route.meta.title
   if (route.name === 'marketplace-edit') return 'Edit Listing'
@@ -44,8 +45,18 @@ withDefaults(
 const sidebarOpen = ref(false)
 const isMobile = ref(false)
 const currentUser = ref<AuthUser | null>(null)
+const avatarChange = ref<{ userId: number; url: string } | null>(null)
 const startNotifications = useNotificationRealtime()
 const sessionVersion = authSession.value.version
+const navbarUser = computed(() => {
+  const user = currentUser.value
+  const avatar = avatarChange.value
+  return user && avatar?.userId === user.id ? { ...user, avatar_url: avatar.url } : user
+})
+
+provide(profileAvatarUpdateKey, (userId, url) => {
+  if (isAuthSessionCurrent(sessionVersion)) avatarChange.value = { userId, url }
+})
 let mounted = false
 let mobileMediaQuery: MediaQueryList | undefined
 
@@ -70,6 +81,9 @@ function toggleSidebar() {
     closeSidebar()
   } else {
     sidebarOpen.value = true
+    void nextTick(() => {
+      document.querySelector<HTMLElement>('#sidebar .brand')?.focus()
+    })
   }
 }
 
@@ -80,7 +94,7 @@ function updateMobileState(event?: MediaQueryListEvent) {
 
 onMounted(async () => {
   mounted = true
-  mobileMediaQuery = window.matchMedia(mobileBreakpoint)
+  mobileMediaQuery = window.matchMedia(overlayNavigation)
   updateMobileState()
   mobileMediaQuery.addEventListener('change', updateMobileState)
 
@@ -102,6 +116,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <div
+    v-if="isMobile && sidebarOpen"
+    class="sidebar-scrim"
+    aria-hidden="true"
+    @click="closeSidebar"
+  />
   <AppSidebar
     :variant="variant"
     :open="sidebarOpen"
@@ -114,7 +134,7 @@ onBeforeUnmount(() => {
       ref="navbarRef"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
-      :current-user="currentUser"
+      :current-user="navbarUser"
       @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
@@ -123,6 +143,7 @@ onBeforeUnmount(() => {
   </div>
   <ConfirmDialog
     :open="confirmationOpen"
+    modal
     :title="confirmationTitle"
     :message="confirmationMessage"
     :confirm-label="confirmationConfirmLabel"
@@ -132,3 +153,12 @@ onBeforeUnmount(() => {
     @cancel="cancelConfirmation"
   />
 </template>
+
+<style scoped>
+.sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgb(21 20 56 / 38%);
+}
+</style>

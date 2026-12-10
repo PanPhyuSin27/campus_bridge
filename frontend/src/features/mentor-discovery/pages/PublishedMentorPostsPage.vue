@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from "vue";
 import {
-  ChevronLeft,
-  ChevronRight,
   CalendarDays,
   GraduationCap,
   UsersRound,
@@ -500,37 +499,18 @@ function closeOnBackdrop(event: MouseEvent): void {
           </li>
         </ul>
 
-        <nav
+        <BasePagination
           v-if="paginationMeta && paginationMeta.last_page > 1"
           class="pagination"
-          aria-label="Published post pages"
-        >
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" />
-            Previous
-          </BaseButton>
-
-          <span>
-            Page {{ paginationMeta.current_page }} of
-            {{ paginationMeta.last_page }}
-            · {{ paginationMeta.total }} posts
-          </span>
-
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= paginationMeta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" />
-          </BaseButton>
-        </nav>
+          label="Published post pages"
+          :current-page="currentPage"
+          :last-page="paginationMeta.last_page"
+          :total="paginationMeta.total"
+          :per-page="paginationMeta.per_page"
+          item-label="posts"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 

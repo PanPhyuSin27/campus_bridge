@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -9,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import vue from '@vitejs/plugin-vue'
 import { createServer } from 'vite'
+import { openBrowser, until } from './chrome-fixture.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const feedPath = '/peer-learning/feed'
@@ -17,16 +16,6 @@ const feedTitle = 'Calculus study group fixture'
 const denialWarning = 'Learning Needs Feed is only available to active mentors.'
 const profileError = 'Could not check your Mentor Profile. Please try again.'
 const accountIds = { student: 1, mentor: 2, learner: 3, 'second-mentor': 4, admin: 5, suspended: 6 }
-
-async function until(check, message) {
-  const deadline = Date.now() + 10_000
-  do {
-    const result = await check()
-    if (result) return result
-    await delay(50)
-  } while (Date.now() < deadline)
-  assert.fail(message)
-}
 
 function fixtureApi(profiles, feed) {
   const details = new Map()
@@ -274,61 +263,6 @@ function fixtureApi(profiles, feed) {
     }
 
     return send(200, { data: [], meta: { total: 0, current_page: 1, last_page: 1 } })
-  }
-}
-
-async function openBrowser(directory, cleanup) {
-  const chrome = spawn(process.env.CHROME_BIN || 'google-chrome', [
-    '--headless', '--disable-dev-shm-usage',
-    '--disable-background-networking', '--remote-debugging-port=0',
-    `--user-data-dir=${join(directory, 'chrome')}`,
-    ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : []),
-    'about:blank',
-  ], { stdio: 'ignore' })
-  cleanup.push(async () => {
-    if (chrome.exitCode === null && chrome.signalCode === null && chrome.pid) {
-      const stopped = once(chrome, 'exit')
-      chrome.kill()
-      await stopped
-    }
-  })
-  await once(chrome, 'spawn')
-  const portFile = await until(async () => {
-    if (chrome.exitCode !== null) assert.fail(`Chrome exited with code ${chrome.exitCode}`)
-    return readFile(join(directory, 'chrome', 'DevToolsActivePort'), 'utf8').catch(() => null)
-  }, 'Chrome did not publish a DevTools port')
-  const [port] = portFile.split('\n')
-  const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json())
-  const socket = new WebSocket(targets.find((target) => target.type === 'page').webSocketDebuggerUrl)
-  cleanup.push(() => socket.close())
-  await once(socket, 'open')
-  let sequence = 0
-  const pending = new Map()
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(data)
-    const promise = pending.get(message.id)
-    if (!promise) return
-    pending.delete(message.id)
-    if (message.error) promise.reject(new Error(message.error.message))
-    else promise.resolve(message.result)
-  })
-  function command(method, params) {
-    return new Promise((resolve, reject) => {
-      const id = ++sequence
-      pending.set(id, { resolve, reject })
-      socket.send(JSON.stringify({ id, method, params }))
-    })
-  }
-  return {
-    navigate: (url) => command('Page.navigate', { url }),
-    resize: (width, height) => command('Emulation.setDeviceMetricsOverride', {
-      width, height, deviceScaleFactor: 1, mobile: false,
-    }),
-    async evaluate(expression) {
-      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
-      assert.equal(result.exceptionDetails, undefined, result.exceptionDetails?.exception?.description)
-      return result.result.value
-    },
   }
 }
 

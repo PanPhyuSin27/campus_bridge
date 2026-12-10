@@ -11,7 +11,7 @@ const maxSeenNotifications = 250
 
 export function connectNotificationSocket(
   userId: number,
-  refreshNotifications: () => void,
+  refreshNotifications: (refreshMarketplace: boolean) => void,
 ): (() => void) | undefined {
   const version = authSession.value.version
   const token = getToken()
@@ -94,7 +94,7 @@ export function connectNotificationSocket(
     const channel = socket.private(channelName)
     channel.subscribed(() => {
       // Catch up on notifications saved while the socket was disconnected.
-      if (isCurrent()) refreshNotifications()
+      if (isCurrent()) refreshNotifications(true)
     })
     channel.notification((payload: unknown) => {
       if (!isCurrent() || !payload || typeof payload !== 'object' || !('id' in payload)) return
@@ -106,7 +106,9 @@ export function connectNotificationSocket(
         const oldest = seenNotificationIds.values().next().value
         if (oldest !== undefined) seenNotificationIds.delete(oldest)
       }
-      refreshNotifications()
+      const type = 'type' in payload ? payload.type : null
+      refreshNotifications(type === 'marketplace_transaction' ||
+        type === 'marketplace_matching_item_found' || type === 'marketplace_matching_wanted_found')
     })
   } catch (error) {
     disconnect()

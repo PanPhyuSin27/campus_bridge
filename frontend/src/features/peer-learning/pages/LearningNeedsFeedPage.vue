@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQueryClient } from '@tanstack/vue-query'
 import axios from 'axios'
-import { ChevronLeft, ChevronRight, Handshake, Inbox, Search, X } from '@lucide/vue'
+import { Handshake, Inbox, Search, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -289,27 +290,18 @@ function formatDate(value: string | null): string {
           </li>
         </ul>
 
-        <nav v-if="feedPage.meta.last_page > 1" class="pagination" aria-label="Feed pages">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-            Previous
-          </BaseButton>
-          <span>Page {{ feedPage.meta.current_page }} of {{ feedPage.meta.last_page }}</span>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= feedPage.meta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </nav>
+        <BasePagination
+          v-if="feedPage.meta.last_page > 1"
+          class="pagination"
+          label="Feed pages"
+          :current-page="currentPage"
+          :last-page="feedPage.meta.last_page"
+          :total="feedPage.meta.total"
+          :per-page="feedPage.meta.per_page"
+          item-label="learning needs"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 

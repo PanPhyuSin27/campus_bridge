@@ -123,8 +123,9 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1100px) and (hover: none) {
   .topbar {
+    gap: clamp(8px, 2vw, 18px);
     height: auto;
     min-height: 62px;
     padding: 0 13px;

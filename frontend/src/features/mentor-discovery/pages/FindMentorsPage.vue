@@ -1,9 +1,8 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ChevronLeft,
-  ChevronRight,
   GraduationCap,
   Sparkles,
   UsersRound,
@@ -350,36 +349,18 @@ function closeOnBackdrop(
           </li>
         </ul>
 
-        <nav
+        <BasePagination
           v-if="mentorPage.meta.last_page > 1"
           class="pagination"
-          aria-label="Mentor pages"
-        >
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-            Previous
-          </BaseButton>
-          <span>
-            Page {{ mentorPage.meta.current_page }} of
-            {{ mentorPage.meta.last_page }} · {{ mentorPage.meta.total }} mentor{{
-              mentorPage.meta.total === 1 ? '' : 's'
-            }}
-          </span>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= mentorPage.meta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </nav>
+          label="Mentor pages"
+          :current-page="currentPage"
+          :last-page="mentorPage.meta.last_page"
+          :total="mentorPage.meta.total"
+          :per-page="mentorPage.meta.per_page"
+          item-label="mentors"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 

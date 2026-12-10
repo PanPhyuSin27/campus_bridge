@@ -309,6 +309,7 @@ const dashboardRouteName = computed(() =>
     class="sidebar"
     :class="{ open: props.open }"
     aria-label="Main navigation"
+    @keydown.esc="props.open && handleNavigation()"
   >
     <!-- BRAND -->
     <RouterLink
@@ -652,7 +653,7 @@ const dashboardRouteName = computed(() =>
    RESPONSIVE SIDEBAR
 ========================================== */
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1100px) and (hover: none) {
   .sidebar {
     transform: translateX(-100%);
     transition: transform 0.2s;
