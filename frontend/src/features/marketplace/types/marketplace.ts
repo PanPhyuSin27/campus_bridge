@@ -16,9 +16,29 @@ export interface MarketplaceImage {
   sort_order: number;
 }
 
+export interface MarketplaceBrowseTermsSnapshot {
+  id: number;
+  version: number;
+  title: string;
+  description: string | null;
+  listing_type: MarketplaceListing["listing_type"];
+  price: string | null;
+  category_id: number;
+  category: MarketplaceCategory | null;
+  condition: MarketplaceListing["condition"];
+  images: Array<{ id: number; url: string | null; sort_order: number }>;
+}
+
+export interface MarketplaceTermsSnapshot {
+  browse?: MarketplaceBrowseTermsSnapshot;
+  source?: Record<string, unknown>;
+  target?: Record<string, unknown>;
+}
+
 export type ListingRequestStatus =
   | "pending"
   | "accepted"
+  | "completed"
   | "rejected"
   | "cancelled";
 
@@ -36,6 +56,7 @@ export interface ListingRequestListing {
   id: number;
   title: string;
   price: string | null;
+  terms_version?: number;
   listing_type: "sale" | "donation" | "wanted";
   status:
     | "pending"
@@ -54,6 +75,7 @@ export interface ListingRequestRequester {
 export interface ListingRequest {
   id: number;
   state_version: number;
+  terms_snapshot?: MarketplaceTermsSnapshot | null;
 
   // Changed to full MarketplaceListing
   listing: MarketplaceListing;
@@ -94,8 +116,23 @@ export type MarketplaceRequestHistoryRow =
   | (ListingRequest & { intent: "browse_request" })
   | (MarketplaceTransaction & { intent: "matched_request" });
 
+export type MarketplaceHistoryRow =
+  | MarketplaceRequestHistoryRow
+  | (MarketplaceTransaction & { intent: "matched_offer" });
+
+export interface MarketplaceRequestHistoryPage {
+  data: MarketplaceRequestHistoryRow[];
+  links: {
+    first: string | null;
+    last: string | null;
+    prev: string | null;
+    next: string | null;
+  };
+  meta: PaginationMeta;
+}
+
 export interface MarketplaceRequestHistoryFilters {
-  status?: ListingRequestStatus | "";
+  status?: ListingRequestStatus | "waiting" | "";
   search?: string;
   requestId?: number | null;
 }
@@ -109,6 +146,10 @@ export interface CreateListingRequestPayload {
 }
 
 export interface ListingRequestRevision {
+  expected_state_version: number;
+}
+
+export interface ConfirmListingRequestPayload {
   expected_state_version: number;
 }
 

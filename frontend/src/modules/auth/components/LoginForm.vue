@@ -10,6 +10,7 @@ import { Eye, EyeOff, Mail, LockKeyhole } from '@lucide/vue'
 import BaseButton from '../../../components/ui/BaseButton.vue'
 import { loginSchema } from '../schemas/loginSchema'
 import { useLogin } from '../composables/useLogin'
+import { authSession } from '../authToken'
 
 // Vue Router
 const router = useRouter()
@@ -19,7 +20,7 @@ const route = useRoute()
 const showPassword = ref(false)
 
 // Login Status Message
-const authStatus = ref('')
+const authStatus = ref(authSession.value.expired ? 'Your session expired. Sign in again to continue.' : '')
 
 // TanStack Query Login Mutation
 const login = useLogin()

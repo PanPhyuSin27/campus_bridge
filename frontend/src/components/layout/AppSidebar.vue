@@ -5,6 +5,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { LogOut } from '@lucide/vue'
 
 import { useLogout } from '@/modules/auth/composables/useLogout'
+import { authSession } from '@/modules/auth/authToken'
+import { useMentorProfile } from '@/features/mentor/queries/useMentor'
 import { useUnreadNotificationCount } from '@/features/notifications/queries/useNotifications'
 import { sidebarIcons } from './navigationIcons'
 
@@ -266,7 +268,7 @@ const adminGroup: NavigationGroup = {
       label: 'Approved Locations',
       routeName: 'admin-campus-locations',
     },
-    
+
   ],
 }
 
@@ -274,9 +276,20 @@ const adminGroup: NavigationGroup = {
 // COMPUTED NAVIGATION
 // ==========================================
 
-const navigationGroups = computed(() =>
-  props.variant === 'admin' ? [adminGroup] : studentGroups,
+const profile = useMentorProfile(() => props.variant === 'student')
+const canViewLearningNeedsFeed = computed(() =>
+  authSession.value.authenticated && profile.isSuccess.value && profile.data.value?.is_active === true,
 )
+
+const navigationGroups = computed(() => {
+  if (props.variant === 'admin') return [adminGroup]
+  if (canViewLearningNeedsFeed.value) return studentGroups
+
+  return studentGroups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => item.routeName !== 'learning-needs-feed'),
+  }))
+})
 const dashboardRouteName = computed(() =>
   props.variant === 'admin' ? 'admin-dashboard' : 'home',
 )
@@ -288,6 +301,7 @@ const dashboardRouteName = computed(() =>
     class="sidebar"
     :class="{ open: props.open }"
     aria-label="Main navigation"
+    @keydown.esc="props.open && handleNavigation()"
   >
     <!-- BRAND -->
     <RouterLink
@@ -631,7 +645,7 @@ const dashboardRouteName = computed(() =>
    RESPONSIVE SIDEBAR
 ========================================== */
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1100px) and (hover: none) {
   .sidebar {
     transform: translateX(-100%);
     transition: transform 0.2s;
@@ -648,22 +662,23 @@ const dashboardRouteName = computed(() =>
     transition: width 0.2s ease, box-shadow 0.2s ease;
   }
 
-  .sidebar:hover{
+  .sidebar:hover,
+  .sidebar:focus-within {
     width: var(--sidebar-width);
     box-shadow: 8px 0 24px rgb(20 15 42 / 18%);
   }
 
-  .sidebar:not(:hover) .brand{
+  .sidebar:not(:hover):not(:focus-within) .brand {
     justify-content: center;
     gap: 0;
     padding-right: 0;
     padding-left: 0;
   }
 
-  .sidebar:not(:hover) .brand-name,
-  .sidebar:not(:hover) .side-label,
-  .sidebar:not(:hover) .nav-text,
-  .sidebar:not(:hover) .sidenum {
+  .sidebar:not(:hover):not(:focus-within) .brand-name,
+  .sidebar:not(:hover):not(:focus-within) .side-label,
+  .sidebar:not(:hover):not(:focus-within) .nav-text,
+  .sidebar:not(:hover):not(:focus-within) .sidenum {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -674,7 +689,7 @@ const dashboardRouteName = computed(() =>
     clip-path: inset(50%);
   }
 
-  .sidebar:not(:hover) .side-nav {
+  .sidebar:not(:hover):not(:focus-within) .side-nav {
     justify-content: center;
     gap: 0;
     padding-right: 8px;

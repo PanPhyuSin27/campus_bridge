@@ -1114,6 +1114,7 @@ const statusOptions = [
           <!-- GLOBAL TABLE -->
           <div class="app-table-scroll">
             <table class="app-table student-table">
+              <caption class="sr-only">Students</caption>
               <thead>
                 <tr>
                   <th class="number-column">No.</th>
@@ -1211,6 +1212,7 @@ const statusOptions = [
             :total="filteredStudents.length"
             :per-page="ITEMS_PER_PAGE"
             item-label="students"
+            label="Student list pagination"
             @page="currentPage = $event"
           />
         </template>
@@ -2038,4 +2040,20 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .students-page > .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .students-page > .page-header > :deep(.base-button) {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
 </style>

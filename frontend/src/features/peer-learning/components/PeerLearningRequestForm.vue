@@ -499,7 +499,7 @@ function submitForm(): void {
 
       <div class="form-field">
         <label class="field-label" for="request-title">
-          Request Title <span class="required-mark">*</span>
+          Learning need title <span class="required-mark">*</span>
         </label>
         <input
           id="request-title"
@@ -678,7 +678,7 @@ function submitForm(): void {
       >
         {{ props.submitting
           ? initialRequest ? 'Updating...' : 'Posting...'
-          : initialRequest ? 'Update Request' : 'Post Request' }}
+          : initialRequest ? 'Save Learning Need' : 'Create Learning Need' }}
       </BaseButton>
     </footer>
   </form>

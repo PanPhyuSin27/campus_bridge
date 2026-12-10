@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\PeerLearning;
 
+use Illuminate\Database\Eloquent\Builder;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PeerLearning\ConfirmArrangementRequest;
 use App\Http\Requests\PeerLearning\IndexLearnerMatchesRequest;

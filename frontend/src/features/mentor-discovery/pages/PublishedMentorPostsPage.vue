@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from "vue";
 import {
-  ChevronLeft,
-  ChevronRight,
   CalendarDays,
   GraduationCap,
   UsersRound,
@@ -160,6 +159,11 @@ const {
 
 // Safely access pagination data
 const paginationMeta = computed(() => postPage.value?.meta ?? null);
+watch(paginationMeta, (meta) => {
+  if (meta && currentPage.value > meta.last_page) {
+    currentPage.value = Math.max(meta.last_page, 1);
+  }
+});
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, "load published mentor posts"),
@@ -232,10 +236,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 
         <div class="post-filter-controls">
           <div class="post-filter-field">
-<<<<<<< HEAD
-            <!-- <label for="post-teaching-mode">Teaching Mode</label> -->
-=======
->>>>>>> feature/academic
+            <label for="post-teaching-mode" class="sr-only">Teaching Mode</label>
             <select
               id="post-teaching-mode"
               v-model="teachingModeFilter"
@@ -248,10 +249,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-<<<<<<< HEAD
-            <!-- <label for="post-topic-type">Topic Type</label> -->
-=======
->>>>>>> feature/academic
+            <label for="post-topic-type" class="sr-only">Topic Type</label>
             <select
               id="post-topic-type"
               v-model="topicTypeFilter"
@@ -263,10 +261,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-<<<<<<< HEAD
-            <!-- <label for="post-academic-year">Academic Year</label> -->
-=======
->>>>>>> feature/academic
+            <label for="post-academic-year" class="sr-only">Academic Year</label>
             <select
               id="post-academic-year"
               v-model="academicYearFilter"
@@ -284,10 +279,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-<<<<<<< HEAD
-            <!-- <label for="post-year-level">Year Level</label> -->
-=======
->>>>>>> feature/academic
+            <label for="post-year-level" class="sr-only">Year Level</label>
             <select
               id="post-year-level"
               v-model="yearLevelFilter"
@@ -499,9 +491,8 @@ function closeOnBackdrop(event: MouseEvent): void {
               <span class="post-capacity">
                 <UsersRound :size="15" aria-hidden="true" />
                 <strong>
-                  {{ post.occupied_participants_count }} / {{ post.max_participants }}
+                  {{ post.remaining_capacity }} of {{ post.max_participants }} spots open
                 </strong>
-                <span>learners</span>
               </span>
               <BaseButton
                 variant="outline"
@@ -514,35 +505,18 @@ function closeOnBackdrop(event: MouseEvent): void {
           </li>
         </ul>
 
-        <nav
+        <BasePagination
           v-if="paginationMeta && paginationMeta.last_page > 1"
           class="pagination"
-          aria-label="Published post pages"
-        >
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" />
-            Previous
-          </BaseButton>
-
-          <span>
-            Page {{ paginationMeta.current_page }} of {{ paginationMeta.last_page }}
-          </span>
-
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= paginationMeta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" />
-          </BaseButton>
-        </nav>
+          label="Published post pages"
+          :current-page="currentPage"
+          :last-page="paginationMeta.last_page"
+          :total="paginationMeta.total"
+          :per-page="paginationMeta.per_page"
+          item-label="posts"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 

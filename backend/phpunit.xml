@@ -29,6 +29,9 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <env name="MARKETPLACE_AI_ENABLED" value="false" force="true"/>
+        <env name="MARKETPLACE_MATCHED_TRANSACTION_CREATION_ENABLED" value="false" force="true"/>
+        <env name="CAMPUSBRIDGE_MYSQL_CONCURRENCY" value="0" force="true"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

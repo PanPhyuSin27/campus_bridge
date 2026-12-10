@@ -3,9 +3,9 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { parseCampusMeeting } from '../utils/marketplaceTransactionMessages'
 import { useCampusLocations } from '../composables/useMarketplace'
-import type { MarketplaceTransaction, TransactionAction, TransactionActionPayload } from '../types/marketplaceTransactions'
+import type { MarketplaceTransaction, PendingTransactionAction, TransactionActionPayload } from '../types/marketplaceTransactions'
 
-const props = defineProps<{ transaction: MarketplaceTransaction; action: TransactionAction; saving: boolean; error: string }>()
+const props = defineProps<{ transaction: MarketplaceTransaction; action: PendingTransactionAction; saving: boolean; error: string }>()
 const emit = defineEmits<{ back: []; submit: [payload: TransactionActionPayload] }>()
 const { data: locations, isError: locationError, isPending: loadingLocations, refetch } =
   useCampusLocations(() => props.action === 'accept')
@@ -31,13 +31,7 @@ const explanation = computed(() => {
         ? 'Scheduling reserves both listings and closes competing requests.'
         : 'Scheduling reserves this item. Other Browse requests stay in the waiting queue.'
     case 'cancel':
-      return props.transaction.status === 'accepted' && props.transaction.source_listing
-        ? 'Cancel the meeting and release both listings reserved by this transaction. Eligible listings will reopen.'
-        : 'Cancel this transaction. It will remain in your request history.'
-    case 'release':
-      return 'Release this reservation and make the item available for the next eligible request.'
-    case 'complete':
-      return 'Record that the handover is complete. CampusBridge records your confirmation.'
+      return 'Cancel this transaction. It will remain in your request history.'
     case 'reject':
       return 'Decline this transaction. It will remain in both participants’ histories.'
   }

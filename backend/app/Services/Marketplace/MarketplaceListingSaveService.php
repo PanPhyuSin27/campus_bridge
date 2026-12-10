@@ -104,8 +104,11 @@ class MarketplaceListingSaveService
             );
         }
 
+        $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : 12;
+        $perPage = max(1, min(100, $perPage));
+
         return $query
             ->orderByPivot('created_at', 'desc')
-            ->paginate(12);
+            ->paginate($perPage);
     }
 }

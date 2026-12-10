@@ -1,123 +1,68 @@
+import { onScopeDispose, watch } from 'vue'
+import { useQueryClient } from '@tanstack/vue-query'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { notificationQueryKeys } from '@/features/notifications/queries/notificationQueryKeys'
+import { connectNotificationSocket } from '@/features/notifications/realtime/notificationSocket'
+import { marketplaceKeys } from '@/features/marketplace/composables/useMarketplace'
 
-import Echo from "laravel-echo";
-import Pusher from "pusher-js";
-import { getToken } from "../modules/auth/authToken";
-import { queryClient } from "./queryClient";
-import { marketplaceNotificationKeys } from "../features/marketplace/composables/useMarketplaceNotifications";
+export function useNotificationRealtime() {
+  const client = useQueryClient()
+  let dispose: (() => void) | undefined
 
-declare global {
-  interface Window {
-    Pusher: typeof Pusher;
-    getEchoDebugInfo?: () => {
-      connectionState: string;
-      channels: {
-        name: string;
-        subscribed: boolean;
-      }[];
-    } | null;
-  }
-}
-
-window.Pusher = Pusher;
-
-const backendUrl = (
-  import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
-
-let echoInstance: Echo<"reverb"> | null = null;
-
-export function connectEcho(userId: number): void {
-  const token = getToken();
-
-  if (!token) {
-    throw new Error("Authentication token is missing.");
+  function stop() {
+    dispose?.()
+    dispose = undefined
   }
 
-  disconnectEcho();
+  watch(authSession, stop, { flush: 'sync' })
+  onScopeDispose(stop)
 
-  echoInstance = new Echo({
-    broadcaster: "reverb",
-    key: import.meta.env.VITE_REVERB_APP_KEY,
-    wsHost: import.meta.env.VITE_REVERB_HOST || "localhost",
-    wsPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
-    wssPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
-    forceTLS: (import.meta.env.VITE_REVERB_SCHEME || "http") === "https",
-    enabledTransports: ["ws", "wss"],
-    authEndpoint: `${backendUrl}/broadcasting/auth`,
-    auth: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/json",
-      },
-    },
-  });
+  return (userId: number) => {
+    stop()
 
-  const connector = echoInstance.connector;
+    const version = authSession.value.version
+    const filters = { queryKey: notificationQueryKeys.account(version) }
+    let active = true
+    let refreshing = false
+    let refreshPending = false
+    let marketplacePending = false
+    const isCurrent = () => active && isAuthSessionCurrent(version)
 
-  console.log("Echo initialized:", echoInstance);
-  console.log("Reverb host:", import.meta.env.VITE_REVERB_HOST);
-  console.log("Reverb port:", import.meta.env.VITE_REVERB_PORT);
+    async function refreshNotifications(refreshMarketplace: boolean) {
+      if (!isCurrent()) return
+      refreshPending = true
+      marketplacePending ||= refreshMarketplace
+      if (refreshing) return
 
-  connector.pusher.connection.bind("state_change", (states: any) => {
-    console.log(
-      "Reverb connection state:",
-      states.previous,
-      "→",
-      states.current,
-    );
-  });
+      refreshing = true
+      try {
+        while (refreshPending && isCurrent()) {
+          // An in-flight read may have started before this notification committed.
+          await client.cancelQueries({ ...filters, fetchStatus: 'fetching' })
+          if (!isCurrent()) return
+          refreshPending = false
+          const refreshMarketplaceQueries = marketplacePending
+          marketplacePending = false
+          await Promise.all([
+            client.invalidateQueries(filters, { cancelRefetch: false }),
+            refreshMarketplaceQueries ? client.invalidateQueries({ queryKey: marketplaceKeys.all }) : undefined,
+          ])
+        }
+      } finally {
+        refreshing = false
+      }
+    }
 
-  connector.pusher.connection.bind("error", (error: any) => {
-    console.error("Reverb connection error:", error);
-  });
+    let disconnect: (() => void) | undefined
+    try {
+      disconnect = connectNotificationSocket(userId, refreshNotifications)
+    } catch {
+      // The inbox and unread count continue polling if Echo cannot start.
+    }
 
-  const channel = echoInstance.private(`App.Models.User.${userId}`);
-
-  channel.subscribed(() => {
-    console.log(
-      "Private channel subscription successful:",
-      `App.Models.User.${userId}`,
-    );
-  });
-
-  channel.error((error: unknown) => {
-    console.error("Private channel subscription failed:", error);
-  });
-
-  channel.notification((notification: unknown) => {
-    console.log("Marketplace notification received:", notification);
-
-    void queryClient.invalidateQueries({
-      queryKey: marketplaceNotificationKeys.all,
-    });
-  });
-}
-
-export function getEchoDebugInfo() {
-  if (!echoInstance) {
-    return null;
-  }
-
-  return {
-    connectionState: echoInstance.connector.pusher.connection.state,
-    channels: echoInstance.connector.pusher.allChannels().map((channel) => ({
-      name: channel.name,
-      subscribed: channel.subscribed,
-    })),
-  };
-}
-
-if (import.meta.env.DEV) {
-  window.getEchoDebugInfo = getEchoDebugInfo;
-}
-
-export function disconnectEcho(): void {
-  if (echoInstance) {
-    echoInstance.disconnect();
-    echoInstance = null;
-  }
-
-  if (import.meta.env.DEV) {
-    window.getEchoDebugInfo = getEchoDebugInfo;
+    dispose = () => {
+      active = false
+      disconnect?.()
+    }
   }
 }

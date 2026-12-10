@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseTable from '@/components/ui/BaseTable.vue'
 import { computed } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { ArrangementSlot, ArrangementSummary, LearnerMatch } from '../interfaces/mentoringBooking.interface'
@@ -140,7 +141,7 @@ const differences = computed(() => {
           No meaningful changes are pending, but the mentor has updated this post.
         </p>
 
-        <table v-else class="diff-table">
+        <BaseTable caption="Arrangement changes" v-else class="diff-table">
           <thead>
             <tr>
               <th scope="col">What changed</th>
@@ -155,7 +156,7 @@ const differences = computed(() => {
               <td>{{ row.updated }}</td>
             </tr>
           </tbody>
-        </table>
+        </BaseTable>
 
         <p class="note">
           Confirming these changes does not modify your existing bookings.

@@ -341,7 +341,7 @@ const quickActions: {
               <span class="section-link">
                 View all <span aria-hidden="true"> >> </span>
               </span>
-              </RouterLink> 
+              </RouterLink>
             </div>
             <BaseEmptyState
               v-if="isRecentNotificationsPending"
@@ -388,7 +388,7 @@ const quickActions: {
         <BaseCard as="section" padded>
           <div class="card-head">
             <h2>
-             Approved campus exchange locations  
+             Approved campus exchange locations
             </h2>
             <BaseButton
               v-if="campusLocations.length > 5"

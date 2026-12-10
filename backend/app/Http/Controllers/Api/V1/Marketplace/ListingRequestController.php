@@ -105,6 +105,7 @@ class ListingRequestController extends Controller
             $request->validated('search'),
             $includeMatched,
             $request->has('request_id') ? (int) $request->validated('request_id') : null,
+            $includeMatched && $request->has('page') ? $request->validated('per_page', 10) : null,
         );
 
         return $includeMatched ? MarketplaceRequestHistoryResource::collection($requests) : ListingRequestResource::collection($requests);
@@ -125,6 +126,7 @@ class ListingRequestController extends Controller
             $request->validated('search'),
             $includeMatched,
             $request->has('request_id') ? (int) $request->validated('request_id') : null,
+            $includeMatched && $request->has('page') ? $request->validated('per_page', 10) : null,
         );
 
         return $includeMatched ? MarketplaceRequestHistoryResource::collection($requests) : ListingRequestResource::collection($requests);
@@ -167,11 +169,20 @@ class ListingRequestController extends Controller
      * Buyer confirms an updated listing.
      */
     public function confirm(
+        Request $request,
         ListingRequest $listingRequest
     ): ListingRequestResource {
+        if (! $request->has('expected_state_version')) {
+            throw new ApiException('Refresh and submit the expected request revision.', 'precondition_required', 428);
+        }
+
+        $data = $request->validate([
+            'expected_state_version' => ['required', 'integer', 'min:1'],
+        ]);
         $confirmedRequest = $this->listingRequestService->confirmRequest(
-            request()->user(),
-            $listingRequest
+            $request->user(),
+            $listingRequest,
+            (int) $data['expected_state_version'],
         );
 
         return new ListingRequestResource($confirmedRequest);

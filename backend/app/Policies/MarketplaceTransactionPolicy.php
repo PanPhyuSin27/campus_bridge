@@ -13,19 +13,16 @@ final class MarketplaceTransactionPolicy
         abort_unless(in_array((int) $user->id, [(int) $transaction->requester_id, (int) $transaction->listing->user_id], true), 404);
     }
 
-    public function authorize(User $user, ListingRequest $transaction, string $action, bool $providerUnavailable): void
+    public function authorize(User $user, ListingRequest $transaction, string $action): void
     {
         $this->view($user, $transaction);
 
         $allowed = match ($action) {
             'confirm' => (int) $user->id === $transaction->buyerId() && $transaction->intent !== ListingRequest::MATCHED_REQUEST,
-            'accept', 'complete' => (int) $user->id === $transaction->providerId(),
+            'accept', 'complete', 'release' => (int) $user->id === $transaction->providerId(),
             'reject' => (int) $user->id === (int) $transaction->listing->user_id,
-            'release' => ! $transaction->isMatched() && (int) $user->id === $transaction->providerId(),
-            'cancel' => $transaction->status === 'pending'
-                ? (int) $user->id === (int) $transaction->requester_id
-                : ($transaction->isMatched() || ($providerUnavailable && (int) $user->id === $transaction->buyerId())
-                    || ($transaction->status === 'cancelled' && (int) $user->id === (int) $transaction->requester_id)),
+            'cancel' => in_array($transaction->status, ['pending', 'cancelled'], true)
+                && (int) $user->id === (int) $transaction->requester_id,
             default => false,
         };
 

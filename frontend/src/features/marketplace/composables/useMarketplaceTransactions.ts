@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/vue-query'
+import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import axios from 'axios'
 import { authSession } from '@/modules/auth/authToken'
@@ -14,13 +14,15 @@ function retryRead(failures: number, error: unknown) {
   return failures < 1 && (status === undefined || status >= 500)
 }
 
-export function useTransactionHistory(filters: () => TransactionFilters, enabled: () => boolean = () => true) {
-  return useInfiniteQuery({
-    queryKey: computed(() => [...transactionsKey, authSession.value.version, 'history', filters()] as const),
-    queryFn: ({ queryKey: [, , , , params], pageParam, signal }) =>
-      marketplaceTransactionsApi.list(params, pageParam, signal),
-    initialPageParam: 1,
-    getNextPageParam: ({ links, meta }) => links.next ? meta.current_page + 1 : undefined,
+export function useTransactionHistory(
+  filters: () => TransactionFilters,
+  page: () => number,
+  enabled: () => boolean = () => true,
+) {
+  return useQuery({
+    queryKey: computed(() => [...transactionsKey, authSession.value.version, 'history', filters(), page()] as const),
+    queryFn: ({ queryKey: [, , , , params, currentPage], signal }) =>
+      marketplaceTransactionsApi.list(params, currentPage, signal),
     enabled: computed(() => authSession.value.authenticated && enabled()),
     retry: retryRead,
   })
@@ -40,7 +42,7 @@ export function useRefreshMarketplaceTransactions() {
   const client = useQueryClient()
   return (ids: readonly (number | undefined)[]) => {
     const keys: QueryKey[] = [
-      marketplaceKeys.matches(), marketplaceKeys.listings(), marketplaceKeys.myListings(),
+      marketplaceKeys.matches(), marketplaceKeys.listings(), marketplaceKeys.myListings(), marketplaceKeys.savedListings(),
       marketplaceKeys.myRequestsRoot(), transactionsKey, notificationQueryKeys.all,
     ]
     for (const id of new Set(ids)) {

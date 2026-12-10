@@ -46,7 +46,10 @@ onUnmounted(() => {
             <span class="toast__icon" aria-hidden="true">
               {{ notification.type === 'success' ? '✓' : notification.type === 'warning' ? '!' : notification.type === 'info' ? 'i' : '×' }}
             </span>
-            <p>{{ notification.message }}</p>
+            <div class="toast__content">
+              <strong v-if="notification.title">{{ notification.title }}</strong>
+              <p>{{ notification.message }}</p>
+            </div>
           </div>
 
           <button
@@ -136,6 +139,17 @@ onUnmounted(() => {
   color: var(--toast-accent);
   font-size: 13px;
   font-weight: 800;
+}
+
+.toast__content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast__content strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
 }
 
 .toast p {

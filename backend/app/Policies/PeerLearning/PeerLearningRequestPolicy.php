@@ -14,7 +14,8 @@ class PeerLearningRequestPolicy
 
     public function viewFeed(User $user): bool
     {
-        return $this->isActiveStudent($user);
+        return $this->isActiveStudent($user)
+            && $user->mentorProfile()->where('is_active', true)->exists();
     }
 
     public function view(User $user, PeerLearningRequest $peerLearningRequest): bool

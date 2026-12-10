@@ -3,6 +3,7 @@
 namespace App\Services\Marketplace;
 
 use App\Exceptions\ApiException;
+use App\Jobs\DiscoverMarketplaceMatches;
 use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Repositories\Contracts\Marketplace\MarketplaceListingRepositoryInterface
 use App\Services\Storage\CloudinaryService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -75,6 +77,8 @@ class MarketplaceListingService
                     ]);
                 }
 
+                $this->queueMatchDiscovery((int) $listing->id);
+
                 return $listing->load([
                     'user:id,name',
                     'category:id,name',
@@ -97,14 +101,7 @@ class MarketplaceListingService
         $files = $data['images'] ?? [];
         $removeIds = $data['removed_image_ids'] ?? [];
 
-        $attributes = Arr::only($data, [
-            'title',
-            'description',
-            'listing_type',
-            'category_id',
-            'condition',
-            'price',
-        ]);
+        $attributes = Arr::only($data, MarketplaceListing::MATCH_DISCOVERY_ATTRIBUTES);
 
         try {
             foreach ($files as $file) {
@@ -129,9 +126,10 @@ class MarketplaceListingService
                     );
 
                     $listing->fill($attributes);
+                    $matchingAttributesChanged = $listing->isDirty(MarketplaceListing::MATCH_DISCOVERY_ATTRIBUTES);
 
                     if (
-                        ! $listing->isDirty()
+                        ! $matchingAttributesChanged
                         && $uploads === []
                         && $removeIds === []
                     ) {
@@ -219,6 +217,10 @@ class MarketplaceListingService
                             'cloudinary_delivery_type' => $upload['delivery_type'],
                             'sort_order' => $remaining->count() + $index + 1,
                         ]);
+                    }
+
+                    if ($matchingAttributesChanged) {
+                        $this->queueMatchDiscovery((int) $listing->id);
                     }
 
                     return [
@@ -327,6 +329,12 @@ class MarketplaceListingService
         Gate::forUser($currentActor)->authorize($ability, $listing);
 
         return $listing;
+    }
+
+    private function queueMatchDiscovery(int $listingId): void
+    {
+        // A queue outage must not turn a committed listing write into an upload rollback.
+        DB::afterCommit(fn () => rescue(fn () => Bus::dispatch(new DiscoverMarketplaceMatches($listingId))));
     }
 
     private function deleteImages(array $publicIds): void
