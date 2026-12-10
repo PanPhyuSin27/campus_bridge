@@ -620,7 +620,8 @@ final class MarketplaceTransactionService
             ->get();
 
         foreach ($active as $recipient) {
-            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipient->id}";
+            $recipientId = (int) $recipient->id;
+            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipientId}";
             $notificationId = Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString();
             $data = [
                 'transaction_id' => $request->id,
@@ -639,7 +640,7 @@ final class MarketplaceTransactionService
                 'id' => $notificationId,
                 'type' => 'marketplace_transaction',
                 'notifiable_type' => (new User)->getMorphClass(),
-                'notifiable_id' => $recipient->id,
+                'notifiable_id' => $recipientId,
                 'data' => json_encode($data, JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);

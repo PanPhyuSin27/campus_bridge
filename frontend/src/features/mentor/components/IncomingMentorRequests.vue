@@ -168,16 +168,6 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
 <template>
   <BaseCard as="section" padded class="incoming-requests" aria-labelledby="incoming-requests-title">
     <header class="requests-heading">
-      <div>
-        <h2 id="incoming-requests-title">
-          Incoming Requests
-          <span v-if="pendingRequests.length" class="heading-count">{{ pendingRequests.length }}</span>
-        </h2>
-        <p>Requests learners sent to your mentor posts.</p>
-      </div>
-      <span v-if="pendingRequests.length" class="request-total">
-        {{ visibleRequests.length }} of {{ pendingRequests.length }} to review
-      </span>
     </header>
 
     <div v-if="pendingRequests.length" class="request-toolbar" aria-label="Search and filter incoming requests">
@@ -199,6 +189,9 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
         </label>
         <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
       </div>
+    </div>
+    <div v-if="pendingRequests.length" class="requests-summary" aria-live="polite">
+      {{ visibleRequests.length }} of {{ pendingRequests.length }} to review
     </div>
 
     <div v-if="requestsQuery.isPending.value" class="request-state" role="status">
@@ -304,17 +297,18 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
   font-size: 13px;
 }
 
-.incoming-requests :deep(.heading-count),
-.incoming-requests :deep(.request-total) {
-  display: inline-flex;
+.incoming-requests :deep(.requests-summary) {
+  display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
   padding: 4px 9px;
   border-radius: 999px;
   background: #f3edff;
   color: #6335c5;
   font-size: 11px;
   font-weight: 750;
+  text-align: right;
   white-space: nowrap;
 }
 
@@ -328,8 +322,10 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
 
 .incoming-requests :deep(.request-search) {
   display: flex;
-  width: min(340px, 100%);
-  min-width: min(220px, 100%);
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
   min-height: 38px;
   align-items: center;
   gap: 8px;
@@ -357,10 +353,11 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
 }
 
 .incoming-requests :deep(.request-post-filter select) {
-  width: min(300px, 100%);
-  min-width: 180px;
-  min-height: 38px;
-  padding: 6px 28px 6px 10px;
+  box-sizing: border-box;
+  width: min(330px, 100%);
+  min-width: 125px;
+  min-height: 36px;
+  padding: 6px 9px;
   border: 1px solid #ded8ed;
   border-radius: 8px;
   background: #fff;
@@ -461,7 +458,7 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
   }
 
   .incoming-requests :deep(.request-post-filter select) {
-    min-width: 0;
+    min-width: 125px;
   }
 
   .incoming-requests :deep(.request-list li),

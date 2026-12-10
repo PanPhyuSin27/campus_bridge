@@ -1,15 +1,62 @@
 <template>
   <section class="matched-mentors" aria-labelledby="matched-mentors-title">
     <PageHero
-      title="Learning Requests"
+      title="Learning Progress"
       title-id="matched-mentors-title"
       description="Mentors you have been requested to learn with, your session status, and whether a session has been scheduled yet."
       :icon="Sparkles"
     />
 
     <BaseCard as="section" padded class="panel" aria-labelledby="matches-heading">
-      <div class="panel-heading">
-        <span v-if="matches.length" class="total-count">{{ matches.length }} total</span>
+      <h2 id="matches-heading" class="sr-only">Mentor matches</h2>
+      <div class="matches-toolbar">
+        <label class="match-search-field">
+          <Search :size="17" aria-hidden="true" />
+          <span class="sr-only">Search mentors and learning topics</span>
+          <input
+            v-model="searchInput"
+            type="search"
+            maxlength="100"
+            placeholder="Search mentors, posts, or topics..."
+          />
+        </label>
+        <div class="match-filters" aria-label="Filter learning requests">
+          <select v-model="matchStatus" aria-label="Filter by status">
+            <option value="">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="accepted">Accepted</option>
+            <option value="completed">Completed</option>
+          </select>
+          <select v-model="topicType" aria-label="Filter by topic type">
+            <option value="">All topics</option>
+            <option value="official">Official subjects</option>
+            <option value="custom">Custom topics</option>
+          </select>
+          <select
+            v-model="academicYearId"
+            aria-label="Filter by academic year"
+            :disabled="topicType === 'custom' || !academicYearOptions.length"
+          >
+            <option :value="null">All years</option>
+            <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+              {{ option.name }}
+            </option>
+          </select>
+          <select
+            v-model="yearLevelId"
+            aria-label="Filter by year level"
+            :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
+          >
+            <option :value="null">All levels</option>
+            <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+              {{ option.name }}
+            </option>
+          </select>
+          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+        </div>
+      </div>
+      <div v-if="isMatchesLoaded" class="matches-summary" aria-live="polite">
+        {{ matches.length }} {{ matches.length === 1 ? 'request' : 'requests' }}
       </div>
 
       <BaseEmptyState
@@ -29,8 +76,10 @@
 
       <BaseEmptyState
         v-else-if="!matches.length"
-        title="No mentor matches yet"
-        description="When a mentor accepts your request, they will appear here."
+        :title="hasActiveFilters ? 'No matching learning requests' : 'No mentor matches yet'"
+        :description="hasActiveFilters
+          ? 'Try changing your search or filters.'
+          : 'When a mentor accepts your request, they will appear here.'"
       >
         <template #icon><Sparkles :size="38" /></template>
         <template #action>
@@ -217,6 +266,7 @@ import {
   CalendarDays,
   Clock3,
   RotateCcw,
+  Search,
   Sparkles,
   TriangleAlert,
 } from '@lucide/vue'
@@ -224,7 +274,9 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import {
   useLearnerMatches,
   useConfirmArrangement,
@@ -233,12 +285,79 @@ import {
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import ReviewArrangementDialog from '../components/ReviewArrangementDialog.vue'
 import type { LearnerMatch } from '../interfaces/mentoringBooking.interface'
+import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const router = useRouter()
 const route = useRoute()
-const query = useLearnerMatches()
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
+const matchStatus = ref<'pending' | 'accepted' | 'completed' | ''>('')
+const topicType = ref<'official' | 'custom' | ''>('')
+const academicYearId = ref<number | null>(null)
+const yearLevelId = ref<number | null>(null)
+const { data: subjectOfferingPage } = useSubjectOfferings()
+const academicYearOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (offering.academic_year.id !== null) {
+      options.set(offering.academic_year.id, offering.academic_year.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const yearLevelOptions = computed(() => {
+  const options = new Map<number, string>()
+
+  for (const offering of subjectOfferingPage.value?.data ?? []) {
+    if (
+      offering.year_level.id !== null
+      && (!academicYearId.value || offering.academic_year.id === academicYearId.value)
+    ) {
+      options.set(offering.year_level.id, offering.year_level.name ?? 'Unnamed')
+    }
+  }
+
+  return [...options].map(([id, name]) => ({ id, name }))
+})
+const matchFilters = computed(() => ({
+  search: searchTerm.value || undefined,
+  status: matchStatus.value || undefined,
+  topic_type: topicType.value || undefined,
+  academic_year_id: academicYearId.value || undefined,
+  year_level_id: yearLevelId.value || undefined,
+}))
+const hasActiveFilters = computed(() => Boolean(
+  searchInput.value.trim()
+  || searchTerm.value
+  || matchStatus.value
+  || topicType.value
+  || academicYearId.value
+  || yearLevelId.value,
+))
+const query = useLearnerMatches(matchFilters)
 const confirmArrangement = useConfirmArrangement()
 const cancelLearnerMatch = useCancelLearnerMatch()
+const isMatchesLoaded = computed(() => query.isSuccess.value)
+
+watch(topicType, (type) => {
+  if (type !== 'official') {
+    academicYearId.value = null
+    yearLevelId.value = null
+  }
+}, { flush: 'sync' })
+
+watch(academicYearId, () => {
+  yearLevelId.value = null
+})
+
+function clearFilters(): void {
+  clearSearch()
+  matchStatus.value = ''
+  topicType.value = ''
+  academicYearId.value = null
+  yearLevelId.value = null
+}
 
 const reviewMatch = ref<LearnerMatch | null>(null)
 const reviewNotice = ref('')
@@ -431,6 +550,8 @@ function formatDateTime(value: string): string {
 }
 
 .panel {
+  display: grid;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -472,6 +593,86 @@ function formatDateTime(value: string): string {
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.matches-summary {
+  width: 100%;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.matches-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.match-search-field {
+  display: flex;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
+  min-height: 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
+  background: #fff;
+  color: #817998;
+  font: inherit;
+  font-size: 12px;
+}
+
+.match-search-field:focus-within {
+  border-color: #966cf0;
+  box-shadow: 0 0 0 3px #966cf01a;
+}
+
+.match-search-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.match-filters {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.match-filters select {
+  min-width: 125px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.match-filters select:disabled {
+  border-color: #e7e3ed;
+  background: #f5f4f8;
+  color: #9994a6;
+  cursor: not-allowed;
 }
 
 .error-state {
@@ -750,6 +951,7 @@ function formatDateTime(value: string): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: auto;
   padding-top: 11px;
@@ -762,6 +964,19 @@ function formatDateTime(value: string): string {
 }
 
 @media (max-width: 760px) {
+  .matches-toolbar {
+    align-items: flex-start;
+  }
+
+  .match-filters {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .match-filters select {
+    flex: 1 1 125px;
+  }
+
   .match-list {
     grid-template-columns: 1fr;
   }

@@ -189,7 +189,7 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: sidebarIcons.mentorSpace,
-        label: 'Browse Peer Learning',
+        label: 'Mentor Feed',
         routeName: 'published-mentor-posts',
       },
       {
@@ -244,11 +244,6 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-dashboard',
     },
     {
-      icon: sidebarIcons.notifications,
-      label: 'Notifications',
-      routeName: 'admin-notifications',
-    },
-    {
       icon: sidebarIcons.studentManagement,
       label: 'Student Management',
       routeName: 'admin-students',
@@ -273,10 +268,7 @@ const adminGroup: NavigationGroup = {
       label: 'Approved Locations',
       routeName: 'admin-campus-locations',
     },
-    {
-      icon: sidebarIcons.reportsWarnings,
-      label: 'Reports & Warnings',
-    },
+
   ],
 }
 

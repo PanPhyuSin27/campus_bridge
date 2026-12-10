@@ -1160,6 +1160,53 @@ class DirectMentorRequestTest extends TestCase
             $table->softDeletes();
         });
 
+        Schema::create('student_profiles', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->unique()->constrained('users')->restrictOnDelete();
+            $table->string('student_number')->unique();
+            $table->string('avatar_url')->nullable();
+            $table->string('avatar_cloudinary_public_id')->nullable();
+            $table->string('avatar_cloudinary_asset_id')->nullable();
+            $table->text('bio')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('academic_years', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('year_levels', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('majors', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('code')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('semesters', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('student_academic_enrollments', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users');
+            $table->foreignId('academic_year_id')->constrained('academic_years');
+            $table->foreignId('year_level_id')->constrained('year_levels');
+            $table->foreignId('major_id')->constrained('majors');
+            $table->foreignId('semester_id')->constrained('semesters');
+            $table->string('status')->default('active');
+            $table->timestamps();
+        });
+
         Schema::create('personal_access_tokens', function (Blueprint $table): void {
             $table->id();
             $table->string('tokenable_type');

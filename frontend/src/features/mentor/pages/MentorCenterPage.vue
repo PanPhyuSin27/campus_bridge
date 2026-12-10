@@ -5,6 +5,8 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Archive,
   Calendar,
+  CalendarDays,
+  Clock,
   Eye,
   GraduationCap,
   Inbox,
@@ -14,6 +16,7 @@ import {
   Search,
   X,
   UsersRound,
+  Video,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -807,12 +810,27 @@ function archiveBlockerSummary(post: MentorPost | null): string {
   return `This post still has ${parts.join(', ')}. Resolve them before archiving, or pause the post instead.`
 }
 
+function formatAvailabilityDate(value: string): string {
+  const [year, month, day] = value.split('-')
+  return year && month && day ? `${day}/${month}/${year}` : value
+}
+
 function formatSlot(slot: MentorAvailabilitySlot): string {
   if (!slot.start_date || !slot.start_time) return 'No availability'
   const date = slot.start_date === slot.end_date
     ? slot.start_date
     : `${slot.start_date} to ${slot.end_date}`
   return `${date} · ${slot.start_time}–${slot.end_time}`
+}
+
+function formatTeachingMode(mode: TeachingMode): string {
+  const labels: Record<TeachingMode, string> = {
+    online: 'Online',
+    in_person: 'In person',
+    both: 'Online & in person',
+  }
+
+  return labels[mode]
 }
 
 function topicChipsFor(post: MentorPost): MentorTopic[] {
@@ -839,6 +857,14 @@ function topicChipsFor(post: MentorPost): MentorTopic[] {
     }]
   }
   return []
+}
+
+function visibleTopicChipsFor(post: MentorPost): MentorTopic[] {
+  return topicChipsFor(post).slice(0, 5)
+}
+
+function hiddenTopicCountFor(post: MentorPost): number {
+  return Math.max(0, topicChipsFor(post).length - 5)
 }
 
 function formatCreatedAt(value: string | null): string {
@@ -1093,17 +1119,6 @@ function profileErrorMessage(): string {
       </BaseEmptyState>
       <template v-else>
       <div class="posts-toolbar">
-        <div class="panel-heading">
-          <span class="heading-icon" aria-hidden="true"><Calendar :size="20" /></span>
-          <div>
-            <h2 id="posts-heading">My mentor posts <span v-if="!postsLoading" class="total-count">{{ posts.length }} posts</span></h2>
-            <p>Posts you have created for the campus community.</p>
-          </div>
-        </div>
-        <BaseButton :disabled="isBusy" @click="openPostDialog()">
-          <Plus :size="17" aria-hidden="true" />
-          Create Mentor Post
-        </BaseButton>
       </div>
 
       <div class="post-filters" aria-label="Search and filter mentor posts">
@@ -1170,7 +1185,15 @@ function profileErrorMessage(): string {
             </select>
           </label>
           <ClearFiltersButton v-if="hasActivePostFilters" @clear="clearPostFilters" />
+          <BaseButton :disabled="isBusy" @click="openPostDialog()">
+            <Plus :size="17" aria-hidden="true" />
+            Create Mentor Post
+          </BaseButton>
         </div>
+      </div>
+      <div v-if="!postsLoading && !postsHasError" class="posts-summary" aria-live="polite">
+        {{ posts.length }} {{ hasActivePostFilters ? 'matching' : 'total' }}
+        {{ posts.length === 1 ? 'post' : 'posts' }}
       </div>
 
       <BaseEmptyState
@@ -1201,11 +1224,14 @@ function profileErrorMessage(): string {
             <div class="post-topic-chips">
               <template v-if="topicChipsFor(post).length">
                 <span
-                  v-for="topic in topicChipsFor(post)"
+                  v-for="topic in visibleTopicChipsFor(post)"
                   :key="topic.id"
                   class="topic-chip"
                 >
                   {{ topic.title }}
+                </span>
+                <span v-if="hiddenTopicCountFor(post)" class="topic-chip topic-chip--more">
+                  +{{ hiddenTopicCountFor(post) }} more
                 </span>
               </template>
               <span v-else class="topic-chip">Topic not selected</span>
@@ -1218,16 +1244,49 @@ function profileErrorMessage(): string {
             <h3>{{ post.title }}</h3>
             <p>{{ post.description }}</p>
           </div>
-          <div class="post-details">
-            <span class="post-mode">{{ post.teaching_mode.replace('_', ' ') }}</span>
-            <span class="post-capacity">Up to {{ post.max_participants }} student{{ post.max_participants === 1 ? '' : 's' }}</span>
-            <span v-if="post.availability_slots.length" class="availability-summary">
-              {{ post.availability_slots[0] ? formatSlot(post.availability_slots[0]) : 'No availability' }}
-              <template v-if="post.availability_slots.length > 1">
-                · +{{ post.availability_slots.length - 1 }} more
+          <div class="post-card-meta">
+            <div class="post-meta-item">
+              <template v-if="post.teaching_mode === 'both'">
+                <span class="post-meta-mode-icons" aria-hidden="true">
+                  <Video :size="16" class="post-meta-icon" />
+                  <UsersRound :size="16" class="post-meta-icon" />
+                </span>
               </template>
-            </span>
-            <span v-else class="availability-summary">No availability slots</span>
+              <Video
+                v-else-if="post.teaching_mode === 'online'"
+                :size="16"
+                class="post-meta-icon"
+                aria-hidden="true"
+              />
+              <UsersRound
+                v-else
+                :size="16"
+                class="post-meta-icon"
+                aria-hidden="true"
+              />
+              <strong>{{ formatTeachingMode(post.teaching_mode) }}</strong>
+            </div>
+
+            <div class="post-meta-item">
+              <CalendarDays :size="16" class="post-meta-icon" aria-hidden="true" />
+              <div v-if="post.availability_slots[0]" class="post-meta-values">
+                <strong>From: {{ formatAvailabilityDate(post.availability_slots[0].start_date) }}</strong>
+                <strong>To: {{ formatAvailabilityDate(post.availability_slots[0].end_date) }}</strong>
+                <span v-if="post.availability_slots.length > 1" class="post-meta-extra">
+                  +{{ post.availability_slots.length - 1 }} more time slots
+                </span>
+              </div>
+              <strong v-else class="post-meta-empty">No availability</strong>
+            </div>
+
+            <div class="post-meta-item">
+              <Clock :size="16" class="post-meta-icon" aria-hidden="true" />
+              <div v-if="post.availability_slots[0]" class="post-meta-values">
+                <strong>From: {{ post.availability_slots[0].start_time }}</strong>
+                <strong>To: {{ post.availability_slots[0].end_time }}</strong>
+              </div>
+              <strong v-else class="post-meta-empty">No time</strong>
+            </div>
           </div>
           <div
             v-if="post.availability_expired"
@@ -1251,65 +1310,68 @@ function profileErrorMessage(): string {
             <span>{{ archiveBlockerSummary(post) }}</span>
           </div>
           <div class="post-card-actions">
-            <BaseButton variant="outline" size="sm" @click="openPostDetails(post)">
-              <Eye :size="15" aria-hidden="true" />
-              View
-            </BaseButton>
-            <!--
-              Paused posts keep their Schedule Session action: pausing only
-              stops new recruitment. Archived posts have no action here at all;
-              a legacy commitment is scheduled from Accepted Learners instead.
-            -->
-            <BaseButton
-              v-if="post.status !== 'archived'"
-              size="sm"
-              :disabled="isBusy || !hasEligibleLearner(post)"
-              :title="hasEligibleLearner(post) ? 'Schedule a session for this post' : scheduleUnavailableReason(post)"
-              @click="openSchedule(post)"
-            >
-              Schedule Session
-            </BaseButton>
-            <template v-if="post.status !== 'archived'">
-            <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
-              <Pencil :size="15" aria-hidden="true" />
-              {{ post.availability_expired ? 'Edit Availability' : 'Edit' }}
-            </BaseButton>
-            <BaseButton
-              v-if="post.status === 'draft'"
-              size="sm"
-              :disabled="isBusy"
-              @click="transitionPost(post, 'publish')"
-            >
-              Publish
-            </BaseButton>
-            <BaseButton
-              v-if="post.status === 'published'"
-              variant="outline"
-              size="sm"
-              :disabled="isBusy"
-              @click="transitionPost(post, 'pause')"
-            >
-              Pause
-            </BaseButton>
-            <BaseButton
-              v-if="post.status === 'paused'"
-              size="sm"
-              :disabled="isBusy"
-              @click="transitionPost(post, 'resume')"
-            >
-              Resume
-            </BaseButton>
-            <BaseButton
-              variant="danger"
-              size="sm"
-              :disabled="isBusy"
-              @click="transitionPost(post, 'archive')"
-            >
-              <Archive :size="15" aria-hidden="true" />
-              Archive
-            </BaseButton>
-            </template>
-            <span v-else class="read-only-label">View only · Archived</span>
+            <span class="post-capacity">
+              <UsersRound :size="15" aria-hidden="true" />
+              <strong>{{ post.occupied_participants_count ?? 0 }} / {{ post.max_participants }}</strong>
+              <span>learners</span>
+            </span>
+            <div class="post-actions-group">
+              <BaseButton variant="outline" size="sm" @click="openPostDetails(post)">
+                <Eye :size="15" aria-hidden="true" />
+                View
+              </BaseButton>
+              <!-- Paused posts can still schedule; archived posts are read-only. -->
+              <BaseButton
+                v-if="post.status !== 'archived'"
+                size="sm"
+                :disabled="isBusy || !hasEligibleLearner(post)"
+                :title="hasEligibleLearner(post) ? 'Schedule a session for this post' : scheduleUnavailableReason(post)"
+                @click="openSchedule(post)"
+              >
+                Schedule Session
+              </BaseButton>
+              <template v-if="post.status !== 'archived'">
+                <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
+                  <Pencil :size="15" aria-hidden="true" />
+                  {{ post.availability_expired ? 'Edit Availability' : 'Edit' }}
+                </BaseButton>
+                <BaseButton
+                  v-if="post.status === 'draft'"
+                  size="sm"
+                  :disabled="isBusy"
+                  @click="transitionPost(post, 'publish')"
+                >
+                  Publish
+                </BaseButton>
+                <BaseButton
+                  v-if="post.status === 'published'"
+                  variant="outline"
+                  size="sm"
+                  :disabled="isBusy"
+                  @click="transitionPost(post, 'pause')"
+                >
+                  Pause
+                </BaseButton>
+                <BaseButton
+                  v-if="post.status === 'paused'"
+                  size="sm"
+                  :disabled="isBusy"
+                  @click="transitionPost(post, 'resume')"
+                >
+                  Resume
+                </BaseButton>
+                <BaseButton
+                  variant="danger"
+                  size="sm"
+                  :disabled="isBusy"
+                  @click="transitionPost(post, 'archive')"
+                >
+                  <Archive :size="15" aria-hidden="true" />
+                  Archive
+                </BaseButton>
+              </template>
+              <span v-else class="read-only-label">View only · Archived</span>
+            </div>
           </div>
         </li>
       </ul>
@@ -1322,6 +1384,7 @@ function profileErrorMessage(): string {
       ref="postDialog"
       class="mentor-dialog"
       aria-labelledby="mentor-post-dialog-title"
+      @cancel.prevent
     >
       <section class="dialog-shell" aria-labelledby="mentor-post-dialog-title">
         <header class="dialog-heading">
@@ -1406,7 +1469,7 @@ function profileErrorMessage(): string {
 
             <div class="form-grid">
               <div class="form-field form-field--wide">
-                <label class="field-label" for="post-title">Post title *</label>
+                <label class="field-label" for="post-title">Post title <span class="required-mark">*</span></label>
                 <input
                   id="post-title"
                   v-model="postTitle"
@@ -1427,7 +1490,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
               <div class="form-field form-field--wide">
-                <label class="field-label" for="post-description">Description *</label>
+                <label class="field-label" for="post-description">Description <span class="required-mark">*</span></label>
                 <textarea
                   id="post-description"
                   v-model="postDescription"
@@ -1448,7 +1511,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
               <div class="form-field form-field--wide">
-                <label class="field-label" for="teaching-mode">Teaching mode *</label>
+                <label class="field-label" for="teaching-mode">Teaching mode <span class="required-mark">*</span></label>
                 <select
                   id="teaching-mode"
                   v-model="teachingMode"
@@ -1472,7 +1535,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
               <div class="form-field form-field--wide">
-                <label class="field-label" for="max-participants">Maximum Participants *</label>
+                <label class="field-label" for="max-participants">Maximum Participants <span class="required-mark">*</span></label>
                 <input
                   id="max-participants"
                   :value="maxParticipantsInput"
@@ -1515,7 +1578,7 @@ function profileErrorMessage(): string {
             </div>
             <div v-if="teachingMode === 'online' || teachingMode === 'both'" class="form-grid">
               <div class="form-field">
-                <label class="field-label" for="meeting-platform">Meeting platform *</label>
+                <label class="field-label" for="meeting-platform">Meeting platform <span class="required-mark">*</span></label>
                 <select
                   id="meeting-platform"
                   v-model="meetingPlatform"
@@ -1540,7 +1603,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
               <div class="form-field">
-                <label class="field-label" for="meeting-url">HTTPS meeting URL *</label>
+                <label class="field-label" for="meeting-url">HTTPS meeting URL <span class="required-mark">*</span></label>
                 <input
                   id="meeting-url"
                   v-model="meetingUrl"
@@ -1570,7 +1633,7 @@ function profileErrorMessage(): string {
             </p>
             <div v-if="teachingMode === 'in_person' || teachingMode === 'both'" class="form-grid">
               <div class="form-field form-field--wide">
-                <label class="field-label" for="post-location">Approved campus location *</label>
+                <label class="field-label" for="post-location">Approved campus location <span class="required-mark">*</span></label>
                 <select
                   id="post-location"
                   v-model="campusLocationId"
@@ -1600,7 +1663,7 @@ function profileErrorMessage(): string {
           <section class="form-section" aria-labelledby="post-slots-heading">
             <div class="section-heading">
               <span class="step-number">3</span>
-              <h3 id="post-slots-heading">Availability slots *</h3>
+              <h3 id="post-slots-heading">Availability slots <span class="required-mark">*</span></h3>
             </div>
             <p
               v-if="isAvailabilityChangeLocked"
@@ -1981,6 +2044,9 @@ function profileErrorMessage(): string {
         }
 
         .mentor-section-tabs {
+          position: sticky;
+          top: var(--navbar-height, 70px);
+          z-index: 8;
           display: flex;
           flex-wrap: wrap;
           align-items: center;
@@ -1989,6 +2055,7 @@ function profileErrorMessage(): string {
           border: 1px solid var(--border);
           border-radius: 12px;
           background: #fff;
+          box-shadow: 0 8px 18px rgb(30 24 65 / 8%);
         }
 
         .mentor-section-tabs button[aria-pressed] {
@@ -2067,21 +2134,31 @@ function profileErrorMessage(): string {
         }
 
         .post-filters {
+          display: grid;
+          grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+          align-items: start;
+          gap: 10px 14px;
+          margin: 0;
+        }
+
+        .posts-summary {
           display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          margin: 0 0 17px;
+          justify-content: flex-end;
+          margin: 10px 0 18px;
+          color: var(--muted);
+          font-size: 12px;
+          font-weight: 650;
+          text-align: right;
         }
 
         .post-search-field {
           display: flex;
-          width: min(300px, 100%);
-          min-width: min(220px, 100%);
-          min-height: 36px;
+          width: 100%;
+          min-width: 0;
+          max-width: 330px;
+          min-height: 38px;
           align-items: center;
-          gap: 9px;
+          gap: 8px;
           padding: 0 11px;
           border: 1px solid #ded8ed;
           border-radius: 9px;
@@ -2111,24 +2188,27 @@ function profileErrorMessage(): string {
           align-items: center;
           justify-content: flex-end;
           gap: 7px;
-          margin-left: auto;
+          width: 100%;
+          min-width: 0;
         }
 
         .post-filter-field {
-          flex: 0 1 auto;
+          flex: 0 1 145px;
+          min-width: 125px;
         }
 
         .post-filter-field select {
-          width: 138px;
-          min-width: 0;
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 125px;
           min-height: 36px;
           padding: 6px 26px 6px 9px;
           border: 1px solid #ded8ed;
-          border-radius: 9px;
+          border-radius: 8px;
           background: #fff;
           color: var(--text);
           font: inherit;
-          font-size: 11px;
+          font-size: 12px;
         }
 
         .post-filter-field select:focus-visible {
@@ -2241,10 +2321,13 @@ function profileErrorMessage(): string {
           gap: 8px;
         }
 
-        .post-card-actions,
         .dialog-actions {
           flex-wrap: wrap;
           justify-content: flex-end;
+        }
+
+        .post-card-actions {
+          justify-content: space-between;
         }
 
         .post-status,
@@ -2259,9 +2342,8 @@ function profileErrorMessage(): string {
         }
 
         .post-list {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 15px;
+          column-count: 2;
+          column-gap: 15px;
           margin: 0;
           padding: 0;
           list-style: none;
@@ -2271,9 +2353,12 @@ function profileErrorMessage(): string {
           display: flex;
           flex-direction: column;
           gap: 13px;
+          break-inside: avoid;
           min-width: 0;
-          height: 100%;
+          width: 100%;
+          margin: 0 0 15px;
           padding: 18px;
+          box-sizing: border-box;
           border: 1px solid #e9e3f7;
           border-radius: 15px;
           background: linear-gradient(160deg, #fff, #fcfaff);
@@ -2292,8 +2377,7 @@ function profileErrorMessage(): string {
         }
 
 
-        .post-card-top,
-        .post-details {
+        .post-card-top {
           display: flex;
           align-items: center;
           justify-content: space-between;
@@ -2318,6 +2402,11 @@ function profileErrorMessage(): string {
           font-size: 11px;
           font-weight: 750;
           white-space: normal;
+        }
+
+        .topic-chip--more {
+          background: #f7f5fb;
+          color: #817998;
         }
 
         .availability-warning {
@@ -2395,32 +2484,120 @@ function profileErrorMessage(): string {
           line-height: 1.55;
         }
 
-        .post-details {
-          align-items: flex-start;
-          flex-wrap: wrap;
+        .post-card-meta {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          align-items: start;
+          gap: 8px;
+          width: 100%;
+          min-width: 0;
           margin-top: auto;
-          padding-top: 11px;
+          padding-top: 12px;
           border-top: 1px solid #f0ecfa;
           color: #716b88;
-          font-size: 11px;
-          text-transform: capitalize;
         }
 
-        .availability-summary {
-          max-width: 65%;
-          overflow-wrap: anywhere;
-          text-align: right;
-          text-transform: none;
+        .post-meta-item {
+          display: flex;
+          min-width: 0;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          text-align: center;
         }
 
-        .post-capacity {
+        .post-meta-mode-icons {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+        }
+
+        .post-meta-icon {
+          flex: none;
+          color: #7545ce;
+        }
+
+        .post-meta-label {
+          color: #817998;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 0.06em;
+          line-height: 1.3;
           white-space: nowrap;
         }
 
+        .post-meta-item strong {
+          max-width: 100%;
+          overflow: hidden;
+          color: #37304c;
+          font-size: 11px;
+          font-weight: 750;
+          line-height: 1.4;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .post-meta-values {
+          display: grid;
+          grid-template-rows: repeat(2, 1.4em);
+          justify-items: center;
+          gap: 3px;
+          min-width: 0;
+          max-width: 100%;
+        }
+
+        .post-meta-values strong {
+          width: 100%;
+        }
+
+        .post-meta-item .post-meta-empty {
+          color: #817998;
+          font-size: 10px;
+          font-weight: 600;
+        }
+
+        .post-meta-extra {
+          color: #817998;
+          font-size: 10px;
+          line-height: 1.4;
+          overflow-wrap: anywhere;
+        }
+
         .post-card-actions {
-          margin-top: auto;
-          border-top: 1px solid #f0ecfa;
+          flex-wrap: wrap;
+          margin-top: 0;
           padding-top: 11px;
+          border-top: 1px solid #f0ecfa;
+        }
+
+        .post-actions-group {
+          display: flex;
+          flex: 1 1 auto;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 8px;
+        }
+
+        .post-capacity {
+          display: inline-flex;
+          min-width: 0;
+          align-items: center;
+          gap: 5px;
+          color: #716b88;
+          font-size: 11px;
+          white-space: nowrap;
+        }
+
+        .post-capacity svg {
+          flex: none;
+          color: #7545ce;
+        }
+
+        .post-capacity strong {
+          color: #37304c;
+          font-weight: 750;
         }
 
         .read-only-label {
@@ -2515,6 +2692,11 @@ function profileErrorMessage(): string {
           color: var(--text);
           font-size: 13px;
           font-weight: 750;
+        }
+
+        .required-mark {
+          color: #dc4860;
+          font-weight: 800;
         }
 
         .field-control {
@@ -2693,6 +2875,11 @@ function profileErrorMessage(): string {
           font-weight: 500;
         }
 
+        .section-heading h3 .required-mark {
+          color: #dc4860;
+          font-weight: 800;
+        }
+
         .step-number {
           display: grid;
           width: 29px;
@@ -2711,7 +2898,7 @@ function profileErrorMessage(): string {
           gap: 6px;
           padding: 5px;
           width: 100%;
-          max-width: 520px;
+          max-width: none;
           box-sizing: border-box;
           border: 1px solid #e9e5f2;
           border-radius: 13px;
@@ -2724,7 +2911,7 @@ function profileErrorMessage(): string {
           justify-content: center;
           min-width: 0;
           min-height: 42px;
-          padding: 13px 10px;
+          padding: 10px 12px;
           border: 1px solid transparent;
           border-radius: 10px;
           background: transparent;
@@ -2732,6 +2919,9 @@ function profileErrorMessage(): string {
           font: inherit;
           font-size: 13px;
           font-weight: 700;
+          line-height: 1.25;
+          text-align: center;
+          overflow-wrap: anywhere;
           cursor: pointer;
           transition: all 0.2s ease;
         }
@@ -2794,21 +2984,20 @@ function profileErrorMessage(): string {
           }
 
           .post-filters {
-            align-items: stretch;
-            flex-direction: column;
+            grid-template-columns: minmax(0, 1fr);
           }
 
           .post-search-field {
             width: 100%;
+            max-width: 330px;
           }
 
           .post-filter-controls {
             justify-content: flex-start;
-            margin-left: 0;
           }
 
           .post-list {
-            grid-template-columns: 1fr;
+            column-count: 1;
           }
 
           .dialog-heading {
@@ -2838,15 +3027,23 @@ function profileErrorMessage(): string {
             grid-column: auto;
           }
 
-          .availability-summary {
-            max-width: 100%;
-          }
         }
 
         @media (max-width: 520px) {
           .mentor-profile-details {
             grid-template-columns: minmax(0, 1fr);
             gap: 10px;
+          }
+
+          .topic-source-toggle {
+            gap: 4px;
+            padding: 4px;
+          }
+
+          .topic-source-toggle button {
+            min-height: 40px;
+            padding: 8px 6px;
+            font-size: 12px;
           }
         }
         </style>

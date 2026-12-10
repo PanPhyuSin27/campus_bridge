@@ -895,11 +895,48 @@ class MentorPostLifecycleTest extends TestCase
             $table->softDeletes();
         });
 
+        Schema::create('academic_years', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('year_levels', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('majors', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('code')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('semesters', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('student_academic_enrollments', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users');
+            $table->foreignId('academic_year_id')->constrained('academic_years');
+            $table->foreignId('year_level_id')->constrained('year_levels');
+            $table->foreignId('major_id')->constrained('majors');
+            $table->foreignId('semester_id')->constrained('semesters');
+            $table->string('status')->default('active');
+            $table->timestamps();
+        });
+
         Schema::create('student_profiles', function ($table): void {
             $table->id();
             $table->unsignedBigInteger('user_id')->unique();
             $table->string('avatar_url')->nullable();
             $table->timestamps();
+            $table->text('bio')->nullable();
         });
 
         Schema::create('mentor_profiles', function ($table): void {

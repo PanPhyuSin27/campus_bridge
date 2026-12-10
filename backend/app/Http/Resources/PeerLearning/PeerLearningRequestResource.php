@@ -46,6 +46,15 @@ class PeerLearningRequestResource extends JsonResource
                 ? [
                     'id' => $this->learner->id,
                     'name' => $this->learner->name,
+                    'avatar_url' => $this->learner->relationLoaded('studentProfile')
+                        ? $this->learner->studentProfile?->avatar_url
+                        : null,
+                    'bio' => $this->learner->relationLoaded('studentProfile')
+                        ? $this->learner->studentProfile?->bio
+                        : null,
+                    'academic_information' => $this->learner->relationLoaded('academicEnrollments')
+                        ? $this->academicInformation()
+                        : null,
                 ]
                 : null),
             'status' => $this->status,
@@ -53,6 +62,23 @@ class PeerLearningRequestResource extends JsonResource
             'matches_count' => $this->whenCounted('peerLearningMatches'),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
+        ];
+    }
+
+    private function academicInformation(): ?array
+    {
+        $enrollment = $this->learner->academicEnrollments->firstWhere('status', 'active')
+            ?? $this->learner->academicEnrollments->first();
+
+        if ($enrollment === null) {
+            return null;
+        }
+
+        return [
+            'academic_year' => $enrollment->academicYear?->name,
+            'year_level' => $enrollment->yearLevel?->name,
+            'semester' => $enrollment->semester?->name,
+            'major_code' => $enrollment->major?->code,
         ];
     }
 }

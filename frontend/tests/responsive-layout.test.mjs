@@ -217,7 +217,15 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
           parent = parent.parentElement
         }
         return true
-      }).slice(0, 8).map(element => element.tagName + '.' + [...element.classList].join('.'))
+      }).slice(0, 8).map(element => ({
+        tag: element.tagName,
+        classes: [...element.classList].join('.'),
+        text: element.textContent.trim().slice(0, 100),
+        parent: element.parentElement?.className,
+        left: Math.round(element.getBoundingClientRect().left),
+        right: Math.round(element.getBoundingClientRect().right),
+        width: Math.round(element.getBoundingClientRect().width),
+      }))
       return { scrollWidth: document.documentElement.scrollWidth, elements }
     })()`)
     if (overflow) result.overflow.push({ path, width, ...overflow })
@@ -486,12 +494,12 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
     await visit('/admin/students', '.student-table')
     const controls = '[aria-label="Student list pagination"]'
     assert.equal(await evaluate("document.querySelector('.student-table caption').textContent"), 'Students')
-    assert.equal(await evaluate("document.querySelector('.student-pagination__controls button:first-child').disabled"), true)
+    assert.equal(await evaluate("document.querySelector('.base-pagination button[aria-label=\"Previous page\"]').disabled"), true)
     await clickButton('Next', controls)
     await until(() => evaluate("document.querySelector('.student-table tbody')?.textContent.includes('Fixture Student 12')"), 'Next page did not display the remaining students')
-    assert.equal(await evaluate("document.querySelector('.student-pagination__controls button:last-child').disabled"), true)
+    assert.equal(await evaluate("document.querySelector('.base-pagination button[aria-label=\"Next page\"]').disabled"), true)
     await clickButton('Previous', controls)
-    await until(() => evaluate("document.querySelector('.student-pagination__page')?.textContent.includes('Page 1 of 2')"), 'Previous page did not restore the first page')
+    await until(() => evaluate("document.querySelector('.base-pagination [aria-current=page]')?.textContent.trim() === '1'"), 'Previous page did not restore the first page')
     await checkOverflow('/admin/students', 800)
   }
   if (output) await writeFile(join(output, 'layout-report.json'), JSON.stringify(result, null, 2))

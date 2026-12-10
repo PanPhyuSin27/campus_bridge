@@ -11,6 +11,7 @@ import type {
 const props = defineProps<{
   initialData: MarketplaceCategoryFormData
   isSubmitting: boolean
+  isEditing: boolean
 }>()
 
 const emit = defineEmits<{
@@ -103,7 +104,6 @@ function handleSubmit() {
           v-else
           class="helper-text"
         >
-          Category name is required.
         </span>
 
         <span class="character-count">
@@ -140,21 +140,16 @@ function handleSubmit() {
     <!-- Form Actions -->
     <div class="form-actions">
       <BaseButton
-        type="button"
-        variant="outline"
-        :disabled="isSubmitting"
-        @click="emit('cancel')"
-      >
-        <X :size="16" />
-        Cancel
-      </BaseButton>
-
-      <BaseButton
         type="submit"
         :disabled="isSubmitting"
       >
-        <Save :size="16" />
-        {{ isSubmitting ? 'Saving...' : 'Save Category' }}
+        {{
+          isSubmitting
+            ? 'Saving...'
+            : isEditing
+              ? 'Update Category'
+              : 'Create Category'
+        }}
       </BaseButton>
     </div>
   </form>

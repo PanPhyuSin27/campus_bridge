@@ -7,6 +7,7 @@ import {
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
 import BaseEmptyState from '../../../../components/ui/BaseEmptyState.vue'
+import BasePagination from '../../../../components/ui/BasePagination.vue'
 
 import type {
   StudentEnrollment,
@@ -32,33 +33,29 @@ function getStatusClass(status: string) {
 </script>
 
 <template>
-  <div class="student-enrollment-table">
+  <div class="app-table-wrapper">
     <!-- LOADING -->
-    <div v-if="loading" class="loading-state">
-      <div class="loading-spinner"></div>
+    <div v-if="loading" class="app-table-loading">
+      <div class="app-table-spinner" />
       <p>Loading student enrollments...</p>
     </div>
 
     <template v-else>
       <!-- EMPTY STATE -->
-      <div
+      <BaseEmptyState
         v-if="enrollments.length === 0"
-        class="empty-wrapper"
+        title="No Student Enrollments Found"
+        description="There are currently no student enrollments to display."
       >
-        <BaseEmptyState
-          title="No Student Enrollments Found"
-          description="There are currently no student enrollments to display."
-        >
-          <template #icon>
-            <ClipboardList :size="36" />
-          </template>
-        </BaseEmptyState>
-      </div>
+        <template #icon>
+          <ClipboardList :size="36" />
+        </template>
+      </BaseEmptyState>
 
       <template v-else>
         <!-- TABLE -->
-        <div class="table-wrapper">
-          <table>
+        <div class="app-table-scroll">
+          <table class="app-table">
             <thead>
               <tr>
                 <th>Student</th>
@@ -67,7 +64,7 @@ function getStatusClass(status: string) {
                 <th>Major</th>
                 <th>Semester</th>
                 <th>Status</th>
-                <th class="actions-heading">Actions</th>
+                <th class="actions-column">Actions</th>
               </tr>
             </thead>
 
@@ -130,15 +127,14 @@ function getStatusClass(status: string) {
                 <!-- ACTIONS -->
                 <td>
                   <div class="action-buttons">
-
                     <!-- VIEW DETAIL -->
                     <BaseButton
                       variant="ghost"
                       size="sm"
                       @click="emit('viewDetail', enrollment)"
                     >
-                      <ClipboardList :size="15" />
-                      View Detail
+                      <ClipboardList :size="14" />
+                      View
                     </BaseButton>
 
                     <!-- EDIT -->
@@ -147,7 +143,7 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('edit', enrollment)"
                     >
-                      <Pencil :size="15" />
+                      <Pencil :size="14" />
                       Edit
                     </BaseButton>
 
@@ -157,10 +153,9 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('delete', enrollment)"
                     >
-                      <Trash2 :size="15" />
+                      <Trash2 :size="14" />
                       Delete
                     </BaseButton>
-
                   </div>
                 </td>
               </tr>
@@ -168,139 +163,116 @@ function getStatusClass(status: string) {
           </table>
         </div>
 
-        <!-- PAGINATION -->
-        <div class="pagination">
-          <p>
-            Showing page {{ pagination.current_page }}
-            of {{ pagination.last_page }}
-            ({{ pagination.total }} records)
-          </p>
-
-          <div class="pagination-buttons">
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="pagination.current_page <= 1"
-              @click="emit('page', pagination.current_page - 1)"
-            >
-              Previous
-            </BaseButton>
-
-            <BaseButton
-              variant="outline"
-              size="sm"
-              :disabled="pagination.current_page >= pagination.last_page"
-              @click="emit('page', pagination.current_page + 1)"
-            >
-              Next
-            </BaseButton>
-          </div>
-        </div>
+        <!-- GLOBAL PAGINATION -->
+        <BasePagination
+          v-if="pagination.total > 0"
+          :current-page="pagination.current_page"
+          :last-page="pagination.last_page"
+          :total="pagination.total"
+          :per-page="pagination.per_page"
+          item-label="students"
+          @page="emit('page', $event)"
+        />
       </template>
     </template>
   </div>
 </template>
 
 <style scoped>
-.student-enrollment-table {
-  width: 100%;
+.app-table {
+  min-width: 1100px;
 }
 
-.table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-
-  /* Hide scrollbar */
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+.app-table th:nth-child(1) {
+  width: 190px;
 }
 
-.table-wrapper::-webkit-scrollbar {
-  display: none;
+.app-table th:nth-child(2) {
+  width: 150px;
 }
 
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
+.app-table th:nth-child(3) {
+  width: 130px;
 }
 
-thead {
-  background: #faf8ff;
+.app-table th:nth-child(4) {
+  width: 150px;
 }
 
-th {
-  padding: 14px 16px;
-  color: #817993;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
+.app-table th:nth-child(5) {
+  width: 130px;
 }
 
-td {
-  padding: 15px 16px;
-  border-top: 1px solid #f0edf6;
-  color: #5e566f;
-  font-size: 13px;
-  white-space: nowrap;
+.app-table th:nth-child(6) {
+  width: 120px;
 }
 
-tbody tr:hover {
-  background: #fcfbff;
+.app-table .actions-column {
+  width: 210px;
 }
 
+/* STUDENT */
 .student-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 150px;
 }
 
 .student-name {
   color: #302744;
-  font-weight: 700;
-}
-
-.student-email {
-  color: #9690a3;
-  font-size: 11px;
-}
-
-.academic-year {
-  color: #302744;
+  font-size: 12px;
   font-weight: 650;
 }
 
+.student-email {
+  color: #8a849b;
+  font-size: 11px;
+}
+
+/* ACADEMIC YEAR */
+.academic-year {
+  color: #302744;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* YEAR LEVEL */
 .year-level-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
   background: #eaf2ff;
   color: #3972c6;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 650;
 }
 
+/* MAJOR */
 .major-name {
-  color: #5e566f;
+  color: #514963;
+  font-size: 12px;
   font-weight: 600;
 }
 
+/* SEMESTER */
 .semester-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
   background: #f2ecff;
-  color: #8233f4;
-  font-size: 11px;
-  font-weight: 700;
+  color: #7138e5;
+  font-size: 10px;
+  font-weight: 650;
 }
 
+/* STATUS */
 .status-badge {
   display: inline-flex;
-  padding: 5px 11px;
+  padding: 5px 9px;
   border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 650;
   text-transform: capitalize;
 }
 
@@ -324,79 +296,12 @@ tbody tr:hover {
   color: #cf3f55;
 }
 
-.actions-heading {
-  text-align: center;
-}
-
-.action-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-}
-
-.pagination {
+/* ACTIONS */
+.app-table .action-buttons {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #f0edf6;
-}
-
-.pagination p {
-  margin: 0;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.pagination-buttons {
-  display: flex;
-  gap: 8px;
-}
-
-.loading-state {
-  display: flex;
-  min-height: 180px;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 12px;
-  color: #8a849b;
-  font-size: 13px;
-}
-
-.loading-state p {
-  margin: 0;
-}
-
-.loading-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid #eee8fa;
-  border-top-color: #8233f4;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-.empty-wrapper {
-  padding: 15px 0;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 640px) {
-  .pagination {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .action-buttons {
-    justify-content: flex-start;
-  }
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 </style>

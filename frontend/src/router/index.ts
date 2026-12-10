@@ -104,7 +104,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MyMentoringBookingsPage.vue"),
           meta: {
-            title: "My Mentoring Bookings",
+            title: "My Bookings",
           },
         },
         {
@@ -113,7 +113,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MatchedMentorsPage.vue"),
           meta: {
-            title: "Matched Mentors",
+            title: "Learning Requests",
           },
         },
         {
@@ -122,7 +122,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/LearningNeedsFeedPage.vue"),
           meta: {
-            title: 'Learning Needs Feed',
+            title: 'Learning Demand',
             requiresActiveMentorProfile: true,
           },
         },
@@ -141,7 +141,7 @@ const router = createRouter({
           component: () =>
             import("../features/mentor/pages/MentorCenterPage.vue"),
           meta: {
-            title: "Mentor Center",
+            title: "Mentor Space",
           },
         },
 
@@ -179,7 +179,7 @@ const router = createRouter({
           component: () =>
             import("../features/mentor-discovery/pages/PublishedMentorPostsPage.vue"),
           meta: {
-            title: "Published Mentor Posts",
+            title: "Mentor Feed",
           },
         },
 
@@ -274,6 +274,16 @@ const router = createRouter({
             import("../features/marketplace/pages/EditListingPage.vue"),
           meta: {
             requiresAuth: true,
+          },
+        },
+
+        // AI AGENT ROUTE
+        {
+          path: "ai-assistant",
+          name: "ai-assistant",
+          component: () => import("../features/ai-agent/pages/AIChatPage.vue"),
+          meta: {
+            title: "AI Learning Assistant",
           },
         },
       ],

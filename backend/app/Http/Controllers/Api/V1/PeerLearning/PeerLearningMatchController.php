@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\PeerLearning;
 
+use Illuminate\Database\Eloquent\Builder;
+
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PeerLearning\ConfirmArrangementRequest;
+use App\Http\Requests\PeerLearning\IndexLearnerMatchesRequest;
 use App\Http\Requests\PeerLearning\StorePeerLearningMatchRequest;
 use App\Http\Resources\PeerLearning\LearnerMatchResource;
 use App\Http\Resources\PeerLearning\PeerLearningMatchResource;
@@ -11,7 +14,6 @@ use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Services\PeerLearning\PeerLearningArrangementService;
 use App\Services\PeerLearning\PeerLearningMatchService;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -53,38 +55,13 @@ class PeerLearningMatchController extends Controller
      * surface: otherwise an outdated request can only be discovered indirectly
      * from the request list, with no way to acknowledge or cancel it here.
      */
-    public function learnerMatches(Request $request): JsonResponse
+    public function learnerMatches(IndexLearnerMatchesRequest $request): JsonResponse
     {
         $learnerUserId = (int) $request->user()->getAuthIdentifier();
-
-        $matches = PeerLearningMatch::query()
-            ->whereHas(
-                'peerLearningRequest',
-                fn (Builder $query) => $query->where('learner_id', $learnerUserId)
-            )
-            ->where(function (Builder $query): void {
-                $query->whereIn('status', ['accepted', 'completed'])
-                    ->orWhere(function (Builder $query): void {
-                        $query->where('status', 'pending')
-                            ->whereHas(
-                                'mentorPost',
-                                fn (Builder $post) => $post->whereColumn(
-                                    'mentor_posts.arrangement_version',
-                                    '>',
-                                    'peer_learning_matches.confirmed_arrangement_version'
-                                )
-                            );
-                    });
-            })
-            ->with([
-                'mentorPost',
-                'mentorProfile.user.studentProfile',
-                'peerLearningRequest.customTopic',
-                'peerLearningRequest.subjectOffering.subject',
-                'mentoringBookings',
-            ])
-            ->latest()
-            ->get();
+        $matches = $this->service->learnerMatchesForLearner(
+            $learnerUserId,
+            $request->validated()
+        );
 
         return LearnerMatchResource::collection($matches)->response();
     }

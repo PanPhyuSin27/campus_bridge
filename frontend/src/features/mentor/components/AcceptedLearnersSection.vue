@@ -1,13 +1,6 @@
 <template>
   <BaseCard as="section" padded class="panel" aria-labelledby="accepted-learners-heading">
     <div class="panel-heading">
-      <span class="heading-icon" aria-hidden="true">
-        <UserRoundCheck :size="20" />
-      </span>
-      <div>
-        <h2 id="accepted-learners-heading">Accepted Learners</h2>
-        <p>Learners waiting for you to propose a session.</p>
-      </div>
       <div v-if="matches.length" class="heading-controls">
         <label class="sr-only" for="accepted-learner-post-filter">Filter learners by mentor post</label>
         <select id="accepted-learner-post-filter" v-model="selectedPostId">
@@ -16,8 +9,10 @@
             {{ post.title }} ({{ post.count }} waiting)
           </option>
         </select>
-        <span class="total-count" aria-live="polite">{{ visibleMatches.length }} waiting</span>
       </div>
+    </div>
+    <div v-if="matches.length" class="learners-summary" aria-live="polite">
+      {{ visibleMatches.length }} waiting
     </div>
 
     <BaseEmptyState
@@ -312,10 +307,11 @@ function refetch() {
 }
 
 .heading-controls select {
-  width: min(320px, 38vw);
-  min-width: 190px;
-  min-height: 40px;
-  padding: 7px 34px 7px 11px;
+  box-sizing: border-box;
+  width: min(330px, 38vw);
+  min-width: 125px;
+  min-height: 36px;
+  padding: 6px 9px;
   border: 1px solid #d7cdeb;
   border-radius: 8px;
   background: #fff;
@@ -330,15 +326,14 @@ function refetch() {
   outline: 3px solid rgb(108 45 234 / 14%);
 }
 
-.total-count {
-  flex: none;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #f6f3ff;
-  color: #6541bb;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
+.learners-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .error-state {
@@ -404,7 +399,8 @@ function refetch() {
 
   .heading-controls select {
     width: 100%;
-    min-width: 0;
+    max-width: 330px;
+    min-width: 125px;
   }
 
   .learner-row,
@@ -420,8 +416,5 @@ function refetch() {
     margin-left: 0;
   }
 
-  .total-count {
-    align-self: flex-start;
-  }
 }
 </style>

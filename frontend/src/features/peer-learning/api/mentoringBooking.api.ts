@@ -6,6 +6,7 @@ import type {
   AvailableMatch,
   LearnerMatch,
   LearnerBookingFilters,
+  LearnerMatchFilters,
   MentorBookingFilters,
 } from '../interfaces/mentoringBooking.interface'
 
@@ -114,9 +115,12 @@ export async function fetchAvailableMatches(
   return { matches: response.data.data, meta: response.data.meta ?? null }
 }
 
-export async function fetchLearnerMatches(): Promise<LearnerMatch[]> {
+export async function fetchLearnerMatches(
+  filters: LearnerMatchFilters = {},
+): Promise<LearnerMatch[]> {
   const response = await http.get<{ data: LearnerMatch[] }>(
     '/peer-learning/my-matches',
+    { params: filters },
   )
 
   return response.data.data

@@ -165,7 +165,7 @@ const visibleProviderTransactionId = computed(() => {
 
 watchEffect(() => {
   const history = currentHistory.value;
-  if (!waitingOffers.value && providerTransactionId.value !== null && !providerTransactionRevealed.value && visibleProviderTransactionId.value === null
+  if (providerTransactionId.value !== null && !providerTransactionRevealed.value && visibleProviderTransactionId.value === null
     && page.value < lastPage.value && !history.isFetching.value && !history.isError.value) {
     page.value += 1;
   }
@@ -323,7 +323,7 @@ async function rejectRequest(request: ListingRequest) {
       requestId: request.id,
       payload: {
         status: "rejected",
-        seller_message: "Sorry, your request has been rejected by the seller.",
+        seller_message: "Your request has been rejected by the seller.",
       },
     },
     {

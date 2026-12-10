@@ -52,6 +52,8 @@ trait FormatsMentorDiscovery
             'name' => $profile->user?->name,
             'avatar_url' => $profile->user?->studentProfile?->avatar_url,
             'introduction' => $profile->introduction,
+            'experience' => $profile->experience,
+            'academic_summary' => $this->academicSummary($profile),
         ];
     }
 
@@ -189,7 +191,9 @@ trait FormatsMentorDiscovery
 
         return [
             'start_date' => max((string) $first['start_date'], $today),
+            'end_date' => $first['end_date'],
             'start_time' => $first['start_time'],
+            'end_time' => $first['end_time'],
         ];
     }
 

@@ -209,7 +209,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 <template>
   <section class="published-posts" aria-labelledby="published-posts-title">
     <PageHero
-      title="Browse Peer Learning"
+      title="Knowledge Sharing"
       title-id="published-posts-title"
       description="Explore learning opportunities published by CampusBridge mentors."
       :icon="GraduationCap"
@@ -219,25 +219,8 @@ function closeOnBackdrop(event: MouseEvent): void {
       as="section"
       padded
       class="panel"
-      aria-labelledby="published-posts-list-title"
+      aria-label="Published mentor posts"
     >
-      <div class="posts-toolbar">
-        <div class="panel-heading">
-          <span class="heading-icon" aria-hidden="true">
-            <CalendarDays :size="20" />
-          </span>
-          <div>
-            <h2 id="published-posts-list-title">
-              Published mentor posts
-              <span v-if="!isPending && postPage" class="total-count">
-                {{ postPage.meta.total }} posts
-              </span>
-            </h2>
-            <p>Learning opportunities available from campus mentors.</p>
-          </div>
-        </div>
-      </div>
-
       <!-- Search and Filters -->
       <div class="post-filters">
         <div class="post-search">
@@ -253,7 +236,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 
         <div class="post-filter-controls">
           <div class="post-filter-field">
-            <label for="post-teaching-mode">Teaching Mode</label>
+            <label for="post-teaching-mode" class="sr-only">Teaching Mode</label>
             <select
               id="post-teaching-mode"
               v-model="teachingModeFilter"
@@ -266,7 +249,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-topic-type">Topic Type</label>
+            <label for="post-topic-type" class="sr-only">Topic Type</label>
             <select
               id="post-topic-type"
               v-model="topicTypeFilter"
@@ -278,7 +261,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-academic-year">Academic Year</label>
+            <label for="post-academic-year" class="sr-only">Academic Year</label>
             <select
               id="post-academic-year"
               v-model="academicYearFilter"
@@ -296,7 +279,7 @@ function closeOnBackdrop(event: MouseEvent): void {
           </div>
 
           <div class="post-filter-field">
-            <label for="post-year-level">Year Level</label>
+            <label for="post-year-level" class="sr-only">Year Level</label>
             <select
               id="post-year-level"
               v-model="yearLevelFilter"
@@ -327,6 +310,9 @@ function closeOnBackdrop(event: MouseEvent): void {
             Clear Filters
           </BaseButton>
         </div>
+      </div>
+      <div v-if="!isPending && postPage" class="posts-summary" aria-live="polite">
+        {{ postPage.meta.total }} {{ postPage.meta.total === 1 ? 'mentor post' : 'mentor posts' }}
       </div>
 
       <BaseEmptyState
@@ -446,40 +432,54 @@ function closeOnBackdrop(event: MouseEvent): void {
                 <strong>{{ formatTeachingMode(post.teaching_mode) }}</strong>
               </div>
 
-              <!-- Student Capacity -->
-              <div class="post-meta-item post-meta-item--capacity">
-                <UsersRound
-                  :size="16"
-                  class="post-meta-icon"
-                  aria-hidden="true"
-                />
-                <strong>
-                  {{ post.remaining_capacity }} of {{ post.max_participants }} spots open
-                </strong>
-              </div>
-
-              <!-- Next Session -->
-              <div class="post-meta-item post-meta-item--availability">
+              <!-- Next available dates -->
+              <div class="post-meta-item">
                 <CalendarDays
                   :size="16"
                   class="post-meta-icon"
                   aria-hidden="true"
                 />
-
-                <template v-if="post.next_available_at">
-                  <strong>
+                <div class="post-meta-values">
+                  <strong
+                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
+                  >
+                    From: {{ formatDate(post.next_available_at.start_date) }}
+                  </strong>
+                  <strong
+                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
+                  >
+                    To: {{ formatDate(post.next_available_at.end_date) }}
+                  </strong>
+                  <strong v-else-if="post.next_available_at?.start_date">
                     {{ formatDate(post.next_available_at.start_date) }}
                   </strong>
+                  <strong v-else class="post-meta-empty">No availability</strong>
+                </div>
+              </div>
 
-                  <span class="post-meta-time">
-                    <Clock :size="12" aria-hidden="true" />
+              <!-- Next available times -->
+              <div class="post-meta-item">
+                <Clock
+                  :size="16"
+                  class="post-meta-icon"
+                  aria-hidden="true"
+                />
+                <div class="post-meta-values">
+                  <strong
+                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
+                  >
+                    From: {{ post.next_available_at.start_time }}
+                  </strong>
+                  <strong
+                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
+                  >
+                    To: {{ post.next_available_at.end_time }}
+                  </strong>
+                  <strong v-else-if="post.next_available_at?.start_time">
                     {{ post.next_available_at.start_time }}
-                  </span>
-                </template>
-
-                <strong v-else class="post-meta-empty">
-                  No availability
-                </strong>
+                  </strong>
+                  <strong v-else class="post-meta-empty">No time</strong>
+                </div>
               </div>
             </div>
 
@@ -488,6 +488,12 @@ function closeOnBackdrop(event: MouseEvent): void {
             </p>
 
             <div class="post-card-actions">
+              <span class="post-capacity">
+                <UsersRound :size="15" aria-hidden="true" />
+                <strong>
+                  {{ post.remaining_capacity }} of {{ post.max_participants }} spots open
+                </strong>
+              </span>
               <BaseButton
                 variant="outline"
                 size="sm"
@@ -769,27 +775,22 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 .post-meta-item strong {
   max-width: 100%;
+  overflow: hidden;
   color: #37304c;
   font-size: 11px;
   font-weight: 750;
   line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.post-meta-time {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: #716b88;
-  font-size: 10px;
-  line-height: 1.4;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.post-meta-time svg {
-  flex: none;
-  color: #8f50f8;
+.post-meta-values {
+  display: grid;
+  grid-template-rows: repeat(2, 1.4em);
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .post-meta-item .post-meta-empty {
@@ -808,11 +809,30 @@ function closeOnBackdrop(event: MouseEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 8px;
   margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid #f0ecfa;
+}
+
+.post-capacity {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  color: #716b88;
+  font-size: 11px;
+}
+
+.post-capacity svg {
+  flex: none;
+  color: #7545ce;
+}
+
+.post-capacity strong {
+  color: #37304c;
+  font-weight: 750;
 }
 
 .error-state {
@@ -970,24 +990,39 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 /* Published post search and filters */
 .post-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 14px;
+  margin-bottom: 0;
+}
+
+.posts-summary {
   display: flex;
-  align-items: flex-end;
-  flex-wrap: nowrap;
-  gap: 10px;
-  margin-bottom: 20px;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .post-search {
   display: flex;
-  flex: 1 1 240px;
   align-items: center;
   gap: 10px;
-  min-width: 180px;
-  padding: 0 13px;
+  width: 100%;
+  min-width: 0;
+  max-width: 330px;
+  min-height: 38px;
+  padding: 0 11px;
   border: 1px solid #e5def2;
   border-radius: 9px;
   background: #fff;
-  color: #7545ce;
+  /* color: #7545ce; */
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
 }
 
 .post-search:focus-within {
@@ -998,7 +1033,7 @@ function closeOnBackdrop(event: MouseEvent): void {
 .post-search input {
   width: 100%;
   min-width: 0;
-  height: 38px;
+  height: 36px;
   box-sizing: border-box;
   border: 0;
   outline: none;
@@ -1018,17 +1053,18 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 .post-filter-controls {
   display: flex;
-  flex: 2 1 auto;
   align-items: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
   min-width: 0;
+  width: 100%;
 }
 
 .post-filter-field {
   display: grid;
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 1 145px;
+  min-width: 125px;
   gap: 6px;
 }
 
@@ -1039,9 +1075,10 @@ function closeOnBackdrop(event: MouseEvent): void {
 }
 
 .post-filter-field select {
+  box-sizing: border-box;
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
+  min-height: 36px;
+  padding: 6px 9px;
   border: 1px solid #e5def2;
   border-radius: 8px;
   outline: none;
@@ -1068,22 +1105,19 @@ function closeOnBackdrop(event: MouseEvent): void {
   white-space: nowrap;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 760px) {
   .post-filters {
-    flex-wrap: wrap;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .post-search {
-    flex: 1 1 100%;
+    max-width: 330px;
   }
 
   .post-filter-controls {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-  }
-
-  .post-filter-field {
-    flex: 1 1 140px;
+    width: 100%;
+    justify-content: flex-start;
+    justify-self: stretch;
   }
 }
 

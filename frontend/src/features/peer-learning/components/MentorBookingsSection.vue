@@ -1,15 +1,5 @@
 <template>
   <BaseCard as="section" padded class="panel" aria-labelledby="mentor-bookings-heading">
-    <div class="panel-heading">
-      <span class="heading-icon" aria-hidden="true">
-        <CalendarCheck :size="20" />
-      </span>
-      <div>
-        <h2 id="mentor-bookings-heading">Mentor bookings</h2>
-        <p>Sessions you have proposed to your accepted learners.</p>
-      </div>
-      <span v-if="bookings.length" class="total-count">{{ bookings.length }} total</span>
-    </div>
 
     <div class="booking-filter-toolbar" role="group" aria-label="Search and filter mentor bookings">
       <label class="booking-search-field">
@@ -77,6 +67,10 @@
         </label>
         <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
       </div>
+    </div>
+    <div v-if="!loading && !error" class="bookings-summary" aria-live="polite">
+      {{ bookings.length }} {{ hasActiveFilters ? 'matching' : 'total' }}
+      {{ bookings.length === 1 ? 'booking' : 'bookings' }}
     </div>
 
     <BaseEmptyState
@@ -226,6 +220,7 @@ import {
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
@@ -263,8 +258,7 @@ const listElement = ref<HTMLElement | null>(null)
  */
 const focusedBookingId = ref<number | null>(null)
 
-const searchInput = ref('')
-const searchTerm = ref('')
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
 const topicType = ref<'official' | 'custom' | ''>('')
@@ -274,7 +268,6 @@ const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
 const { data: subjectOfferingPage } = useSubjectOfferings()
-let searchDebounce: ReturnType<typeof setTimeout> | undefined
 
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
@@ -314,12 +307,6 @@ const hasActiveFilters = computed(() => Boolean(
   || topicType.value || academicYearId.value || yearLevelId.value,
 ))
 
-watch(searchInput, (value) => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => {
-    searchTerm.value = value.trim()
-  }, 350)
-})
 watch(topicType, (type) => {
   if (type !== 'official') {
     academicYearId.value = null
@@ -331,9 +318,7 @@ watch(academicYearId, () => {
 })
 
 function clearFilters(): void {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchInput.value = ''
-  searchTerm.value = ''
+  clearSearch()
   modeFilter.value = ''
   statusFilter.value = ''
   topicType.value = ''
@@ -414,10 +399,6 @@ watch(
   },
   { immediate: true },
 )
-
-onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-})
 
 function refetch() {
   void query.refetch()
@@ -597,10 +578,21 @@ function onComplete(booking: MentoringBooking) {
 
 .panel :deep(.booking-filter-toolbar) {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 18px;
+  margin: 0;
+}
+
+.panel :deep(.bookings-summary) {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .panel :deep(.booking-search-field) {
@@ -609,7 +601,7 @@ function onComplete(booking: MentoringBooking) {
   align-items: center;
   gap: 8px;
   min-width: 180px;
-  max-width: 360px;
+  max-width: 330px;
   height: 38px;
   padding: 0 11px;
   border: 1px solid #e2dcf2;
@@ -647,6 +639,7 @@ function onComplete(booking: MentoringBooking) {
 
 .panel :deep(.booking-filter-field select) {
   width: 132px;
+  min-width: 125px;
   height: 36px;
   padding: 0 26px 0 9px;
   border: 1px solid #e2dcf2;
@@ -654,7 +647,7 @@ function onComplete(booking: MentoringBooking) {
   background-color: #fff;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .panel :deep(.booking-filter-field select:focus) {
@@ -862,7 +855,7 @@ function onComplete(booking: MentoringBooking) {
 
   .panel :deep(.booking-search-field) {
     flex-basis: auto;
-    max-width: none;
+    max-width: 330px;
   }
 
   .panel :deep(.booking-filter-controls) {
@@ -871,7 +864,8 @@ function onComplete(booking: MentoringBooking) {
   }
 
   .panel :deep(.booking-filter-field) {
-    flex: 1 1 135px;
+    flex: 1 1 145px;
+    min-width: 125px;
   }
 
   .panel :deep(.booking-filter-field select) {

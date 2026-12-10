@@ -402,14 +402,6 @@ function handleSubmit() {
 
     <!-- ACTIONS -->
     <div class="form-actions">
-      <BaseButton
-        variant="outline"
-        type="button"
-        :disabled="props.loading"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
 
       <BaseButton
         variant="primary"

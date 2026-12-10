@@ -16,6 +16,7 @@ const props = withDefaults(
     modal?: boolean;
   }>(),
   {
+    modal: true,
     confirmLabel: "Confirm",
     cancelLabel: "Cancel",
     confirmVariant: "danger",

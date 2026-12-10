@@ -1,4 +1,3 @@
-
 @import './base.css';
 @import './variables.css';
 
@@ -17,6 +16,23 @@ button,
 input,
 textarea,
 select {
+  font: inherit;
+}
+
+/* Keep search affordances consistent across feature and admin pages. */
+#app :is(label, div):has(> .lucide-search) > .lucide-search {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  color: #817998;
+}
+
+#app :is(label, div):has(> .lucide-search) > input {
+  color: var(--text);
+  font: 400 13px/1.4 var(--font-sans);
+}
+
+#app :is(label, div):has(> .lucide-search) > input::placeholder {
   font: inherit;
 }
 
@@ -211,6 +227,8 @@ body.modal-open {
   border-bottom: none;
 }
 
+/* Number Column */
+
 .app-table .number-column {
   width: 55px;
 }
@@ -219,6 +237,8 @@ body.modal-open {
   color: #8a849b;
   font-weight: 600;
 }
+
+/* Name Column */
 
 .app-table .table-name {
   display: flex;
@@ -246,6 +266,8 @@ body.modal-open {
   color: #8233f4;
 }
 
+/* Text */
+
 .app-table .table-text {
   color: #514963;
   white-space: nowrap;
@@ -259,6 +281,8 @@ body.modal-open {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Status */
 
 .app-table .status-badge {
   display: inline-flex;
@@ -288,6 +312,8 @@ body.modal-open {
   background: currentColor;
 }
 
+/* Actions */
+
 .app-table .actions-column {
   text-align: center;
 }
@@ -303,6 +329,8 @@ body.modal-open {
 .app-table .action-buttons .base-button {
   flex-shrink: 0;
 }
+
+/* Loading */
 
 .app-table-loading {
   display: flex;

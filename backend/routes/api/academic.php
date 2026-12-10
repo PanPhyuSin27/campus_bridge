@@ -6,8 +6,10 @@ use App\Http\Controllers\Api\V1\Academic\SemesterController;
 use App\Http\Controllers\Api\V1\Academic\StudentEnrollmentController;
 use App\Http\Controllers\Api\V1\Academic\SubjectController;
 use App\Http\Controllers\Api\V1\Academic\SubjectOfferingController;
+use App\Http\Controllers\Api\V1\Academic\SubjectOfferingImportTemplateController;
 use App\Http\Controllers\Api\V1\Academic\YearLevelController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\Academic\SubjectOfferingImportController;
 
 Route::prefix('v1/academic')
     ->middleware(['auth:sanctum', 'active'])
@@ -41,6 +43,18 @@ Route::prefix('v1/academic')
         Route::apiResource(
             'subjects',
             SubjectController::class
+        );
+        Route::get(
+            'subject-offerings/import-template',
+            [SubjectOfferingImportTemplateController::class, 'download']
+        );
+        Route::post(
+            'subject-offerings/import-preview',
+            [SubjectOfferingImportController::class, 'preview']
+        );
+        Route::post(
+            'subject-offerings/import',
+            [SubjectOfferingImportController::class, 'import']
         );
 
         Route::apiResource(

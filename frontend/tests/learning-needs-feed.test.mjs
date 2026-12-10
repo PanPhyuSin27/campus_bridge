@@ -537,7 +537,7 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   for (const width of viewportWidths) {
     await tab.resize(width, 700)
     const layout = await tab.evaluate(`(() => {
-      const badge = document.querySelector('.heading-count')
+      const badge = document.querySelector('.feed-summary')
       const range = new Range()
       range.selectNodeContents(badge)
       return {

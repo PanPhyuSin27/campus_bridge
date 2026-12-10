@@ -126,7 +126,7 @@ function fixture() {
       (!status || (status === 'waiting'
         ? entry.status === 'pending' && entry.intent === 'browse_request' && entry.listing?.status === 'reserved'
         : status === 'pending'
-          ? entry.status === 'pending' && !(entry.intent === 'browse_request' && entry.listing?.status === 'reserved')
+          ? entry.status === 'pending'
           : entry.status === status)) &&
       (!id || String(entry.id) === id) &&
       (!term || [entry.message, entry.requester?.name, entry.initiator?.name, entry.listing?.title]
@@ -195,7 +195,14 @@ function fixture() {
     }
     if (path === '/campus/locations/active') return send(200, { data: [campus] })
     if (path === '/marketplace/my-requests') {
-      const responseBody = pageResponse(isOwner ? [outgoingBrowse, updatedBrowse, outgoingMatch] : [browse], url.searchParams)
+      const entries = isOwner ? [outgoingBrowse, updatedBrowse, outgoingMatch] : [browse]
+      const needsReview = entry =>
+        entry.intent === 'browse_request' &&
+        entry.status === 'pending' &&
+        entry.confirmation === false
+
+      entries.sort((a, b) => Number(needsReview(b)) - Number(needsReview(a)))
+      const responseBody = pageResponse(entries, url.searchParams)
       state.historyReads.push({
         path, page: responseBody.meta.current_page, perPage: responseBody.meta.per_page,
         status: url.searchParams.get('status'), search: url.searchParams.get('search'),
@@ -453,9 +460,9 @@ test('Marketplace history, listing permissions and notification routes work in C
   const presentations = []
   const statusStyles = new Map()
   const headers = ['ID', 'Listing', 'Student', 'Message', 'Type', 'Price', 'Status', 'Date', 'Actions']
-  const filterLabels = ['All statuses', 'Pending', 'Waiting', 'Accepted', 'Completed', 'Rejected', 'Cancelled']
+  const filterLabels = ['All statuses', 'Pending', 'Accepted', 'Completed', 'Rejected', 'Cancelled']
   const firstRows = [
-    ['72', 'Organic Chemistry Textbook', 'Browse Request', 'Dana Chen', 'Sale', '12,000 MMK', 'Accepted'],
+    ['74', 'Linear Algebra Textbook — Revised', 'Browse Request', 'Alex Lin', 'Sale', '12,500 MMK', 'Waiting'],
     ['71', 'Linear Algebra Textbook', 'Browse Request', 'Dana Chen', 'Sale', '12,000 MMK', 'Accepted'],
     ['83', 'Lab Coat, Size M', 'Matched Offer', 'Dana Chen', 'Sale', '13,500.25 MMK', 'Pending'],
     ['84', 'Scientific Calculator', 'Matched Offer', 'Dana Chen', 'Donation', 'Free', 'Pending'],
@@ -475,12 +482,7 @@ test('Marketplace history, listing permissions and notification routes work in C
           text(4, '.listing-type-badge'), cells[5].textContent.trim(),
           text(6, '.history-status'), text(7, 'time')]
       })()`)
-      if (index === 3) {
-        // Review-required browse request (seller edited after confirmation) is prioritized before pagination.
-        assert.deepEqual(row, ['74', 'Linear Algebra Textbook — Revised', 'Browse Request', 'Alex Lin', 'Sale', '12,500 MMK', 'Pending', '02 Nov 2026, 10:30 am'])
-      } else {
-        assert.deepEqual(row, [...firstRows[index], '02 Nov 2026, 10:30 am'])
-      }
+      assert.deepEqual(row, [...firstRows[index], '02 Nov 2026, 10:30 am'])
       const badges = await evaluate(`[...document.querySelectorAll('.history-status')].map(badge => {
         const style = getComputedStyle(badge)
         return [badge.dataset.status, badge.textContent.trim(), style.color, style.backgroundColor, style.borderColor]
@@ -489,14 +491,25 @@ test('Marketplace history, listing permissions and notification routes work in C
         if (statusStyles.has(status)) assert.deepEqual(appearance, statusStyles.get(status))
         statusStyles.set(status, appearance)
       }
+      const reviewRows = await evaluate("[...document.querySelectorAll('.requests-table tbody tr.review-row')].map(row => row.id)")
+      assert.deepEqual(reviewRows, index === 0 ? ['my-browse-request-74'] : [])
+
       presentations.push(await evaluate(`(() => {
+        const normalRow = document.querySelector(${JSON.stringify(index === 0 ? '#my-browse-request-72' : '.requests-table tbody tr')})
         const styleOf = (selector) => {
-          const style = getComputedStyle(document.querySelector(selector))
+          const element = selector === '.history-action--view'
+            ? document.querySelector('.requests-table tbody tr:not(.review-row) .history-action--view')
+            : ['td', '.id-badge'].includes(selector)
+              ? normalRow.querySelector(selector)
+              : document.querySelector(selector)
+
+          if (!element) throw new Error('Missing presentation element: ' + selector)
+          const style = getComputedStyle(element)
           return [style.fontSize, style.fontWeight, style.padding, style.borderRadius, style.backgroundColor, style.color]
         }
         return {
           table: ['.history-toolbar', '.history-scroll', 'th', 'td', '.id-badge', '.history-action--view'].map(styleOf),
-          rowHeight: Math.round(document.querySelector('.requests-table tbody tr').getBoundingClientRect().height),
+          rowHeight: Math.round(normalRow.getBoundingClientRect().height),
           widths: [...document.querySelectorAll('.requests-table th, .history-action--view')].slice(0, 10)
             .map(element => Math.round(element.getBoundingClientRect().width)),
         }
@@ -616,7 +629,7 @@ test('Marketplace history, listing permissions and notification routes work in C
   assert.equal(await has('.requests-table', 'Completed'), false)
   await waitText('#transaction-86 .history-status', 'Pending')
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table tbody .id-badge')].map(badge => badge.textContent.trim())"), ['83', '86'])
-  await setField('.history-toolbar select', 'waiting', 'change')
+  await setField('.history-toolbar select', 'rejected', 'change')
   await waitText('main', 'No matching offers')
   assert.equal(await evaluate("Boolean(document.querySelector('.history-pagination'))"), false)
   await setField('.history-toolbar select', 'completed', 'change')
@@ -628,12 +641,11 @@ test('Marketplace history, listing permissions and notification routes work in C
   assert.equal(await evaluate("document.querySelector('#browse-request-73 .seller-confirmation-hourglass').getAttribute('title')"), 'Waiting for requester to confirm the updated listing')
   assert.equal(await evaluate("document.querySelector('#browse-request-73 .seller-confirmation-hourglass').tagName"), 'SPAN')
   await capture('seller-hourglass')
-  await setField('.history-toolbar select', 'waiting', 'change')
-  await waitText('#browse-request-73 .history-status', 'Waiting')
-  assert.equal(await evaluate("document.querySelector('.requests-table tbody .id-badge').textContent.trim()"), '73')
   await setField('.history-toolbar select', 'pending', 'change')
+  await waitText('#browse-request-73 .history-status', 'Waiting')
   await waitText('#transaction-81 .history-status', 'Pending')
-  assert.equal(await has('.requests-table', 'Waiting'), false)
+  assert.equal(await has('.requests-table', 'Waiting'), true)
+  assert.equal(await has('.requests-table', 'Accepted'), false)
   await click('Clear filters')
   await waitText('.requests-table', 'Dana Chen')
   await setField('.history-search input', 'nonexistent requester')
@@ -956,7 +968,7 @@ test('Marketplace history, listing permissions and notification routes work in C
         () => evaluate(`document.querySelectorAll('.requests-table tbody tr').length === ${expectedRows}`),
         `Expected ${expectedRows} visible rows in ${path}`,
       )
-      const initialRange = count > 10 ? `Showing 1–10 of ${count} ${label}` : `Showing 1–${count} of ${count} ${label}`
+      const initialRange = `Showing 1–${Math.ceil(count / 10)} of ${count} ${label}`
       assert.equal(await has('.history-pagination', initialRange), true)
       if (count === 1) {
         assert.equal(await evaluate(`document.querySelector('.pagination-buttons button[aria-label="Previous page"]').disabled`), true)
@@ -966,7 +978,7 @@ test('Marketplace history, listing permissions and notification routes work in C
       if (count === 11) {
         await capture('numbered-' + name + '-page-one')
         await click('2', '.history-pagination')
-        await until(() => has('.history-pagination', `Showing 11–11 of 11 ${label}`), 'Page two range did not update')
+        await until(() => has('.history-pagination', `Showing 2–2 of 11 ${label}`), 'Page two range did not update')
         assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 1)
         await capture('numbered-' + name + '-page-two')
         assert.equal(
@@ -975,9 +987,9 @@ test('Marketplace history, listing permissions and notification routes work in C
           true,
         )
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Previous page"]').click()`)
-        await until(() => has('.history-pagination', 'Showing 1–10 of 11 ' + label), 'Previous page did not return to page one')
+        await until(() => has('.history-pagination', 'Showing 1–2 of 11 ' + label), 'Previous page did not return to page one')
         await click('2', '.history-pagination')
-        await until(() => has('.history-pagination', `Showing 11–11 of 11 ${label}`), 'Could not return to page two before filtering')
+        await until(() => has('.history-pagination', `Showing 2–2 of 11 ${label}`), 'Could not return to page two before filtering')
         await setField('.history-toolbar select', 'pending', 'change')
         await until(() => (
           state.historyReads.at(-1)?.page === 1 && state.historyReads.at(-1)?.status === 'pending'
@@ -991,19 +1003,19 @@ test('Marketplace history, listing permissions and notification routes work in C
           state.transactionReads.at(-1)?.page === 1 && state.transactionReads.at(-1)?.search === 'no matching fixture'
         ), 'Search filter did not reset the API request to page one')
         await click('Clear filters')
-        await until(() => has('.history-pagination', `Showing 1–10 of 11 ${label}`), 'Clearing filters did not restore page one')
+        await until(() => has('.history-pagination', `Showing 1–2 of 11 ${label}`), 'Clearing filters did not restore page one')
       } else if (count === 21) {
         await click('3', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 21–21 of 21 ' + label), 'Direct last-page selection failed')
+        await until(() => has('.history-pagination', 'Showing 3–3 of 21 ' + label), 'Direct last-page selection failed')
         assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 1)
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Next page"]').click()`)
         await until(() => evaluate("document.querySelector('.pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')
       } else if (count === 61) {
         assert.equal(await evaluate("document.querySelectorAll('.pagination-buttons button:not([aria-label])').length"), 5)
         await click('5', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 41–50 of 61 ' + label), 'Page five selection failed')
+        await until(() => has('.history-pagination', 'Showing 5–7 of 61 ' + label), 'Page five selection failed')
         await click('7', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 61–61 of 61 ' + label), 'Last page selection failed')
+        await until(() => has('.history-pagination', 'Showing 7–7 of 61 ' + label), 'Last page selection failed')
         assert.equal(await evaluate("document.querySelectorAll('.pagination-buttons button:not([aria-label])').length"), 5)
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Next page"]').click()`)
         await until(() => evaluate("document.querySelector('.pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')

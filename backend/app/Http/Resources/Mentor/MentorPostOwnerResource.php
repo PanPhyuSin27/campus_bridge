@@ -87,6 +87,7 @@ class MentorPostOwnerResource extends JsonResource
                 && AvailabilityWindow::hasCompleteSlot($this->availabilities)
                 && ! AvailabilityWindow::hasUsableSlot($this->availabilities),
             'max_participants' => (int) $this->max_participants,
+            'occupied_participants_count' => (int) ($this->occupied_participants_count ?? 0),
             'availability_slots' => $this->whenLoaded(
                 'availabilities',
                 fn () => $this->availabilities->map(fn ($slot): array => [

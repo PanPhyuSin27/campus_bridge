@@ -91,6 +91,7 @@ withDefaults(
   outline-offset: 2px;
 }
 
+/* GHOST - View and Edit */
 .base-button--ghost {
   border: 1px solid transparent;
   background: #f2eeff;
@@ -106,6 +107,7 @@ withDefaults(
   color: #5727ce;
 }
 
+/* DANGER - Delete */
 .base-button--danger {
   border: 1px solid transparent;
   background: #ffe8ec;

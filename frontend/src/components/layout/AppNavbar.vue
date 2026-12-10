@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Menu } from '@lucide/vue'
-import { useRoute } from 'vue-router'
+import { Menu, Bot } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
 import type { AuthUser } from '@/modules/auth/api/authApi'
@@ -36,6 +36,11 @@ defineExpose({
 })
 
 const route = useRoute()
+const router = useRouter()
+
+function goToAIAssistant() {
+  void router.push({ name: 'ai-assistant' })
+}
 const pageIcon = computed(() => getNavigationIcon(route.name))
 </script>
 
@@ -58,6 +63,16 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
       <component :is="pageIcon" :size="25" aria-hidden="true" />
       <span>{{ pageTitle }}</span>
     </div>
+
+    <button
+      type="button"
+      class="ai-assistant-link"
+      :class="{ active: route.name === 'ai-assistant' }"
+      @click="goToAIAssistant"
+    >
+      <Bot :size="18" aria-hidden="true" />
+      <span>AI Learning Assistant</span>
+    </button>
 
     <div class="userbar">
       <NotificationBell />
@@ -115,6 +130,31 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
   color: #914df5;
 }
 
+.ai-assistant-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid #e4d8fb;
+  border-radius: 10px;
+  background: #f3edff;
+  color: #7138e5;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.ai-assistant-link:hover,
+.ai-assistant-link.active {
+  background: #7138e5;
+  color: #fff;
+}
+
 .userbar {
   display: flex;
   align-items: center;
@@ -139,6 +179,16 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
     flex: 1;
     margin-right: 0;
     font-size: 16px;
+  }
+
+  .ai-assistant-link {
+    gap: 5px;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .ai-assistant-link span {
+    display: none;
   }
 
   .userbar {

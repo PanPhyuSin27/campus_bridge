@@ -24,6 +24,32 @@ class MarketplaceListingPaginationTest extends TestCase
         $this->assertSame('sqlite', $connection->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME));
         $this->assertSame(':memory:', $connection->getDatabaseName());
         MarketplaceTransactionSchema::legacy();
+
+        \Illuminate\Support\Facades\Schema::create('marketplace_listing_saves', function (\Illuminate\Database\Schema\Blueprint $table) {
+            $table->id();
+
+            $table->foreignId('user_id')
+                ->constrained()
+                ->cascadeOnDelete();
+
+            $table->foreignId('marketplace_listing_id')
+                ->constrained('marketplace_listings')
+                ->cascadeOnDelete();
+
+            $table->unique([
+                'user_id',
+                'marketplace_listing_id',
+            ]);
+
+            $table->timestamps();
+        });
+
+        \Illuminate\Support\Facades\Schema::create('marketplace_listing_reservations', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->foreignId('listing_id')->primary()->constrained('marketplace_listings')->restrictOnDelete();
+            $table->foreignId('listing_request_id')->constrained('listing_requests')->restrictOnDelete();
+            $table->index('listing_request_id', 'idx_marketplace_reservation_request');
+            $table->enum('reopen_status', ['pending', 'active']);
+        });
         $this->student = User::factory()->create(['role' => 'student', 'status' => 'active']);
     }
 
@@ -153,7 +179,7 @@ class MarketplaceListingPaginationTest extends TestCase
         $afterDelete->assertJsonPath('meta.total', 10)->assertJsonPath('meta.last_page', 1);
     }
 
-    public function test_my_listings_last_page_clamps_after_delete(): void
+    public function test_filtered_my_listings_last_page_shrinks_after_delete(): void
     {
         Sanctum::actingAs($this->student);
         $listings = [];
@@ -161,11 +187,25 @@ class MarketplaceListingPaginationTest extends TestCase
             $listings[] = $this->listing('Mine '.$i);
         }
 
-        $page2 = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2')->assertOk();
+        $page2 = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2&status=pending')->assertOk();
         $page2->assertJsonCount(1, 'data')->assertJsonPath('meta.last_page', 2);
 
         $this->deleteJson('/api/v1/marketplace/listings/'.$listings[10]->id)->assertOk();
-        $after = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2')->assertOk();
+
+        $this->assertDatabaseHas('marketplace_listings', [
+            'id' => $listings[10]->id,
+            'status' => 'closed',
+        ]);
+
+        $this->getJson('/api/v1/marketplace/my-listings?per_page=10')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 11);
+
+        $this->getJson('/api/v1/marketplace/my-listings?status=closed')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1);
+
+        $after = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2&status=pending')->assertOk();
         $after->assertJsonPath('meta.total', 10)->assertJsonPath('meta.last_page', 1)->assertJsonCount(0, 'data');
     }
 }

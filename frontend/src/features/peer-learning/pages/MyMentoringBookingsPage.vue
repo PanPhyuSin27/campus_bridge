@@ -8,12 +8,6 @@
     />
 
     <BaseCard as="section" padded class="panel" aria-labelledby="bookings-heading">
-      <div class="panel-heading">
-        <span v-if="bookings.length" class="total-count">
-          {{ bookings.length }} {{ hasActiveFilters ? 'results' : 'total' }}
-        </span>
-      </div>
-
       <div class="booking-filter-toolbar" role="group" aria-label="Search and filter my bookings">
         <label class="booking-search-field">
           <Search :size="16" aria-hidden="true" />
@@ -73,6 +67,10 @@
           </label>
           <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
         </div>
+      </div>
+      <div v-if="!loading && !error" class="bookings-summary" aria-live="polite">
+        {{ bookings.length }} {{ hasActiveFilters ? 'matching' : 'total' }}
+        {{ bookings.length === 1 ? 'booking' : 'bookings' }}
       </div>
 
       <BaseEmptyState
@@ -222,6 +220,7 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
   useLearnerBookings,
@@ -238,13 +237,12 @@ import type {
   MentoringBooking,
 } from '../interfaces/mentoringBooking.interface'
 
-const searchInput = ref('')
+const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const route = useRoute()
 const focusedBookingId = computed(() => {
   const value = Number(route.query.booking)
   return Number.isInteger(value) && value > 0 ? value : null
 })
-const searchTerm = ref('')
 const mentorPostId = ref<number | null>(null)
 const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
@@ -253,8 +251,6 @@ const dateTo = ref('')
 const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
-let searchDebounce: ReturnType<typeof setTimeout> | undefined
-
 const filters = computed<LearnerBookingFilters>(() => ({
   search: searchTerm.value || undefined,
   mentor_post_id: mentorPostId.value ?? undefined,
@@ -269,17 +265,8 @@ const hasActiveFilters = computed(() => Boolean(
   || dateFrom.value || dateTo.value,
 ))
 
-watch(searchInput, (value) => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => {
-    searchTerm.value = value.trim()
-  }, 350)
-})
-
 function clearFilters(): void {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchInput.value = ''
-  searchTerm.value = ''
+  clearSearch()
   mentorPostId.value = null
   modeFilter.value = ''
   statusFilter.value = ''
@@ -363,10 +350,6 @@ const isPending = computed(() => pendingId.value !== null)
 const loadErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(query.error.value, 'load your mentoring bookings'),
 )
-
-onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-})
 
 function refetch() {
   void query.refetch()
@@ -510,10 +493,21 @@ function onCancel(id: number) {
 
 .booking-filter-toolbar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 18px;
+  margin: 0;
+}
+
+.bookings-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .booking-search-field {
@@ -522,7 +516,7 @@ function onCancel(id: number) {
   align-items: center;
   gap: 8px;
   min-width: 180px;
-  max-width: 360px;
+  max-width: 330px;
   height: 38px;
   padding: 0 11px;
   border: 1px solid #e2dcf2;
@@ -567,16 +561,18 @@ function onCancel(id: number) {
   background: #fff;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .booking-filter-field select {
   width: 132px;
+  min-width: 125px;
   padding: 0 26px 0 9px;
 }
 
 .booking-filter-field input {
   width: 140px;
+  min-width: 125px;
   padding: 0 8px;
 }
 
@@ -724,6 +720,7 @@ function onCancel(id: number) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: auto;
   padding-top: 11px;
@@ -771,7 +768,7 @@ function onCancel(id: number) {
 
   .booking-search-field {
     flex-basis: auto;
-    max-width: none;
+    max-width: 330px;
   }
 
   .booking-filter-controls {

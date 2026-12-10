@@ -379,7 +379,7 @@ async function deleteListing(listing: MarketplaceListing) {
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View
+                  View Details
                 </button>
 
                 <button

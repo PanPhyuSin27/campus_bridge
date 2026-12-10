@@ -414,6 +414,11 @@ watch(
               </dl>
             </section>
 
+            <p v-else-if="!browseSnapshot" class="listing-update-notice">
+              Field-by-field previous-value comparisons are unavailable
+              for this request. Please review the current listing details.
+            </p>
+
             <div class="review-action-buttons">
               <BaseButton variant="danger" :disabled="requestActionPending" @click="emit('cancel')">
                 Cancel

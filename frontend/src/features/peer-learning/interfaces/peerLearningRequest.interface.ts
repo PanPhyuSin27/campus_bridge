@@ -40,7 +40,18 @@ export interface PeerLearningRequest {
 /** Feed items are not counted with matches, so the count is not guaranteed there. */
 export interface LearningNeedFeedItem extends Omit<PeerLearningRequest, 'matches_count'> {
   matches_count?: number
-  learner: { id: number; name: string }
+  learner: {
+    id: number
+    name: string
+    avatar_url: string | null
+    bio: string | null
+    academic_information: {
+      academic_year: string | null
+      year_level: string | null
+      semester: string | null
+      major_code: string | null
+    } | null
+  }
 }
 
 export interface LearningNeedsFeedFilters {

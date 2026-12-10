@@ -273,6 +273,18 @@ const modalTitle = computed(() =>
     : 'Edit Campus Location',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW LOCATION'
+    : 'EDIT LOCATION',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new location to your campus.'
+    : 'Update the campus location information.',
+)
+
 function openCreateModal() {
   editingId.value = null
 
@@ -432,61 +444,14 @@ async function handleDeactivate(location: CampusLocation) {
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="campus-locations-title">
-          Campus Locations
-        </h1>
+        <h1>Campus Location</h1>
       </div>
     </header>
-
-    <!-- Statistics -->
-    <section class="stats-grid">
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Total Locations</p>
-            <h2>{{ totalLocations }}</h2>
-          </div>
-
-          <div class="stat-icon total-icon">
-            <MapPin :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Active Locations</p>
-            <h2>{{ activeLocations }}</h2>
-          </div>
-
-          <div class="stat-icon active-icon">
-            <CheckCircle :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-
-      <BaseCard padded class="stat-card">
-        <div class="stat-content">
-          <div>
-            <p>Inactive Locations</p>
-            <h2 class="count-number">
-              {{ inactiveLocations }}
-            </h2>
-          </div>
-
-          <div class="stat-icon inactive-icon">
-            <Building2 :size="23" />
-          </div>
-        </div>
-      </BaseCard>
-    </section>
 
     <!-- Campus Location List -->
     <BaseCard padded class="campus-list-card">
       <div class="list-header">
         <div class="list-heading">
-          <h2>Campus Location List</h2>
           <p>
             View and manage all campus locations.
           </p>
@@ -499,7 +464,7 @@ async function handleDeactivate(location: CampusLocation) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Location
+          Create Location
         </BaseButton>
       </div>
 
@@ -534,12 +499,17 @@ async function handleDeactivate(location: CampusLocation) {
     <!-- Global Modal -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <CampusLocationForm
         :initial-data="formData"
         :is-submitting="saving"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -679,7 +649,7 @@ async function handleDeactivate(location: CampusLocation) {
 .search-form {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 9px;
   margin-bottom: 19px;
 }
