@@ -177,6 +177,18 @@ const modalTitle = computed(() =>
     : 'Edit Academic Year',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW ACADEMIC YEAR'
+    : 'EDIT ACADEMIC YEAR',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Create a new academic year for your institution.'
+    : 'Update the academic year information.',
+)
+
 const submitLabel = computed(() =>
   editingId.value === null
     ? 'Create Academic Year'
@@ -336,7 +348,6 @@ function handlePageChange(page: number) {
       <div class="list-header">
 
         <div class="list-heading">
-          <h2>Academic Year List</h2>
           <p>View and manage all academic years.</p>
         </div>
 
@@ -347,7 +358,7 @@ function handlePageChange(page: number) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          {{ latestStartDateLoading ? 'Loading...' : 'Add Academic Year' }}
+          {{ latestStartDateLoading ? 'Loading...' : 'Create Academic Year' }}
         </BaseButton>
 
       </div>
@@ -357,7 +368,6 @@ function handlePageChange(page: number) {
         <div class="search-input-wrapper">
           <Search :size="17" />
 
-          
           <input
             v-model="search"
             type="search"
@@ -380,7 +390,11 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving && !latestStartDateLoading"
       @close="closeModal"
     >
       <AcademicYearForm

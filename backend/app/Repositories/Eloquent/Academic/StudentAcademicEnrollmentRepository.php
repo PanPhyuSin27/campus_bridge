@@ -132,6 +132,9 @@ class StudentAcademicEnrollmentRepository implements StudentAcademicEnrollmentRe
         StudentAcademicEnrollment $enrollment,
         array $data
     ): StudentAcademicEnrollment {
+        // Remove temporary attributes before updating the database.
+        $enrollment->offsetUnset('matched_subject_offerings');
+
         $enrollment->update($data);
 
         return $enrollment->refresh()->load([

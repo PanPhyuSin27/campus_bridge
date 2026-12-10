@@ -5,6 +5,8 @@ import {
   GraduationCap,
 } from '@lucide/vue'
 
+import { computed } from 'vue'
+
 import BaseButton from '../../../../components/ui/BaseButton.vue'
 import BaseEmptyState from '../../../../components/ui/BaseEmptyState.vue'
 import BasePagination from '../../../../components/ui/BasePagination.vue'
@@ -16,11 +18,25 @@ import type {
 
 import { formatMajorDate } from '../../utils/major.utils'
 
-defineProps<{
+const props = defineProps<{
   majors: Major[]
   loading: boolean
   pagination: PaginationMeta
 }>()
+
+const sortedMajors = computed(() => {
+  return [...props.majors].sort((a, b) => {
+    const dateA = a.created_at
+      ? new Date(a.created_at).getTime()
+      : 0
+
+    const dateB = b.created_at
+      ? new Date(b.created_at).getTime()
+      : 0
+
+    return dateB - dateA
+  })
+})
 
 const emit = defineEmits<{
   edit: [major: Major]
@@ -64,7 +80,7 @@ const emit = defineEmits<{
 
             <tbody>
               <tr
-                v-for="major in majors"
+                v-for="major in sortedMajors"
                 :key="major.id"
               >
                 <td>

@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
@@ -225,6 +224,18 @@ const modalTitle = computed(() =>
     : 'Edit Major',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW MAJOR'
+    : 'EDIT MAJOR',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new major to your academic management.'
+    : 'Update the major information.',
+)
+
 // ==========================================
 // CREATE MODAL
 // ==========================================
@@ -414,7 +425,6 @@ function handlePageChange(page: number) {
       <div class="list-header">
 
         <div class="list-heading">
-          <h2>Major List</h2>
           <p>View and manage all majors.</p>
         </div>
 
@@ -424,7 +434,7 @@ function handlePageChange(page: number) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Major
+          Create Major
         </BaseButton>
 
       </div>
@@ -459,12 +469,17 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <MajorForm
         :initial-data="formData"
         :is-submitting="saving"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -477,9 +492,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete '${selectedMajor?.name ?? 'this major'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Major"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="confirmDelete"
       @cancel="cancelDelete"
@@ -708,5 +723,4 @@ function handlePageChange(page: number) {
   color: #8f50f8;
   text-decoration: none;
 }
-
 </style>

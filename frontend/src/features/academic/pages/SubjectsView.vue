@@ -1,3 +1,4 @@
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -317,6 +318,28 @@ const modalTitle = computed(() =>
     : 'Edit Subject',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW SUBJECT'
+    : 'EDIT SUBJECT',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new subject to your academic management.'
+    : 'Update the subject information.',
+)
+
+const offeringModalEyebrow = computed(
+  () => 'NEW SUBJECT OFFERING',
+)
+
+const offeringModalSubtitle = computed(() =>
+  existingSubjectId.value === null
+    ? 'Create a new subject together with its first offering.'
+    : 'Set up an offering for this subject.',
+)
+
 const submitLabel = computed(() =>
   editingId.value === null
     ? 'Continue to Offering'
@@ -355,10 +378,16 @@ const confirmDialogMessage = computed(() => {
 
 const confirmDialogLabel = computed(() => {
   if (confirmDialogType.value === 'delete') {
-    return 'Delete Subject'
+    return 'Delete'
   }
 
-  return 'Yes, Add Another'
+  return 'Create Offering for Another Major'
+})
+
+const confirmDialogVariant = computed<'danger' | 'primary'>(() => {
+  return confirmDialogType.value === 'delete'
+    ? 'danger'
+    : 'primary'
 })
 
 // ==========================================
@@ -954,7 +983,6 @@ function handlePageChange(page: number) {
       <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <h2>Subject List</h2>
           <p>View and manage all subjects.</p>
         </div>
 
@@ -979,7 +1007,7 @@ function handlePageChange(page: number) {
             @click="openCreateModal"
           >
             <Plus :size="18" />
-            Add Subject
+            Create Subject
           </BaseButton>
 
         </div>
@@ -1013,7 +1041,11 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT SUBJECT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <SubjectForm
@@ -1028,7 +1060,11 @@ function handlePageChange(page: number) {
     <!-- SUBJECT OFFERING MODAL -->
     <BaseModal
       v-model="showOfferingModal"
+      :eyebrow="offeringModalEyebrow"
       title="Create Subject Offering"
+      :subtitle="offeringModalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="cancelOffering"
     >
       <SubjectOfferingForm
@@ -1052,12 +1088,8 @@ function handlePageChange(page: number) {
       :title="confirmDialogTitle"
       :message="confirmDialogMessage"
       :confirm-label="confirmDialogLabel"
-      :cancel-label="
-        confirmDialogType === 'another'
-          ? 'No, Finish'
-          : 'Cancel'
-      "
-      confirm-variant="primary"
+      cancel-label="Cancel"
+      :confirm-variant="confirmDialogVariant"
       :busy="deleting"
       @confirm="confirmDialogAction"
       @cancel="closeConfirmDialog"

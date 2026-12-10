@@ -1,6 +1,5 @@
-<script setup lang="ts">
-import { ref } from 'vue'
 
+<script setup lang="ts">
 import {
   Pencil,
   Trash2,
@@ -9,7 +8,6 @@ import {
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
-import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
@@ -35,28 +33,6 @@ const emit = defineEmits<{
   delete: [category: MarketplaceCategory]
   page: [page: number]
 }>()
-
-// Delete confirmation dialog
-const showDeleteDialog = ref(false)
-const selectedCategory = ref<MarketplaceCategory | null>(null)
-
-function openDeleteDialog(category: MarketplaceCategory) {
-  selectedCategory.value = category
-  showDeleteDialog.value = true
-}
-
-function closeDeleteDialog() {
-  showDeleteDialog.value = false
-  selectedCategory.value = null
-}
-
-function confirmDelete() {
-  if (!selectedCategory.value) return
-
-  emit('delete', selectedCategory.value)
-
-  closeDeleteDialog()
-}
 </script>
 
 <template>
@@ -139,7 +115,7 @@ function confirmDelete() {
                     variant="danger"
                     size="sm"
                     title="Delete category"
-                    @click="openDeleteDialog(category)"
+                    @click="emit('delete', category)"
                   >
                     <Trash2 :size="14" />
                     Delete
@@ -168,20 +144,6 @@ function confirmDelete() {
         @page="emit('page', $event)"
       />
     </template>
-
-    <!-- Delete Confirmation Dialog -->
-    <BaseConfirmDialog
-      :open="showDeleteDialog"
-      title="Delete Marketplace Category"
-      :message="
-        `Are you sure you want to delete '${selectedCategory?.name ?? 'this category'}'? This action cannot be undone.`
-      "
-      confirm-label="Delete Category"
-      cancel-label="Cancel"
-      confirm-variant="primary"
-      @confirm="confirmDelete"
-      @cancel="closeDeleteDialog"
-    />
   </div>
 </template>
 

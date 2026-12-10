@@ -75,7 +75,6 @@ function getApiErrorMessage(
   const status = response?.status
   const data = response?.data
 
-  // Laravel validation errors (422)
   if (status === 422 && data?.errors) {
     const messages = Object.values(data.errors).flatMap(
       (value) => Array.isArray(value) ? value : [value],
@@ -88,7 +87,6 @@ function getApiErrorMessage(
     if (firstError) return firstError
   }
 
-  // Common HTTP errors
   if (status === 401) {
     return 'Your session has expired. Please log in again.'
   }
@@ -119,7 +117,6 @@ function getApiErrorMessage(
     return 'A server error occurred. Please try again later.'
   }
 
-  // Network error
   if (!response) {
     return 'Unable to connect to the server. Please check your internet connection.'
   }
@@ -409,6 +406,18 @@ const modalTitle = computed(() =>
     : 'Add Student Enrollment',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value !== null
+    ? 'ENROLLMENT MANAGEMENT'
+    : 'NEW ENROLLMENT',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value !== null
+    ? 'Update the student academic enrollment information.'
+    : 'Add the student to an academic year, year level, major, and semester.',
+)
+
 const submitLabel = computed(() =>
   editingId.value !== null
     ? 'Update Enrollment'
@@ -490,6 +499,8 @@ function closeModal() {
 // ==========================================
 
 async function submitForm() {
+  if (saving.value) return
+
   if (editingId.value === null && !props.student?.id) {
     toast.warning(
       'Please create a student before creating an enrollment.',
@@ -622,7 +633,6 @@ async function handleDelete() {
 // SEARCH AND FILTERS
 // ==========================================
 
-// Search typing automatically resets the page
 watch(search, () => {
   currentPage.value = 1
 })
@@ -631,7 +641,6 @@ function handleFilterChange() {
   currentPage.value = 1
 }
 
-// Clear all filters
 function clearFilters() {
   search.value = ''
   statusFilter.value = ''
@@ -658,9 +667,7 @@ function handlePageChange(page: number) {
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="campus-locations-title">
-          Student Enrollment List
-        </h1>
+        <h1>Student Enrollment</h1>
       </div>
     </header>
 
@@ -669,14 +676,7 @@ function handlePageChange(page: number) {
 
       <!-- LIST HEADER -->
       <div class="list-header">
-        <div class="list-heading">
-          <p>
-            View and manage all student academic enrollments.
-          </p>
-        </div>
-
         <div class="list-header-actions">
-
           <button
             v-if="student"
             type="button"
@@ -807,7 +807,11 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT ENROLLMENT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <StudentEnrollmentForm
@@ -824,7 +828,10 @@ function handlePageChange(page: number) {
     <!-- STUDENT ENROLLMENT DETAIL MODAL -->
     <BaseModal
       v-model="showDetailModal"
+      eyebrow="ENROLLMENT DETAILS"
       title="Student Enrollment Details"
+      subtitle="View the student academic enrollment information."
+      :manage-focus="true"
       @close="closeDetailModal"
     >
       <StudentEnrollmentDetailModal
@@ -842,9 +849,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete the enrollment for '${selectedDeleteEnrollment?.user?.name ?? 'this student'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Enrollment"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="handleDelete"
       @cancel="closeDeleteModal"
@@ -924,6 +931,16 @@ function handlePageChange(page: number) {
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
+}
+
+.total-badge {
+  padding: 6px 11px;
+  border-radius: 20px;
+  background: #f0eaff;
+  color: #7138e5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .total-count {

@@ -273,6 +273,18 @@ const modalTitle = computed(() =>
     : 'Edit Campus Location',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW LOCATION'
+    : 'EDIT LOCATION',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new location to your campus.'
+    : 'Update the campus location information.',
+)
+
 function openCreateModal() {
   editingId.value = null
 
@@ -432,9 +444,7 @@ async function handleDeactivate(location: CampusLocation) {
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="campus-locations-title">
-          Campus Locations
-        </h1>
+        <h1>Campus Location</h1>
       </div>
     </header>
 
@@ -454,7 +464,7 @@ async function handleDeactivate(location: CampusLocation) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Location
+          Create Location
         </BaseButton>
       </div>
 
@@ -489,12 +499,17 @@ async function handleDeactivate(location: CampusLocation) {
     <!-- Global Modal -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <CampusLocationForm
         :initial-data="formData"
         :is-submitting="saving"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />

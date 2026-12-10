@@ -19,7 +19,7 @@ const props = withDefaults(
   }>(),
   {
     perPage: ITEMS_PER_PAGE,
-    itemLabel: 'students',
+    itemLabel: 'items',
   }
 )
 
@@ -77,7 +77,7 @@ const goToNext = () => {
 <template>
   <div class="pagination">
     <p class="pagination-info">
-      Showing {{ firstVisible }} - {{ lastVisible }}
+      Showing {{ currentPage }}–{{ lastPage }} of {{ total }} {{ itemLabel }}
     </p>
 
     <div class="pagination-buttons">

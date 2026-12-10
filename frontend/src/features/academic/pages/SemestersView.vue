@@ -231,6 +231,18 @@ const modalTitle = computed(() =>
     : 'Edit Semester',
 )
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW SEMESTER'
+    : 'EDIT SEMESTER',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Add a new semester to your academic management.'
+    : 'Update the semester information.',
+)
+
 // ==========================================
 // CREATE MODAL
 // ==========================================
@@ -412,7 +424,6 @@ function handlePageChange(page: number) {
       <div class="list-header">
 
         <div class="list-heading">
-          <h2>Semester List</h2>
           <p>View and manage all semesters.</p>
         </div>
 
@@ -422,7 +433,7 @@ function handlePageChange(page: number) {
           @click="openCreateModal"
         >
           <Plus :size="18" />
-          Add Semester
+          Create Semester
         </BaseButton>
 
       </div>
@@ -455,12 +466,17 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <SemesterForm
         :initial-data="formData"
         :is-submitting="saving"
+        :is-editing="editingId !== null"
         @submit="submitForm"
         @cancel="closeModal"
       />
@@ -473,9 +489,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete '${selectedSemester?.name ?? 'this semester'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Semester"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="handleDelete"
       @cancel="closeDeleteModal"
@@ -704,5 +720,4 @@ function handlePageChange(page: number) {
   color: #8f50f8;
   text-decoration: none;
 }
-
 </style>

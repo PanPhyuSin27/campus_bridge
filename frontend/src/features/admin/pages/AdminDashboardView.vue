@@ -16,6 +16,7 @@ import {
 import { RouterLink, useRouter } from 'vue-router'
 
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 
 import { useAcademicYears } from '@/features/academic/queries/academicYear.queries'
 import { useYearLevels } from '@/features/academic/queries/yearLevel.queries'
@@ -52,7 +53,7 @@ const toast = useToast()
 const router = useRouter()
 const showAcademicRequiredDialog = ref(false)
 
-const createDialog = ref<HTMLDialogElement | null>(null)
+const showCreateStudentModal = ref(false)
 
 // Form visibility
 const showCreateStudentForm = ref(false)
@@ -81,6 +82,21 @@ const emptyEnrollmentForm = (): StudentEnrollmentFormData => ({
 
 const enrollmentFormData = ref<StudentEnrollmentFormData>(
   emptyEnrollmentForm(),
+)
+
+// Global modal content
+const createModalEyebrow = computed(() =>
+  showEnrollmentForm.value ? 'STUDENT REGISTRATION' : 'NEW STUDENT',
+)
+
+const createModalTitle = computed(() =>
+  showEnrollmentForm.value ? 'Student Enrollment' : 'Create Student',
+)
+
+const createModalSubtitle = computed(() =>
+  showEnrollmentForm.value
+    ? `Complete the academic information for ${enrollmentStudent.value?.name ?? 'the new student'}.`
+    : "Enter the new student's account information.",
 )
 
 // ==========================================
@@ -186,7 +202,7 @@ const quickActions = [
     to: { name: 'admin-academics' },
     icon: Building2,
   },
-];
+]
 
 // ==========================================
 // DIALOG
@@ -203,7 +219,7 @@ function openCreateDialog(): void {
   // Show Create Student Form first
   showCreateStudentForm.value = true
 
-  createDialog.value?.showModal()
+  showCreateStudentModal.value = true
 }
 
 function handleCancelAcademicRequired(): void {
@@ -216,7 +232,7 @@ function handleGoToAcademicManagement(): void {
 }
 
 function closeCreateDialog(): void {
-  createDialog.value?.close()
+  showCreateStudentModal.value = false
 }
 
 function handleDialogClose(): void {
@@ -498,70 +514,44 @@ const createErrorMessage = computed(() => {
       </RouterLink>
     </section>
 
-    <!-- CREATE STUDENT / ENROLLMENT DIALOG -->
-    <dialog
-      ref="createDialog"
-      class="create-dialog"
-      aria-labelledby="create-student-title"
-      @cancel.prevent
+    <!-- CREATE STUDENT / ENROLLMENT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showCreateStudentModal"
+      :eyebrow="createModalEyebrow"
+      :title="createModalTitle"
+      :subtitle="createModalSubtitle"
+      :manage-focus="true"
+      :dismissible="!createStudentWithEnrollmentMutation.isPending.value"
       @close="handleDialogClose"
     >
-      <BaseCard as="section" padded class="dialog-card">
+      <!-- STEP 1: CREATE STUDENT FORM -->
+      <CreateStudentForm
+        v-if="showCreateStudentForm"
+        :key="formKey"
+        :submitting="false"
+        @submit="handleCreateStudent"
+      />
 
-        <!-- STEP 1: CREATE STUDENT FORM -->
-        <div v-show="showCreateStudentForm">
-          <header class="dialog-heading">
-            <div>
-              <h2 id="create-student-title">Create Student</h2>
-              <p>Enter student account information.</p>
-            </div>
+      <!-- STEP 2: STUDENT ENROLLMENT FORM -->
+      <template v-else-if="showEnrollmentForm">
+        <p
+          v-if="createStudentWithEnrollmentMutation.isError.value"
+          class="error-message"
+          role="alert"
+        >
+          {{ createErrorMessage }}
+        </p>
 
-            <BaseButton
-              variant="ghost"
-              size="sm"
-              aria-label="Close form"
-              @click="closeCreateDialog"
-            >
-              Close
-            </BaseButton>
-          </header>
-
-          <CreateStudentForm
-            :key="formKey"
-            :submitting="false"
-            @submit="handleCreateStudent"
-          />
-        </div>
-
-        <!-- STEP 2: STUDENT ENROLLMENT FORM -->
-        <div v-show="showEnrollmentForm">
-          <header class="dialog-heading">
-            <div>
-              <h2 id="enrollment-title">Student Enrollment</h2>
-              <p>Complete academic information to create the student account.</p>
-            </div>
-          </header>
-
-          <p
-            v-if="createStudentWithEnrollmentMutation.isError.value"
-            class="error-message"
-            role="alert"
-          >
-            {{ createErrorMessage }}
-          </p>
-
-          <StudentEnrollmentForm
-            v-model="enrollmentFormData"
-            :student="enrollmentStudent"
-            :defer-student-creation="true"
-            :loading="createStudentWithEnrollmentMutation.isPending.value"
-            @submit="handleCreateEnrollment"
-            @cancel="cancelEnrollment"
-          />
-        </div>
-
-      </BaseCard>
-    </dialog>
+        <StudentEnrollmentForm
+          v-model="enrollmentFormData"
+          :student="enrollmentStudent"
+          :defer-student-creation="true"
+          :loading="createStudentWithEnrollmentMutation.isPending.value"
+          @submit="handleCreateEnrollment"
+          @cancel="cancelEnrollment"
+        />
+      </template>
+    </BaseModal>
 
     <!-- ACADEMIC MANAGEMENT REQUIRED -->
     <BaseConfirmDialog
@@ -812,58 +802,6 @@ const createErrorMessage = computed(() => {
   border-radius: 10px;
   background: #fff6f6;
   color: #b4233b;
-  font-size: 13px;
-}
-
-.create-dialog {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  width: min(560px, calc(100vw - 32px));
-  max-height: 90dvh;
-  padding: 0;
-  overflow-y: auto;
-  border: none;
-  border-radius: 18px;
-  background: transparent;
-}
-
-.create-dialog::-webkit-scrollbar {
-  display: none;
-  width: 0;
-}
-
-.create-dialog::backdrop {
-  background: rgba(33, 26, 55, 0.65);
-  backdrop-filter: blur(3px);
-}
-
-.dialog-card {
-  background: #fff;
-  overflow-y: auto;
-  max-height: 100%;
-}
-
-.dialog-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.dialog-heading h2 {
-  margin: 0;
-  font-size: 21px;
-}
-
-.dialog-heading p {
-  margin: 6px 0 0;
-  color: var(--muted);
   font-size: 13px;
 }
 

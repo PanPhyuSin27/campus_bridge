@@ -204,9 +204,9 @@ function confirmDelete() {
       :message="
         `Are you sure you want to delete '${selectedLocation?.name ?? 'this location'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Location"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       @confirm="confirmDelete"
       @cancel="closeDeleteDialog"
     />

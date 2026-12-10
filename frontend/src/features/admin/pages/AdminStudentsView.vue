@@ -2,13 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { Pencil, Search, ShieldX, Trash2, UserCog } from '@lucide/vue'
+import { Pencil, Search, ShieldX, Trash2, UserCog, Plus } from '@lucide/vue'
 import { useForm } from 'vee-validate'
 import { toTypedSchema } from '@vee-validate/zod'
 import { z } from 'zod'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
@@ -28,6 +29,8 @@ import type {
   CreateStudentWithEnrollmentPayload,
   StudentUpdatePayload,
 } from '@/features/admin/api/adminStudents.api'
+
+import { studentEnrollmentApi } from '@/features/academic/api/studentEnrollment.api'
 
 import CreateStudentForm from '../components/CreateStudentForm.vue'
 import StudentEnrollmentForm from '@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue'
@@ -76,6 +79,8 @@ watch(
 const selectedStudentId = ref<number | null>(null)
 
 // CREATE STUDENT + ENROLLMENT STATE
+const showCreateStudentModal = ref(false)
+
 const pendingStudentPayload = ref<CreateStudentPayload | null>(null)
 
 const enrollmentStudent = ref<{
@@ -99,14 +104,14 @@ const enrollmentFormData = ref<StudentEnrollmentFormData>(
   emptyEnrollmentForm(),
 )
 
-// EDIT DIALOG STATE
-const editDialog = ref<HTMLDialogElement | null>(null)
-const deleteConfirmOpen = ref(false)
-const statusConfirmOpen = ref(false)
+// CREATE ENROLLMENT FOR EXISTING STUDENT STATE
+const showCreateEnrollmentModal = ref(false)
 
-const statusAction = ref<
-  'suspend' | 'reactivate' | 'mark-inactive' | null
->(null)
+const selectedEnrollmentStudent = ref<AdminStudent | null>(null)
+
+// EDIT MODAL STATE
+const showEditModal = ref(false)
+const deleteConfirmOpen = ref(false)
 
 // EDIT FORM VALIDATION
 const editStudentSchema = toTypedSchema(
@@ -127,6 +132,8 @@ const editStudentSchema = toTypedSchema(
           message: 'Use a valid @ucspyay.edu.mm university email.',
         },
       ),
+
+    status: z.enum(['active', 'suspended', 'inactive']),
   }),
 )
 
@@ -140,11 +147,13 @@ const {
   initialValues: {
     name: '',
     email: '',
+    status: 'active' as 'active' | 'suspended' | 'inactive',
   },
 })
 
 const [name, nameAttrs] = defineField('name')
 const [email, emailAttrs] = defineField('email')
+const [status, statusAttrs] = defineField('status')
 
 // FETCH STUDENTS
 const {
@@ -157,6 +166,8 @@ const {
 })
 
 const students = computed(() => data.value ?? [])
+
+const totalStudents = computed(() => students.value.length)
 
 const filteredStudents = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -261,54 +272,47 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
-// EDIT DIALOG
+// EDIT MODAL
 function resetEditForm(student?: AdminStudent) {
   resetForm({
     values: student
       ? {
           name: student.name,
           email: student.email,
+          status: student.status,
         }
       : {
           name: '',
           email: '',
+          status: 'active',
         },
   })
-}
-
-function clearConfirmationState() {
-  deleteConfirmOpen.value = false
-  statusConfirmOpen.value = false
-  statusAction.value = null
 }
 
 function openEditModal(student: AdminStudent) {
   selectedStudentId.value = student.id
   resetEditForm(student)
-  clearConfirmationState()
-  editDialog.value?.showModal()
+  showEditModal.value = true
 }
 
 function closeEditModal() {
-  editDialog.value?.close()
+  showEditModal.value = false
 }
 
-function handleEditDialogClose() {
+function handleEditModalClose() {
   selectedStudentId.value = null
   resetEditForm()
-  clearConfirmationState()
-}
-
-function handleDialogClick(event: MouseEvent) {
-  if (event.target === editDialog.value) {
-    closeEditModal()
-  }
 }
 
 // MUTATIONS
 const createStudentWithEnrollmentMutation = useMutation({
   mutationFn: (payload: CreateStudentWithEnrollmentPayload) =>
     createStudentWithEnrollment(payload),
+})
+
+const createEnrollmentMutation = useMutation({
+  mutationFn: (payload: StudentEnrollmentFormData) =>
+    studentEnrollmentApi.create(payload),
 })
 
 const updateMutation = useMutation({
@@ -334,6 +338,9 @@ async function refreshStudentQueries() {
     queryClient.invalidateQueries({
       queryKey: ['admin-dashboard-students'],
     }),
+    queryClient.invalidateQueries({
+      queryKey: ['student-enrollments'],
+    }),
   ])
 }
 
@@ -342,6 +349,61 @@ function resetEnrollmentData() {
   pendingStudentPayload.value = null
   enrollmentStudent.value = null
   enrollmentFormData.value = emptyEnrollmentForm()
+}
+
+// GLOBAL CREATE MODAL HEADER
+const modalEyebrow = computed(() =>
+  showEnrollmentForm.value
+    ? 'STUDENT REGISTRATION'
+    : 'NEW STUDENT',
+)
+
+const modalTitle = computed(() =>
+  showEnrollmentForm.value
+    ? 'Student Enrollment'
+    : 'Create Student',
+)
+
+const modalSubtitle = computed(() =>
+  showEnrollmentForm.value
+    ? `Complete the academic information for ${enrollmentStudent.value?.name ?? 'the new student'}.`
+    : "Enter the new student's account information.",
+)
+
+// GLOBAL EDIT MODAL HEADER
+const editModalEyebrow = computed(() => 'STUDENT MANAGEMENT')
+
+const editModalTitle = computed(() =>
+  selectedStudent.value?.name ?? 'Edit Student',
+)
+
+const editModalSubtitle = computed(() =>
+  selectedStudent.value
+    ? `Update account information for ${selectedStudent.value.email}.`
+    : 'Update student account information.',
+)
+
+// CREATE STUDENT MODAL
+function openCreateStudentForm() {
+  resetEnrollmentData()
+
+  showEnrollmentForm.value = false
+  showCreateStudentForm.value = true
+
+  showCreateStudentModal.value = true
+}
+
+function closeCreateDialog() {
+  if (createStudentWithEnrollmentMutation.isPending.value) return
+
+  showCreateStudentModal.value = false
+}
+
+function handleCreateDialogClose() {
+  showCreateStudentForm.value = false
+  showEnrollmentForm.value = false
+
+  resetEnrollmentData()
 }
 
 // CREATE STUDENT - STEP 1
@@ -385,8 +447,7 @@ async function handleCreateEnrollment() {
     const response =
       await createStudentWithEnrollmentMutation.mutateAsync(payload)
 
-    showEnrollmentForm.value = false
-    resetEnrollmentData()
+    showCreateStudentModal.value = false
 
     await refreshStudentQueries()
 
@@ -403,26 +464,75 @@ async function handleCreateEnrollment() {
 
 // CANCEL CREATE / ENROLLMENT
 function cancelEnrollment() {
-  showEnrollmentForm.value = false
-  resetEnrollmentData()
-}
-
-function openCreateStudentForm() {
-  resetEnrollmentData()
-  showEnrollmentForm.value = false
-  showCreateStudentForm.value = true
+  closeCreateDialog()
 }
 
 function cancelCreateStudent() {
-  showCreateStudentForm.value = false
-  resetEnrollmentData()
+  closeCreateDialog()
+}
+
+// CREATE ENROLLMENT FOR EXISTING STUDENT
+function openCreateEnrollmentModal(student: AdminStudent) {
+  selectedEnrollmentStudent.value = student
+
+  enrollmentFormData.value = {
+    ...emptyEnrollmentForm(),
+    user_id: student.id,
+  }
+
+  showCreateEnrollmentModal.value = true
+}
+
+function closeCreateEnrollmentModal() {
+  if (createEnrollmentMutation.isPending.value) return
+
+  showCreateEnrollmentModal.value = false
+}
+
+function handleCreateEnrollmentModalClose() {
+  selectedEnrollmentStudent.value = null
+  enrollmentFormData.value = emptyEnrollmentForm()
+}
+
+async function handleCreateEnrollmentForStudent() {
+  const student = selectedEnrollmentStudent.value
+
+  if (!student || createEnrollmentMutation.isPending.value) {
+    return
+  }
+
+  const payload: StudentEnrollmentFormData = {
+    ...enrollmentFormData.value,
+    user_id: student.id,
+  }
+
+  try {
+    await createEnrollmentMutation.mutateAsync(payload)
+
+    showCreateEnrollmentModal.value = false
+
+    await refreshStudentQueries()
+
+    toast.success('Student enrollment created successfully.')
+  } catch (error) {
+    toast.error(
+      getErrorMessage(
+        error,
+        'The student enrollment could not be created. Please try again.',
+      ),
+    )
+  }
+}
+
+function cancelCreateEnrollment() {
+  closeCreateEnrollmentModal()
 }
 
 // UPDATE STUDENT
 const saveStudentChanges = handleSubmit(async (values) => {
   const student = selectedStudent.value
 
-  if (!student) return
+  if (!student || updateMutation.isPending.value) return
 
   try {
     await updateMutation.mutateAsync({
@@ -430,6 +540,7 @@ const saveStudentChanges = handleSubmit(async (values) => {
       payload: {
         name: values.name.trim(),
         email: values.email.trim(),
+        status: values.status,
       },
     })
 
@@ -447,95 +558,22 @@ const saveStudentChanges = handleSubmit(async (values) => {
   }
 })
 
-// STUDENT STATUS
-function getStatusActionTarget(
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
-) {
-  if (action === 'suspend') return 'suspended'
-  if (action === 'mark-inactive') return 'inactive'
-  return 'active'
-}
-
-async function updateStudentStatus(
-  student: AdminStudent,
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
-) {
-  const nextStatus = getStatusActionTarget(action)
-
-  try {
-    await updateMutation.mutateAsync({
-      studentId: student.id,
-      payload: {
-        status: nextStatus,
-      },
-    })
-
-    const successMessage =
-      nextStatus === 'suspended'
-        ? `${student.email} has been suspended successfully.`
-        : nextStatus === 'inactive'
-          ? `${student.email} has been marked as inactive successfully.`
-          : `${student.email} has been reactivated successfully.`
-
-    closeEditModal()
-    await refreshStudentQueries()
-    toast.success(successMessage)
-  } catch (error) {
-    const fallback =
-      nextStatus === 'suspended'
-        ? 'The student could not be suspended. Please try again.'
-        : nextStatus === 'inactive'
-          ? 'The student could not be marked inactive. Please try again.'
-          : 'The student could not be reactivated. Please try again.'
-
-    toast.error(getErrorMessage(error, fallback))
-  }
-}
-
-function getStatusConfirmationMessage(student: AdminStudent) {
-  if (statusAction.value === 'suspend') {
-    return `Are you sure you want to suspend ${student.email}?`
-  }
-
-  if (statusAction.value === 'mark-inactive') {
-    return `Are you sure you want to mark ${student.email} as inactive? This student will no longer be able to log in.`
-  }
-
-  return `Are you sure you want to reactivate ${student.email}?`
-}
-
-function openStatusConfirmation(
-  student: AdminStudent,
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
-) {
-  selectedStudentId.value = student.id
-  statusAction.value = action
-  statusConfirmOpen.value = true
-}
-
-async function confirmStatusAction() {
-  const student = selectedStudent.value
-  const action = statusAction.value
-
-  if (!student || !action) return
-
-  statusConfirmOpen.value = false
-  await updateStudentStatus(student, action)
-  statusAction.value = null
-}
-
 // DELETE STUDENT
-async function handleDelete(student: AdminStudent) {
-  if (!deleteConfirmOpen.value) {
-    deleteConfirmOpen.value = true
-    return
-  }
+function openDeleteConfirmation(student: AdminStudent) {
+  selectedStudentId.value = student.id
+  deleteConfirmOpen.value = true
+}
+
+async function handleDelete() {
+  const student = selectedStudent.value
+
+  if (!student || deleteMutation.isPending.value) return
 
   try {
     await deleteMutation.mutateAsync(student.id)
 
     deleteConfirmOpen.value = false
-    closeEditModal()
+    selectedStudentId.value = null
 
     await refreshStudentQueries()
 
@@ -548,6 +586,11 @@ async function handleDelete(student: AdminStudent) {
       ),
     )
   }
+}
+
+function cancelDeleteConfirmation() {
+  deleteConfirmOpen.value = false
+  selectedStudentId.value = null
 }
 
 // STATUS FILTER OPTIONS
@@ -564,7 +607,7 @@ const statusOptions = [
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
-        <h1 id="admin-students-title">Student Management List</h1>
+        <h1>Student Management</h1>
       </div>
     </header>
 
@@ -596,9 +639,13 @@ const statusOptions = [
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
         <div class="list-header">
-          <div class="list-heading">
-            <p>View and manage all student accounts.</p>
-          </div>
+          <BaseButton
+            type="button"
+            @click="openCreateStudentForm"
+          >
+            <Plus :size="16" aria-hidden="true" />
+            Create Student
+          </BaseButton>
         </div>
 
         <!-- SEARCH AND FILTER -->
@@ -713,11 +760,34 @@ const statusOptions = [
                         type="button"
                         variant="ghost"
                         size="sm"
+                        title="Create enrollment"
+                        @click="openCreateEnrollmentModal(student)"
+                      >
+                        <Plus :size="14" aria-hidden="true" />
+                        Create Enrollment
+                      </BaseButton>
+
+                      <BaseButton
+                        type="button"
+                        variant="ghost"
+                        size="sm"
                         title="Edit student"
                         @click="openEditModal(student)"
                       >
                         <Pencil :size="14" aria-hidden="true" />
                         Edit
+                      </BaseButton>
+
+                      <BaseButton
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        title="Delete student"
+                        :disabled="deleteMutation.isPending.value"
+                        @click="openDeleteConfirmation(student)"
+                      >
+                        <Trash2 :size="14" aria-hidden="true" />
+                        Delete
                       </BaseButton>
                     </div>
                   </td>
@@ -739,114 +809,78 @@ const statusOptions = [
       </div>
     </BaseCard>
 
-    <!-- CREATE STUDENT MODAL -->
-    <Teleport to="body">
-      <div
-        v-if="showCreateStudentForm"
-        class="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4"
-        @click.self="cancelCreateStudent"
-      >
-        <div
-          class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-student-modal-title"
-        >
-          <header class="mb-6 flex items-start justify-between border-b border-gray-200 pb-4">
-            <div>
-              <p class="eyebrow">NEW STUDENT</p>
-              <h2 id="create-student-modal-title">Create Student</h2>
-              <p class="section-description">
-                Enter the new student's information.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              class="rounded-lg px-3 py-1 text-2xl text-gray-500 hover:bg-gray-100"
-              aria-label="Close create student modal"
-              @click="cancelCreateStudent"
-            >
-              &times;
-            </button>
-          </header>
-
-          <CreateStudentForm
-            :submitting="false"
-            @submit="handleCreateStudent"
-          />
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- ENROLLMENT MODAL -->
-    <Teleport to="body">
-      <div
-        v-if="showEnrollmentForm && enrollmentStudent"
-        class="fixed inset-0 z-110 flex items-center justify-center bg-black/50 p-4"
-        @click.self="cancelEnrollment"
-      >
-        <div
-          class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="student-enrollment-modal-title"
-        >
-          <header class="mb-6 flex items-start justify-between border-b border-gray-200 pb-4">
-            <div>
-              <p class="eyebrow">STUDENT REGISTRATION</p>
-              <h2 id="student-enrollment-modal-title">Student Enrollment</h2>
-              <p class="section-description">
-                Complete the academic information for {{ enrollmentStudent.name }}.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              class="rounded-lg px-3 py-1 text-2xl text-gray-500 hover:bg-gray-100"
-              aria-label="Close enrollment modal"
-              @click="cancelEnrollment"
-            >
-              &times;
-            </button>
-          </header>
-
-          <StudentEnrollmentForm
-            v-model="enrollmentFormData"
-            :student="enrollmentStudent"
-            :loading="createStudentWithEnrollmentMutation.isPending.value"
-            @submit="handleCreateEnrollment"
-            @cancel="cancelEnrollment"
-          />
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- EDIT STUDENT DIALOG -->
-    <dialog
-      ref="editDialog"
-      class="edit-dialog"
-      aria-labelledby="student-edit-title"
-      @click="handleDialogClick"
-      @close="handleEditDialogClose"
+    <!-- CREATE STUDENT / ENROLLMENT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showCreateStudentModal"
+      :eyebrow="modalEyebrow"
+      :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!createStudentWithEnrollmentMutation.isPending.value"
+      @close="handleCreateDialogClose"
     >
-      <div v-if="selectedStudent" class="edit-dialog__card">
-        <header class="dialog-header">
-          <div>
-            <p class="eyebrow">Account overview</p>
-            <h2 id="student-edit-title">{{ selectedStudent.name }}</h2>
-          </div>
+      <!-- STEP 1: CREATE STUDENT FORM -->
+      <div v-if="showCreateStudentForm">
+        <CreateStudentForm
+          :submitting="false"
+          @submit="handleCreateStudent"
+          @cancel="cancelCreateStudent"
+        />
+      </div>
 
-          <BaseButton
-            variant="ghost"
-            size="sm"
-            aria-label="Close student editor"
-            @click="closeEditModal"
-          >
-            Close
-          </BaseButton>
-        </header>
+      <!-- STEP 2: STUDENT ENROLLMENT FORM -->
+      <div v-else-if="showEnrollmentForm">
+        <StudentEnrollmentForm
+          v-model="enrollmentFormData"
+          :student="enrollmentStudent"
+          :loading="createStudentWithEnrollmentMutation.isPending.value"
+          @submit="handleCreateEnrollment"
+          @cancel="handleCreateEnrollment"
+        />
+      </div>
+    </BaseModal>
 
+    <!-- CREATE ENROLLMENT FOR EXISTING STUDENT -->
+    <BaseModal
+      v-model="showCreateEnrollmentModal"
+      eyebrow="STUDENT REGISTRATION"
+      title="Create Enrollment"
+      :subtitle="
+        selectedEnrollmentStudent
+          ? `Complete the academic information for ${selectedEnrollmentStudent.name}.`
+          : 'Complete the student academic information.'
+      "
+      :manage-focus="true"
+      :dismissible="!createEnrollmentMutation.isPending.value"
+      @close="handleCreateEnrollmentModalClose"
+    >
+      
+    <StudentEnrollmentForm
+      v-if="selectedEnrollmentStudent"
+      v-model="enrollmentFormData"
+      :student="{
+        id: selectedEnrollmentStudent.id,
+        name: selectedEnrollmentStudent.name,
+        email: selectedEnrollmentStudent.email,
+      }"
+      :loading="createEnrollmentMutation.isPending.value"
+      @submit="handleCreateEnrollmentForStudent"
+      @cancel="cancelCreateEnrollment"
+    />
+
+    </BaseModal>
+
+    <!-- EDIT STUDENT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showEditModal"
+      :eyebrow="editModalEyebrow"
+      :title="editModalTitle"
+      :subtitle="editModalSubtitle"
+      :manage-focus="true"
+      :dismissible="!updateMutation.isPending.value"
+      @close="handleEditModalClose"
+    >
+      <template v-if="selectedStudent">
         <div class="detail-meta">
           <p><strong>ID:</strong> {{ selectedStudent.id }}</p>
           <p><strong>Role:</strong> {{ selectedStudent.role }}</p>
@@ -895,91 +929,50 @@ const statusOptions = [
 
           <label>
             <span>Status</span>
-            <input
-              :value="selectedStudent.status"
-              type="text"
-              readonly
-            />
+            <select
+              v-model="status"
+              v-bind="statusAttrs"
+              class="edit-status-select"
+              :aria-invalid="Boolean(errors.status)"
+            >
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="inactive">Inactive</option>
+            </select>
+
+            <small v-if="errors.status" class="field-error" role="alert">
+              {{ errors.status }}
+            </small>
           </label>
         </div>
 
         <!-- ACTIONS -->
         <div class="actions">
+
           <BaseButton
             type="button"
-            :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
+            :disabled="updateMutation.isPending.value"
             @click="saveStudentChanges"
           >
-            {{ updateMutation.isPending.value ? 'Saving...' : 'Save changes' }}
-          </BaseButton>
-
-          <template v-if="selectedStudent.status === 'active'">
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
-              @click="openStatusConfirmation(selectedStudent, 'suspend')"
-            >
-              Suspend
-            </BaseButton>
-
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
-              @click="openStatusConfirmation(selectedStudent, 'mark-inactive')"
-            >
-              Mark Inactive
-            </BaseButton>
-          </template>
-
-          <template v-else>
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="updateMutation.isPending.value || deleteMutation.isPending.value"
-              @click="openStatusConfirmation(selectedStudent, 'reactivate')"
-            >
-              Reactivate
-            </BaseButton>
-          </template>
-
-          <BaseButton
-            type="button"
-            variant="danger"
-            :disabled="deleteMutation.isPending.value || updateMutation.isPending.value"
-            @click="handleDelete(selectedStudent)"
-          >
-            <Trash2 :size="16" aria-hidden="true" />
-            Delete
+            {{ updateMutation.isPending.value ? 'Updating...' : 'Update Student' }}
           </BaseButton>
         </div>
+      </template>
+    </BaseModal>
 
-        <!-- DELETE CONFIRMATION -->
-        <ConfirmDialog
-          :open="deleteConfirmOpen"
-          title="Delete student"
-          :message="`Are you sure you want to delete ${selectedStudent.email}? This action cannot be undone.`"
-          confirm-label="Delete"
-          confirm-variant="danger"
-          :busy="deleteMutation.isPending.value"
-          @confirm="handleDelete(selectedStudent)"
-          @cancel="deleteConfirmOpen = false"
-        />
-
-        <!-- STATUS CONFIRMATION -->
-        <ConfirmDialog
-          :open="statusConfirmOpen"
-          title="Confirm status change"
-          :message="getStatusConfirmationMessage(selectedStudent)"
-          confirm-label="Confirm"
-          confirm-variant="outline"
-          :busy="updateMutation.isPending.value"
-          @confirm="confirmStatusAction"
-          @cancel="clearConfirmationState"
-        />
-      </div>
-    </dialog>
+    <!-- DELETE CONFIRMATION GLOBAL MODAL -->
+    <ConfirmDialog
+      :open="deleteConfirmOpen"
+      title="Delete student"
+      :message="selectedStudent
+        ? `Are you sure you want to delete ${selectedStudent.email}? This action cannot be undone.`
+        : 'Are you sure you want to delete this student?'"
+      confirm-label="Delete"
+      confirm-variant="danger"
+      :busy="deleteMutation.isPending.value"
+      @confirm="handleDelete"
+      @cancel="cancelDeleteConfirmation"
+    />
   </section>
 </template>
 
@@ -1014,12 +1007,6 @@ h1 {
   font-size: clamp(28px, 2.7vw, 36px);
 }
 
-.section-description {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .student-list-card {
   width: 100%;
   min-width: 0;
@@ -1034,7 +1021,7 @@ h1 {
 .list-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 16px;
   margin-bottom: 22px;
 }
@@ -1152,7 +1139,7 @@ h1 {
 
 /* GLOBAL TABLE OVERRIDES */
 .student-table {
-  min-width: 950px;
+  min-width: 1050px;
 }
 
 .student-table th:nth-child(1) {
@@ -1172,7 +1159,7 @@ h1 {
 }
 
 .student-table .actions-column {
-  width: 180px;
+  width: 300px;
 }
 
 /* ROW CONTENT */
@@ -1259,51 +1246,21 @@ h1 {
   flex-shrink: 0;
 }
 
-/* EDIT DIALOG */
-.edit-dialog {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: min(680px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
-  margin: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 18px;
-  background: transparent;
-  overflow: auto;
+.total-badge {
+  padding: 6px 11px;
+  border-radius: 20px;
+  background: #f0eaff;
+  color: #7138e5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.edit-dialog::backdrop {
-  background: rgba(31, 20, 52, 0.48);
-}
-
-.edit-dialog__card {
-  display: grid;
-  gap: 18px;
-  width: 100%;
-  max-height: calc(100vh - 24px);
-  padding: 22px;
-  border: 1px solid #e7ddff;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 24px 50px rgba(54, 32, 96, 0.15);
-  overflow-y: auto;
-}
-
-.dialog-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
+/* EDIT FORM */
 .detail-fields {
   display: grid;
   gap: 14px;
+  margin-top: 18px;
 }
 
 .detail-fields label {
@@ -1313,7 +1270,8 @@ h1 {
   font-size: 13px;
 }
 
-.detail-fields input {
+.detail-fields input,
+.edit-status-select {
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
@@ -1321,6 +1279,18 @@ h1 {
   border-radius: 10px;
   background: #fff;
   color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.edit-status-select {
+  cursor: pointer;
+}
+
+.edit-status-select:focus {
+  border-color: #8233f4;
+  outline: none;
+  box-shadow: 0 0 0 3px #8233f41a;
 }
 
 .detail-fields input[readonly] {
@@ -1339,8 +1309,11 @@ h1 {
 
 .actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+  margin-top: 20px;
 }
 
 .field-error {
@@ -1360,7 +1333,7 @@ h1 {
   }
 
   .student-table {
-    min-width: 900px;
+    min-width: 1000px;
   }
 }
 
@@ -1388,10 +1361,6 @@ h1 {
 
   .clear-filter-button {
     width: 100%;
-  }
-
-  .edit-dialog__card {
-    padding: 18px 14px;
   }
 }
 </style>

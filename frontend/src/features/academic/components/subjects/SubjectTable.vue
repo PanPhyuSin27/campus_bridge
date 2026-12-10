@@ -6,6 +6,8 @@ import {
   Plus,
 } from '@lucide/vue'
 
+import { computed } from 'vue'
+
 import BaseButton from '../../../../components/ui/BaseButton.vue'
 import BaseEmptyState from '../../../../components/ui/BaseEmptyState.vue'
 import BasePagination from '../../../../components/ui/BasePagination.vue'
@@ -17,11 +19,25 @@ import type {
 
 import { formatSubjectDate } from '../../utils/subject.utils'
 
-defineProps<{
+const props = defineProps<{
   subjects: Subject[]
   loading: boolean
   pagination: PaginationMeta
 }>()
+
+const sortedSubjects = computed(() => {
+  return [...props.subjects].sort((a, b) => {
+    const dateA = a.created_at
+      ? new Date(a.created_at).getTime()
+      : 0
+
+    const dateB = b.created_at
+      ? new Date(b.created_at).getTime()
+      : 0
+
+    return dateB - dateA
+  })
+})
 
 const emit = defineEmits<{
   edit: [subject: Subject]
@@ -53,7 +69,7 @@ const emit = defineEmits<{
 
           <tbody>
             <tr
-              v-for="subject in subjects"
+              v-for="subject in sortedSubjects"
               :key="subject.id"
             >
               <td>
@@ -87,11 +103,13 @@ const emit = defineEmits<{
               <td>
                 <div class="action-buttons">
                   <BaseButton
-                    variant="outline"
+                    type="button"
+                    variant="ghost"
                     size="sm"
+                    title="Add subject offering"
                     @click="emit('addOffering', subject)"
                   >
-                    <Plus :size="15" />
+                    <Plus :size="14" aria-hidden="true" />
                     Add Offering
                   </BaseButton>
 

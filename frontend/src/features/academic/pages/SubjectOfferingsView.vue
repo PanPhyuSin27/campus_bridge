@@ -537,10 +537,22 @@ watch(error, (queryError) => {
 // MODAL COMPUTED
 // ==========================================
 
+const modalEyebrow = computed(() =>
+  editingId.value === null
+    ? 'NEW SUBJECT OFFERING'
+    : 'SUBJECT OFFERING MANAGEMENT',
+)
+
 const modalTitle = computed(() =>
   editingId.value === null
     ? 'Create Subject Offering'
     : 'Edit Subject Offering',
+)
+
+const modalSubtitle = computed(() =>
+  editingId.value === null
+    ? 'Assign a subject to an academic year, year level, major, and semester.'
+    : 'Update the subject offering information.',
 )
 
 const submitLabel = computed(() =>
@@ -871,7 +883,6 @@ function handlePageChange(page: number) {
       <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <h2>Subject Offering List</h2>
           <p>View and manage all subject offerings.</p>
         </div>
 
@@ -887,12 +898,6 @@ function handlePageChange(page: number) {
             <BookOpen :size="18" />
             Subjects
           </BaseButton>
-
-          <!-- TOTAL OFFERINGS -->
-          <div class="total-count">
-            <span>Total Offerings</span>
-            <strong>{{ totalSubjectOfferings }}</strong>
-          </div>
 
         </div>
       </div>
@@ -999,7 +1004,11 @@ function handlePageChange(page: number) {
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
       v-model="showModal"
+      :eyebrow="modalEyebrow"
       :title="modalTitle"
+      :subtitle="modalSubtitle"
+      :manage-focus="true"
+      :dismissible="!saving"
       @close="closeModal"
     >
       <SubjectOfferingForm
@@ -1023,9 +1032,9 @@ function handlePageChange(page: number) {
       :message="
         `Are you sure you want to delete the subject offering for '${selectedOffering?.subject?.subject_name ?? 'this subject'}'? This action cannot be undone.`
       "
-      confirm-label="Delete Offering"
+      confirm-label="Delete"
       cancel-label="Cancel"
-      confirm-variant="primary"
+      confirm-variant="danger"
       :busy="deleting"
       @confirm="confirmDelete"
       @cancel="closeDeleteDialog"

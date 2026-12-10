@@ -1,4 +1,3 @@
-
 <script setup lang="ts">
 import {
   Pencil,
@@ -56,7 +55,6 @@ const emit = defineEmits<{
           <table class="app-table">
             <thead>
               <tr>
-                <th class="number-column">No.</th>
                 <th>Year Level</th>
                 <th>Sort Order</th>
                 <th>Created Date</th>
@@ -66,13 +64,9 @@ const emit = defineEmits<{
 
             <tbody>
               <tr
-                v-for="(yearLevel, index) in yearLevels"
+                v-for="yearLevel in yearLevels"
                 :key="yearLevel.id"
               >
-                <td class="number-cell">
-                  {{ (pagination.current_page - 1) * (pagination.per_page ?? yearLevels.length) + index + 1 }}
-                </td>
-
                 <td>
                   <div class="table-name">
                     <div class="table-icon">
@@ -150,19 +144,48 @@ const emit = defineEmits<{
   font-weight: 700;
 }
 
+.app-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.app-table th:nth-child(1) {
+  width: 25%;
+}
+
 .app-table th:nth-child(2) {
-  width: 220px;
+  width: 25%;
+  text-align: center;
 }
 
 .app-table th:nth-child(3) {
-  width: 140px;
+  width: 25%;
 }
 
 .app-table th:nth-child(4) {
-  width: 180px;
+  width: 25%;
+}
+
+.app-table td:nth-child(2) {
+  text-align: center;
+}
+
+.app-table th,
+.app-table td {
+  vertical-align: middle;
 }
 
 .app-table .actions-column {
-  width: 190px;
+  white-space: nowrap;
+}
+
+.app-table td:last-child {
+  white-space: nowrap;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 </style>
