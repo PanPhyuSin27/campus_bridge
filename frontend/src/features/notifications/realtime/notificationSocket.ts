@@ -30,8 +30,9 @@ export function connectNotificationSocket(
     wssPort: port,
     forceTLS: scheme === 'https',
     enabledTransports: ['ws', 'wss'],
-    authEndpoint:
-      import.meta.env.VITE_BROADCAST_AUTH_ENDPOINT || '/broadcasting/auth',
+    authEndpoint: `${(
+      import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000'
+    ).replace(/\/$/, '')}/api/broadcasting/auth`,
     auth: {
       headers: {
         Authorization: `Bearer ${token}`,

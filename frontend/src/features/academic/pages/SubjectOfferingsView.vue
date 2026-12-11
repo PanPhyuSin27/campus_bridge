@@ -1150,10 +1150,6 @@ function handlePageChange(page: number) {
           </BaseButton>
 
           <!-- TOTAL OFFERINGS -->
-          <div class="total-count">
-            <span>Total Offerings</span>
-            <strong>{{ totalSubjectOfferings }}</strong>
-          </div>
         </div>
       </div>
 
