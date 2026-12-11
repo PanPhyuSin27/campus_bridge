@@ -12,8 +12,14 @@
         "laravel/reverb": "^1.0",
         "laravel/sanctum": "^4.4",
         "laravel/tinker": "^3.0",
+<<<<<<< HEAD
         "maatwebsite/excel": "~4.0",
         "openai-php/laravel": "^0.22.0"
+=======
+        "maatwebsite/excel": "4.0",
+        "openai-php/laravel": "^0.22.0",
+        "pusher/pusher-php-server": "^7.3"
+>>>>>>> 693770254e8756a86e60f6955a27bc8a8f0aab42
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
