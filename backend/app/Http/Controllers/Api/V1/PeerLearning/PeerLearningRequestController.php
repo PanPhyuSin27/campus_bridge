@@ -43,7 +43,6 @@ class PeerLearningRequestController extends Controller
         unset($filters['per_page']);
 
         $requests = $this->service->getOpenRequestsForFeed(
-            (int) $request->user()->getAuthIdentifier(),
             $filters,
             $perPage
         );

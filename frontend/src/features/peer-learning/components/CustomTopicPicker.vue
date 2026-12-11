@@ -174,31 +174,31 @@ function suggestTopic(): void {
         class="topic-chip-group"
       >
        
-        <button
+        <BaseButton
+          size="sm"
+          :variant="props.modelValue === topic.id ? 'primary' : topic.is_mine ? 'subtle' : 'outline'"
           class="topic-chip"
-          :class="{
-            'topic-chip--selected': props.modelValue === topic.id,
-            'topic-chip--mine': topic.is_mine,
-            'topic-chip--pending': deletingTopicId === topic.id,
-          }"
+          :class="{ 'topic-chip--pending': deletingTopicId === topic.id }"
           type="button"
           :aria-pressed="props.modelValue === topic.id"
           :disabled="props.disabled"
           @click="selectTopic(topic)"
         >
           <span>{{ topic.title }}</span>
-          
-         
-          <span
-            v-if="topic.is_mine"
-            class="topic-chip-remove"
-            :aria-label="`Delete your topic ${topic.title}`"
-            :title="`Delete ${topic.title}`"
-            @click="(e) => removeTopic(topic, e)"
-          >
-            <X :size="13" aria-hidden="true" />
-          </span>
-        </button>
+        </BaseButton>
+        <BaseButton
+          v-if="topic.is_mine"
+          size="sm"
+          variant="danger"
+          class="topic-chip-remove"
+          type="button"
+          :aria-label="`Delete your topic ${topic.title}`"
+          :title="`Delete ${topic.title}`"
+          :disabled="props.disabled || deletingTopicId === topic.id"
+          @click="removeTopic(topic, $event)"
+        >
+          <X :size="13" aria-hidden="true" />
+        </BaseButton>
       </div>
     </div>
     <p v-else-if="isTopicsPending" class="field-hint" role="status">
@@ -222,14 +222,17 @@ function suggestTopic(): void {
       <span class="field-label">Your Selected Topic</span>
       <span class="selected-topic-chip">
         {{ selectedTopicLabel }}
-        <button
+        <BaseButton
+          size="sm"
+          variant="ghost"
+          class="selected-topic-remove"
           type="button"
           aria-label="Remove selected topic"
           :disabled="props.disabled"
           @click="clearSelection"
         >
           <X :size="13" aria-hidden="true" />
-        </button>
+        </BaseButton>
       </span>
     </div>
 
@@ -339,59 +342,20 @@ function suggestTopic(): void {
 }
 
 .topic-chip {
-  display: inline-flex;
   min-height: 42px;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border: 1px solid #ded6fa;
-  border-radius: 12px;
-  background: #fff;
-  color: #51447b;
-  font: inherit;
-  cursor: pointer;
 }
 
-.topic-chip:hover:not(:disabled) {
-  border-color: #8c5bea;
-  background: #f8f4ff;
-}
-
-.topic-chip--mine {
-  border-color: #ded6fa;
-  background: #f1ddf8;
-  color: #5727ce;
-}
-
-.topic-chip--mine:hover:not(:disabled) {
-  border-color: #8c5bea;
-  background: #f8f4ff;
-}
-
-
-.topic-chip-remove {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
+.topic-chip-remove,
+.selected-topic-remove {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
   border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  transition: background 0.2s;
-}
-
-.topic-chip-remove:hover {
-  background: rgba(87, 39, 206, 0.12);
-  color: #c22d48; 
 }
 
 .topic-chip--pending {
   opacity: 0.45;
-}
-
-.topic-chip:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .selected-topic {
@@ -412,20 +376,8 @@ function suggestTopic(): void {
   font-weight: 750;
 }
 
-.selected-topic-chip button {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
+.selected-topic-chip .selected-topic-remove {
   color: inherit;
-  cursor: pointer;
-}
-
-.selected-topic-chip button:hover:not(:disabled) {
-  background: #dcd0ff;
 }
 
 .suggest-topic-button {

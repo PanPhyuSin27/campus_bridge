@@ -8,9 +8,14 @@ export function useCreatePeerLearningRequest() {
   return useMutation({
     mutationFn: createPeerLearningRequest,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: peerLearningQueryKeys.requests(),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: peerLearningQueryKeys.requests(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: peerLearningQueryKeys.feed(),
+        }),
+      ])
     },
   })
 }

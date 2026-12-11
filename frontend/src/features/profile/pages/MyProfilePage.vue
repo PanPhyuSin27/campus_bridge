@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import axios from 'axios'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Camera, CircleUserRound, GraduationCap, UserRound, X } from '@lucide/vue'
+import {
+  Camera,
+  CircleUserRound,
+  GraduationCap,
+  KeyRound,
+  Pencil,
+  UserCog,
+  UserRound,
+  X,
+} from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -313,14 +322,17 @@ onMounted(() => {
 
           <div class="profile-actions">
             <template v-if="user.role === 'student'">
-              <BaseButton type="button" variant="subtle" @click="openProfileEditor">
+              <BaseButton type="button" variant="ghost" @click="openProfileEditor">
+                <Pencil :size="15" aria-hidden="true" />
                 Edit Profile
               </BaseButton>
               <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
+                <UserCog :size="15" aria-hidden="true" />
                 Manage Mentor Profile
               </BaseButton>
             </template>
-            <BaseButton type="button" @click="openChangePasswordDialog">
+            <BaseButton type="button" variant="outline" @click="openChangePasswordDialog">
+              <KeyRound :size="15" aria-hidden="true" />
               Change Password
             </BaseButton>
           </div>

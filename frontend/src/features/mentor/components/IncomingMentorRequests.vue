@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Inbox, Search } from '@lucide/vue'
+import { Inbox, Search, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import BaseTable from '@/components/ui/BaseTable.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useToast } from '@/composables/useToast'
 import { getMentorApiError } from '../utils/apiErrorMessage'
 import {
@@ -21,6 +24,8 @@ const respondMutation = useRespondToMentorRequest()
 const search = ref('')
 const selectedPostId = ref('all')
 const lastError = ref('')
+const currentPage = ref(1)
+const requestColumns = ['Topic title', 'Learner name', 'Topic name', 'Actions'] as const
 
 /**
  * Whether a pending request can be accepted right now.
@@ -69,26 +74,6 @@ watch(focusedMatchId, () => {
   lastScrolledMatchId = null
 })
 
-watch(
-  [focusedMatchId, pendingRequests],
-  async ([matchId, requests]) => {
-    if (
-      matchId === null
-      || matchId === lastScrolledMatchId
-      || !requests.some((request) => request.id === matchId)
-    ) {
-      return
-    }
-
-    lastScrolledMatchId = matchId
-    await nextTick()
-    document
-      .getElementById(`incoming-request-${matchId}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  },
-  { immediate: true },
-)
-
 const postOptions = computed(() => {
   const counts = new Map<number, { id: number; title: string; count: number }>()
 
@@ -108,7 +93,7 @@ const postOptions = computed(() => {
   return [...counts.values()].sort((first, second) => first.title.localeCompare(second.title))
 })
 
-const visibleRequests = computed(() => {
+const filteredRequests = computed(() => {
   const searchTerm = search.value.trim().toLocaleLowerCase()
 
   return pendingRequests.value.filter((request) => {
@@ -132,6 +117,41 @@ const visibleRequests = computed(() => {
     return searchableText.includes(searchTerm)
   })
 })
+const requestsLastPage = computed(() =>
+  Math.max(1, Math.ceil(filteredRequests.value.length / ITEMS_PER_PAGE)),
+)
+const visibleRequests = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return filteredRequests.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+watch([search, selectedPostId], () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
+
+watch(filteredRequests, () => {
+  if (currentPage.value > requestsLastPage.value) {
+    currentPage.value = requestsLastPage.value
+  }
+})
+
+watch(
+  [focusedMatchId, filteredRequests],
+  async ([matchId, requests]) => {
+    if (matchId === null || matchId === lastScrolledMatchId) return
+
+    const requestIndex = requests.findIndex((request) => request.id === matchId)
+    if (requestIndex < 0) return
+
+    currentPage.value = Math.floor(requestIndex / ITEMS_PER_PAGE) + 1
+    lastScrolledMatchId = matchId
+    await nextTick()
+    document
+      .getElementById(`incoming-request-${matchId}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  },
+  { immediate: true },
+)
 
 const hasActiveFilters = computed(() =>
   Boolean(search.value.trim() || selectedPostId.value !== 'all'),
@@ -190,9 +210,6 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
         <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
       </div>
     </div>
-    <div v-if="pendingRequests.length" class="requests-summary" aria-live="polite">
-      {{ visibleRequests.length }} of {{ pendingRequests.length }} to review
-    </div>
 
     <div v-if="requestsQuery.isPending.value" class="request-state" role="status">
       Loading incoming requests...
@@ -210,63 +227,99 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
       <template #icon><Inbox :size="36" /></template>
     </BaseEmptyState>
     <BaseEmptyState
-      v-else-if="visibleRequests.length === 0"
+      v-else-if="filteredRequests.length === 0"
       title="No matching requests"
       description="Try another learner, topic, or mentor post, or clear the filters."
     >
       <template #icon><Inbox :size="36" /></template>
     </BaseEmptyState>
-    <ul v-else class="request-list">
-      <li
-        v-for="request in visibleRequests"
-        :id="`incoming-request-${request.id}`"
-        :key="request.id"
-        :class="{ 'request-list-item--focused': request.id === focusedMatchId }"
-      >
-        <div class="request-copy">
-          <strong>{{ request.peer_learning_request?.title ?? 'Learning request' }}</strong>
-          <p>
-            {{ request.peer_learning_request?.learner?.name ?? 'Learner' }}
-            <span v-if="request.peer_learning_request?.topic_title">
-              &middot; {{ request.peer_learning_request.topic_title }}
-            </span>
-          </p>
-          <p>For mentor post: {{ request.mentor_post?.title ?? 'Mentor post' }}</p>
-          <p v-if="request.message">{{ request.message }}</p>
-          <p v-if="request.requires_confirmation" class="awaiting-confirmation">
-            Awaiting Learner Confirmation
-          </p>
-          <p
-            v-else-if="request.mentor_post?.status === 'paused'"
-            class="post-state-note post-state-note--paused"
-          >
-            This post is paused. Resume it before accepting this learner. You can still reject the request.
-          </p>
-          <p
-            v-else-if="request.mentor_post?.status === 'archived'"
-            class="post-state-note post-state-note--archived"
-          >
-            This post is archived and can no longer accept learners. You can still reject the request.
-          </p>
-        </div>
-        <div class="request-actions">
-          <BaseButton
-            :disabled="respondMutation.isPending.value || !canAccept(request)"
-            :title="acceptBlocker(request) ?? undefined"
-            @click="respond(request.id, 'accept')"
-          >
-            {{ respondMutation.isPending.value ? 'Accepting...' : 'Accept' }}
-          </BaseButton>
-          <BaseButton
-            variant="outline"
-            :disabled="respondMutation.isPending.value"
-            @click="respond(request.id, 'reject')"
-          >
-            Reject
-          </BaseButton>
-        </div>
-      </li>
-    </ul>
+    <div v-else class="app-table-wrapper request-table-wrapper">
+      <div class="app-table-scroll">
+        <BaseTable
+          class="app-table request-table"
+          :columns="requestColumns"
+          caption="Incoming learner requests"
+        >
+          <template #colgroup>
+            <colgroup>
+              <col style="width: 40%" />
+              <col style="width: 18%" />
+              <col style="width: 18%" />
+              <col style="width: 24%" />
+            </colgroup>
+          </template>
+          <tbody>
+            <tr
+              v-for="request in visibleRequests"
+              :id="`incoming-request-${request.id}`"
+              :key="request.id"
+              :class="{ 'request-row--focused': request.id === focusedMatchId }"
+            >
+              <td class="request-topic-cell">
+
+                <span v-if="request.mentor_post?.title" class="request-post-title">
+                <strong class="request-topic-title">
+                  {{ request.peer_learning_request?.title ?? 'Learning request' }}
+                </strong>
+                </span>
+                <span v-if="request.message" class="request-message">{{ request.message }}</span>
+                <span v-if="request.requires_confirmation" class="post-state-note">
+                  Awaiting Learner Confirmation
+                </span>
+                <span
+                  v-else-if="request.mentor_post?.status === 'paused'"
+                  class="post-state-note post-state-note--paused"
+                >
+                  This post is paused. Resume it before accepting this learner. You can still reject the request.
+                </span>
+                <span
+                  v-else-if="request.mentor_post?.status === 'archived'"
+                  class="post-state-note post-state-note--archived"
+                >
+                  This post is archived and can no longer accept learners. You can still reject the request.
+                </span>
+              </td>
+              <td>{{ request.peer_learning_request?.learner?.name ?? 'Learner' }}</td>
+              <td>{{ request.peer_learning_request?.topic_title ?? '—' }}</td>
+              <td class="actions-column">
+                <div class="action-buttons">
+                  <BaseButton
+                    variant="ghost"
+                    size="sm"
+                    :disabled="respondMutation.isPending.value || !canAccept(request)"
+                    :title="acceptBlocker(request) ?? undefined"
+                    @click="respond(request.id, 'accept')"
+                  >
+                    {{ respondMutation.isPending.value ? 'Accepting...' : 'Accept' }}
+                  </BaseButton>
+                  <BaseButton
+                    variant="danger"
+                    size="sm"
+                    :disabled="respondMutation.isPending.value"
+                    @click="respond(request.id, 'reject')"
+                  >
+                    <X :size="15" aria-hidden="true" />
+                    Reject
+                  </BaseButton>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </BaseTable>
+      </div>
+    </div>
+
+    <BasePagination
+      v-if="!requestsQuery.isPending.value && !requestsQuery.isError.value && !lastError && filteredRequests.length > ITEMS_PER_PAGE"
+      label="Incoming mentor requests pagination"
+      :current-page="currentPage"
+      :last-page="requestsLastPage"
+      :total="filteredRequests.length"
+      :per-page="ITEMS_PER_PAGE"
+      item-label="requests"
+      :busy="requestsQuery.isPending.value || respondMutation.isPending.value"
+      @page="currentPage = $event"
+    />
   </BaseCard>
 </template>
 
@@ -379,45 +432,52 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
   outline: 3px solid rgb(108 45 234 / 12%);
 }
 
-.incoming-requests :deep(.request-list) {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.incoming-requests :deep(.request-table) {
+  min-width: 900px;
 }
 
-.incoming-requests :deep(.request-list li) {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
-}
-
-.incoming-requests :deep(.request-list li.request-list-item--focused) {
-  border-color: #8b5cf6;
-  background: #faf7ff;
-  box-shadow: 0 0 0 3px rgb(139 92 246 / 13%);
-}
-
-.incoming-requests :deep(.request-copy) {
-  min-width: 0;
+.incoming-requests :deep(.request-table td) {
   overflow-wrap: anywhere;
 }
 
-.incoming-requests :deep(.request-copy p) {
-  margin: 6px 0 0;
+.incoming-requests :deep(.request-row--focused td) {
+  background: #faf7ff;
+  border-top: 1px solid #8b5cf6;
+  border-bottom: 1px solid #8b5cf6;
+}
+
+.incoming-requests :deep(.request-topic-cell) {
+  vertical-align: top;
+}
+
+.incoming-requests :deep(.request-topic-title),
+.incoming-requests :deep(.request-post-title),
+.incoming-requests :deep(.request-message),
+.incoming-requests :deep(.post-state-note) {
+  display: block;
+}
+
+.incoming-requests :deep(.request-topic-title) {
+  color: #302744;
+}
+
+.incoming-requests :deep(.request-post-title),
+.incoming-requests :deep(.request-message) {
+  margin-top: 5px;
   color: var(--muted);
 }
 
-.incoming-requests :deep(.request-actions) {
-  display: flex;
-  flex: none;
-  align-items: flex-start;
-  gap: 8px;
+.incoming-requests :deep(.post-state-note) {
+  margin-top: 6px;
+  font-weight: 650;
+}
+
+.incoming-requests :deep(.post-state-note--paused) {
+  color: #8a5a00;
+}
+
+.incoming-requests :deep(.post-state-note--archived) {
+  color: #6b6478;
 }
 
 .incoming-requests :deep(.request-state) {
@@ -461,9 +521,5 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
     min-width: 125px;
   }
 
-  .incoming-requests :deep(.request-list li),
-  .incoming-requests :deep(.request-actions) {
-    flex-direction: column;
-  }
 }
 </style>

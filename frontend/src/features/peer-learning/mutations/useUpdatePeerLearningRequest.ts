@@ -10,9 +10,14 @@ export function useUpdatePeerLearningRequest() {
     mutationFn: ({ id, payload }: { id: number; payload: UpdatePeerLearningRequestPayload }) =>
       updatePeerLearningRequest(id, payload),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: peerLearningQueryKeys.requests(),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: peerLearningQueryKeys.requests(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: peerLearningQueryKeys.feed(),
+        }),
+      ])
     },
   })
 }

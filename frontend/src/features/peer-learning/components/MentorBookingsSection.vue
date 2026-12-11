@@ -100,7 +100,7 @@
 
     <ul v-else class="booking-list" ref="listElement">
       <li
-        v-for="booking in bookings"
+        v-for="booking in visibleBookings"
         :key="booking.id"
         class="booking-card"
         :class="{ 'booking-card--focused': booking.id === focusedBookingId }"
@@ -191,6 +191,18 @@
       </li>
     </ul>
 
+    <BasePagination
+      v-if="!loading && !error && bookings.length > ITEMS_PER_PAGE"
+      label="Mentor bookings pagination"
+      :current-page="currentPage"
+      :last-page="bookingsLastPage"
+      :total="bookings.length"
+      :per-page="ITEMS_PER_PAGE"
+      item-label="bookings"
+      :busy="loading || isPending"
+      @page="currentPage = $event"
+    />
+
     <ConfirmDialog
       :open="cancelDialogOpen"
       title="Cancel Mentoring Booking?"
@@ -220,6 +232,8 @@ import {
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
@@ -264,6 +278,7 @@ const statusFilter = ref<BookingStatus | ''>('')
 const topicType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
+const currentPage = ref(1)
 const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
@@ -302,6 +317,13 @@ const filters = computed<MentorBookingFilters>(() => ({
   academic_year_id: academicYearId.value ?? undefined,
   year_level_id: yearLevelId.value ?? undefined,
 }))
+watch(
+  [searchTerm, modeFilter, statusFilter, topicType, academicYearId, yearLevelId],
+  () => {
+    currentPage.value = 1
+  },
+  { flush: 'sync' },
+)
 const hasActiveFilters = computed(() => Boolean(
   searchInput.value.trim() || searchTerm.value || modeFilter.value || statusFilter.value
   || topicType.value || academicYearId.value || yearLevelId.value,
@@ -362,6 +384,19 @@ const cancelDialogOpen = computed(() => confirmCancelId.value !== null)
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
 )
+const bookingsLastPage = computed(() =>
+  Math.max(1, Math.ceil(bookings.value.length / ITEMS_PER_PAGE)),
+)
+const visibleBookings = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return bookings.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+watch(bookings, () => {
+  if (currentPage.value > bookingsLastPage.value) {
+    currentPage.value = bookingsLastPage.value
+  }
+})
 const loading = computed(() => query.isPending.value)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
@@ -381,12 +416,14 @@ watch(
   [() => props.focusBookingId, bookings, loading],
   async ([id, list, isPending]) => {
     if (id === null || id === undefined || isPending) return
-    if (!list.some((booking) => booking.id === id)) {
+    const bookingIndex = list.findIndex((booking) => booking.id === id)
+    if (bookingIndex < 0) {
       focusedBookingId.value = null
       return
     }
 
     focusedBookingId.value = id
+    currentPage.value = Math.floor(bookingIndex / ITEMS_PER_PAGE) + 1
 
     await nextTick()
 
