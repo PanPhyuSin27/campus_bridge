@@ -60,10 +60,10 @@ Route::prefix('v1/admin')
             StudentImportController::class,
             'preview',
         ]);
-        Route::post('/students/import/error-report', [
-            StudentImportController::class,
-            'downloadErrorReport',
-        ]);
+        Route::post(
+            '/students/import/error-report',
+            [StudentImportController::class, 'errorReport']
+        );
 
         Route::post('/students/import/confirm', [
             StudentImportController::class,
