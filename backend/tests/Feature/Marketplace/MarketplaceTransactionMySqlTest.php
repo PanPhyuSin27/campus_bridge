@@ -47,7 +47,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         if ($this->configured) {
             putenv($this->previousFlag === false
                 ? 'MARKETPLACE_MATCHED_TRANSACTION_CREATION_ENABLED'
-                : 'MARKETPLACE_MATCHED_TRANSACTION_CREATION_ENABLED='.$this->previousFlag);
+                : 'MARKETPLACE_MATCHED_TRANSACTION_CREATION_ENABLED=' . $this->previousFlag);
         }
         $this->tearDownIsolatedMySql();
         parent::tearDown();
@@ -121,7 +121,9 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         } else {
             $first = $this->createMatched($owner, $supply, $want);
             $first = app(MarketplaceTransactionService::class)->act($buyer, $first, 'confirm', [
-                'expected_state_version' => 1, 'source_terms_version' => 1, 'target_terms_version' => 1,
+                'expected_state_version' => 1,
+                'source_terms_version' => 1,
+                'target_terms_version' => 1,
             ]);
             if ($scenario === 'direct') {
                 $second = app(MarketplaceTransactionService::class)->createBrowse($other, $supply->id, null);
@@ -129,7 +131,9 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             } else {
                 $second = $this->createMatched($other, $secondSupply, $secondWant);
                 $second = app(MarketplaceTransactionService::class)->act($buyer, $second, 'confirm', [
-                    'expected_state_version' => 1, 'source_terms_version' => 1, 'target_terms_version' => 1,
+                    'expected_state_version' => 1,
+                    'source_terms_version' => 1,
+                    'target_terms_version' => 1,
                 ]);
                 $secondProvider = $other;
             }
@@ -207,11 +211,14 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertSame($accepted ? 'reserved' : 'pending', $wanted->fresh()->status);
         $this->assertSame($accepted ? 'reserved' : 'pending', $supply->fresh()->status);
         $this->assertDatabaseHas('marketplace_listings', [
-            'id' => $wanted->id, 'terms_version' => $accepted ? 1 : 2,
+            'id' => $wanted->id,
+            'terms_version' => $accepted ? 1 : 2,
             'title' => $accepted ? 'Scientific Calculator' : 'Updated calculator request',
         ]);
         $this->assertDatabaseHas('listing_requests', [
-            'id' => $request->id, 'status' => $accepted ? 'accepted' : 'rejected', 'state_version' => 2,
+            'id' => $request->id,
+            'status' => $accepted ? 'accepted' : 'rejected',
+            'state_version' => 2,
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', $accepted ? 2 : 0);
     }
@@ -235,11 +242,12 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         );
         $this->assertSame([200, 409], $result);
         $this->withToken($this->isolatedToken($owner->id))
-            ->patchJson(self::ROOT.$releasePath, $oldRelease)
+            ->patchJson(self::ROOT . $releasePath, $oldRelease)
             ->assertConflict();
         $this->assertDatabaseCount('marketplace_listing_reservations', 1);
         $this->assertDatabaseHas('marketplace_listing_reservations', [
-            'listing_id' => $supply->id, 'listing_request_id' => $waiting->id,
+            'listing_id' => $supply->id,
+            'listing_request_id' => $waiting->id,
         ]);
         $this->assertDatabaseHas('listing_requests', ['id' => $first->id, 'status' => 'rejected', 'state_version' => 3]);
         $this->assertDatabaseHas('listing_requests', ['id' => $waiting->id, 'status' => 'accepted', 'state_version' => 2]);
@@ -248,10 +256,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertEqualsCanonicalizing([$first->id, $waiting->id], $this->isolatedDb()->table('notifications')
             ->where('notifiable_id', $owner->id)
             ->where('data->event', 'request_created')
-            ->pluck('data')->map(fn (string $data): int => json_decode($data, true)['transaction_id'])->all());
+            ->pluck('data')->map(fn(string $data): int => json_decode($data, true)['transaction_id'])->all());
         $this->assertSame([$first->id], $this->isolatedDb()->table('notifications')
             ->where('data->event', 'schedule_released')
-            ->pluck('data')->map(fn (string $data): int => json_decode($data, true)['transaction_id'])->all());
+            ->pluck('data')->map(fn(string $data): int => json_decode($data, true)['transaction_id'])->all());
     }
 
     public function test_concurrent_duplicate_browse_releases_only_apply_once(): void
@@ -272,7 +280,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertSame([200, 409], $this->race($release, $release));
         $this->assertSame('pending', $supply->fresh()->status);
         $this->assertDatabaseHas('listing_requests', [
-            'id' => $request->id, 'status' => 'rejected', 'rejection_reason' => 'schedule_released', 'state_version' => 3,
+            'id' => $request->id,
+            'status' => 'rejected',
+            'rejection_reason' => 'schedule_released',
+            'state_version' => 3,
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $this->assertDatabaseCount('notifications', 3);
@@ -292,13 +303,17 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $database = $this->isolatedDb();
         $metric = "SELECT COUNT AS value FROM information_schema.INNODB_METRICS WHERE NAME = 'lock_deadlocks'";
         $deadlocksBefore = (int) $database->selectOne($metric)->value;
-        $barrier = $this->isolatedWorkDir.'/deadlock-release';
-        $ready = $this->isolatedWorkDir.'/deadlock-ready';
+        $barrier = $this->isolatedWorkDir . '/deadlock-release';
+        $ready = $this->isolatedWorkDir . '/deadlock-ready';
         $create = $this->matchedCreation($buyer, $wanted, $supply);
         $worker = $this->startHttpWorker([
-            'method' => $create['method'], 'path' => self::ROOT.$create['path'], 'body' => $create['body'],
-            'headers' => $create['headers'], 'token' => $this->isolatedToken($buyer->id),
-            'barrier' => $barrier, 'started' => $ready,
+            'method' => $create['method'],
+            'path' => self::ROOT . $create['path'],
+            'body' => $create['body'],
+            'headers' => $create['headers'],
+            'token' => $this->isolatedToken($buyer->id),
+            'barrier' => $barrier,
+            'started' => $ready,
             'expected_server_uuid' => getenv('CAMPUSBRIDGE_MYSQL_SERVER_UUID'),
         ]);
         $this->waitForFile($ready);
@@ -333,7 +348,9 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertSame($deadlocksBefore + 1, (int) $database->selectOne($metric)->value);
         $this->assertDatabaseCount('listing_requests', 1);
         $this->assertDatabaseHas('listing_requests', [
-            'listing_id' => $supply->id, 'source_listing_id' => $wanted->id, 'status' => 'pending',
+            'listing_id' => $supply->id,
+            'source_listing_id' => $wanted->id,
+            'status' => 'pending',
         ]);
         $this->assertDatabaseCount('notifications', 1);
         $this->assertNull($supply->fresh()->description);
@@ -408,12 +425,17 @@ final class MarketplaceTransactionMySqlTest extends TestCase
 
         $this->assertModelExists($legacyNotification);
         $this->assertDatabaseHas('marketplace_listing_reservations', [
-            'listing_id' => $reserved->id, 'listing_request_id' => $reservedId, 'reopen_status' => 'pending',
+            'listing_id' => $reserved->id,
+            'listing_request_id' => $reservedId,
+            'reopen_status' => 'pending',
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', 1);
         $this->assertDatabaseHas('listing_requests', ['id' => $completedId, 'status' => 'completed', 'completed_at' => null]);
         $this->assertDatabaseHas('listing_requests', [
-            'id' => $wantedId, 'status' => 'pending', 'intent' => ListingRequest::BROWSE, 'source_listing_id' => null,
+            'id' => $wantedId,
+            'status' => 'pending',
+            'intent' => ListingRequest::BROWSE,
+            'source_listing_id' => null,
         ]);
         $this->assertFalse(Schema::hasIndex('listing_requests', 'uq_listing_requests_listing_requester'));
         foreach (['uq_marketplace_active_pair', 'uq_marketplace_browse_request', 'uq_marketplace_request_key'] as $index) {
@@ -436,8 +458,12 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->assertFalse(Schema::hasColumn('listing_requests', 'source_listing_id'));
         $this->assertFalse(Schema::hasTable('marketplace_listing_reservations'));
         $this->assertSame([
-            $reservedId => 'accepted', $queueId => 'pending', $completedId => 'accepted',
-            $wantedId => 'pending', $rejectedId => 'rejected', $cancelledId => 'cancelled',
+            $reservedId => 'accepted',
+            $queueId => 'pending',
+            $completedId => 'accepted',
+            $wantedId => 'pending',
+            $rejectedId => 'rejected',
+            $cancelledId => 'cancelled',
         ], $this->isolatedDb()->table('listing_requests')->orderBy('id')->pluck('status', 'id')->all());
         $this->assertDatabaseHas('listing_requests', ['id' => $completedId, 'message' => 'Preserve legacy history']);
     }
@@ -479,7 +505,8 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $backfill->up();
 
         $this->assertDatabaseHas('marketplace_listing_reservations', [
-            'listing_id' => $reserved->id, 'listing_request_id' => $winner,
+            'listing_id' => $reserved->id,
+            'listing_request_id' => $winner,
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', 1);
         $this->assertDatabaseHas('listing_requests', ['id' => $completed, 'status' => 'completed']);
@@ -527,7 +554,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $match = $this->createMatched($buyer, $wanted, $supply);
         $location = CampusLocation::create(['name' => 'Library', 'is_active' => true]);
         $this->isolatedDb()->unprepared('CREATE TRIGGER fail_second_reservation BEFORE INSERT ON marketplace_listing_reservations
-            FOR EACH ROW BEGIN IF NEW.listing_id = '.(int) $supply->id." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second reservation test'; END IF; END");
+            FOR EACH ROW BEGIN IF NEW.listing_id = ' . (int) $supply->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'second reservation test'; END IF; END");
 
         try {
             app(MarketplaceTransactionService::class)->act($owner, $match, 'accept', [
@@ -570,25 +597,25 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $inbox = '/api/v1/notifications';
 
         $this->actingAs($provider, 'sanctum');
-        $id = $this->postJson(self::ROOT.'/transactions', $body, $headers)->assertCreated()->json('data.id');
-        $this->postJson(self::ROOT.'/transactions', $body, $headers)->assertOk()->assertJsonPath('data.id', $id);
+        $id = $this->postJson(self::ROOT . '/transactions', $body, $headers)->assertCreated()->json('data.id');
+        $this->postJson(self::ROOT . '/transactions', $body, $headers)->assertOk()->assertJsonPath('data.id', $id);
         $this->assertDatabaseCount('notifications', 2);
         $this->getJson($inbox)->assertOk()->assertJsonCount(0, 'data');
 
         $this->actingAs($buyer, 'sanctum');
         $notifications = $this->getJson($inbox)->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$wanted->id.'/requests?view=received-offers&transaction='.$id)
+            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/' . $wanted->id . '/requests?view=received-offers&transaction=' . $id)
             ->assertJsonPath('data.1.data.action_url', '/peer-learning/mentor?section=incoming&request=7')
             ->assertJsonMissing(['message' => 'Private offer note']);
         $noticeId = $notifications->json('data.0.id');
-        $this->getJson(self::ROOT.'/transaction-notifications')->assertOk()
+        $this->getJson(self::ROOT . '/transaction-notifications')->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $noticeId);
-        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 2);
+        $this->getJson($inbox . '/unread-count')->assertJsonPath('data.unread_count', 2);
 
-        $this->actingAs($provider, 'sanctum')->patchJson($inbox.'/'.$noticeId.'/read')->assertNotFound();
-        $this->actingAs($buyer, 'sanctum')->patchJson($inbox.'/'.$noticeId.'/read')->assertOk();
-        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 1);
+        $this->actingAs($provider, 'sanctum')->patchJson($inbox . '/' . $noticeId . '/read')->assertNotFound();
+        $this->actingAs($buyer, 'sanctum')->patchJson($inbox . '/' . $noticeId . '/read')->assertOk();
+        $this->getJson($inbox . '/unread-count')->assertJsonPath('data.unread_count', 1);
     }
 
     public function test_mysql_rolls_back_shared_inbox_events_when_scheduling_fails_after_notification_insert(): void
@@ -618,7 +645,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
 
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
         $this->assertDatabaseHas('listing_requests', [
-            'id' => $match->id, 'status' => 'pending', 'state_version' => 1, 'meeting_at' => null,
+            'id' => $match->id,
+            'status' => 'pending',
+            'state_version' => 1,
+            'meeting_at' => null,
         ]);
         $this->assertSame('pending', $wanted->fresh()->status);
         $this->assertSame('pending', $supply->fresh()->status);
@@ -635,9 +665,9 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $provider = $this->student();
         $buyer = $this->student();
         $match = $this->createMatched($buyer, $this->listing($buyer, 'wanted'), $this->listing($provider, 'sale'));
-        $path = self::ROOT.'/transactions/'.$match->id;
+        $path = self::ROOT . '/transactions/' . $match->id;
 
-        $this->actingAs($provider, 'sanctum')->postJson($path.'/accept', [
+        $this->actingAs($provider, 'sanctum')->postJson($path . '/accept', [
             'meeting_at' => '2026-12-07T10:30:00+06:30',
         ] + $this->schedule(1))->assertOk()
             ->assertJsonPath('data.schedule.meeting_at', '2026-12-07T04:00:00.000000Z');
@@ -646,7 +676,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             ->assertJsonPath('data.0.data.event', 'scheduled')
             ->assertJsonPath('data.0.created_at', '2026-12-07T03:00:00.000000Z');
 
-        $this->actingAs($provider, 'sanctum')->patchJson($path.'/complete', ['expected_state_version' => 2])
+        $this->actingAs($provider, 'sanctum')->patchJson($path . '/complete', ['expected_state_version' => 2])
             ->assertOk()
             ->assertJsonPath('data.status', 'completed')
             ->assertJsonPath('data.completed_at', '2026-12-07T03:00:00.000000Z');
@@ -661,8 +691,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
     private function legacyRequest(MarketplaceListing $listing, User $requester, string $status): int
     {
         return $this->isolatedDb()->table('listing_requests')->insertGetId([
-            'listing_id' => $listing->id, 'requester_id' => $requester->id,
-            'status' => $status, 'meeting_at' => $status === 'accepted' ? now()->subHour() : null,
+            'listing_id' => $listing->id,
+            'requester_id' => $requester->id,
+            'status' => $status,
+            'meeting_at' => $status === 'accepted' ? now()->subHour() : null,
             'message' => 'Preserve legacy history',
         ]);
     }
@@ -682,8 +714,11 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $category = MarketplaceCategory::query()->firstOrCreate(['name' => 'Electronics']);
 
         return $owner->marketplaceListings()->create([
-            'category_id' => $category->id, 'title' => 'Scientific Calculator',
-            'listing_type' => $type, 'price' => $type === 'sale' ? 100 : null, 'status' => 'pending',
+            'category_id' => $category->id,
+            'title' => 'Scientific Calculator',
+            'listing_type' => $type,
+            'price' => $type === 'sale' ? 100 : null,
+            'status' => 'pending',
         ])->refresh();
     }
 
@@ -696,8 +731,10 @@ final class MarketplaceTransactionMySqlTest extends TestCase
             'headers' => ['HTTP_IDEMPOTENCY_KEY' => Str::uuid()->toString()],
             'body' => [
                 'intent' => $source->listing_type === 'wanted' ? ListingRequest::MATCHED_REQUEST : ListingRequest::MATCHED_OFFER,
-                'source_listing_id' => $source->id, 'target_listing_id' => $target->id,
-                'source_terms_version' => 1, 'target_terms_version' => 1,
+                'source_listing_id' => $source->id,
+                'target_listing_id' => $target->id,
+                'source_terms_version' => 1,
+                'target_terms_version' => 1,
             ],
         ];
     }
@@ -711,21 +748,21 @@ final class MarketplaceTransactionMySqlTest extends TestCase
 
     private function race(array ...$calls): array
     {
-        $barrier = $this->isolatedWorkDir.'/release';
+        $barrier = $this->isolatedWorkDir . '/release';
         $workers = [];
         foreach ($calls as $index => $call) {
             $actor = $call['actor'];
             unset($call['actor']);
-            $call['path'] = self::ROOT.$call['path'];
+            $call['path'] = self::ROOT . $call['path'];
             $workers[] = $this->startHttpWorker($call + [
                 'token' => $this->isolatedToken($actor->id),
                 'barrier' => $barrier,
-                'started' => $this->isolatedWorkDir."/worker-{$index}-ready",
+                'started' => $this->isolatedWorkDir . "/worker-{$index}-ready",
                 'expected_server_uuid' => getenv('CAMPUSBRIDGE_MYSQL_SERVER_UUID'),
             ]);
         }
         foreach (array_keys($workers) as $index) {
-            $this->waitForFile($this->isolatedWorkDir."/worker-{$index}-ready");
+            $this->waitForFile($this->isolatedWorkDir . "/worker-{$index}-ready");
         }
         touch($barrier);
 
