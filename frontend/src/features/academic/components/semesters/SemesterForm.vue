@@ -111,7 +111,7 @@ function handleSubmit() {
 
     <!-- Actions -->
     <div class="form-actions">
-      
+
       <BaseButton
         type="submit"
         variant="primary"

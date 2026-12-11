@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "../styles/listingGrid.css";
 import { computed } from 'vue'
 import { Package } from '@lucide/vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -83,7 +84,7 @@ function startTransaction(listing: MarketplaceMatchListing) {
       </p>
     </header>
 
-    <div v-if="group.matches.length" class="matches-grid">
+    <div v-if="group.matches.length" class="matches-grid marketplace-card-grid">
       <ListingCard
         v-for="recommendation in recommendations"
         :key="recommendation.listing.id"
@@ -185,10 +186,6 @@ function startTransaction(listing: MarketplaceMatchListing) {
 }
 
 .matches-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
-  align-items: stretch;
-  gap: 14px;
   padding: 16px 18px;
 }
 

@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import axios from 'axios'
-import { GraduationCap, Power, X } from '@lucide/vue'
+import { Power, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useToast } from '@/composables/useToast'
-import {
-  useMentorProfile,
-  useMentorProfileStatus,
-  useSaveMentorProfile,
-} from '../queries/useMentor'
+import { useMentorProfileStatusAction } from '../composables/useMentorProfileStatusAction'
+import { useMentorProfile, useSaveMentorProfile } from '../queries/useMentor'
 import type { MentorProfilePayload } from '../interfaces/mentor.interface'
 import { getMentorApiError } from '../utils/apiErrorMessage'
+
+withDefaults(defineProps<{ showStatusControls?: boolean }>(), { showStatusControls: true })
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const introduction = ref('')
@@ -25,12 +24,12 @@ const profileMissing = computed(() =>
   && profileQuery.error.value.response?.status === 404,
 )
 const save = useSaveMentorProfile()
-const status = useMentorProfileStatus()
-const isBusy = computed(() => save.isPending.value || status.isPending.value)
+const status = useMentorProfileStatusAction(profile)
+const isBusy = computed(() => save.isPending.value || status.busy.value)
 
-watch(profile, (value) => {
-  introduction.value = value?.introduction ?? ''
-  experience.value = value?.experience ?? ''
+watch([() => profile.value?.introduction, () => profile.value?.experience], ([intro, skills]) => {
+  introduction.value = intro ?? ''
+  experience.value = skills ?? ''
 }, { immediate: true })
 
 async function open(): Promise<void> {
@@ -75,21 +74,6 @@ function saveProfile(): void {
       },
     },
   )
-}
-
-function toggleStatus(): void {
-  if (!profile.value || isBusy.value) return
-  const willActivate = !profile.value.is_active
-
-  status.mutate(willActivate, {
-    onSuccess: () => toast.success(
-      willActivate ? 'Mentor profile reactivated.' : 'Mentor profile deactivated.',
-    ),
-    onError: (error) => {
-      formError.value = getMentorApiError(error, 'change the mentor profile status')
-      toast.error(formError.value)
-    },
-  })
 }
 
 defineExpose({ open })
@@ -147,19 +131,18 @@ defineExpose({ open })
           />
         </div>
 
-        <div v-if="profile" class="profile-status-row">
-          <span class="status-badge" :class="{ inactive: !profile.is_active }">
-            {{ profile.is_active ? 'Active' : 'Inactive' }}
-          </span>
+        <div v-if="showStatusControls && profile" class="profile-status-row">
+          <span>Mentor status: {{ profile.is_active ? 'Active' : 'Inactive' }}</span>
           <BaseButton
             type="button"
             size="sm"
             :variant="profile.is_active ? 'danger' : 'green'"
             :disabled="isBusy"
-            @click="toggleStatus"
+            :aria-busy="status.isPending.value"
+            @click="status.changeStatus"
           >
             <Power :size="15" aria-hidden="true" />
-            {{ profile.is_active ? 'Deactivate profile' : 'Reactivate profile' }}
+            {{ status.label.value }}
           </BaseButton>
         </div>
 
@@ -207,9 +190,7 @@ defineExpose({ open })
 .form-field label { color: var(--text); font-size: 13px; font-weight: 700; }
 .form-field textarea { display: block; width: 100%; min-height: 112px; padding: 11px 12px; resize: vertical; border: 1px solid #d8d1e8; border-radius: 9px; background: #fff; color: var(--text); font: inherit; }
 .form-field textarea:focus { border-color: var(--purple); outline: 3px solid rgb(114 70 219 / 13%); }
-.profile-status-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfaff; }
-.status-badge { padding: 4px 9px; border-radius: 999px; background: #e9f7f1; color: #197b5d; font-size: 11px; font-weight: 750; text-transform: capitalize; }
-.status-badge.inactive { background: #fff1f3; color: #b4233a; }
+.profile-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfaff; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 14px; border-top: 1px solid var(--line); }
 .dialog-error, .form-error { color: var(--danger); font-size: 13px; }
 .dialog-error { display: grid; gap: 9px; padding-top: 20px; }
@@ -218,6 +199,5 @@ defineExpose({ open })
 
 @media (max-width: 520px) {
   .dialog-shell { padding: 16px; }
-  .profile-status-row { align-items: flex-start; flex-direction: column; }
 }
 </style>

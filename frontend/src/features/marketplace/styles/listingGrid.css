@@ -1,0 +1,10 @@
+.marketplace-card-grid {
+  --card-gap: 0.875rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(
+    min(100%, max(16.5rem, (100% - 3 * var(--card-gap)) / 4)),
+    1fr
+  ));
+  gap: var(--card-gap);
+  min-inline-size: 0;
+}

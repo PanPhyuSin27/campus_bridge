@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch, watchEffect } from "vue";
 import { useRouter } from "vue-router";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
+import MarketplaceHistoryAction from "./MarketplaceHistoryAction.vue";
 import { useToast } from "@/composables/useToast";
 import { authSession } from "@/modules/auth/authToken";
 import TransactionActionForm from "./TransactionActionForm.vue";
@@ -15,7 +16,7 @@ import {
 import type {
   MarketplaceTransaction,
   MatchedIntent,
-  TransactionAction,
+  PendingTransactionAction,
   TransactionActionPayload,
   TransactionBox,
 } from "../types/marketplaceTransactions";
@@ -27,8 +28,9 @@ const props = defineProps<{
   box: TransactionBox;
   listingId?: number;
   redirectLegacy?: boolean;
+  revealProviderActions?: boolean;
 }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; reveal: [id: number] }>();
 const router = useRouter();
 const toast = useToast();
 
@@ -36,20 +38,21 @@ const transactionDetail = useTransactionDetail(() => props.transactionId);
 const transactionMutation = useActOnTransaction();
 const refreshTransactions = useRefreshMarketplaceTransactions();
 const transactionAction = shallowRef<{
-  name: TransactionAction;
+  name: PendingTransactionAction;
   reviewed: MarketplaceTransaction;
 } | null>(null);
 const transactionActionError = ref("");
 const transactionFeedback = ref<{ text: string; alert: boolean } | null>(null);
 const transactionSaving = ref(false);
-const transactionActionLabels: Partial<Record<TransactionAction, string>> = {
+const transactionActionLabels: Record<PendingTransactionAction, string> = {
   confirm: "Confirm terms",
   accept: "Schedule meeting",
   reject: "Decline",
   cancel: "Cancel transaction",
-  release: "Release reservation",
-  complete: "Record completion",
 };
+const actionVariants = {
+  confirm: "primary", accept: "primary", reject: "danger", cancel: "danger",
+} as const;
 const currentTransaction = computed(() => {
   const transaction = transactionDetail.data.value;
   if (transactionDetail.isError.value || transaction?.id !== props.transactionId
@@ -58,6 +61,24 @@ const currentTransaction = computed(() => {
   if (props.listingId !== undefined && props.listingId !== scopedListing) return;
   return transaction;
 });
+const pendingActions = computed(() => {
+  const transaction = currentTransaction.value;
+  if (transaction?.status !== "pending") return [];
+  return transaction.allowed_actions.filter(
+    (action): action is PendingTransactionAction => action !== "release" && action !== "complete",
+  );
+});
+const showSchedule = computed(() => currentTransaction.value?.status === "accepted");
+const revealScheduleActions = computed(() => {
+  const transaction = currentTransaction.value;
+  return props.revealProviderActions && transaction?.status === "accepted"
+    && transaction.viewer_role === "provider"
+    && (transaction.allowed_actions.includes("release") || transaction.allowed_actions.includes("complete"));
+});
+
+watchEffect(() => {
+  if (revealScheduleActions.value) emit("reveal", props.transactionId);
+}, { flush: "post" });
 
 watch(transactionDetail.data, (transaction) => {
   if (!props.redirectLegacy || !transaction || currentTransaction.value) return;
@@ -82,9 +103,9 @@ function updateTransactionModal(open: boolean) {
   if (!open && !transactionSaving.value) emit("close");
 }
 
-function beginTransactionAction(name: TransactionAction) {
+function beginTransactionAction(name: PendingTransactionAction) {
   const transaction = currentTransaction.value;
-  if (!transaction?.allowed_actions.includes(name) || transactionDetail.isFetching.value) return;
+  if (!transaction || !pendingActions.value.includes(name) || transactionDetail.isFetching.value || transactionSaving.value) return;
   transactionActionError.value = "";
   transactionFeedback.value = null;
   transactionAction.value = { name, reviewed: transaction };
@@ -92,7 +113,7 @@ function beginTransactionAction(name: TransactionAction) {
 
 async function submitTransactionAction(payload: TransactionActionPayload) {
   const selection = transactionAction.value;
-  if (!selection || transactionSaving.value) return;
+  if (!selection || !pendingActions.value.includes(selection.name) || transactionSaving.value) return;
   const session = authSession.value.version;
   const ids = [selection.reviewed.source_listing?.id, selection.reviewed.target_listing.id];
   transactionSaving.value = true;
@@ -106,8 +127,9 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
     });
     if (session !== authSession.value.version) return;
     transactionAction.value = null;
-    transactionFeedback.value = { text: "Transaction updated.", alert: false };
-    toast.success("Transaction updated.");
+    const message = "Transaction updated.";
+    transactionFeedback.value = { text: message, alert: false };
+    toast.success(message);
     await refreshTransactions(ids);
   } catch (cause) {
     if (session !== authSession.value.version) return;
@@ -120,16 +142,17 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
       transactionActionError.value = outcome.text;
     }
   } finally {
-    if (session === authSession.value.version) transactionSaving.value = false;
+    transactionSaving.value = false;
   }
 }
 </script>
 
 <template>
   <BaseModal
+    v-if="!revealScheduleActions && !(revealProviderActions && transactionDetail.isPending.value)"
     :model-value="true"
-    :title="intent === 'matched_offer' ? 'Matched offer' : 'Matched request'"
-    subtitle="Review this transaction and its current actions."
+    :title="showSchedule ? 'Meeting Schedule' : intent === 'matched_offer' ? 'Matched offer' : 'Matched request'"
+    :subtitle="showSchedule ? 'Meeting information' : 'Review this transaction and its current actions.'"
     manage-focus
     :dismissible="!transactionSaving"
     @update:model-value="updateTransactionModal"
@@ -145,7 +168,7 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
     </div>
     <template v-else-if="currentTransaction">
       <TransactionActionForm
-        v-if="transactionAction"
+        v-if="transactionAction && currentTransaction.status === 'pending'"
         :transaction="transactionAction.reviewed"
         :action="transactionAction.name"
         :saving="transactionSaving"
@@ -162,20 +185,19 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
         >
           {{ transactionFeedback.text }}
         </p>
-        <p v-if="!currentTransaction.allowed_actions.length" class="transaction-feedback">
+        <p v-if="!showSchedule && !pendingActions.length" class="transaction-feedback">
           No actions are available for this transaction.
         </p>
-        <div v-else class="transaction-actions">
-          <BaseButton
-            v-for="actionName in currentTransaction.allowed_actions"
+        <div v-if="pendingActions.length" class="transaction-actions">
+          <MarketplaceHistoryAction
+            v-for="actionName in pendingActions"
             :key="actionName"
-            variant="outline"
-            size="sm"
-            :disabled="transactionDetail.isFetching.value"
+            :variant="actionVariants[actionName]"
+            :disabled="transactionDetail.isFetching.value || transactionSaving"
             @click="beginTransactionAction(actionName)"
           >
-            {{ transactionActionLabels[actionName] || actionName }}
-          </BaseButton>
+            {{ transactionActionLabels[actionName] }}
+          </MarketplaceHistoryAction>
         </div>
       </template>
     </template>

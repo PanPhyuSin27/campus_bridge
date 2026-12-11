@@ -22,6 +22,7 @@ class ListingRequestResource extends JsonResource
             'message' => $this->message,
             'status' => $this->status === 'completed' ? 'accepted' : $this->status,
             'state_version' => $this->state_version,
+            'terms_snapshot' => $this->terms_snapshot,
 
             // Seller's schedule and response information
             'seller_phone' => $this->seller_phone,
@@ -48,6 +49,7 @@ class ListingRequestResource extends JsonResource
                 'price' => $this->listing->price,
                 'listing_type' => $this->listing->listing_type,
                 'condition' => $this->listing->condition,
+                'terms_version' => $this->listing->terms_version ?? 1,
                 'status' => $this->listing->status,
 
                 // Seller information

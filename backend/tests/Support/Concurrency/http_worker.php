@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Jobs\DeliverMarketplaceMatchNotifications;
 use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
@@ -36,6 +37,7 @@ $app->make(Kernel::class)->bootstrap();
 
 config(['database.connections.concurrency' => $config['database']]);
 config(['database.default' => 'concurrency']);
+config(['queue.connections.database.connection' => 'concurrency']);
 DB::purge('concurrency');
 DB::setDefaultConnection('concurrency');
 
@@ -91,6 +93,13 @@ if (is_array($gateConfig) && isset($gateConfig['repository'])) {
                 $gate
             )
         );
+    } elseif ($gateConfig['repository'] === 'marketplace_match_delivery') {
+        DB::connection()->beforeExecuting(static function (string $sql) use ($gate): void {
+            if (str_starts_with($sql, 'insert into `notifications`')) {
+                $gate->beforeOnce();
+                $gate->waitForRelease();
+            }
+        });
     }
 }
 
@@ -114,6 +123,21 @@ while (! file_exists($barrier)) {
 }
 
 try {
+    if (isset($config['marketplace_match_delivery'])) {
+        if ($connectionId === null) {
+            throw new RuntimeException('Match delivery requires a verified isolated MySQL connection.');
+        }
+
+        config(['broadcasting.default' => 'null', 'queue.default' => 'sync']);
+        $job = new DeliverMarketplaceMatchNotifications(...$config['marketplace_match_delivery']);
+        $app->call([$job, 'handle']);
+        file_put_contents($config['result'], json_encode([
+            'ok' => true,
+            'connection_id' => $connectionId,
+        ], JSON_THROW_ON_ERROR));
+        exit(0);
+    }
+
     $request = Request::create(
         $config['path'],
         $config['method'],

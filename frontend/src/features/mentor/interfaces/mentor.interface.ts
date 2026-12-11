@@ -159,10 +159,10 @@ export interface PublishedMentorPost {
   has_upcoming_availability: boolean;
 
   next_available_at: {
-    start_date: string;
-    end_date: string | null;
-    start_time: string;
-    end_time: string | null;
+    start_date: string
+    start_time: string
+    end_date?: string | null
+    end_time?: string | null
   } | null;
 
   status: "published";

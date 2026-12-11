@@ -5,6 +5,9 @@ import AppNavbar from '../components/layout/AppNavbar.vue'
 import AppSidebar from '../components/layout/AppSidebar.vue'
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import { useConfirmationDialog } from '../composables/useConfirmationDialog'
+import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { useNotificationRealtime } from '@/services/echo'
 
 const {
   isOpen: confirmationOpen,
@@ -18,7 +21,7 @@ const {
 } = useConfirmationDialog()
 
 const route = useRoute()
-const mobileBreakpoint = '(max-width: 760px)'
+const overlayNavigation = '(max-width: 760px), (max-width: 1100px) and (hover: none)'
 const pageTitle = computed(() => {
   if (typeof route.meta.title === 'string') return route.meta.title
   if (route.name === 'marketplace-edit') return 'Edit Listing'
@@ -40,6 +43,10 @@ withDefaults(
 
 const sidebarOpen = ref(false)
 const isMobile = ref(false)
+const currentUser = ref<AuthUser | null>(null)
+const startNotifications = useNotificationRealtime()
+const sessionVersion = authSession.value.version
+let mounted = false
 let mobileMediaQuery: MediaQueryList | undefined
 
 const sidebarInert = computed(() => isMobile.value && !sidebarOpen.value)
@@ -49,6 +56,8 @@ const navbarRef = ref<{
 } | null>(null)
 
 function closeSidebar() {
+  if (!sidebarOpen.value) return
+
   sidebarOpen.value = false
 
   void nextTick(() => {
@@ -61,6 +70,9 @@ function toggleSidebar() {
     closeSidebar()
   } else {
     sidebarOpen.value = true
+    void nextTick(() => {
+      document.querySelector<HTMLElement>('#sidebar .brand')?.focus()
+    })
   }
 }
 
@@ -69,18 +81,36 @@ function updateMobileState(event?: MediaQueryListEvent) {
   if (!isMobile.value) sidebarOpen.value = false
 }
 
-onMounted(() => {
-  mobileMediaQuery = window.matchMedia(mobileBreakpoint)
+onMounted(async () => {
+  mounted = true
+  mobileMediaQuery = window.matchMedia(overlayNavigation)
   updateMobileState()
   mobileMediaQuery.addEventListener('change', updateMobileState)
+
+  try {
+    const user = await authApi.me()
+    if (!mounted || !isAuthSessionCurrent(sessionVersion)) return
+
+    currentUser.value = user
+    startNotifications(user.id)
+  } catch {
+    // The protected route and polling have their own session handling.
+  }
 })
 
 onBeforeUnmount(() => {
+  mounted = false
   mobileMediaQuery?.removeEventListener('change', updateMobileState)
 })
 </script>
 
 <template>
+  <div
+    v-if="isMobile && sidebarOpen"
+    class="sidebar-scrim"
+    aria-hidden="true"
+    @click="closeSidebar"
+  />
   <AppSidebar
     :variant="variant"
     :open="sidebarOpen"
@@ -93,6 +123,7 @@ onBeforeUnmount(() => {
       ref="navbarRef"
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
+      :current-user="currentUser"
       @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
@@ -101,6 +132,7 @@ onBeforeUnmount(() => {
   </div>
   <ConfirmDialog
     :open="confirmationOpen"
+    modal
     :title="confirmationTitle"
     :message="confirmationMessage"
     :confirm-label="confirmationConfirmLabel"
@@ -110,3 +142,12 @@ onBeforeUnmount(() => {
     @cancel="cancelConfirmation"
   />
 </template>
+
+<style scoped>
+.sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgb(21 20 56 / 38%);
+}
+</style>

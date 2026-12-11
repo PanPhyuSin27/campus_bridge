@@ -1,117 +1,138 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { ChevronLeft, ChevronRight } from '@lucide/vue'
 
-import {
-  ChevronLeft,
-  ChevronRight,
-} from '@lucide/vue'
-
-import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseButton from './BaseButton.vue'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
-const props = withDefaults(
-  defineProps<{
-    currentPage: number
-    lastPage: number
-    total: number
-    perPage?: number
-    itemLabel?: string
-  }>(),
-  {
-    perPage: ITEMS_PER_PAGE,
-    itemLabel: 'items',
-  }
-)
+const props = withDefaults(defineProps<{
+  mode?: 'pages' | 'load-more'
+  currentPage?: number
+  lastPage?: number
+  total?: number
+  perPage?: number
+  itemLabel?: string
+  label?: string
+  busy?: boolean
+  buttonClass?: string
+  buttonSize?: 'default' | 'sm'
+}>(), {
+  mode: 'pages',
+  currentPage: 1,
+  lastPage: 1,
+  perPage: ITEMS_PER_PAGE,
+  itemLabel: 'items',
+  label: 'Pagination',
+  buttonSize: 'sm',
+})
 
-const emit = defineEmits<{
-  page: [page: number]
-}>()
-
-const visiblePageCount = 5
+const emit = defineEmits<{ page: [number]; more: [] }>()
 
 const pages = computed(() => {
   const totalPages = Math.max(1, props.lastPage)
   const current = Math.min(Math.max(1, props.currentPage), totalPages)
-
-  let startPage = Math.max(
-    1,
-    current - Math.floor(visiblePageCount / 2)
-  )
-
-  let endPage = startPage + visiblePageCount - 1
-
-  if (endPage > totalPages) {
-    endPage = totalPages
-    startPage = Math.max(1, endPage - visiblePageCount + 1)
+  let start = Math.max(1, current - 2)
+  let end = start + 4
+  if (end > totalPages) {
+    end = totalPages
+    start = Math.max(1, end - 4)
   }
-
-  return Array.from(
-    { length: endPage - startPage + 1 },
-    (_, index) => startPage + index
-  )
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index)
 })
 
-const firstVisible = computed(() =>
-  props.total === 0
-    ? 0
-    : (props.currentPage - 1) * props.perPage + 1
-)
-
-const lastVisible = computed(() =>
-  Math.min(props.currentPage * props.perPage, props.total)
-)
-
-const goToPrevious = () => {
-  if (props.currentPage > 1) {
-    emit('page', props.currentPage - 1)
-  }
-}
-
-const goToNext = () => {
-  if (props.currentPage < props.lastPage) {
-    emit('page', props.currentPage + 1)
+const goToPage = (page: number) => {
+  if (page >= 1 && page <= props.lastPage && page !== props.currentPage && !props.busy) {
+    emit('page', page)
   }
 }
 </script>
 
 <template>
-  <div class="pagination">
-    <p class="pagination-info">
-      Showing {{ currentPage }}–{{ lastPage }} of {{ total }} {{ itemLabel }}
-    </p>
-
-    <div class="pagination-buttons">
+  <nav
+    class="base-pagination"
+    :class="{ 'base-pagination--pages': mode === 'pages', 'pagination': mode === 'pages' && total !== undefined }"
+    :aria-label="label"
+  >
+    <template v-if="mode === 'load-more'">
+      <slot />
       <BaseButton
+        :size="buttonSize"
         variant="outline"
-        size="sm"
-        :disabled="currentPage <= 1"
-        @click="goToPrevious"
+        :class="buttonClass"
+        :disabled="busy"
+        @click="emit('more')"
       >
-        <ChevronLeft :size="15" />
+        <slot name="more">Load more</slot>
       </BaseButton>
+    </template>
 
-      <BaseButton
-        v-for="page in pages"
-        :key="page"
-        variant="outline"
-        size="sm"
-        :class="{ 'pagination-button-active': currentPage === page }"
-        :aria-current="currentPage === page ? 'page' : undefined"
-        @click="emit('page', page)"
-      >
-        {{ page }}
-      </BaseButton>
+    <template v-else-if="total !== undefined">
+      <p class="pagination-info">
+        Showing {{ currentPage }}–{{ lastPage }} of {{ total }} {{ itemLabel }}
+      </p>
 
+      <div class="pagination-buttons">
+        <BaseButton
+          variant="outline"
+          size="sm"
+          :disabled="busy || currentPage <= 1"
+          aria-label="Previous page"
+          @click="goToPage(currentPage - 1)"
+        >
+          <ChevronLeft :size="15" />
+          <span class="sr-only">Previous</span>
+        </BaseButton>
+
+        <BaseButton
+          v-for="page in pages"
+          :key="page"
+          variant="outline"
+          size="sm"
+          :class="{ 'pagination-button-active': currentPage === page }"
+          :aria-current="currentPage === page ? 'page' : undefined"
+          :disabled="busy"
+          @click="goToPage(page)"
+        >
+          {{ page }}
+        </BaseButton>
+
+        <BaseButton
+          variant="outline"
+          size="sm"
+          :disabled="busy || currentPage >= lastPage"
+          aria-label="Next page"
+          @click="goToPage(currentPage + 1)"
+        >
+          <ChevronRight :size="15" />
+          <span class="sr-only">Next</span>
+        </BaseButton>
+      </div>
+    </template>
+
+    <template v-else>
       <BaseButton
+        :size="buttonSize"
         variant="outline"
-        size="sm"
-        :disabled="currentPage >= lastPage"
-        @click="goToNext"
+        :class="buttonClass"
+        :disabled="busy || currentPage <= 1"
+        aria-label="Previous page"
+        @click="goToPage(currentPage - 1)"
       >
-        <ChevronRight :size="15" />
+        <slot name="previous">Previous</slot>
       </BaseButton>
-    </div>
-  </div>
+      <slot />
+      <BaseButton
+        :size="buttonSize"
+        variant="outline"
+        :class="buttonClass"
+        :disabled="busy || currentPage >= lastPage"
+        aria-label="Next page"
+        @click="goToPage(currentPage + 1)"
+      >
+        <slot name="next">Next</slot>
+      </BaseButton>
+    </template>
+  </nav>
 </template>
 
 <style scoped>

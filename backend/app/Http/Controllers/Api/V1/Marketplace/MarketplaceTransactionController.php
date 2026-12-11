@@ -39,11 +39,12 @@ class MarketplaceTransactionController extends Controller
         $data = $request->validate([
             'box' => ['sometimes', Rule::in(['incoming', 'outgoing'])],
             'intent' => ['sometimes', Rule::in([ListingRequest::BROWSE, ListingRequest::MATCHED_REQUEST, ListingRequest::MATCHED_OFFER])],
-            'status' => ['sometimes', Rule::in(['pending', 'accepted', 'rejected', 'cancelled', 'completed'])],
+            'status' => ['sometimes', Rule::in(['pending', 'waiting', 'accepted', 'rejected', 'cancelled', 'completed'])],
             'search' => ['sometimes', 'nullable', 'string', 'max:255'],
             'source_listing_id' => ['sometimes', 'integer', 'min:1'],
             'target_listing_id' => ['sometimes', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'between:1,2147483647'],
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
         ]);
         $userId = $request->user()->id;
         $query = ListingRequest::query()->with(MarketplaceTransactionResource::RELATIONS);
@@ -56,9 +57,18 @@ class MarketplaceTransactionController extends Controller
         if (isset($data['source_listing_id']) || isset($data['target_listing_id'])) {
             $this->scopeListingOffers($query, (int) $userId, $box, $data);
         }
-        foreach (['intent', 'status'] as $field) {
-            if (isset($data[$field])) {
-                $query->where($field, $data[$field]);
+        if (isset($data['intent'])) {
+            $query->where('intent', $data['intent']);
+        }
+        if (isset($data['status'])) {
+            $status = $data['status'];
+            if ($status === 'waiting') {
+                $query->where('intent', ListingRequest::BROWSE)
+                    ->where('status', 'pending')
+                    ->whereHas('listing', fn (Builder $listing) => $listing->where('status', 'reserved'));
+            } else {
+                // "pending" includes Waiting for Item Availability (browse pending on reserved listing).
+                $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]);
             }
         }
         $search = trim($data['search'] ?? '');
@@ -76,9 +86,12 @@ class MarketplaceTransactionController extends Controller
             });
         }
 
-        return MarketplaceTransactionResource::collection(
-            $query->latest()->orderByDesc('id')->simplePaginate(12)->appends($request->query()),
-        );
+        $query->latest()->orderByDesc('id');
+        $paginator = isset($data['per_page'])
+            ? $query->paginate($data['per_page'])
+            : $query->simplePaginate(12);
+
+        return MarketplaceTransactionResource::collection($paginator->appends($request->query()));
     }
 
     public function show(Request $request, ListingRequest $transaction): MarketplaceTransactionResource

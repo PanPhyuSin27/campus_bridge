@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "../styles/listingGrid.css";
 import { computed, ref, watch } from "vue";
 import { Heart, Search } from "@lucide/vue";
 import { RouterLink } from "vue-router";
@@ -7,7 +8,9 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import BasePagination from "@/components/ui/BasePagination.vue";
 import { authSession } from "@/modules/auth/authToken";
+import { ITEMS_PER_PAGE } from "@/constants/pagination";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useSavedListings } from "../composables/useMarketplace";
@@ -18,6 +21,7 @@ const isDetailsModalOpen = ref(false);
 const searchQuery = ref("");
 const selectedCategory = ref("");
 const selectedType = ref("");
+const page = ref(1);
 
 watch(authSession, () => {
   selectedListing.value = null;
@@ -25,17 +29,30 @@ watch(authSession, () => {
   searchQuery.value = "";
   selectedCategory.value = "";
   selectedType.value = "";
+  page.value = 1;
 }, { flush: "sync" });
 
 const filters = computed(() => ({
+  page: page.value,
   search: searchQuery.value.trim() || undefined,
   category_id: selectedCategory.value || undefined,
   listing_type: selectedType.value || undefined,
 }));
 
-const { data, isLoading, isError, refetch } = useSavedListings(true, filters);
+watch([searchQuery, selectedCategory, selectedType], () => {
+  page.value = 1;
+});
+
+const { data, isLoading, isFetching, isError, refetch } = useSavedListings(true, filters);
 
 const savedListings = computed(() => data.value?.data ?? []);
+const totalListings = computed(() => data.value?.meta.total ?? savedListings.value.length);
+const currentPage = computed(() => data.value?.meta.current_page ?? page.value);
+const lastPage = computed(() => data.value?.meta.last_page ?? 1);
+
+watch(() => data.value?.meta.last_page, (last) => {
+  if (typeof last === "number" && page.value > last) page.value = last;
+});
 
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
@@ -175,7 +192,7 @@ function openListingDetails(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="wishlist-grid">
+      <div v-else class="wishlist-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in savedListings"
           :key="listing.id"
@@ -183,6 +200,19 @@ function openListingDetails(listing: MarketplaceListing) {
           @view-details="openListingDetails"
         />
       </div>
+
+      <BasePagination
+        v-if="!isLoading && !isError && totalListings > 0"
+        class="wishlist-pagination"
+        label="Wishlist pagination"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :per-page="ITEMS_PER_PAGE"
+        :total="totalListings"
+        item-label="saved items"
+        :busy="isFetching"
+        @page="page = $event"
+      />
     </BaseCard>
 
     <ListingDetailsModal v-model="isDetailsModalOpen" :listing="selectedListing" />
@@ -300,25 +330,6 @@ function openListingDetails(listing: MarketplaceListing) {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
-}
-
-.wishlist-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
-}
-
-@media (max-width: 1100px) {
-  .wishlist-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 700px) {
-  .wishlist-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 1000px) {

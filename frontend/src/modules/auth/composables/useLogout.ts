@@ -1,48 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/vue-query";
-import { useRouter } from "vue-router";
-import axios from "axios";
-
-import { authApi } from "../api/authApi";
-import { clearToken } from "../authToken";
-
-import { disconnectEcho } from "../../../services/echo";
+import { useMutation } from '@tanstack/vue-query'
+import axios from 'axios'
+import { authApi } from '../api/authApi'
+import { authSession, clearToken, isAuthSessionCurrent } from '../authToken'
 
 export function useLogout() {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-
-  async function finishLogout() {
-    // Disconnect Reverb before removing the token
-    disconnectEcho();
-
-    // Remove Bearer Token from localStorage
-    clearToken();
-
-    // Remove previously cached user and server data
-    queryClient.clear();
-
-    // Redirect to Login Page
-    await router.replace({ name: "login" });
-  }
-
   return useMutation({
-    // Call Laravel Logout API
     mutationFn: () => authApi.logout(),
-
-    // Logout successful
-    onSuccess: async () => {
-      await finishLogout();
+    onMutate: () => authSession.value.version,
+    onSuccess: (_response, _variables, version) => {
+      if (version !== undefined && isAuthSessionCurrent(version)) clearToken()
     },
-
-    // Handle logout errors
-    onError: async (error) => {
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
-        // Token is already invalid
-        await finishLogout();
+    onError: (error, _variables, version) => {
+      if (version !== undefined && isAuthSessionCurrent(version)
+        && axios.isAxiosError(error) && error.response?.status === 401) {
+        clearToken()
       }
-
-      // Other errors:
-      // Keep the token so the user can retry logout.
     },
-  });
+  })
 }

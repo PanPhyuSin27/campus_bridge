@@ -12,6 +12,9 @@ class MarketplaceListingRepository implements MarketplaceListingRepositoryInterf
         array $filters = [],
         int $perPage = 12
     ): LengthAwarePaginator {
+        $perPage = isset($filters['per_page']) ? (int) $filters['per_page'] : $perPage;
+        $perPage = max(1, min(100, $perPage));
+
         $query = MarketplaceListing::query()
             ->with([
                 'user:id,name',

@@ -31,6 +31,7 @@ class MarketplaceListingController extends Controller
             'status',
             'search',
             'user_id',
+            'per_page',
         ]);
 
         // Students can only browse pending listings.
@@ -87,6 +88,7 @@ class MarketplaceListingController extends Controller
             'listing_type',
             'status',
             'search',
+            'per_page',
         ]);
 
         $filters['user_id'] = $request->user()->id;

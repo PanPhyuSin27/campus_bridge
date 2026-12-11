@@ -232,6 +232,12 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+@media (max-width: 480px) {
+  .profile-name {
+    display: none;
+  }
+}
+
 .chevron {
   flex: none;
   color: var(--muted);

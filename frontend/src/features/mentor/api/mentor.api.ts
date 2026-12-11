@@ -19,10 +19,9 @@ interface CollectionResponse<T> {
   data: T[];
 }
 
-export async function fetchMentorProfile(): Promise<MentorProfile> {
-  const response =
-    await http.get<ResourceResponse<MentorProfile>>("/mentor/profile");
-  return response.data.data;
+export async function fetchMentorProfile(signal?: AbortSignal): Promise<MentorProfile> {
+  const response = await http.get<ResourceResponse<MentorProfile>>('/mentor/profile', { signal })
+  return response.data.data
 }
 
 export async function createMentorProfile(
@@ -117,10 +116,11 @@ export async function fetchActiveCampusLocations(): Promise<CampusLocation[]> {
 }
 export async function fetchPublishedMentorPosts(
   params: PublishedMentorPostsParams = {},
+  signal?: AbortSignal,
 ): Promise<PublishedMentorPostsResponse<PublishedMentorPost>> {
   const response = await http.get<
     PublishedMentorPostsResponse<PublishedMentorPost>
-  >("/mentors/published-posts", { params });
+  >("/mentors/published-posts", { params, signal });
 
   return response.data;
 }

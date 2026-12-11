@@ -219,18 +219,49 @@ final class MarketplaceMatchingStrategy implements MatchingStrategyInterface
         int $limit,
         bool $loadRelations,
     ): array {
-        $query = MarketplaceListing::query()
-            ->when($loadRelations, fn (Builder $query) => $query->with(['user:id,name', 'category:id,name']))
+        $query = $this->eligibleCandidates($source, $userId, $blockedIds)
+            ->when($loadRelations, fn (Builder $query) => $query->with(['user:id,name', 'category:id,name']));
+
+        $this->applyCandidateOrdering($query);
+
+        return $query->limit($limit)->get()->all();
+    }
+
+    public function pairIsEligible(MarketplaceListing $source, MarketplaceListing $candidate, User $viewer, User $candidateOwner): bool
+    {
+        $visibility = $this->gate->forUser($viewer);
+        $reverseVisibility = $this->gate->forUser($candidateOwner);
+        if ($visibility->denies('viewAny', MarketplaceListing::class)
+            || $visibility->denies('view', $source)
+            || $reverseVisibility->denies('viewAny', MarketplaceListing::class)
+            || $reverseVisibility->denies('view', $candidate)
+            || $reverseVisibility->denies('view', $source)
+            || ! $this->eligibleSources((int) $viewer->id, self::DIRECTION_BOTH)->whereKey($source->id)->exists()
+            || ! $this->eligibleCandidates($source, (int) $viewer->id, $this->blockedListingIds((int) $viewer->id))
+                ->whereKey($candidate->id)->exists()) {
+            return false;
+        }
+
+        [$blockedPairs, $browseBuyers] = $this->transactionExclusions([(int) $source->id]);
+
+        return $this->allowsCandidate(
+            $candidate, $visibility, $blockedPairs[$source->id] ?? [], $browseBuyers[$source->id] ?? [],
+        );
+    }
+
+    /**
+     * @param  Builder<ListingRequest>  $blockedIds
+     * @return Builder<MarketplaceListing>
+     */
+    private function eligibleCandidates(MarketplaceListing $source, int $userId, Builder $blockedIds): Builder
+    {
+        return MarketplaceListing::query()
             ->where('user_id', '!=', $userId)
             ->whereHas('user', fn (Builder $owner): Builder => $owner->where('status', 'active')->where('role', 'student'))
             ->whereIn('status', self::ELIGIBLE_STATUSES)
             ->whereIn('listing_type', $this->candidateTypesForSource($source))
             ->where('category_id', $source->category_id)
             ->whereNotIn('id', $blockedIds);
-
-        $this->applyCandidateOrdering($query);
-
-        return $query->limit($limit)->get()->all();
     }
 
     /**
@@ -247,9 +278,7 @@ final class MarketplaceMatchingStrategy implements MatchingStrategyInterface
         $results = [];
 
         foreach ($candidates as $candidate) {
-            if (isset($blockedCandidates[$candidate->id])
-                || ($candidate->listing_type === 'wanted' && isset($browseBuyers[$candidate->user_id]))
-                || $visibility->denies('view', $candidate)) {
+            if (! $this->allowsCandidate($candidate, $visibility, $blockedCandidates, $browseBuyers)) {
                 continue;
             }
 
@@ -268,6 +297,17 @@ final class MarketplaceMatchingStrategy implements MatchingStrategyInterface
         }
 
         return $results;
+    }
+
+    private function allowsCandidate(
+        MarketplaceListing $candidate,
+        Gate $visibility,
+        array $blockedCandidates,
+        array $browseBuyers,
+    ): bool {
+        return ! isset($blockedCandidates[$candidate->id])
+            && ($candidate->listing_type !== 'wanted' || ! isset($browseBuyers[$candidate->user_id]))
+            && $visibility->allows('view', $candidate);
     }
 
     /**

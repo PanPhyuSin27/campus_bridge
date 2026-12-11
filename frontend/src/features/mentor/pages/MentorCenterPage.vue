@@ -12,6 +12,7 @@ import {
   Inbox,
   Pencil,
   Plus,
+  Power,
   Search,
   X,
   UsersRound,
@@ -23,7 +24,7 @@ import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
-import { requestConfirmation } from '@/composables/useConfirmationDialog'
+import { useMentorProfileStatusAction } from '../composables/useMentorProfileStatusAction'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
 import IncomingMentorRequests from '../components/IncomingMentorRequests.vue'
 import AcceptedLearnersSection from '../components/AcceptedLearnersSection.vue'
@@ -71,6 +72,7 @@ const router = useRouter()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
+const profileStatus = useMentorProfileStatusAction(profile)
 const mentorProfileManager = ref<{ open: () => Promise<void> } | null>(null)
 const profileMissing = computed(() =>
   axios.isAxiosError(profileQuery.error.value)
@@ -924,7 +926,7 @@ function profileErrorMessage(): string {
             class="mentor-profile-status"
             :class="{ 'mentor-profile-status--inactive': !profile.is_active }"
           >
-            {{ profile.is_active ? 'Active' : 'Inactive' }}
+            Mentor status: {{ profile.is_active ? 'Active' : 'Inactive' }}
           </span>
         </div>
 
@@ -952,15 +954,26 @@ function profileErrorMessage(): string {
         </p>
       </div>
 
-      <BaseButton
-        class="mentor-profile-edit"
-        variant="outline"
-        :disabled="profileQuery.isPending.value || hasProfileQueryError"
-        @click="openMentorProfileManagement"
-      >
-        <Pencil :size="15" aria-hidden="true" />
-        {{ profile ? 'Edit Profile' : 'Create Profile' }}
-      </BaseButton>
+      <div class="mentor-profile-actions">
+        <BaseButton
+          variant="outline"
+          :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatus.busy.value"
+          @click="openMentorProfileManagement"
+        >
+          <Pencil :size="15" aria-hidden="true" />
+          {{ profile ? 'Manage Profile' : 'Create Profile' }}
+        </BaseButton>
+        <BaseButton
+          v-if="profile"
+          :variant="profile.is_active ? 'danger' : 'green'"
+          :disabled="hasProfileQueryError || profileStatus.busy.value"
+          :aria-busy="profileStatus.isPending.value"
+          @click="profileStatus.changeStatus"
+        >
+          <Power :size="15" aria-hidden="true" />
+          {{ profileStatus.label.value }}
+        </BaseButton>
+      </div>
     </BaseCard>
 
     <nav class="mentor-section-tabs" aria-label="Mentor Center sections">
@@ -1076,7 +1089,7 @@ function profileErrorMessage(): string {
       @confirm="confirmTransition"
       @cancel="closeTransitionDialog"
     />
-    <MentorProfileManagementDialog ref="mentorProfileManager" />
+    <MentorProfileManagementDialog ref="mentorProfileManager" :show-status-controls="false" />
 
     <BaseCard
       v-if="activeSection === 'posts'"
@@ -1931,6 +1944,7 @@ function profileErrorMessage(): string {
 
         .mentor-profile-overview {
           display: flex;
+          flex-wrap: wrap;
           align-items: flex-start;
           gap: 14px;
           min-width: 0;
@@ -1948,7 +1962,7 @@ function profileErrorMessage(): string {
         }
 
         .mentor-profile-overview-copy {
-          flex: 1 1 auto;
+          flex: 1 1 14rem;
           min-width: 0;
         }
 
@@ -2019,8 +2033,13 @@ function profileErrorMessage(): string {
           color: var(--danger);
         }
 
-        .mentor-profile-edit {
-          flex: none;
+        .mentor-profile-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          flex: 0 0 auto;
+          gap: 8px;
+          max-width: 100%;
           margin-left: auto;
         }
 
@@ -2345,7 +2364,7 @@ function profileErrorMessage(): string {
           background: linear-gradient(160deg, #fff, #fcfaff);
           box-shadow: 0 7px 20px #2617480a;
         }
-        
+
         .post-list li:hover {
           transform: translateY(-2px);
           border-color: #cfc4e7;
@@ -2460,6 +2479,7 @@ function profileErrorMessage(): string {
           overflow: hidden;
           color: var(--muted);
           -webkit-box-orient: vertical;
+          -webkit-line-clamp: 3;
           line-clamp: 3;
           line-height: 1.55;
         }
@@ -2944,15 +2964,13 @@ function profileErrorMessage(): string {
         }
 
         @media (max-width: 760px) {
-          .mentor-profile-overview {
-            flex-wrap: wrap;
-          }
-
           .mentor-profile-overview-copy {
             flex-basis: calc(100% - 58px);
           }
 
-          .mentor-profile-edit {
+          .mentor-profile-actions {
+            justify-content: flex-start;
+            flex: 1 1 auto;
             margin-left: 56px;
           }
 
