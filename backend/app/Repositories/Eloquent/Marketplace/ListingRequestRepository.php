@@ -4,6 +4,7 @@ namespace App\Repositories\Eloquent\Marketplace;
 
 use App\Models\ListingRequest;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -38,11 +39,21 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection {
-        return $this->requestHistory($includeMatched, $requestId)
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator {
+        $query = $this->requestHistory($includeMatched, $requestId)
             ->where('requester_id', $requesterId)
-            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($status, function ($query) use ($status) {
+                if ($status === 'waiting') {
+                    $query->where('intent', ListingRequest::BROWSE)
+                        ->where('status', 'pending')
+                        ->whereHas('listing', fn (Builder $listing) => $listing->where('status', 'reserved'));
+                    return;
+                }
+                // "pending" includes Waiting for Item Availability (browse pending on reserved listing).
+                $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]);
+            })
             ->when($search !== null && $search !== '', function ($query) use ($search, $includeMatched) {
                 $query->where(function ($query) use ($search, $includeMatched) {
                     $query->where('id', $search)
@@ -58,8 +69,14 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                     }
                 });
             })
-            ->latest()
-            ->get();
+            ->orderByRaw(
+                "case when status = 'pending' and confirmation = 0 and intent = ? then 0 else 1 end asc",
+                [ListingRequest::BROWSE]
+            )
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        return $perPage === null ? $query->get() : $query->paginate($perPage)->withQueryString();
     }
 
     public function getListingRequests(
@@ -67,11 +84,21 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection {
-        return $this->requestHistory($includeMatched, $requestId)
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator {
+        $query = $this->requestHistory($includeMatched, $requestId)
             ->where('listing_id', $listingId)
-            ->when($status, fn ($query) => $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]))
+            ->when($status, function ($query) use ($status) {
+                if ($status === 'waiting') {
+                    $query->where('intent', ListingRequest::BROWSE)
+                        ->where('status', 'pending')
+                        ->whereHas('listing', fn (Builder $listing) => $listing->where('status', 'reserved'));
+                    return;
+                }
+                // "pending" includes Waiting for Item Availability (browse pending on reserved listing).
+                $query->whereIn('status', $status === 'accepted' ? ['accepted', 'completed'] : [$status]);
+            })
             ->when($search !== null && $search !== '', function ($query) use ($search, $includeMatched) {
                 $query->where(function ($query) use ($search, $includeMatched) {
                     $query->where('id', $search)
@@ -88,8 +115,9 @@ class ListingRequestRepository implements ListingRequestRepositoryInterface
                     }
                 });
             })
-            ->latest()
-            ->get();
+            ->latest();
+
+        return $perPage === null ? $query->get() : $query->paginate($perPage)->withQueryString();
     }
 
     public function findById(int $id): ?ListingRequest

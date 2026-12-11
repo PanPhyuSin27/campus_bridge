@@ -244,6 +244,10 @@ defineExpose({ open, close })
   background: linear-gradient(105deg, #f3edff, #e6ddff);
 }
 
+.preview-heading > :first-child {
+  min-width: 0;
+}
+
 .eyebrow {
   margin: 0 0 5px;
   color: #6a43cc;
@@ -307,6 +311,20 @@ defineExpose({ open, close })
 }
 
 @media (max-width: 560px) {
+  .preview-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .preview-heading > :first-child {
+    flex-basis: 100%;
+  }
+
+  .preview-actions {
+    margin-inline-start: auto;
+  }
+
   .preview-dialog {
     width: 100vw;
     height: 100dvh;
@@ -314,7 +332,9 @@ defineExpose({ open, close })
   }
 
   .preview-heading h2 {
-    max-width: 170px;
+    max-width: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 </style>

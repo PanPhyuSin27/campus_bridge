@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "../styles/listingGrid.css";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Plus, Search, Store } from "@lucide/vue";
@@ -7,6 +8,8 @@ import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import BasePagination from "@/components/ui/BasePagination.vue";
+import { ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
@@ -22,6 +25,7 @@ const route = useRoute();
 const router = useRouter();
 const selectedCategory = ref("");
 const selectedType = ref("");
+const page = ref(1);
 
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -44,15 +48,20 @@ watch(
 );
 
 const listingFilters = computed(() => ({
-  page: 1,
+  page: page.value,
   search: searchQuery.value.trim(),
   category_id: selectedCategory.value || undefined,
   listing_type: selectedType.value || undefined,
 }));
 
+watch([searchQuery, selectedCategory, selectedType], () => {
+  page.value = 1;
+});
+
 const {
   data,
   isLoading,
+  isFetching,
   isError,
   error,
   refetch,
@@ -61,7 +70,14 @@ const {
 const { data: categoryResponse } = useMarketplaceCategories();
 
 const listings = computed(() => data.value?.data ?? []);
+const totalListings = computed(() => data.value?.meta.total ?? listings.value.length);
+const currentPage = computed(() => data.value?.meta.current_page ?? page.value);
+const lastPage = computed(() => data.value?.meta.last_page ?? 1);
 const categories = computed(() => categoryResponse.value?.data ?? []);
+
+watch(() => data.value?.meta.last_page, (last) => {
+  if (typeof last === "number" && page.value > last) page.value = last;
+});
 
 const errorMessage = computed(() =>
   error.value instanceof Error
@@ -111,10 +127,6 @@ function closeCreateModal() {
         role="search"
         aria-label="Filter marketplace listings"
       >
-        <span class="result-summary">
-          <strong>{{ listings.length }}</strong>
-          {{ listings.length === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />
@@ -226,7 +238,7 @@ function closeCreateModal() {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="listing-grid">
+      <div v-else class="listing-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in listings"
           :key="listing.id"
@@ -234,6 +246,19 @@ function closeCreateModal() {
           @view-details="openListingDetails"
         />
       </div>
+
+      <BasePagination
+        v-if="!isLoading && !isError && totalListings > 0"
+        class="marketplace-pagination"
+        label="Marketplace listings pagination"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :per-page="ITEMS_PER_PAGE"
+        :total="totalListings"
+        item-label="listings"
+        :busy="isFetching"
+        @page="page = $event"
+      />
     </BaseCard>
 
     <BaseModal
@@ -368,13 +393,6 @@ function closeCreateModal() {
   font-size: 12px;
 }
 
-.listing-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
-}
-
 .spinner {
   display: inline-block;
   width: 34px;
@@ -418,18 +436,6 @@ function closeCreateModal() {
 
   .filter-controls label {
     min-width: 0;
-  }
-}
-
-@media (max-width: 1100px) {
-  .listing-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 700px) {
-  .listing-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

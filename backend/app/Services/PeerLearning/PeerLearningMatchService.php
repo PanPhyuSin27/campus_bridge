@@ -393,6 +393,14 @@ class PeerLearningMatchService
         return $this->repository->incomingForMentor($mentorUserId);
     }
 
+    /** @param array<string, int|string|null> $filters
+     *  @return Collection<int, PeerLearningMatch>
+     */
+    public function learnerMatchesForLearner(int $learnerId, array $filters = []): Collection
+    {
+        return $this->repository->learnerMatchesForLearner($learnerId, $filters);
+    }
+
     public function createDirectForLearner(
         int $learnerId,
         int $postId,

@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
+import { computed, ref, type Component } from "vue";
 import { RouterLink, useRouter, type RouteLocationRaw } from "vue-router";
 import {
   Bell,
   BookOpen,
   Building2,
+  Calendar,
+  ChevronDown,
+  FileTextIcon,
   GraduationCap,
   Handshake,
   Inbox,
+  LucideBell,
+  LucideFileText,
+  LucidePackage,
   MapPin,
   PackagePlus,
   Sparkles,
@@ -24,6 +30,12 @@ import {
 import { useMyStudyMaterials } from "../../features/study-materials/queries/useMyStudyMaterials";
 import { useStudyMaterials } from "../../features/study-materials/queries/useStudyMaterials";
 import { usePeerLearningRequests } from "../../features/peer-learning/queries/usePeerLearningRequests";
+import {
+  useNotifications,
+  useUnreadNotificationCount,
+} from "../../features/notifications/queries/useNotifications";
+import { useLearnerMatches } from "../../features/peer-learning/queries/useMentoringBooking";
+import NotificationBell from "@/features/notifications/components/NotificationBell.vue";
 
 const router = useRouter();
 const { data: myListings } = useMyListings();
@@ -35,6 +47,17 @@ const {
 } = useCampusLocations();
 const { data: myUploads } = useMyStudyMaterials({ per_page: 1 });
 const { data: myLearningRequests } = usePeerLearningRequests({ per_page: 1 });
+const { data: unreadNotificationCount } = useUnreadNotificationCount();
+const {
+  data: learnerMatchesData,
+  isPending: isLearnerMatchesPending,
+  isError: isLearnerMatchesError,
+} = useLearnerMatches();
+const {
+  data: recentNotificationsPage,
+  isPending: isRecentNotificationsPending,
+  isError: isRecentNotificationsError,
+} = useNotifications(5);
 const {
   data: recentMaterialsPage,
   isPending: isRecentMaterialsPending,
@@ -43,16 +66,35 @@ const {
 } = useStudyMaterials({ per_page: 5 });
 
 const recentMaterials = computed(() => recentMaterialsPage.value?.data ?? []);
+const recentNotifications = computed(() => recentNotificationsPage.value?.data ?? []);
+const learnerMatches = computed(() => learnerMatchesData.value ?? []);
 const campusLocations = computed(() =>
   (campusLocationsResponse.value?.data ?? []).filter((location) => location.is_active),
 );
+const areAllLocationsVisible = ref(false);
+const visibleCampusLocations = computed(() =>
+  areAllLocationsVisible.value ? campusLocations.value : campusLocations.value.slice(0, 5),
+);
+
+function formatNotificationDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat(undefined, {
+    timeZone: "Asia/Yangon",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
 
 const statistics = computed(() => [
   {
-    icon: PackagePlus,
+    icon: LucidePackage,
     label: "My marketplace listings",
     value: myListings.value?.meta.total ?? "—",
-    to: { name: "seller-requests" },
+    to: { name: "seller-requests-list" },
   },
   {
     icon: BookOpen,
@@ -61,21 +103,23 @@ const statistics = computed(() => [
     to: { name: "my-uploads" },
   },
   {
-    icon: Handshake,
-    label: "My learning requests",
+    icon: FileTextIcon,
+    label: "My learning needs",
     value: myLearningRequests.value?.meta.total ?? "—",
     to: { name: "peer-learning-requests" },
   },
   {
-    icon: Sparkles,
-    label: "Mentor matches",
-    value: "—",
+    icon: Calendar,
+    label: "My Bookings",
+    value: isLearnerMatchesPending.value ? "—" : learnerMatches.value.length,
+    to: { name: "matched-mentors" },
   },
-  {
-    icon: Bell,
-    label: "Unread alerts",
-    value: "—",
-  },
+  // {
+  //   icon: Bell,
+  //   label: "Unread notifications",
+  //   value: unreadNotificationCount.value ?? "—",
+  //   to: { name: "notifications", query: { filter: "unread" } },
+  // },
 ]);
 
 const quickActions: {
@@ -85,7 +129,7 @@ const quickActions: {
   to?: RouteLocationRaw;
 }[] = [
   {
-    icon: PackagePlus,
+    icon: LucidePackage,
     title: "Create Listing",
     description: "Sell, donate or post a wanted item",
     to: { name: "marketplace", query: { create: "1" } },
@@ -97,8 +141,8 @@ const quickActions: {
     to: { name: "study-materials", query: { upload: "1" } },
   },
   {
-    icon: Handshake,
-    title: "Request Learning Help",
+    icon: LucideFileText,
+    title: "Create Learning Needs",
     description: "Choose a topic; time is optional",
     to: { name: "peer-learning-requests", query: { create: "1" } },
   },
@@ -185,29 +229,61 @@ const quickActions: {
 
     <div class="layout2">
       <div class="card-column">
-        <BaseCard as="section" padded>
-          <div class="card-head">
-            <h2><Sparkles :size="18" aria-hidden="true" /> Matched mentors</h2>
-            <RouterLink class="section-link" :to="{ name: 'peer-learning-requests' }">
-              All learning requests <span aria-hidden="true">→</span>
-            </RouterLink>
-          </div>
-          <BaseEmptyState
-            title="No live data available"
-            description="Mentor suggestions will appear when dashboard data is connected."
-          >
-            <template #icon><Inbox :size="42" /></template>
-          </BaseEmptyState>
-        </BaseCard>
+          <BaseCard as="section" padded>
+            <div class="card-head">
+              <h2>Recently approved bookings</h2>
+              <RouterLink :to="{ name: 'matched-mentors' }" class="dashboard-matches-link">
+              <span class="section-link">
+                View matches <span aria-hidden="true">>></span>
+              </span>
+              </RouterLink>
+            </div>
+            <BaseEmptyState
+              v-if="isLearnerMatchesPending"
+              title="Loading mentor matches..."
+              description="Please wait while we load your matches."
+            >
+              <template #icon><Inbox :size="42" /></template>
+            </BaseEmptyState>
+            <BaseEmptyState
+              v-else-if="isLearnerMatchesError"
+              title="Mentor matches could not be loaded"
+              description="Open Matched Mentors to retry loading your matches."
+            >
+              <template #icon><Inbox :size="42" /></template>
+            </BaseEmptyState>
+            <BaseEmptyState
+              v-else-if="learnerMatches.length === 0"
+              title="No mentor matches yet"
+              description="When a mentor accepts one of your learning requests, they will appear here."
+            >
+              <template #icon><Calendar :size="38" /></template>
+            </BaseEmptyState>
+            <ul v-else class="dashboard-match-list">
+              <li v-for="match in learnerMatches.slice(0, 3)" :key="match.id">
+                <span class="dashboard-match-icon" aria-hidden="true">
+                  <Calendar :size="16" />
+                </span>
+                <span class="dashboard-match-copy">
+                  <strong>{{ match.mentor?.name || 'Mentor' }}</strong>
+                  <small>
+                    {{ match.mentor_post?.title || 'Mentoring session' }}
+                    <template v-if="match.topic_title"> · {{ match.topic_title }}</template>
+                  </small>
+                </span>
+                <span class="dashboard-match-status">{{ match.status }}</span>
+              </li>
+            </ul>
+          </BaseCard>
+
 
         <BaseCard as="section" padded>
           <div class="card-head">
             <h2>
-              <BookOpen :size="18" aria-hidden="true" /> Recently shared study
-              materials
+              Recently shared study materials
             </h2>
             <RouterLink class="section-link" :to="{ name: 'study-materials' }">
-              Browse all <span aria-hidden="true">→</span>
+              Browse all <span aria-hidden="true"> >> </span>
             </RouterLink>
           </div>
           <BaseEmptyState
@@ -250,7 +326,7 @@ const quickActions: {
                     · {{ material.uploader?.name || 'Campus learner' }}
                   </small>
                 </span>
-                <span class="recent-material-arrow" aria-hidden="true">→</span>
+                <span class="recent-material-arrow" aria-hidden="true"> ></span>
               </RouterLink>
             </li>
           </ul>
@@ -258,24 +334,78 @@ const quickActions: {
       </div>
 
       <div class="card-column">
-        <BaseCard as="section" padded>
-          <div class="card-head">
-            <h2><Bell :size="18" aria-hidden="true" /> Recent notifications</h2>
-          </div>
-          <BaseEmptyState
-            title="No live data available"
-            description="Recent notifications will appear here when data is connected."
-          >
-            <template #icon><Inbox :size="42" /></template>
-          </BaseEmptyState>
-        </BaseCard>
+          <BaseCard as="section" padded>
+            <div class="card-head">
+              <h2>Recent notifications</h2>
+              <RouterLink :to="{ name: 'notifications' }" class="dashboard-notification-link">
+              <span class="section-link">
+                View all <span aria-hidden="true"> >> </span>
+              </span>
+              </RouterLink>
+            </div>
+            <BaseEmptyState
+              v-if="isRecentNotificationsPending"
+              title="Loading notifications..."
+              description="Please wait while we load your latest activity."
+            >
+              <template #icon><Inbox :size="42" /></template>
+            </BaseEmptyState>
+            <BaseEmptyState
+              v-else-if="isRecentNotificationsError"
+              title="Recent notifications could not be loaded"
+              description="Open notifications to try again."
+            >
+              <template #icon><Inbox :size="42" /></template>
+            </BaseEmptyState>
+            <BaseEmptyState
+              v-else-if="recentNotifications.length === 0"
+              title="No notifications yet"
+              description="Your latest campus activity will appear here."
+            >
+              <template #icon><Inbox :size="42" /></template>
+            </BaseEmptyState>
+            <ul v-else class="dashboard-notification-list">
+              <li
+                v-for="notification in recentNotifications"
+                :key="notification.id"
+                class="dashboard-notification-item"
+                :class="{ 'dashboard-notification-item--unread': !notification.read_at }"
+              >
+                <span class="dashboard-notification-icon" aria-hidden="true">
+                  <Bell :size="16" />
+                </span>
+                <span class="dashboard-notification-copy">
+                  <strong>{{ notification.data.title || 'CampusBridge update' }}</strong>
+                  <small>{{ notification.data.message || 'You have a new notification.' }}</small>
+                </span>
+                <time v-if="notification.created_at" :datetime="notification.created_at">
+                  {{ formatNotificationDate(notification.created_at) }}
+                </time>
+              </li>
+            </ul>
+          </BaseCard>
 
         <BaseCard as="section" padded>
           <div class="card-head">
             <h2>
-              <Building2 :size="18" aria-hidden="true" /> Approved campus
-              exchange locations
+             Approved campus exchange locations
             </h2>
+            <BaseButton
+              v-if="campusLocations.length > 5"
+              type="button"
+              variant="ghost"
+              size="sm"
+              :aria-expanded="areAllLocationsVisible"
+              aria-controls="approved-campus-locations"
+              @click="areAllLocationsVisible = !areAllLocationsVisible"
+            >
+              {{ areAllLocationsVisible ? 'Less ' : `More (${campusLocations.length})` }}
+              <ChevronDown
+                :size="15"
+                aria-hidden="true"
+                :class="{ 'location-toggle-icon--expanded': areAllLocationsVisible }"
+              />
+            </BaseButton>
           </div>
           <p class="muted">
             Marketplace pickups and in-person mentoring use approved locations
@@ -307,8 +437,8 @@ const quickActions: {
           >
             <template #icon><MapPin :size="35" aria-hidden="true" /></template>
           </BaseEmptyState>
-          <ul v-else class="location-list">
-            <li v-for="location in campusLocations" :key="location.id" class="location-item">
+          <ul v-else id="approved-campus-locations" class="location-list">
+            <li v-for="location in visibleCampusLocations" :key="location.id" class="location-item">
               <span class="location-item-icon"><MapPin :size="17" aria-hidden="true" /></span>
               <span class="location-copy">
                 <strong>{{ location.name }}</strong>
@@ -555,6 +685,28 @@ const quickActions: {
 }
 
 .section-link { display: inline-flex; align-items: center; gap: 5px; color: var(--purple); font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.dashboard-matches-link, .dashboard-notification-link { display: block; color: inherit; text-decoration: none; }
+.dashboard-matches-link:focus-visible, .dashboard-notification-link:focus-visible { outline: 3px solid #a98af0; outline-offset: 3px; border-radius: 16px; }
+.dashboard-matches-link :deep(.base-card), .dashboard-notification-link :deep(.base-card) { height: 100%; transition: border-color .16s ease, box-shadow .16s ease; }
+.dashboard-matches-link:hover :deep(.base-card), .dashboard-notification-link:hover :deep(.base-card) { border-color: #c9b8f3; box-shadow: 0 8px 20px #2413440d; }
+.dashboard-notification-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dashboard-match-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dashboard-match-list li { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; }
+.dashboard-match-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; background: #f2ebff; color: var(--purple); }
+.dashboard-match-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.dashboard-match-copy strong, .dashboard-match-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-match-copy strong { color: var(--text); font-size: 12px; }
+.dashboard-match-copy small { color: var(--muted); font-size: 11px; }
+.dashboard-match-status { flex: none; padding: 4px 8px; border-radius: 999px; background: #f2ebff; color: var(--purple); font-size: 10px; font-weight: 700; text-transform: capitalize; }
+.dashboard-notification-item { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; }
+.dashboard-notification-item--unread { background: #faf8ff; }
+.dashboard-notification-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 9px; background: #f2ebff; color: var(--purple); }
+.dashboard-notification-item--unread .dashboard-notification-icon { background: #eae0ff; }
+.dashboard-notification-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.dashboard-notification-copy strong, .dashboard-notification-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dashboard-notification-copy strong { color: var(--text); font-size: 12px; }
+.dashboard-notification-copy small { color: var(--muted); font-size: 11px; }
+.dashboard-notification-item time { flex: none; color: var(--muted); font-size: 10px; }
 .recent-material-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .recent-material-link { display: flex; min-width: 0; align-items: center; gap: 11px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; color: inherit; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
 .recent-material-link:hover { border-color: #d7c9f3; background: #faf8ff; }
@@ -569,6 +721,7 @@ const quickActions: {
 }
 
 .location-list { display: grid; gap: 9px; margin: 12px 0 0; padding: 0; list-style: none; }
+.location-toggle-icon--expanded { transform: rotate(180deg); }
 .location-item { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; background: #fff; }
 .location-item-icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 10px; background: #f2ebff; color: var(--purple); }
 .location-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }

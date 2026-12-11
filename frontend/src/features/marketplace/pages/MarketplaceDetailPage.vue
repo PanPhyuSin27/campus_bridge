@@ -5,16 +5,19 @@ import { useQuery } from "@tanstack/vue-query";
 import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
+import { useToast } from "@/composables/useToast";
 
 import {
   useMarketplaceListing,
   useMyRequests,
+  useDeleteListing,
 } from "../composables/useMarketplace";
 
 import { authApi } from "../../../modules/auth/api/authApi";
-import { getToken } from "../../../modules/auth/authToken";
+import { authSession } from "../../../modules/auth/authToken";
 
 import ListingRequestForm from "../components/ListingRequestForm.vue";
+import { listingManagementRestriction, transactionError } from "../utils/marketplaceTransactionMessages";
 
 // ============================================
 // Router
@@ -22,6 +25,8 @@ import ListingRequestForm from "../components/ListingRequestForm.vue";
 
 const route = useRoute();
 const router = useRouter();
+const toast = useToast();
+const closeListingMutation = useDeleteListing();
 
 const listingId = computed(() => Number(route.params.id));
 
@@ -42,9 +47,9 @@ const {
 // ============================================
 
 const { data: currentUser, isLoading: isUserLoading } = useQuery({
-  queryKey: ["auth", "me"],
+  queryKey: computed(() => ["auth", "me", authSession.value.version]),
   queryFn: authApi.me,
-  enabled: !!getToken(),
+  enabled: computed(() => authSession.value.authenticated),
   retry: false,
 });
 
@@ -64,8 +69,9 @@ const {
 
 // Check listing owner
 const isOwner = computed(() => {
-  return listing.value?.user?.id === currentUser.value?.id;
+  return Boolean(currentUser.value && listing.value?.user?.id === currentUser.value.id);
 });
+const managementRestriction = computed(() => listing.value ? listingManagementRestriction(listing.value.status) : "");
 
 // Check wanted listing
 const isWantedListing = computed(() => {
@@ -145,7 +151,7 @@ const errorMessage = computed(() => {
 // ============================================
 
 function goToEdit() {
-  if (listing.value?.status === "sold") return;
+  if (!isOwner.value || managementRestriction.value || closeListingMutation.isPending.value) return;
 
   router.push({
     name: "marketplace-edit",
@@ -154,16 +160,27 @@ function goToEdit() {
 }
 
 async function deleteListing() {
+  const listingToClose = listing.value;
+  if (!listingToClose || !isOwner.value || managementRestriction.value || closeListingMutation.isPending.value) return;
+  const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Delete marketplace listing?",
-    message: "Are you sure you want to delete this listing?",
-    confirmLabel: "Delete listing",
+    title: "Close marketplace listing?",
+    message: `Close "${listingToClose.title}"? Existing request history will be kept.`,
+    confirmLabel: "Close listing",
   });
 
-  if (!confirmed) return;
-
-  // Connect Delete API in the next step.
-  alert("Delete API has not been connected yet.");
+  if (!confirmed || session !== authSession.value.version || listingId.value !== listingToClose.id || closeListingMutation.isPending.value) return;
+  closeListingMutation.mutate(listingToClose.id, {
+    onSuccess: () => {
+      if (session === authSession.value.version) toast.success("Marketplace listing closed.");
+    },
+    onError: (error) => {
+      if (session !== authSession.value.version) return;
+      const feedback = transactionError(error, false, undefined, "Unable to close the listing. Please try again.");
+      toast.error(feedback.text);
+      if (feedback.refresh) void refetch();
+    },
+  });
 }
 </script>
 
@@ -265,8 +282,9 @@ async function deleteListing() {
             <BaseButton
               type="button"
               variant="outline"
-              :disabled="listing.status === 'sold'"
-              :title="listing.status === 'sold' ? 'Sold listings cannot be edited' : 'Edit listing'"
+              :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
+              :aria-description="managementRestriction || undefined"
+              :title="managementRestriction || 'Edit listing'"
               @click="goToEdit"
             >
               Edit Listing
@@ -275,10 +293,12 @@ async function deleteListing() {
             <BaseButton
               type="button"
               variant="danger"
-              :disabled="['reserved', 'sold'].includes(listing.status)"
+              :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
+              :aria-description="managementRestriction || undefined"
+              :title="managementRestriction || 'Close listing'"
               @click="deleteListing"
             >
-              Delete Listing
+              {{ closeListingMutation.isPending.value ? "Closing…" : "Close Listing" }}
             </BaseButton>
           </div>
 

@@ -126,24 +126,23 @@ const hasActiveFilters = computed(() => Boolean(
 
 <style scoped>
 .mentor-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  align-items: start;
   gap: 10px 14px;
 }
 
 .search-field {
   display: flex;
-  flex: 1 1 260px;
-  width: min(350px, 100%);
-  min-width: 200px;
+  width: 100%;
+  min-width: 0;
+  max-width: 330px;
   min-height: 38px;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
-  border: 1px solid #dcd8ef;
-  border-radius: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
   color: #817998;
 }
@@ -167,34 +166,35 @@ const hasActiveFilters = computed(() => Boolean(
 
 .filter-grid {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
+  min-width: 0;
 }
 
 .filter-field {
   display: block;
-  min-width: 0;
+  flex: 0 1 145px;
+  min-width: 125px;
 }
 
 .filter-field select,
 .filter-field input {
-  width: 145px;
+  box-sizing: border-box;
+  width: 100%;
   min-height: 36px;
-  padding: 0 9px;
+  padding: 6px 9px;
   border: 1px solid #dcd8ef;
   border-radius: 8px;
   background: #fff;
   color: var(--text);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .filter-field--date input {
-  width: 150px;
+  min-width: 125px;
 }
 
 .filter-field select:focus-visible,
@@ -212,18 +212,15 @@ const hasActiveFilters = computed(() => Boolean(
 
 @media (max-width: 760px) {
   .mentor-filters {
-    align-items: stretch;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .search-field {
-    flex-basis: auto;
     width: 100%;
   }
 
   .filter-grid {
     justify-content: flex-start;
-    margin-left: 0;
   }
 
   .filter-field {

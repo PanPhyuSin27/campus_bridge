@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ChevronLeft,
-  ChevronRight,
   GraduationCap,
+  Handshake,
   Sparkles,
   UsersRound,
 } from '@lucide/vue'
@@ -217,10 +217,10 @@ function closeOnBackdrop(
 <template>
   <section class="find-mentors" aria-labelledby="find-mentors-title">
     <PageHero
-      title="Find Mentors"
+      title="Available Mentors"
       title-id="find-mentors-title"
       description="Discover experienced CampusBridge learners who are ready to guide you through subjects and topics you want to master."
-      :icon="GraduationCap"
+      :icon="Handshake"
     />
 
     <BaseCard
@@ -288,15 +288,8 @@ function closeOnBackdrop(
       as="section"
       padded
       class="find-mentors__panel"
-      aria-labelledby="mentor-list-title"
+      aria-label="Available mentors"
     >
-      <div class="mentor-toolbar">
-        <div>
-          <h2 id="mentor-list-title">Available mentors</h2>
-          <p>One card per mentor, with every topic they currently teach.</p>
-        </div>
-      </div>
-
       <MentorFilters
         v-model:search="search"
         v-model:topic-type="topicType"
@@ -307,6 +300,10 @@ function closeOnBackdrop(
         :loading="filtersPending"
         @clear="clearFilters"
       />
+
+      <div v-if="mentorPage && !isPending" class="mentor-results-summary" aria-live="polite">
+        {{ mentorPage.meta.total }} {{ mentorPage.meta.total === 1 ? 'mentor' : 'mentors' }}
+      </div>
 
       <div v-if="filtersError" class="mentor-error" role="alert">
         <strong>Mentor filters could not be loaded.</strong>
@@ -350,36 +347,18 @@ function closeOnBackdrop(
           </li>
         </ul>
 
-        <nav
+        <BasePagination
           v-if="mentorPage.meta.last_page > 1"
           class="pagination"
-          aria-label="Mentor pages"
-        >
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-            Previous
-          </BaseButton>
-          <span>
-            Page {{ mentorPage.meta.current_page }} of
-            {{ mentorPage.meta.last_page }} · {{ mentorPage.meta.total }} mentor{{
-              mentorPage.meta.total === 1 ? '' : 's'
-            }}
-          </span>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= mentorPage.meta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </nav>
+          label="Mentor pages"
+          :current-page="currentPage"
+          :last-page="mentorPage.meta.last_page"
+          :total="mentorPage.meta.total"
+          :per-page="mentorPage.meta.per_page"
+          item-label="mentors"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 
@@ -453,6 +432,16 @@ function closeOnBackdrop(
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
+}
+
+.mentor-results-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .mentor-toolbar h2 {

@@ -72,9 +72,6 @@ class MarketplaceTransactionResource extends JsonResource
         $targetOwner = (int) $transaction->listing->user_id;
         $provider = $transaction->providerId();
         $bothActive = $transaction->listing->user?->status === 'active' && $transaction->requester?->status === 'active';
-        $providerActive = $transaction->intent === ListingRequest::MATCHED_OFFER
-            ? $transaction->requester?->status === 'active'
-            : $transaction->listing->user?->status === 'active';
 
         $actions = [];
         if ($transaction->status === 'pending') {
@@ -96,13 +93,12 @@ class MarketplaceTransactionResource extends JsonResource
                 }
             }
         }
-        if ($transaction->status === 'accepted') {
-            if ($transaction->isMatched() || (! $providerActive && $viewer === $transaction->buyerId())) {
-                $actions[] = 'cancel';
-            } elseif ($viewer === $provider) {
-                $actions[] = 'release';
-            }
-            if ($viewer === $provider && $bothActive && $transaction->meeting_at !== null && ! $transaction->meeting_at->isFuture()) {
+        if ($transaction->status === 'accepted' && $viewer === $provider
+            && $transaction->confirmation && $transaction->meeting_at !== null
+            && $transaction->listing->status === 'reserved'
+            && (! $transaction->isMatched() || $transaction->sourceListing?->status === 'reserved')) {
+            $actions[] = 'release';
+            if ($bothActive) {
                 $actions[] = 'complete';
             }
         }

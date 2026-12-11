@@ -1,56 +1,47 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Menu, Bot } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '../ui/BaseButton.vue'
 import ProfileDropdown from './ProfileDropdown.vue'
-import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
+import type { AuthUser } from '@/modules/auth/api/authApi'
 import NotificationBell from '@/features/notifications/components/NotificationBell.vue'
 import { getNavigationIcon } from './navigationIcons'
 
 withDefaults(
   defineProps<{
-    sidebarOpen?: boolean;
-    pageTitle: string;
+    sidebarOpen?: boolean
+    pageTitle: string
+    currentUser: AuthUser | null
   }>(),
   {
     sidebarOpen: false,
   },
-);
+)
 
 defineEmits<{
-  "toggle-sidebar": [];
-}>();
+  'toggle-sidebar': []
+}>()
 
-const navbarElement = ref<HTMLElement | null>(null);
+const navbarElement = ref<HTMLElement | null>(null)
 
 function focusMenuButton() {
   navbarElement.value
-    ?.querySelector<HTMLButtonElement>(".menu-button")
-    ?.focus();
+    ?.querySelector<HTMLButtonElement>('.menu-button')
+    ?.focus()
 }
 
 defineExpose({
   focusMenuButton,
-});
+})
 
-const currentUser = ref<AuthUser | null>(null);
-const route = useRoute();
-const router = useRouter();
-
-const pageIcon = computed(() => getNavigationIcon(route.name));
+const route = useRoute()
+const router = useRouter()
 
 function goToAIAssistant() {
-  router.push({ name: "ai-assistant" });
+  void router.push({ name: 'ai-assistant' })
 }
-
-onMounted(async () => {
-  try {
-    currentUser.value = await authApi.me();
-  } catch {
-    currentUser.value = null;
-  }
-});
+const pageIcon = computed(() => getNavigationIcon(route.name))
 </script>
 
 <template>
@@ -84,7 +75,7 @@ onMounted(async () => {
     </button>
 
     <div class="userbar">
-      <NotificationBell :user-id="currentUser?.id" />
+      <NotificationBell />
 
       <ProfileDropdown
         :display-name="currentUser?.name"
@@ -125,7 +116,7 @@ onMounted(async () => {
   color: #202344;
   font-size: 18px;
   font-weight: 850;
-  letter-spacing: -0.5px;
+  letter-spacing: -.5px;
   white-space: nowrap;
 }
 
@@ -172,8 +163,9 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1100px) and (hover: none) {
   .topbar {
+    gap: clamp(8px, 2vw, 18px);
     height: auto;
     min-height: 62px;
     padding: 0 13px;

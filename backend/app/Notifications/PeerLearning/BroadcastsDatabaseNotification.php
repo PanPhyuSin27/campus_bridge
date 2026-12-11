@@ -2,20 +2,13 @@
 
 namespace App\Notifications\PeerLearning;
 
-use Illuminate\Notifications\Messages\BroadcastMessage;
-
 /**
- * Keep peer-learning notifications persisted while also delivering them live.
+ * Persist notifications in the current transaction and broadcast on commit.
  */
 trait BroadcastsDatabaseNotification
 {
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
-    }
-
-    public function toBroadcast(object $notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage($this->toDatabase($notifiable));
+        return ['database', AfterCommitBroadcastChannel::class];
     }
 }

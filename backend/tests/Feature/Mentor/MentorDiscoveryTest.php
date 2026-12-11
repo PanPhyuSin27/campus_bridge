@@ -59,6 +59,19 @@ class MentorDiscoveryTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_published_post_collection_requires_an_active_student(): void
+    {
+        $endpoint = self::ENDPOINT.'/published-posts';
+        $admin = $this->user(['role' => 'admin']);
+        $inactive = $this->user(['status' => 'inactive']);
+        $student = $this->user();
+
+        $this->getJson($endpoint)->assertUnauthorized();
+        $this->actingAs($admin, 'sanctum')->getJson($endpoint)->assertForbidden();
+        $this->actingAs($inactive, 'sanctum')->getJson($endpoint)->assertForbidden();
+        $this->actingAs($student, 'sanctum')->getJson($endpoint)->assertOk();
+    }
+
     public function test_one_mentor_with_multiple_posts_appears_once_with_aggregated_data(): void
     {
         $learner = $this->user();

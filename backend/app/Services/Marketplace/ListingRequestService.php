@@ -8,6 +8,7 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceListing;
 use App\Models\User;
 use App\Repositories\Contracts\Marketplace\ListingRequestRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -106,6 +107,7 @@ class ListingRequestService
                     'message' => $data['message'] ?? null,
                     'status' => 'pending',
                     'confirmation' => true,
+                    'terms_snapshot' => ['browse' => $this->browseTermsSnapshot($lockedListing)],
                 ]);
 
                 $this->notifyBrowse(
@@ -136,18 +138,24 @@ class ListingRequestService
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection {
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator {
         $requests = $this->listingRequestRepository
-            ->getMyRequests($requester->id, $status, $search, $includeMatched && $requester->role === 'student', $requestId);
+            ->getMyRequests($requester->id, $status, $search, $includeMatched && $requester->role === 'student', $requestId, $perPage);
 
-        $requests->load([
+        $relations = [
             'listing.user',
             'listing.category',
             'listing.images',
             'requester',
             'campusLocation',
-        ]);
+        ];
+        if ($requests instanceof LengthAwarePaginator) {
+            $requests->getCollection()->load($relations);
+        } else {
+            $requests->load($relations);
+        }
 
         return $requests;
     }
@@ -236,11 +244,8 @@ class ListingRequestService
                 ]);
             }
 
-            if ($acceptedRequest->meeting_at === null || $acceptedRequest->meeting_at->isFuture()) {
-                throw new ApiException(
-                    'The handover can be recorded once the scheduled meeting time has arrived.',
-                    'meeting_not_reached'
-                );
+            if ($acceptedRequest->meeting_at === null) {
+                throw new ApiException('A meeting must be scheduled before completion.', 'invalid_transition');
             }
 
             $buyer = User::withTrashed()
@@ -304,10 +309,11 @@ class ListingRequestService
      */
     public function confirmRequest(
         User $buyer,
-        ListingRequest $listingRequest
+        ListingRequest $listingRequest,
+        int $expectedStateVersion
     ): ListingRequest {
-        return DB::transaction(function () use ($buyer, $listingRequest): ListingRequest {
-            MarketplaceListing::query()
+        return DB::transaction(function () use ($buyer, $listingRequest, $expectedStateVersion): ListingRequest {
+            $listing = MarketplaceListing::query()
                 ->whereKey($listingRequest->listing_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -326,8 +332,15 @@ class ListingRequestService
                 ]);
             }
 
+            if ($request->state_version !== $expectedStateVersion) {
+                throw new ApiException('This request has changed. Review the latest listing before confirming.', 'stale_transaction');
+            }
+
             if (! $request->confirmation) {
-                $this->updateBrowseRequest($request, ['confirmation' => true]);
+                $this->updateBrowseRequest($request, [
+                    'confirmation' => true,
+                    'terms_snapshot' => ['browse' => $this->browseTermsSnapshot($listing)],
+                ]);
                 $this->notifyBrowse(
                     $request,
                     'buyer_confirmed',
@@ -345,6 +358,38 @@ class ListingRequestService
     }
 
     /**
+     * @return array{id: int, version: int, title: string, description: ?string, listing_type: string, price: ?string, category_id: int, category: array{id: int, name: string}|null, condition: ?string, images: array<int, array{id: int, url: ?string, sort_order: int}>}
+     */
+    private function browseTermsSnapshot(MarketplaceListing $listing): array
+    {
+        $listing->loadMissing(['category:id,name', 'images']);
+
+        return [
+            'id' => (int) $listing->id,
+            'version' => (int) ($listing->terms_version ?? 1),
+            'title' => $listing->title,
+            'description' => $listing->description,
+            'listing_type' => $listing->listing_type,
+            'price' => $listing->price,
+            'category_id' => (int) $listing->category_id,
+            'category' => $listing->category === null ? null : [
+                'id' => (int) $listing->category->id,
+                'name' => $listing->category->name,
+            ],
+            'condition' => $listing->condition,
+            'images' => $listing->images
+                ->sortBy([['sort_order', 'asc'], ['id', 'asc']])
+                ->values()
+                ->map(fn ($image): array => [
+                    'id' => (int) $image->id,
+                    'url' => $image->url,
+                    'sort_order' => (int) $image->sort_order,
+                ])
+                ->all(),
+        ];
+    }
+
+    /**
      * Get requests received for a listing. Only the listing owner can view them.
      */
     public function getListingRequests(
@@ -353,8 +398,9 @@ class ListingRequestService
         ?string $status = null,
         ?string $search = null,
         bool $includeMatched = false,
-        ?int $requestId = null
-    ): Collection {
+        ?int $requestId = null,
+        ?int $perPage = null
+    ): Collection|LengthAwarePaginator {
         if ((int) $listing->user_id !== (int) $seller->id) {
             throw ValidationException::withMessages([
                 'listing' => 'You are not allowed to view these requests.',
@@ -368,6 +414,7 @@ class ListingRequestService
                 $search,
                 $includeMatched && $seller->role === 'student' && $listing->listing_type !== 'wanted',
                 $requestId,
+                $perPage,
             );
     }
 

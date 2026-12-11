@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { BookOpen, CalendarDays, Eye, Laptop } from '@lucide/vue'
+import { BookOpen, CalendarDays, Clock3, Eye, UsersRound, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { MentorSummary } from '../interfaces/mentorDiscovery.interface'
 import {
   academicSummaryLabel,
-  formatNextAvailability,
   initials,
   teachingModesLabel,
 } from '../utils/format'
@@ -24,8 +23,9 @@ const academicLabel = computed(() =>
   academicSummaryLabel(props.mentor.academic_summary),
 )
 const modesLabel = computed(() => teachingModesLabel(props.mentor.teaching_modes))
-const availabilityLabel = computed(() =>
-  formatNextAvailability(props.mentor.next_available_at),
+const visibleTopics = computed(() => props.mentor.topics.slice(0, 5))
+const remainingTopicCount = computed(() =>
+  Math.max(0, props.mentor.topics.length - visibleTopics.value.length),
 )
 const postCountLabel = computed(
   () =>
@@ -33,6 +33,15 @@ const postCountLabel = computed(
       props.mentor.published_posts_count === 1 ? '' : 's'
     }`,
 )
+
+function formatAvailabilityDate(value: string | null | undefined): string {
+  if (!value) return 'No availability'
+
+  const [year, month, day] = value.slice(0, 10).split('-')
+  if (!year || !month || !day) return value
+
+  return `${day}/${month}/${year}`
+}
 </script>
 
 <template>
@@ -65,32 +74,72 @@ const postCountLabel = computed(
 
     <div v-if="mentor.topics.length" class="mentor-topics" aria-label="Teaching topics">
       <span
-        v-for="topic in mentor.topics"
+      v-for="topic in visibleTopics"
         :key="`${topic.type}-${topic.id}`"
         class="topic-chip"
         :class="`topic-chip--${topic.type}`"
       >
         {{ topic.title }}
       </span>
+      <span v-if="remainingTopicCount" class="topic-chip topic-chip--more">
+        +{{ remainingTopicCount }} more
+      </span>
     </div>
     <p v-else class="mentor-topics-empty">No topics listed yet.</p>
 
     <div class="mentor-meta">
-      <span>
-        <BookOpen :size="15" aria-hidden="true" />
-        {{ postCountLabel }}
-      </span>
-      <span>
-        <Laptop :size="15" aria-hidden="true" />
-        {{ modesLabel }}
-      </span>
-      <span>
-        <CalendarDays :size="15" aria-hidden="true" />
-        {{ availabilityLabel }}
-      </span>
+      <div class="mentor-meta__item">
+        <span class="mentor-meta__mode-icons" aria-hidden="true">
+          <Video v-if="mentor.teaching_modes.includes('online')" :size="16" />
+          <UsersRound v-if="mentor.teaching_modes.includes('in_person')" :size="16" />
+        </span>
+        <strong>{{ modesLabel }}</strong>
+      </div>
+      <div class="mentor-meta__item">
+        <CalendarDays :size="16" class="mentor-meta__icon" aria-hidden="true" />
+        <div class="mentor-meta__values">
+          <strong
+            v-if="mentor.next_available_at?.start_date && mentor.next_available_at.end_date"
+          >
+            From: {{ formatAvailabilityDate(mentor.next_available_at.start_date) }}
+          </strong>
+          <strong
+            v-if="mentor.next_available_at?.start_date && mentor.next_available_at.end_date"
+          >
+            To: {{ formatAvailabilityDate(mentor.next_available_at.end_date) }}
+          </strong>
+          <strong v-else-if="mentor.next_available_at?.start_date">
+            {{ formatAvailabilityDate(mentor.next_available_at.start_date) }}
+          </strong>
+          <strong v-else class="mentor-meta__empty">No availability</strong>
+        </div>
+      </div>
+      <div class="mentor-meta__item">
+        <Clock3 :size="16" class="mentor-meta__icon" aria-hidden="true" />
+        <div class="mentor-meta__values">
+          <strong
+            v-if="mentor.next_available_at?.start_time && mentor.next_available_at.end_time"
+          >
+            From: {{ mentor.next_available_at.start_time.slice(0, 5) }}
+          </strong>
+          <strong
+            v-if="mentor.next_available_at?.start_time && mentor.next_available_at.end_time"
+          >
+            To: {{ mentor.next_available_at.end_time.slice(0, 5) }}
+          </strong>
+          <strong v-else-if="mentor.next_available_at?.start_time">
+            {{ mentor.next_available_at.start_time.slice(0, 5) }}
+          </strong>
+          <strong v-else class="mentor-meta__empty">No time</strong>
+        </div>
+      </div>
     </div>
 
     <footer class="mentor-card__actions">
+      <span class="mentor-post-count">
+        <BookOpen :size="15" aria-hidden="true" />
+        {{ postCountLabel }}
+      </span>
       <BaseButton size="sm" @click="emit('view', mentor)">
         <Eye :size="15" aria-hidden="true" />
         View Profile
@@ -222,6 +271,12 @@ const postCountLabel = computed(
   color: #12765a;
 }
 
+.topic-chip--more {
+  border: 1px solid #e9e3f7;
+  background: #faf8ff;
+  color: #716b88;
+}
+
 .mentor-topics-empty {
   margin: 0;
   color: #817998;
@@ -229,9 +284,10 @@ const postCountLabel = computed(
 }
 
 .mentor-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px 13px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid #f0ecfa;
@@ -239,15 +295,73 @@ const postCountLabel = computed(
   font-size: 11px;
 }
 
-.mentor-meta span {
-  display: inline-flex;
+.mentor-meta__item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
   align-items: center;
   gap: 5px;
-  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.mentor-meta__item strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: #37304c;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentor-meta__mode-icons {
+  display: flex;
+  min-height: 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #7545ce;
+}
+
+.mentor-meta__values {
+  display: grid;
+  grid-template-rows: repeat(2, 1.4em);
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mentor-meta__icon {
+  flex: none;
+  color: #7545ce;
+}
+
+.mentor-meta__item strong.mentor-meta__empty {
+  color: #817998;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .mentor-card__actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mentor-post-count {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: #716b88;
+  font-size: 11px;
+}
+
+.mentor-post-count svg {
+  flex: none;
+  color: #7545ce;
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 
 const props = withDefaults(
@@ -12,8 +13,10 @@ const props = withDefaults(
     busy?: boolean;
     /** Explains why the confirm action is unavailable, without disabling cancel. */
     confirmDisabled?: boolean;
+    modal?: boolean;
   }>(),
   {
+    modal: true,
     confirmLabel: "Confirm",
     cancelLabel: "Cancel",
     confirmVariant: "danger",
@@ -27,9 +30,21 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
+const dialog = useTemplateRef<HTMLDialogElement>("dialog");
+watch(dialog, (element) => {
+  if (props.modal && element && !element.open) element.showModal();
+});
+watch(() => props.open, (open) => {
+  if (props.modal && !open) dialog.value?.close();
+});
+
+function cancelDialog(): void {
+  if (!props.busy) emit("cancel");
+}
+
 function handleDialogClick(event: MouseEvent): void {
   if (event.target === event.currentTarget) {
-    emit("cancel");
+    cancelDialog();
   }
 }
 </script>
@@ -37,14 +52,17 @@ function handleDialogClick(event: MouseEvent): void {
 <template>
   <dialog
     v-if="props.open"
+    ref="dialog"
     class="confirm-dialog"
-    open
+    :open="!props.modal"
     aria-labelledby="confirm-dialog-title"
+    aria-describedby="confirm-dialog-message"
+    @cancel.prevent="cancelDialog"
     @click="handleDialogClick"
   >
     <div class="confirm-dialog__card" role="alertdialog" aria-live="assertive">
       <h2 id="confirm-dialog-title">{{ props.title }}</h2>
-      <p>{{ props.message }}</p>
+      <p id="confirm-dialog-message">{{ props.message }}</p>
 
       <div class="confirm-dialog__actions">
         <BaseButton
@@ -74,8 +92,6 @@ function handleDialogClick(event: MouseEvent): void {
   inset: 0;
   z-index: 1100;
   display: flex;
-  align-items: center;
-  justify-content: center;
   width: 100%;
   height: 100%;
   max-width: 100%;
@@ -87,15 +103,26 @@ function handleDialogClick(event: MouseEvent): void {
   overflow: auto;
 }
 
+.confirm-dialog:not([open]) {
+  display: none;
+}
+
+.confirm-dialog::backdrop {
+  background: transparent;
+}
+
 .confirm-dialog__card {
   display: grid;
   gap: 12px;
   width: min(420px, 100%);
+  min-width: 0;
+  margin: auto;
   padding: 22px;
   border: 1px solid #e7ddff;
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 24px 50px rgba(54, 32, 96, 0.2);
+  overflow-wrap: anywhere;
 }
 
 .confirm-dialog__card h2 {
@@ -113,6 +140,7 @@ function handleDialogClick(event: MouseEvent): void {
 
 .confirm-dialog__actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 6px;

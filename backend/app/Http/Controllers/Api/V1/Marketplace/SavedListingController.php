@@ -72,6 +72,7 @@ class SavedListingController extends Controller
             'search',
             'category_id',
             'listing_type',
+            'per_page',
         ]);
 
         $listings = $this->saveService->getSavedListings(

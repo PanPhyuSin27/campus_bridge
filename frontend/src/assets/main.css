@@ -19,6 +19,23 @@ select {
   font: inherit;
 }
 
+/* Keep search affordances consistent across feature and admin pages. */
+#app :is(label, div):has(> .lucide-search) > .lucide-search {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 17px;
+  color: #817998;
+}
+
+#app :is(label, div):has(> .lucide-search) > input {
+  color: var(--text);
+  font: 400 13px/1.4 var(--font-sans);
+}
+
+#app :is(label, div):has(> .lucide-search) > input::placeholder {
+  font: inherit;
+}
+
 button {
   cursor: pointer;
 }
@@ -81,7 +98,7 @@ a {
   padding: var(--content-padding);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1100px) and (hover: none) {
   .shell {
     margin-left: 0;
   }
@@ -309,7 +326,7 @@ body.modal-open {
   gap: 6px;
 }
 
-.app-table .action-buttons :deep(.base-button) {
+.app-table .action-buttons .base-button {
   flex-shrink: 0;
 }
 

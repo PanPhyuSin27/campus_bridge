@@ -1,5 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/mentorDiscoveryQueryKeys'
+import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import {
   createMentorPost,
   createMentorProfile,
@@ -16,17 +19,44 @@ import {
 import type {
   MentorPostFilters,
   MentorPostPayload,
+  MentorProfile,
   MentorProfilePayload,
 } from '../interfaces/mentor.interface'
 import { mentorQueryKeys } from './mentorQueryKeys'
 import { invalidateMentorPostLifecycleSurfaces } from '../utils/mentorPostLifecycle'
 
-export function useMentorProfile() {
-  return useQuery({
-    queryKey: mentorQueryKeys.profile(),
-    queryFn: fetchMentorProfile,
+export function mentorProfileQueryOptions(sessionVersion: number) {
+  return queryOptions({
+    queryKey: [...mentorQueryKeys.profile(), sessionVersion] as const,
+    queryFn: ({ signal }) => fetchMentorProfile(signal),
+    refetchOnWindowFocus: 'always',
     retry: false,
+    retryOnMount: false,
   })
+}
+
+export function useMentorProfile(enabled: MaybeRefOrGetter<boolean> = true) {
+  return useQuery(computed(() => ({
+    ...mentorProfileQueryOptions(authSession.value.version),
+    enabled: authSession.value.authenticated && toValue(enabled),
+  })))
+}
+
+async function updateMentorProfileCache(
+  queryClient: QueryClient,
+  profile: MentorProfile,
+  sessionVersion: number | undefined,
+) {
+  if (sessionVersion === undefined || !isAuthSessionCurrent(sessionVersion)) return
+  const { queryKey } = mentorProfileQueryOptions(sessionVersion)
+  await queryClient.cancelQueries({ queryKey, exact: true })
+  if (!isAuthSessionCurrent(sessionVersion)) return
+
+  queryClient.setQueryData(queryKey, profile)
+  if (!profile.is_active) {
+    queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+  }
+  return true
 }
 
 export function useMentorPosts(
@@ -70,9 +100,9 @@ export function useSaveMentorProfile() {
   return useMutation({
     mutationFn: ({ id, payload }: { id?: number; payload: MentorProfilePayload }) =>
       id ? updateMentorProfile(payload) : createMentorProfile(payload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.profile() })
-    },
+    onMutate: () => authSession.value.version,
+    onSuccess: (profile, _, sessionVersion) =>
+      updateMentorProfileCache(queryClient, profile, sessionVersion),
   })
 }
 
@@ -81,9 +111,13 @@ export function useMentorProfileStatus() {
   return useMutation({
     mutationFn: (active: boolean) =>
       active ? reactivateMentorProfile() : deactivateMentorProfile(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.profile() })
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+    onMutate: () => authSession.value.version,
+    onSuccess: async (profile, _, sessionVersion) => {
+      if (!await updateMentorProfileCache(queryClient, profile, sessionVersion)) return
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+        queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all }),
+      ])
     },
   })
 }
@@ -98,8 +132,13 @@ export function useSaveMentorPost() {
       id?: number
       payload: MentorPostPayload | Partial<MentorPostPayload>
     }) => id ? updateMentorPost(id, payload) : createMentorPost(payload as MentorPostPayload),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+    onSuccess: async (post) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+        post.status === 'published'
+          ? queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all })
+          : undefined,
+      ])
     },
   })
 }
@@ -117,9 +156,12 @@ export function useTransitionMentorPost() {
     onSuccess: async (_data, variables) => {
       // Pause / resume / archive change discovery, recommendations, inbound
       // requests, accepted learners and the learner-facing match and feed
-      // surfaces, not just the post list. Publishing has no such side effects.
+      // surfaces. Publishing adds the post to discovery and recommendations.
       if (variables.action === 'publish') {
-        await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() }),
+          queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.all }),
+        ])
         return
       }
 

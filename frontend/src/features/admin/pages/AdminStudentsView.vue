@@ -861,8 +861,10 @@ const statusOptions = [
 ]
 </script>
 
+
 <template>
   <section class="students-page" aria-labelledby="admin-students-title">
+    <!-- PAGE HEADER -->
     <header class="page-header">
       <div>
         <p class="eyebrow">ADMINISTRATION</p>
@@ -953,7 +955,10 @@ const statusOptions = [
           </div>
         </div>
 
-        <p v-if="studentImportPreview.invalid_rows > 0" class="import-warning">
+        <p
+          v-if="studentImportPreview.invalid_rows > 0"
+          class="import-warning"
+        >
           Import is disabled because some rows contain errors. Please fix the
           Excel file and preview it again.
         </p>
@@ -998,7 +1003,10 @@ const statusOptions = [
                   </span>
 
                   <ul v-else class="import-errors">
-                    <li v-for="(error, index) in row.errors" :key="index">
+                    <li
+                      v-for="(error, index) in row.errors"
+                      :key="index"
+                    >
                       {{ error }}
                     </li>
                   </ul>
@@ -1037,6 +1045,8 @@ const statusOptions = [
     <!-- STUDENT TABLE -->
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
+
+        <!-- LIST HEADER -->
         <div class="list-header">
           <p>View and Manage all students.</p>
 
@@ -1104,6 +1114,7 @@ const statusOptions = [
           <!-- GLOBAL TABLE -->
           <div class="app-table-scroll">
             <table class="app-table student-table">
+              <caption class="sr-only">Students</caption>
               <thead>
                 <tr>
                   <th class="number-column">No.</th>
@@ -1201,6 +1212,7 @@ const statusOptions = [
             :total="filteredStudents.length"
             :per-page="ITEMS_PER_PAGE"
             item-label="students"
+            label="Student list pagination"
             @page="currentPage = $event"
           />
         </template>
@@ -2028,4 +2040,20 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .students-page > .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .students-page > .page-header > :deep(.base-button) {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
 </style>

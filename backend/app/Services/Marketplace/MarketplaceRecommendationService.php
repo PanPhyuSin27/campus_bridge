@@ -96,6 +96,18 @@ final class MarketplaceRecommendationService
     }
 
     /**
+     * Retain every match in the strategy's bounded candidate window.
+     */
+    public function forMatchDiscovery(MarketplaceListing $source): MatchResult
+    {
+        return $this->matching->match($this->strategy, [
+            'user_id' => (int) $source->user_id,
+            'sources' => [$source],
+            'per_source_limit' => PHP_INT_MAX,
+        ], PHP_INT_MAX);
+    }
+
+    /**
      * @return Paginator<int, array{source_listing: MarketplaceListing, matches: list<array<string, mixed>>}>
      */
     public function sourcePage(User $viewer, string $direction, int $page, int $limit): Paginator

@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Http\Requests\PeerLearning;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class IndexLearnerMatchesRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $user = $this->user();
+
+        return $user?->role === 'student'
+            && $user->status === 'active';
+    }
+
+    public function rules(): array
+    {
+        return [
+            'search' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'status' => ['sometimes', 'nullable', 'in:pending,accepted,completed'],
+            'topic_type' => ['sometimes', 'nullable', 'in:official,custom'],
+            'academic_year_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:academic_years,id',
+            ],
+            'year_level_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:year_levels,id',
+            ],
+        ];
+    }
+}

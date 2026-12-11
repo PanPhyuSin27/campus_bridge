@@ -4,7 +4,8 @@ export type MatchedIntent = 'matched_request' | 'matched_offer'
 export type TransactionIntent = 'browse_request' | MatchedIntent
 export type TransactionBox = 'incoming' | 'outgoing'
 export type TransactionStatus = 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'completed'
-export type TransactionAction = 'confirm' | 'accept' | 'reject' | 'cancel' | 'release' | 'complete'
+export type PendingTransactionAction = 'confirm' | 'accept' | 'reject' | 'cancel'
+export type TransactionAction = PendingTransactionAction | 'release' | 'complete'
 
 export interface TransactionListing {
   id: number
@@ -32,6 +33,7 @@ export interface MarketplaceTransaction {
   viewer_side: TransactionBox
   viewer_role: 'buyer' | 'provider'
   pending_stage: 'awaiting_buyer_confirmation' | 'awaiting_schedule' | null
+  confirmation: boolean
   allowed_actions: TransactionAction[]
   message: string | null
   reason: string | null
@@ -65,8 +67,8 @@ export interface TransactionFilters {
 
 export interface TransactionPage {
   data: MarketplaceTransaction[]
-  links: { next: string | null }
-  meta: { current_page: number }
+  links: { first: string | null; last: string | null; prev: string | null; next: string | null }
+  meta: { current_page: number; last_page: number; per_page: number; total: number }
 }
 
 export type TransactionActionPayload = { expected_state_version: number } &

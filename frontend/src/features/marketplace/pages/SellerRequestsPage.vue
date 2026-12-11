@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import "../styles/listingGrid.css";
 import { computed, ref, watch } from "vue";
 import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
@@ -11,6 +12,8 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
+import BasePagination from "@/components/ui/BasePagination.vue";
+import { ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
@@ -20,6 +23,7 @@ import EditListingPage from "./EditListingPage.vue";
 import { useDeleteListing, useMyListings } from "../composables/useMarketplace";
 
 import type { MarketplaceListing } from "../types/marketplace";
+import { listingManagementRestriction, transactionError } from "../utils/marketplaceTransactionMessages";
 
 const router = useRouter();
 const toast = useToast();
@@ -27,14 +31,16 @@ const toast = useToast();
 const searchQuery = ref("");
 const selectedCategory = ref("");
 const selectedType = ref("");
+const page = ref(1);
 
 const listingFilters = computed(() => ({
+  page: page.value,
   search: searchQuery.value.trim(),
-  category_id: selectedCategory.value,
-  listing_type: selectedType.value,
+  category_id: selectedCategory.value || undefined,
+  listing_type: selectedType.value || undefined,
 }));
 
-const { data, isLoading, isError, error, refetch } =
+const { data, isLoading, isFetching, isError, error, refetch } =
   useMyListings(listingFilters);
 
 const deleteListingMutation = useDeleteListing();
@@ -60,9 +66,10 @@ watch(
   { flush: "sync" },
 );
 
-const listings = computed(() =>
-  (data.value?.data ?? []).filter((listing) => listing.status !== "closed"),
-);
+const listings = computed(() => (data.value?.data ?? []).filter((listing) => listing.status !== "closed"));
+const totalListings = computed(() => data.value?.meta.total ?? listings.value.length);
+const currentPage = computed(() => data.value?.meta.current_page ?? page.value);
+const lastPage = computed(() => data.value?.meta.last_page ?? 1);
 
 const categories = computed(() => {
   const uniqueCategories = new Map<number, string>();
@@ -87,32 +94,7 @@ const hasActiveFilters = computed(() =>
   ),
 );
 
-const filteredListings = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase();
-
-  return listings.value.filter((listing) => {
-    const matchesSearch =
-      !query ||
-      [
-        listing.title,
-        listing.description,
-        listing.category?.name,
-        listing.listing_type,
-        listing.status,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query));
-
-    const matchesCategory =
-      !selectedCategory.value ||
-      String(listing.category?.id) === selectedCategory.value;
-
-    const matchesType =
-      !selectedType.value || listing.listing_type === selectedType.value;
-
-    return matchesSearch && matchesCategory && matchesType;
-  });
-});
+const filteredListings = computed(() => listings.value.filter((listing) => listing.status !== "closed"));
 
 function clearFilters() {
   searchQuery.value = "";
@@ -120,15 +102,21 @@ function clearFilters() {
   selectedType.value = "";
 }
 
+watch([searchQuery, selectedCategory, selectedType], () => {
+  page.value = 1;
+});
+
+watch(() => data.value?.meta.last_page, (last) => {
+  if (typeof last === "number" && page.value > last) page.value = last;
+});
+
 function handleListingCreated() {
   isCreateModalOpen.value = false;
   void refetch();
 }
 
 function editListing(listing: MarketplaceListing) {
-  if (["reserved", "sold", "closed"].includes(listing.status)) {
-    return;
-  }
+  if (listingManagementRestriction(listing.status)) return;
 
   editingListingId.value = listing.id;
   isEditModalOpen.value = true;
@@ -150,8 +138,8 @@ function viewListingDetails(listing: MarketplaceListing) {
 
 function closeListingViewMenu(event: MouseEvent) {
   (event.currentTarget as HTMLElement)
-    .closest("details")
-    ?.removeAttribute("open");
+    .closest<HTMLElement>(".listing-view-menu")
+    ?.hidePopover();
 }
 
 function showListingDetailsFromMenu(
@@ -195,9 +183,7 @@ function showListingOffersFromMenu(
 }
 
 async function deleteListing(listing: MarketplaceListing) {
-  if (["reserved", "sold", "closed"].includes(listing.status)) {
-    return;
-  }
+  if (listingManagementRestriction(listing.status) || deleteListingMutation.isPending.value) return;
 
   const session = authSession.value.version;
 
@@ -207,21 +193,18 @@ async function deleteListing(listing: MarketplaceListing) {
     confirmLabel: "Close listing",
   });
 
-  if (!confirmed || session !== authSession.value.version) return;
+  if (!confirmed || deleteListingMutation.isPending.value || session !== authSession.value.version) return;
 
   deleteListingMutation.mutate(listing.id, {
     onSuccess: () => {
       if (session !== authSession.value.version) return;
       toast.success("Marketplace listing closed.");
-      void refetch();
     },
     onError: (mutationError) => {
       if (session !== authSession.value.version) return;
-      toast.error(
-        mutationError instanceof Error
-          ? mutationError.message
-          : "The listing could not be closed. Please try again.",
-      );
+      const feedback = transactionError(mutationError, false, undefined, "Unable to close the listing. Please try again.");
+      toast.error(feedback.text);
+      if (feedback.refresh) void refetch();
     },
   });
 }
@@ -247,10 +230,6 @@ async function deleteListing(listing: MarketplaceListing) {
         role="search"
         aria-label="Search your listings"
       >
-        <span class="listing-count">
-          <strong>{{ filteredListings.length }}</strong>
-          {{ filteredListings.length === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="listing-search">
           <Search :size="17" aria-hidden="true" />
@@ -371,7 +350,7 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="listing-grid">
+      <div v-else class="listing-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in filteredListings"
           :key="listing.id"
@@ -380,18 +359,23 @@ async function deleteListing(listing: MarketplaceListing) {
           badge-mode="status"
         >
           <template #primary-action>
-            <details class="listing-view-dropdown" @click.stop>
-              <summary class="listing-view-trigger">
+            <div class="listing-view-dropdown">
+              <button
+                type="button"
+                class="listing-view-trigger"
+                :aria-label="'View options for ' + listing.title"
+                :popovertarget="`listing-view-menu-${listing.id}`"
+              >
                 View
                 <ChevronDown :size="15" aria-hidden="true" />
-              </summary>
+              </button>
 
-              <div class="listing-view-menu">
+              <div :id="`listing-view-menu-${listing.id}`" class="listing-view-menu" popover>
                 <button
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View
+                  View Details
                 </button>
 
                 <button
@@ -409,19 +393,20 @@ async function deleteListing(listing: MarketplaceListing) {
                   View Offers
                 </button>
               </div>
-            </details>
+            </div>
           </template>
 
           <template #management-actions="{ listing: cardListing }">
             <!-- Edit Button -->
             <BaseButton
-              v-if="!['reserved', 'sold', 'closed'].includes(cardListing.status)"
               type="button"
               variant="subtle"
               size="sm"
               class="icon-only-action"
               :aria-label="'Edit ' + cardListing.title"
-              :title="'Edit ' + cardListing.title"
+              :disabled="Boolean(listingManagementRestriction(cardListing.status)) || deleteListingMutation.isPending.value"
+              :aria-description="listingManagementRestriction(cardListing.status) || undefined"
+              :title="listingManagementRestriction(cardListing.status) || 'Edit ' + cardListing.title"
               @click.stop="editListing(cardListing)"
             >
               <Pencil :size="16" aria-hidden="true" />
@@ -434,15 +419,9 @@ async function deleteListing(listing: MarketplaceListing) {
               size="sm"
               class="icon-only-action"
               :aria-label="'Close ' + cardListing.title"
-              :title="
-                ['reserved', 'sold', 'closed'].includes(cardListing.status)
-                  ? 'Cannot close this listing'
-                  : 'Close ' + cardListing.title
-              "
-              :disabled="
-                deleteListingMutation.isPending.value ||
-                ['reserved', 'sold', 'closed'].includes(cardListing.status)
-              "
+              :aria-description="listingManagementRestriction(cardListing.status) || undefined"
+              :title="listingManagementRestriction(cardListing.status) || 'Close ' + cardListing.title"
+              :disabled="deleteListingMutation.isPending.value || Boolean(listingManagementRestriction(cardListing.status))"
               @click.stop="deleteListing(cardListing)"
             >
               <Trash2 :size="16" aria-hidden="true" />
@@ -450,6 +429,19 @@ async function deleteListing(listing: MarketplaceListing) {
           </template>
         </ListingCard>
       </div>
+
+      <BasePagination
+        v-if="!isLoading && !isError && totalListings > 0"
+        class="seller-pagination"
+        label="My listings pagination"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :per-page="ITEMS_PER_PAGE"
+        :total="totalListings"
+        item-label="listings"
+        :busy="isFetching"
+        @page="page = $event"
+      />
     </BaseCard>
 
     <BaseModal
@@ -605,21 +597,13 @@ async function deleteListing(listing: MarketplaceListing) {
   flex: none;
 }
 
-.listing-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
-}
-
 .listing-view-dropdown {
-  position: relative;
   flex: none;
 }
 
 .listing-view-trigger {
   display: flex;
-  min-height: 34px;
+  min-height: 44px;
   align-items: center;
   gap: 6px;
   padding: 0 11px;
@@ -630,15 +614,10 @@ async function deleteListing(listing: MarketplaceListing) {
   cursor: pointer;
   font-size: 12px;
   font-weight: 700;
-  list-style: none;
-}
-
-.listing-view-trigger::-webkit-details-marker {
-  display: none;
 }
 
 .listing-view-trigger:hover,
-.listing-view-dropdown[open] .listing-view-trigger {
+.listing-view-dropdown:has(:popover-open) .listing-view-trigger {
   border-color: #c9b8f3;
   background: #f8f5ff;
 }
@@ -650,12 +629,13 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 .listing-view-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 7px);
-  z-index: 10;
-  display: grid;
-  min-width: 145px;
+  position: fixed;
+  inset: auto 12px 12px auto;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: 0;
+  overflow-y: auto;
   gap: 3px;
   padding: 5px;
   border: 1px solid var(--line);
@@ -664,7 +644,21 @@ async function deleteListing(listing: MarketplaceListing) {
   box-shadow: 0 10px 28px rgb(26 18 54 / 14%);
 }
 
+.listing-view-menu:popover-open {
+  display: grid;
+}
+
+@supports (position-area: top span-left) {
+  .listing-view-menu {
+    inset: auto;
+    margin-block: 6px;
+    position-area: top span-left;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
 .listing-view-menu button {
+  min-height: 44px;
   padding: 9px 10px;
   border: 0;
   border-radius: 7px;
@@ -674,7 +668,6 @@ async function deleteListing(listing: MarketplaceListing) {
   font: inherit;
   font-size: 12px;
   text-align: left;
-  white-space: nowrap;
 }
 
 .listing-view-menu button:hover {
@@ -683,22 +676,10 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 .listing-grid :deep(.icon-only-action) {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   justify-content: center;
   padding: 0;
-}
-
-@media (max-width: 1100px) {
-  .listing-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 700px) {
-  .listing-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 900px) {

@@ -1,46 +1,33 @@
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import { computed, ref, watch } from 'vue'
 import {
-  useMarketplaceNotifications,
-  useMarkMarketplaceNotificationAsRead,
-  useMarkAllMarketplaceNotificationsAsRead,
-} from '../composables/useMarketplaceNotifications'
+  useNotifications,
+  useUnreadNotificationCount,
+} from '@/features/notifications/queries/useNotifications'
+import {
+  useMarkAllNotificationsAsRead,
+  useOpenNotification,
+} from '@/features/notifications/mutations/useNotificationActions'
 
-const notificationsQuery = useMarketplaceNotifications()
+const page = ref(1)
+const notificationsQuery = useNotifications(10, page, { staleTime: 0 })
+const unreadCountQuery = useUnreadNotificationCount({ staleTime: 0 })
+const markAllMutation = useMarkAllNotificationsAsRead()
+const openNotification = useOpenNotification()
+const notifications = computed(() => notificationsQuery.data.value?.data ?? [])
+const lastPage = computed(() => notificationsQuery.data.value?.meta.last_page)
+const total = computed(() => notificationsQuery.data.value?.meta.total)
+const perPage = computed(() => notificationsQuery.data.value?.meta.per_page ?? 10)
+const unreadCount = computed(() => unreadCountQuery.data.value)
 
-const markReadMutation = useMarkMarketplaceNotificationAsRead()
-const markAllMutation = useMarkAllMarketplaceNotificationsAsRead()
+watch(lastPage, (last) => {
+  if (last !== undefined && page.value > last) page.value = Math.max(last, 1)
+})
 
-const notifications = computed(
-  () => notificationsQuery.data.value?.data ?? [],
-)
-
-const unreadCount = computed(
-  () => notifications.value.filter((item) => !item.read_at).length,
-)
-
-function handleNotificationClick(notificationId: string) {
-  const notification = notifications.value.find(
-    (item) => item.id === notificationId,
-  )
-
-  if (!notification || notification.read_at) {
-    return
-  }
-
-  markReadMutation.mutate(notificationId)
-}
-
-function handleMarkAllAsRead() {
-  if (unreadCount.value === 0 || markAllMutation.isPending.value) {
-    return
-  }
-
-  markAllMutation.mutate()
-}
-
-function formatDate(date: string): string {
+function formatDate(date: string | null): string {
+  if (!date) return ''
   const parsedDate = new Date(date)
 
   if (Number.isNaN(parsedDate.getTime())) {
@@ -58,32 +45,44 @@ function formatDate(date: string): string {
         <p class="eyebrow">MARKETPLACE</p>
         <h1>Notifications</h1>
         <p class="page-description">
-          Stay updated with your marketplace activities.
+          View notifications across your account, including Marketplace activity.
         </p>
       </div>
 
       <button
-        v-if="unreadCount > 0"
+        v-if="unreadCount !== undefined && unreadCount > 0"
         type="button"
         class="mark-all-button"
         :disabled="markAllMutation.isPending.value"
-        @click="handleMarkAllAsRead"
+        @click="markAllMutation.mutate()"
       >
         {{
           markAllMutation.isPending.value
             ? 'Updating...'
-            : 'Mark all as read'
+            : 'Mark all account notifications as read'
         }}
       </button>
     </header>
 
     <section class="notification-card">
       <div class="notification-summary">
-        <span>All notifications</span>
-        <span class="unread-count">
-          {{ unreadCount }} unread
+        <span>Account notifications</span>
+        <span v-if="unreadCount !== undefined" class="unread-count">
+          {{ unreadCount }} unread across your account
         </span>
+        <button
+          v-else-if="unreadCountQuery.isError.value"
+          type="button"
+          class="retry-button"
+          @click="unreadCountQuery.refetch()"
+        >
+          Retry unread count
+        </button>
       </div>
+
+      <p v-if="markAllMutation.isError.value" class="state-message error-message" role="alert">
+        Could not mark notifications as read. Please try again.
+      </p>
 
       <div
         v-if="notificationsQuery.isLoading.value"
@@ -112,7 +111,7 @@ function formatDate(date: string): string {
       >
         <span class="empty-icon">🔔</span>
         <h3>No notifications yet</h3>
-        <p>New marketplace notifications will appear here.</p>
+        <p>New account notifications will appear here.</p>
       </div>
 
       <div v-else class="notification-list">
@@ -122,7 +121,7 @@ function formatDate(date: string): string {
           type="button"
           class="notification-item"
           :class="{ unread: !notification.read_at }"
-          @click="handleNotificationClick(notification.id)"
+          @click="openNotification(notification)"
         >
           <span class="notification-icon">
             🔔
@@ -130,18 +129,22 @@ function formatDate(date: string): string {
 
           <span class="notification-content">
             <strong>
-              {{ notification.data.title || 'Marketplace notification' }}
+              {{ notification.data.title || 'Notification' }}
             </strong>
 
             <span class="notification-message">
               {{
                 notification.data.message ||
-                'You have a new marketplace notification.'
+                'You have a new notification.'
               }}
             </span>
 
             <span class="notification-date">
               {{ formatDate(notification.created_at) }}
+            </span>
+
+            <span v-if="notification.data.action_label && notification.data.action_url">
+              {{ notification.data.action_label }}
             </span>
           </span>
 
@@ -152,11 +155,31 @@ function formatDate(date: string): string {
           />
         </button>
       </div>
+      <BasePagination
+        v-if="page > 1 || (lastPage ?? 1) > 1"
+        class="pagination"
+        label="Notification pages"
+        :current-page="page"
+        :last-page="lastPage"
+        :total="total"
+        :per-page="perPage"
+        item-label="notifications"
+        :busy="notificationsQuery.isPending.value"
+        @page="page = $event"
+      />
     </section>
   </div>
 </template>
 
 <style scoped>
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+}
+
 .notifications-page {
   width: 100%;
   max-width: 1100px;
@@ -194,6 +217,7 @@ function formatDate(date: string): string {
 }
 
 .mark-all-button,
+.pagination :deep(.retry-button),
 .retry-button {
   padding: 10px 16px;
   border: 0;
@@ -332,6 +356,7 @@ function formatDate(date: string): string {
   color: #b42318;
 }
 
+.pagination :deep(.retry-button),
 .retry-button {
   display: block;
   margin: 15px auto 0;

@@ -1,26 +1,56 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, Handshake, Inbox, Search, X } from '@lucide/vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
+import axios from 'axios'
+import {
+  CalendarDays,
+  Clock3,
+  GraduationCap,
+  Handshake,
+  Inbox,
+  Search,
+  UsersRound,
+  Video,
+  X,
+} from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { mentorProfileQueryOptions, useMentorProfile } from '@/features/mentor/queries/useMentor'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
+import { peerLearningQueryKeys } from '../queries/peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import { isMentorFeedDenied } from '../utils/mentorFeedAccess'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
-const search = ref('')
-const searchTerm = ref('')
+const { searchInput: search, searchTerm, clearSearch } = useDebouncedSearch()
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
 const currentPage = ref(1)
 const selectedRequest = ref<LearningNeedFeedItem | null>(null)
+const learnerAvatarFailed = ref(false)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
-let searchDebounce: ReturnType<typeof setTimeout> | undefined
+const router = useRouter()
+const queryClient = useQueryClient()
+const sessionVersion = authSession.value.version
+const profile = useMentorProfile()
+const accessDenied = ref(false)
+const canViewFeed = computed(() =>
+  !accessDenied.value
+  && authSession.value.authenticated
+  && authSession.value.version === sessionVersion
+  && profile.isSuccess.value
+  && profile.data.value?.is_active === true,
+)
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const selectedSubjectOffering = computed(() => {
   const subjectOfferingId = selectedRequest.value?.subject_offering_id
@@ -78,18 +108,43 @@ const {
   isPending,
   isError,
   error,
-} = useLearningNeedsFeed(filters)
+} = useLearningNeedsFeed(filters, canViewFeed)
+
+function leaveFeed(): void {
+  if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return
+
+  accessDenied.value = true
+  selectedRequest.value = null
+  queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+  void router.replace({ name: 'peer-learning-requests' })
+}
+
+watch(
+  () => isMentorFeedDenied(profile.data.value, profile.error.value),
+  (denied) => {
+    if (denied) leaveFeed()
+  },
+  { immediate: true, flush: 'sync' },
+)
+watch(canViewFeed, (allowed) => {
+  if (!allowed) selectedRequest.value = null
+})
+watch(error, (feedError) => {
+  if (axios.isAxiosError(feedError) && feedError.response?.status === 403) {
+    leaveFeed()
+    void queryClient.resetQueries({
+      queryKey: mentorProfileQueryOptions(sessionVersion).queryKey,
+      exact: true,
+    })
+  }
+})
 
 const errorMessage = computed(() =>
   getPeerLearningApiErrorMessage(error.value, 'load the learning needs feed'),
 )
 
-watch(search, () => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  searchDebounce = setTimeout(() => {
-    searchTerm.value = search.value.trim()
-    currentPage.value = 1
-  }, 1000)
+watch(searchTerm, () => {
+  currentPage.value = 1
 })
 
 watch([topicType, academicYearId], () => {
@@ -107,12 +162,9 @@ watch(academicYearId, () => {
   yearLevelId.value = null
 })
 
-onBeforeUnmount(() => {
-  if (searchDebounce) clearTimeout(searchDebounce)
-})
-
 async function openDetails(request: LearningNeedFeedItem): Promise<void> {
   selectedRequest.value = request
+  learnerAvatarFailed.value = false
   await nextTick()
 
   if (detailsDialog.value && !detailsDialog.value.open) {
@@ -125,9 +177,7 @@ function closeDetails(): void {
 }
 
 function clearFilters(): void {
-  if (searchDebounce) clearTimeout(searchDebounce)
-  search.value = ''
-  searchTerm.value = ''
+  clearSearch()
   topicType.value = ''
   academicYearId.value = null
   yearLevelId.value = null
@@ -144,30 +194,34 @@ function formatDate(value: string | null): string {
 <template>
   <section class="learning-feed" aria-labelledby="feed-title">
     <PageHero
-      title="Learning Needs Feed"
+      title="Learning Demand"
       title-id="feed-title"
-      description="Browse learning needs of learners who are looking to study the topics and help each other."
+      description="Discover learners who need support and find opportunities to share your knowledge and skills."
       :icon="Search"
     />
 
-    <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
+    <BaseCard v-if="profile.isError.value && !accessDenied" padded>
+      <p role="alert">Could not check your Mentor Profile. Please try again.</p>
+      <BaseButton variant="outline" @click="profile.refetch()">Try again</BaseButton>
+    </BaseCard>
+    <BaseCard v-else-if="!canViewFeed && !accessDenied" padded>
+      <p role="status">Checking your Mentor Profile…</p>
+    </BaseCard>
+    <BaseCard v-if="canViewFeed" as="section" padded class="feed-panel" aria-label="Learning needs list">
       <div class="feed-toolbar">
-        <div>
-            <span v-if="feedPage" class="heading-count">{{ feedPage.meta.total }} total</span>
-        </div>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search learning requests</span>
+          <span class="sr-only">Search learning needs</span>
           <input
             v-model="search"
             type="search"
             maxlength="100"
-            placeholder="Search topics or requests..."
+            placeholder="Search learning needs"
           />
         </label>
-        <div class="feed-filters" aria-label="Filter learning requests">
+        <div class="feed-filters" aria-label="Filter learning needs">
           <div class="filter-field">
-            <select id="feed-topic-type" v-model="topicType">
+            <select id="feed-topic-type" v-model="topicType" aria-label="Topic type">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
               <option value="custom">Custom topics</option>
@@ -177,6 +231,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-academic-year"
               v-model="academicYearId"
+              aria-label="Academic year"
               :disabled="topicType === 'custom' || !academicYearOptions.length"
             >
               <option :value="null">All years</option>
@@ -189,6 +244,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-year-level"
               v-model="yearLevelId"
+              aria-label="Year level"
               :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
             >
               <option :value="null">All levels</option>
@@ -203,11 +259,14 @@ function formatDate(value: string | null): string {
           />
         </div>
       </div>
+      <div v-if="feedPage" class="feed-summary" aria-live="polite">
+        {{ feedPage.meta.total }} {{ feedPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
+      </div>
 
       <BaseEmptyState
         v-if="isPending"
-        title="Loading learning requests..."
-        description="Requests from other learners will appear here shortly."
+        title="Loading learning needs..."
+        description="Learning needs from other learners will appear here shortly."
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
@@ -219,7 +278,7 @@ function formatDate(value: string | null): string {
 
       <BaseEmptyState
         v-else-if="feedPage?.data.length === 0"
-        :title="search.trim() ? 'No matching requests' : 'No open learning requests yet'"
+        :title="search.trim() ? 'No matching learning needs' : 'No open learning needs yet'"
         :description="search.trim()
           ? 'Try another topic or search phrase.'
           : 'Check back later to see what other learners want to study.'"
@@ -229,36 +288,31 @@ function formatDate(value: string | null): string {
 
       <template v-else-if="feedPage">
         <ul class="feed-list">
-          <li v-for="request in feedPage.data" :key="request.id">
-            <LearningNeedFeedCard :request="request" @view="openDetails" />
-          </li>
+          <LearningNeedFeedCard
+            v-for="request in feedPage.data"
+            :key="request.id"
+            :request="request"
+            @view="openDetails(request)"
+          />
         </ul>
 
-        <nav v-if="feedPage.meta.last_page > 1" class="pagination" aria-label="Feed pages">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-            Previous
-          </BaseButton>
-          <span>Page {{ feedPage.meta.current_page }} of {{ feedPage.meta.last_page }}</span>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= feedPage.meta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </nav>
+        <BasePagination
+          v-if="feedPage.meta.last_page > 1"
+          class="pagination"
+          label="Feed pages"
+          :current-page="currentPage"
+          :last-page="feedPage.meta.last_page"
+          :total="feedPage.meta.total"
+          :per-page="feedPage.meta.per_page"
+          item-label="learning needs"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 
     <dialog
+      v-if="canViewFeed"
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="details-title"
@@ -269,7 +323,7 @@ function formatDate(value: string | null): string {
         <header class="details-heading">
           <div>
             <p class="eyebrow">LEARNING NEED</p>
-            <h2 id="details-title">Request Details</h2>
+            <h2 id="details-title">{{ selectedRequest.title || 'Request Details' }}</h2>
           </div>
           <BaseButton variant="ghost" aria-label="Close details" @click="closeDetails">
             <X :size="19" aria-hidden="true" />
@@ -277,19 +331,90 @@ function formatDate(value: string | null): string {
         </header>
 
         <div class="details-content">
-          <div class="details-topic-author">
+          <section class="learner-profile" aria-label="Learner profile">
+            <span class="learner-profile__avatar">
+              <img
+                v-if="selectedRequest.learner.avatar_url && !learnerAvatarFailed"
+                :src="selectedRequest.learner.avatar_url"
+                :alt="`${selectedRequest.learner.name}'s profile photo`"
+                @error="learnerAvatarFailed = true"
+              />
+              <GraduationCap v-else :size="24" aria-hidden="true" />
+            </span>
+            <div class="learner-profile__content">
+              <p class="learner-profile__label">Learner profile</p>
+              <strong class="learner-profile__name">{{ selectedRequest.learner.name }}</strong>
+              <p class="learner-profile__bio">
+                {{ selectedRequest.learner.bio || 'No profile bio has been added.' }}
+              </p>
+            </div>
+            <dl class="learner-profile__academics">
+              <div>
+                <dt>Academic year</dt>
+                <dd>{{ selectedRequest.learner.academic_information?.academic_year || 'Not available' }}</dd>
+              </div>
+              <div>
+                <dt>Year level</dt>
+                <dd>{{ selectedRequest.learner.academic_information?.year_level || 'Not available' }}</dd>
+              </div>
+              <div>
+                <dt>Semester</dt>
+                <dd>{{ selectedRequest.learner.academic_information?.semester || 'Not available' }}</dd>
+              </div>
+              <div>
+                <dt>Major</dt>
+                <dd>{{ selectedRequest.learner.academic_information?.major_code || 'Not available' }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="details-section">
+            <h3>Description</h3>
+            <p>{{ selectedRequest.description || 'No description provided.' }}</p>
+          </section>
+
+          <section class="details-section">
+            <h3>Learning goal</h3>
+            <p>{{ selectedRequest.learning_goal || 'No learning goal provided.' }}</p>
+          </section>
+
+          <section class="details-section">
+            <h3>Topics</h3>
             <span class="topic-chip">
               {{ selectedRequest.topic_title || selectedRequest.custom_topic?.title || 'Peer learning topic' }}
             </span>
-            <span class="feed-author">{{ selectedRequest.learner.name }}</span>
-          </div>
-          <h3>{{ selectedRequest.title }}</h3>
-          <dl class="details-list">
-            <template v-if="selectedRequest.subject_offering_id">
-              <div class="details-section-heading">
-                <dt>Academic details</dt>
-                <dd></dd>
-              </div>
+          </section>
+
+          <dl class="details-facts" aria-label="Learning mode">
+            <div>
+              <dt>Preferred mode</dt>
+              <dd>
+                <Video
+                  v-if="selectedRequest.preferred_mode !== 'in_person'"
+                  :size="15"
+                  aria-hidden="true"
+                />
+                <UsersRound
+                  v-if="selectedRequest.preferred_mode !== 'online'"
+                  :size="15"
+                  aria-hidden="true"
+                />
+                {{ selectedRequest.preferred_mode === 'online'
+                  ? 'Online'
+                  : selectedRequest.preferred_mode === 'in_person'
+                    ? 'In person'
+                    : 'Either' }}
+              </dd>
+            </div>
+            <div>
+              <dt>Meeting platform</dt>
+              <dd>{{ selectedRequest.preferred_mode === 'in_person' ? 'Not required' : 'To be arranged' }}</dd>
+            </div>
+          </dl>
+
+          <section v-if="selectedRequest.subject_offering_id" class="details-section">
+            <h3>Academic subject</h3>
+            <dl class="details-academic-grid">
               <div>
                 <dt>Subject</dt>
                 <dd>
@@ -318,45 +443,62 @@ function formatDate(value: string | null): string {
                 <dt>Semester</dt>
                 <dd>{{ selectedSubjectOffering?.semester.name || 'Not specified' }}</dd>
               </div>
-            </template>
-            <div>
-              <dt>Description</dt>
-              <dd>{{ selectedRequest.description || 'No description provided.' }}</dd>
+            </dl>
+          </section>
+
+          <section class="details-section">
+            <h3>Availability</h3>
+            <div class="details-availability">
+              <div class="details-availability__row">
+                <div class="details-availability__label">
+                  <CalendarDays :size="15" aria-hidden="true" />
+                  <strong>Preferred date</strong>
+                </div>
+                <div class="details-availability__values">
+                  <span v-if="selectedRequest.preferred_start_date && selectedRequest.preferred_end_date">
+                    From: {{ formatDate(selectedRequest.preferred_start_date) }}
+                  </span>
+                  <span v-if="selectedRequest.preferred_start_date && selectedRequest.preferred_end_date">
+                    To: {{ formatDate(selectedRequest.preferred_end_date) }}
+                  </span>
+                  <span v-else-if="selectedRequest.preferred_start_date">
+                    {{ formatDate(selectedRequest.preferred_start_date) }}
+                  </span>
+                  <span v-else-if="selectedRequest.preferred_end_date">
+                    {{ formatDate(selectedRequest.preferred_end_date) }}
+                  </span>
+                  <span v-else>No preferred date selected.</span>
+                </div>
+              </div>
+              <div class="details-availability__row">
+                <div class="details-availability__label">
+                  <Clock3 :size="15" aria-hidden="true" />
+                  <strong>Preferred time</strong>
+                </div>
+                <div class="details-availability__values">
+                  <span v-if="selectedRequest.preferred_start_time && selectedRequest.preferred_end_time">
+                    From: {{ selectedRequest.preferred_start_time }}
+                  </span>
+                  <span v-if="selectedRequest.preferred_start_time && selectedRequest.preferred_end_time">
+                    To: {{ selectedRequest.preferred_end_time }}
+                  </span>
+                  <span v-else-if="selectedRequest.preferred_start_time">
+                    {{ selectedRequest.preferred_start_time }}
+                  </span>
+                  <span v-else-if="selectedRequest.preferred_end_time">
+                    {{ selectedRequest.preferred_end_time }}
+                  </span>
+                  <span v-else>No preferred time selected.</span>
+                </div>
+              </div>
             </div>
-            <div>
-              <dt>Learning goal</dt>
-              <dd>{{ selectedRequest.learning_goal || 'No learning goal provided.' }}</dd>
-            </div>
-            <div>
-              <dt>Preferred mode</dt>
-              <dd>{{ selectedRequest.preferred_mode?.replace('_', ' ') || 'Either' }}</dd>
-            </div>
-            <div>
-              <dt>Preferred dates</dt>
-              <dd>
-                <template v-if="selectedRequest.preferred_start_date">
-                  {{ formatDate(selectedRequest.preferred_start_date) }}
-                  <template v-if="selectedRequest.preferred_end_date">
-                    to {{ formatDate(selectedRequest.preferred_end_date) }}
-                  </template>
-                </template>
-                <template v-else>No preferred date selected.</template>
-              </dd>
-            </div>
-            <div>
-              <dt>Preferred time</dt>
-              <dd>
-                <template v-if="selectedRequest.preferred_start_time && selectedRequest.preferred_end_time">
-                  {{ selectedRequest.preferred_start_time }} to {{ selectedRequest.preferred_end_time }}
-                </template>
-                <template v-else>Not specified</template>
-              </dd>
-            </div>
-            <div>
-              <dt>Additional notes</dt>
-              <dd>{{ selectedRequest.preferred_availability || 'No additional availability notes.' }}</dd>
-            </div>
-          </dl>
+          </section>
+
+          <section class="details-section">
+            <h3>Additional notes</h3>
+            <p>{{ selectedRequest.preferred_availability || 'No additional availability notes.' }}</p>
+          </section>
+
           <div class="details-actions">
             <BaseButton variant="outline" @click="closeDetails">Close</BaseButton>
           </div>
@@ -380,12 +522,10 @@ function formatDate(value: string | null): string {
 
 .feed-toolbar {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 14px;
-}
-
-.feed-toolbar > div:first-child {
-  margin-right: auto;
 }
 
 .feed-toolbar h2 {
@@ -408,6 +548,15 @@ function formatDate(value: string | null): string {
   vertical-align: 2px;
 }
 
+.feed-summary {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
 .feed-toolbar p {
   margin: 5px 0 0;
   color: var(--muted);
@@ -416,13 +565,17 @@ function formatDate(value: string | null): string {
 
 .search-field {
   display: flex;
-  width: min(250px, 100%);
-  min-height: 36px;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: min(14rem, 100%);
+  max-width: 330px;
+  min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 10px;
-  border: 1px solid #ded7f2;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
   border-radius: 9px;
+  background: #fff;
   color: #817998;
 }
 
@@ -443,15 +596,15 @@ function formatDate(value: string | null): string {
 .feed-filters {
   display: flex;
   flex-wrap: wrap;
-  flex: none;
-  justify-content: flex-end;
+  flex: 1 1 25rem;
+  min-width: 0;
+  align-items: center;
   gap: 8px;
 }
 
 .filter-field {
-  display: grid;
-  min-width: 125px;
-  gap: 4px;
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
 }
 
 .filter-field label {
@@ -462,6 +615,7 @@ function formatDate(value: string | null): string {
 }
 
 .filter-field select {
+  width: 100%;
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid #dcd8ef;
@@ -481,15 +635,11 @@ function formatDate(value: string | null): string {
 
 .feed-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.feed-list li {
-  min-width: 0;
 }
 
 .feed-error {
@@ -528,6 +678,32 @@ function formatDate(value: string | null): string {
   background: transparent;
 }
 
+.details-dialog,
+.details-dialog * {
+  scrollbar-color: #9b9b9b #eeeeee;
+  scrollbar-width: thin;
+}
+
+.details-dialog *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.details-dialog *::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: #eeeeee;
+}
+
+.details-dialog *::-webkit-scrollbar-thumb {
+  border: 2px solid #eeeeee;
+  border-radius: 8px;
+  background: #9b9b9b;
+}
+
+.details-dialog *::-webkit-scrollbar-thumb:hover {
+  background: #7e7e7e;
+}
+
 .details-dialog::backdrop {
   background: #17112b75;
   backdrop-filter: blur(7px);
@@ -550,7 +726,8 @@ function formatDate(value: string | null): string {
   justify-content: space-between;
   gap: 14px;
   padding: 17px 22px;
-  background: linear-gradient(105deg, #f3edff, #e6ddff);
+  border-bottom: 1px solid #ebe5f5;
+  background: #fff;
 }
 
 .details-heading .eyebrow {
@@ -575,11 +752,23 @@ function formatDate(value: string | null): string {
   padding: 22px;
 }
 
-.details-topic-author {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 9px;
+.details-section {
+  display: grid;
+  gap: 7px;
+}
+
+.details-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.details-section > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .topic-chip {
@@ -596,69 +785,181 @@ function formatDate(value: string | null): string {
   white-space: nowrap;
 }
 
-.feed-author {
-  color: #655d7e;
-  font-size: 12px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.details-content h3 {
-  margin: 0;
-  font-size: 22px;
-  overflow-wrap: anywhere;
-}
-
-.details-list {
+.learner-profile {
   display: grid;
-  margin: 0;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 13px;
+  padding: 14px;
+  border: 1px solid #e9e3f7;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #fff, #fbf8ff);
+}
+
+.learner-profile__avatar {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  flex: 0 0 58px;
   overflow: hidden;
-  border: 1px solid #ece7f6;
-  border-radius: 13px;
-}
-
-.details-list > div {
-  display: grid;
-  grid-template-columns: minmax(130px, 0.35fr) minmax(0, 1fr);
-  gap: 14px;
-  padding: 13px 15px;
-  border-bottom: 1px solid #f0ecf7;
-}
-
-.details-list > div:last-child {
-  border-bottom: 0;
-}
-
-.details-section-heading {
-  display: block;
-  padding: 11px 15px 7px;
-  background: #faf8ff;
-}
-
-.details-section-heading dt {
+  place-items: center;
+  border: 1px solid #dfd5f8;
+  border-radius: 50%;
+  background: #f1eaff;
   color: #6335c5;
-  font-size: 11px;
-  letter-spacing: 0.06em;
+}
+
+.learner-profile__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.learner-profile__content {
+  min-width: 0;
+}
+
+.learner-profile__label {
+  margin: 0;
+  color: #817998;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.details-section-heading dd {
-  display: none;
+.learner-profile__name {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 
-.details-list dt {
-  color: #77718f;
+.learner-profile__bio {
+  margin: 5px 0 0;
+  color: var(--muted);
   font-size: 12px;
-  font-weight: 750;
-}
-
-.details-list dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.learner-profile__academics {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+
+.learner-profile__academics div {
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid #eee8fa;
+  border-radius: 9px;
+  background: #fdfbff;
+}
+
+.learner-profile__academics dt,
+.details-academic-grid dt,
+.details-facts dt {
+  color: #817998;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.learner-profile__academics dd,
+.details-academic-grid dd {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.details-academic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.details-academic-grid > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #eee8fa;
+  border-radius: 10px;
+  background: #fdfbff;
+}
+
+.details-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+}
+
+.details-facts > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #eee8fa;
+  border-radius: 10px;
+  background: #fdfbff;
+}
+
+.details-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-transform: capitalize;
+}
+
+.details-availability {
+  display: grid;
+  gap: 7px;
+  padding: 11px 12px;
+  border: 1px solid #dcefe7;
+  border-radius: 11px;
+  background: #f4fbf8;
+  color: #17664f;
+}
+
+.details-availability__row {
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.details-availability__label,
+.details-availability__values {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.details-availability__label svg {
+  flex: none;
+}
+
+.details-availability__label strong,
+.details-availability__values span {
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.details-availability__values {
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 
 .details-actions {
@@ -684,10 +985,6 @@ function formatDate(value: string | null): string {
     flex-direction: column;
   }
 
-  .feed-toolbar > div:first-child {
-    margin-right: 0;
-  }
-
   .search-field {
     width: 100%;
   }
@@ -710,9 +1007,49 @@ function formatDate(value: string | null): string {
     padding-left: 16px;
   }
 
-  .details-list > div {
+  .learner-profile__academics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .details-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .details-availability__row {
     grid-template-columns: 1fr;
-    gap: 5px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 420px) {
+  .learner-profile__academics,
+  .details-academic-grid,
+  .details-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .learner-profile {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .learner-profile__avatar {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .feed-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .feed-list {
+    grid-template-columns: 1fr;
   }
 }
 </style>

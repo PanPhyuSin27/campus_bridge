@@ -7,6 +7,7 @@ use App\Models\ListingRequest;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use App\Notifications\GlobalNotification;
 use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -126,6 +127,68 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         );
     }
 
+    public function test_browse_broadcast_is_discarded_when_the_outer_transaction_rolls_back(): void
+    {
+        Event::fake([BroadcastNotificationCreated::class]);
+        $listing = $this->listing($this->seller);
+
+        DB::beginTransaction();
+        try {
+            $this->browse($this->buyer, $listing)->assertOk();
+            $this->assertDatabaseCount('notifications', 1);
+            Event::assertNotDispatched(BroadcastNotificationCreated::class);
+        } finally {
+            DB::rollBack();
+        }
+
+        $this->assertDatabaseCount('listing_requests', 0);
+        $this->assertDatabaseCount('notifications', 0);
+        Event::assertNotDispatched(BroadcastNotificationCreated::class);
+
+        $this->browse($this->buyer, $listing)->assertOk();
+        $this->assertDatabaseCount('notifications', 1);
+        Event::assertDispatchedTimes(BroadcastNotificationCreated::class, 1);
+    }
+
+    public function test_account_notification_pages_counts_and_read_all_share_the_same_scope(): void
+    {
+        $listing = $this->listing($this->seller);
+        $this->browse($this->buyer, $listing)->assertOk();
+        $transactionNotification = $this->seller->notifications()->sole();
+        $this->seller->notify(new GlobalNotification(
+            'New Listing Save',
+            'A student saved your listing.',
+            ['type' => 'marketplace_listing_saved'],
+        ));
+        $saveNotification = $this->seller->notifications()->where('type', GlobalNotification::class)->sole();
+        $saveNotification->forceFill(['created_at' => now()->addSecond()])->save();
+        $this->otherBuyer->notify(new GlobalNotification('Other inbox', 'Another account only.'));
+
+        Sanctum::actingAs($this->otherBuyer);
+        $this->patchJson('/api/v1/notifications/'.$transactionNotification->id.'/read')->assertNotFound();
+
+        Sanctum::actingAs($this->seller);
+        $this->getJson('/api/v1/notifications?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $saveNotification->id);
+        $this->getJson('/api/v1/notifications?per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('data.0.id', $transactionNotification->id);
+        $this->getJson('/api/v1/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.unread_count', 2);
+        $this->patchJson('/api/v1/notifications/read-all')
+            ->assertOk()
+            ->assertJsonPath('updated_count', 2);
+        $this->getJson('/api/v1/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.unread_count', 0);
+
+        $this->assertSame(1, $this->otherBuyer->unreadNotifications()->count());
+    }
+
     public function test_browse_request_history_excludes_matched_transactions(): void
     {
         $listing = $this->listing($this->seller);
@@ -162,7 +225,104 @@ final class MarketplaceBrowseRestorationTest extends TestCase
             ->assertJsonPath('data.0.id', $browse->id);
     }
 
-    public function test_schedule_release_reopens_listing_and_completion_keeps_browse_history(): void
+    public function test_marketplace_request_history_returns_numbered_server_pages_and_totals(): void
+    {
+        for ($index = 0; $index < 11; $index++) {
+            $listing = $this->listing($this->seller);
+            ListingRequest::query()->create([
+                'listing_id' => $listing->id,
+                'requester_id' => $this->buyer->id,
+                'intent' => ListingRequest::BROWSE,
+                'status' => 'pending',
+                'confirmation' => true,
+                'created_at' => now()->addSeconds($index),
+                'updated_at' => now()->addSeconds($index),
+            ]);
+        }
+
+        Sanctum::actingAs($this->buyer);
+        $outgoing = self::ROOT.'/my-requests?include_matched=1&per_page=10';
+        $outgoingFirstPage = $this->getJson($outgoing.'&page=1')
+            ->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2);
+        $this->assertIsString($outgoingFirstPage->json('links.next'));
+        $this->getJson($outgoing.'&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2);
+
+        $incomingListing = $this->listing($this->seller);
+        for ($index = 0; $index < 11; $index++) {
+            $requester = User::factory()->create(['role' => 'student', 'status' => 'active']);
+            ListingRequest::query()->create([
+                'listing_id' => $incomingListing->id,
+                'requester_id' => $requester->id,
+                'intent' => ListingRequest::BROWSE,
+                'status' => 'pending',
+                'confirmation' => true,
+                'created_at' => now()->addSeconds($index),
+                'updated_at' => now()->addSeconds($index),
+            ]);
+        }
+
+        Sanctum::actingAs($this->seller);
+        $incoming = self::ROOT."/listings/{$incomingListing->id}/requests?include_matched=1&per_page=10";
+        $this->getJson($incoming.'&page=1')
+            ->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2);
+        $this->getJson($incoming.'&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('meta.current_page', 2);
+    }
+
+    public function test_pending_history_filter_includes_waiting_for_item_availability_when_paged(): void
+    {
+        $listing = $this->listing($this->seller, status: 'reserved');
+        $waitingRequest = ListingRequest::query()->create([
+            'listing_id' => $listing->id,
+            'requester_id' => $this->buyer->id,
+            'intent' => ListingRequest::BROWSE,
+            'status' => 'pending',
+            'confirmation' => false,
+        ]);
+        $activeListing = $this->listing($this->seller, status: 'active');
+        $pendingRequest = ListingRequest::query()->create([
+            'listing_id' => $activeListing->id,
+            'requester_id' => $this->otherBuyer->id,
+            'intent' => ListingRequest::BROWSE,
+            'status' => 'pending',
+            'confirmation' => true,
+        ]);
+        Sanctum::actingAs($this->seller);
+
+        // Pending filter includes waiting-for-item-availability rows (backward compat status=waiting still accepted).
+        $this->getJson(self::ROOT."/listings/{$listing->id}/requests?include_matched=1&per_page=10&page=1&status=waiting")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $waitingRequest->id);
+        $this->getJson(self::ROOT."/listings/{$listing->id}/requests?include_matched=1&per_page=10&page=1&status=pending")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $waitingRequest->id);
+        $this->getJson(self::ROOT."/listings/{$activeListing->id}/requests?include_matched=1&per_page=10&page=1&status=pending")->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $pendingRequest->id);
+    }
+
+    public function test_browse_completion_before_the_meeting_keeps_history_and_notifies_once(): void
     {
         $listing = $this->listing($this->seller, 'sale', 'active');
         $buyerRequestId = $this->browse($this->buyer, $listing)->assertOk()->json('data.id');
@@ -178,9 +338,19 @@ final class MarketplaceBrowseRestorationTest extends TestCase
             'confirmation' => true,
         ]);
 
-        $this->schedule($this->seller, $buyerRequestId, now()->addHour()->toIso8601String())
+        $meeting = now()->addHour();
+        $this->schedule($this->seller, $buyerRequestId, $meeting->toIso8601String())
             ->assertOk()
             ->assertJsonPath('data.status', 'accepted');
+
+        Sanctum::actingAs($this->buyer);
+        $this->patchJson(self::ROOT."/requests/{$buyerRequestId}/cancel")
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->patchJson(self::ROOT."/transactions/{$buyerRequestId}/cancel", ['expected_state_version' => 2])
+            ->assertForbidden()->assertJsonPath('code', 'action_forbidden');
+        $this->getJson(self::ROOT."/transactions/{$buyerRequestId}")->assertOk()
+            ->assertJsonPath('data.allowed_actions', [])
+            ->assertJsonPath('data.schedule.campus_location.name', $this->location->name);
 
         $this->assertDatabaseHas('marketplace_listing_reservations', [
             'listing_id' => $listing->id,
@@ -196,16 +366,24 @@ final class MarketplaceBrowseRestorationTest extends TestCase
             'status' => 'pending',
         ]);
 
-        Sanctum::actingAs($this->seller);
         $completePath = self::ROOT.'/listings/'.$listing->id.'/complete';
         $payload = ['listing_request_id' => $buyerRequestId, 'expected_state_version' => 2];
+
+        Sanctum::actingAs($this->buyer);
+        $this->patchJson($completePath, $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('listing');
+
+        Sanctum::actingAs($this->seller);
         $this->patchJson($completePath, ['listing_request_id' => $buyerRequestId])
             ->assertStatus(428)->assertJsonPath('code', 'precondition_required');
-        $this->patchJson($completePath, $payload)
+        $this->patchJson($completePath, ['expected_state_version' => 2])
+            ->assertStatus(428)->assertJsonPath('code', 'precondition_required');
+        $this->patchJson($completePath, [...$payload, 'expected_state_version' => 1])
             ->assertConflict()
-            ->assertJsonPath('code', 'meeting_not_reached');
+            ->assertJsonPath('code', 'stale_transaction');
+        $this->assertDatabaseCount('marketplace_listing_reservations', 1);
 
-        $this->travel(2)->hours();
+        $this->assertTrue(now()->lt($meeting));
         $this->patchJson($completePath, $payload)
             ->assertOk()
             ->assertJsonPath('data.status', 'sold');
@@ -233,12 +411,55 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         ]);
         $this->assertDatabaseCount('marketplace_listing_reservations', 0);
 
+        $completion = $this->buyer->notifications()
+            ->where('data->event', 'completed')
+            ->sole();
+        $this->patchJson($completePath, $payload)->assertConflict();
+        $this->assertSame($completion->id, $this->buyer->notifications()->where('data->event', 'completed')->sole()->id);
+        $this->getJson(self::ROOT.'/listings/'.$listing->id.'/requests?include_matched=1&status=completed')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'completed');
+
         Sanctum::actingAs($this->buyer);
+        $inbox = $this->getJson('/api/v1/notifications')->assertOk();
+        $completedEvent = collect($inbox->json('data'))->firstWhere('id', $completion->id);
+        $this->assertSame('completed', $completedEvent['data']['event'] ?? null);
+        $this->assertSame('/my-requests?request='.$buyerRequestId, $completedEvent['data']['action_url'] ?? null);
+        $this->getJson(self::ROOT.'/my-requests?include_matched=1&status=completed')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'completed');
         $this->getJson(self::ROOT.'/my-requests?status=accepted')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $buyerRequestId)
+            ->assertJsonPath('data.0.status', 'accepted')
             ->assertJsonPath('data.0.listing.status', 'sold');
+    }
+
+    public function test_browse_completion_requires_an_existing_confirmed_schedule(): void
+    {
+        $listing = $this->listing($this->seller, 'sale', 'active');
+        $id = $this->browse($this->buyer, $listing)->assertOk()->json('data.id');
+        $path = self::ROOT.'/listings/'.$listing->id.'/complete';
+
+        Sanctum::actingAs($this->seller);
+        $this->patchJson($path, ['listing_request_id' => $id, 'expected_state_version' => 1])
+            ->assertConflict()->assertJsonPath('code', 'reservation_inconsistent');
+        $meeting = now()->addHour();
+        $this->schedule($this->seller, $id, $meeting->toIso8601String())->assertOk();
+        $payload = ['listing_request_id' => $id, 'expected_state_version' => 2];
+
+        $request = ListingRequest::findOrFail($id);
+        $request->update(['meeting_at' => null]);
+        $this->patchJson($path, $payload)->assertConflict()->assertJsonPath('code', 'invalid_transition');
+        $request->update(['meeting_at' => $meeting, 'confirmation' => false]);
+        $this->patchJson($path, $payload)->assertUnprocessable()->assertJsonValidationErrors('confirmation');
+
+        $this->assertDatabaseHas('listing_requests', ['id' => $id, 'status' => 'accepted', 'state_version' => 2]);
+        $this->assertDatabaseHas('marketplace_listing_reservations', ['listing_id' => $listing->id, 'listing_request_id' => $id]);
+        $this->assertSame(0, $this->buyer->notifications()->where('data->event', 'completed')->count());
     }
 
     public function test_browse_release_requires_the_seller_and_the_reviewed_request_revision(): void

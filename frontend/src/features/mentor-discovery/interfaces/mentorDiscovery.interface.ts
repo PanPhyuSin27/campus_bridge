@@ -18,7 +18,9 @@ export interface MentorAcademicSummary {
 
 export interface MentorNextAvailability {
   start_date: string
+  end_date: string | null
   start_time: string
+  end_time: string | null
 }
 
 export interface MentorSummary {
@@ -52,6 +54,8 @@ export interface PublicMentorPost {
     name: string | null
     avatar_url: string | null
     introduction: string | null
+    experience: string | null
+    academic_summary: MentorAcademicSummary | null
     user_id: number
   } | null
   topics: MentorTopicSummary[]

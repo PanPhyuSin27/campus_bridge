@@ -157,7 +157,7 @@ final class MarketplaceTransactionService
                 if ($adminResolution) {
                     abort_unless($accounts[(int) $actor->id]->role === 'admin', 403);
                 } else {
-                    $this->policy->authorize($actor, $request, $action, ! $this->active($accounts[$request->providerId()] ?? null));
+                    $this->policy->authorize($actor, $request, $action);
                 }
 
                 $revision = (int) $data['expected_state_version'];
@@ -470,11 +470,7 @@ final class MarketplaceTransactionService
 
     private function complete(ListingRequest $request, array $listings, Collection $locked): void
     {
-        $this->assertStatus($request, 'accepted');
-        if (! $request->confirmation || $request->meeting_at === null || $request->meeting_at->isFuture()) {
-            throw new ApiException('The handover can be recorded once the scheduled meeting time has arrived.', 'meeting_not_reached');
-        }
-
+        $this->assertConfirmedSchedule($request);
         $this->ownedReservations($request, $listings);
         foreach ($listings as $listing) {
             $listing->update(['status' => $request->isMatched() && $listing->listing_type !== 'sale' ? 'closed' : 'sold']);
@@ -489,8 +485,8 @@ final class MarketplaceTransactionService
 
     private function close(ListingRequest $request, array $listings, array $accounts, string $action, int $other): void
     {
-        if ($action === 'release' || $request->status === 'accepted') {
-            $this->assertStatus($request, 'accepted');
+        if ($action === 'release') {
+            $this->assertConfirmedSchedule($request);
             $this->releaseReservations($request, $listings, $accounts);
         } else {
             $this->assertStatus($request, 'pending');
@@ -500,6 +496,17 @@ final class MarketplaceTransactionService
             ? ['status' => 'rejected', 'rejection_reason' => 'schedule_released']
             : ['status' => 'cancelled']);
         $this->notify($request, $action === 'release' ? 'schedule_released' : 'cancelled', [$other]);
+    }
+
+    private function assertConfirmedSchedule(ListingRequest $request): void
+    {
+        $this->assertStatus($request, 'accepted');
+        if (! $request->confirmation) {
+            throw new ApiException('The buyer must confirm the reviewed listing first.', 'buyer_confirmation_required');
+        }
+        if ($request->meeting_at === null) {
+            throw new ApiException('A meeting must be scheduled before taking this action.', 'invalid_transition');
+        }
     }
 
     private function resolveUnavailable(ListingRequest $request, array $listings, array $accounts): void
@@ -605,6 +612,7 @@ final class MarketplaceTransactionService
         return [(int) $request->requester_id, (int) $request->listing->user_id];
     }
 
+    
     private function notify(ListingRequest $request, string $event, array $recipients, ?string $message = null): void
     {
         $active = User::query()
@@ -613,8 +621,9 @@ final class MarketplaceTransactionService
             ->get();
 
         foreach ($active as $recipient) {
+            $recipientId = (int) $recipient->id;
 
-            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipient->id}";
+            $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipientId}";
 
             $notificationId = Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString();
 
@@ -637,7 +646,7 @@ final class MarketplaceTransactionService
                 'id' => $notificationId,
                 'type' => 'marketplace_transaction',
                 'notifiable_type' => (new User)->getMorphClass(),
-                'notifiable_id' => $recipient->id,
+                'notifiable_id' => $recipientId,
                 'data' => json_encode($data, JSON_THROW_ON_ERROR),
                 'created_at' => now(),
             ]);

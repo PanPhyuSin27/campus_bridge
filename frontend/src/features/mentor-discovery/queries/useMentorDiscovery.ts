@@ -1,5 +1,6 @@
 import { computed, toValue, type MaybeRefOrGetter } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { authSession } from "@/modules/auth/authToken";
 import {
   fetchMentorFilterOptions,
   fetchMentorProfile,
@@ -39,11 +40,15 @@ export function useMentorProfile(
 
 export function usePublicMentorPost(postId: MaybeRefOrGetter<number | null>) {
   const id = computed(() => toValue(postId));
+  const sessionVersion = authSession.value.version;
 
   return useQuery({
-    queryKey: computed(() => mentorDiscoveryQueryKeys.post(id.value)),
-    queryFn: () => fetchPublicMentorPost(id.value as number),
-    enabled: computed(() => id.value !== null),
+    queryKey: computed(() => [...mentorDiscoveryQueryKeys.post(id.value), sessionVersion] as const),
+    queryFn: ({ queryKey: [, , postId], signal }) => fetchPublicMentorPost(postId!, signal),
+    enabled: computed(() => authSession.value.authenticated
+      && authSession.value.version === sessionVersion && id.value !== null),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -79,22 +84,25 @@ export function usePublishedMentorPosts(
   perPage = 12,
   filters: MaybeRefOrGetter<PublishedMentorPostsParams> = {},
 ) {
-  const currentPage = computed(() => toValue(page));
-  const currentFilters = computed(() => ({ ...toValue(filters) }));
+  const sessionVersion = authSession.value.version;
 
   return useQuery({
     queryKey: computed(() =>
       mentorDiscoveryQueryKeys.publishedPosts(
-        currentPage.value,
+        sessionVersion,
+        toValue(page),
         perPage,
-        currentFilters.value,
+        { ...toValue(filters) },
       ),
     ),
-    queryFn: () =>
+    queryFn: ({ queryKey: [, , , pageNumber, pageSize, requestFilters], signal }) =>
       fetchPublishedMentorPosts({
-        ...currentFilters.value,
-        page: currentPage.value,
-        per_page: perPage,
-      }),
+        ...requestFilters,
+        page: pageNumber,
+        per_page: pageSize,
+      }, signal),
+    enabled: computed(() => authSession.value.authenticated && authSession.value.version === sessionVersion),
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }

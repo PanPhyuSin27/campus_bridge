@@ -65,6 +65,7 @@ export interface MentorPost {
   archive_blockers?: ArchiveBlockers | null;
   availability_expired: boolean;
   max_participants: number;
+  occupied_participants_count?: number;
   availability_slots: MentorAvailabilitySlot[];
   created_at: string | null;
   updated_at: string | null;
@@ -158,8 +159,10 @@ export interface PublishedMentorPost {
   has_upcoming_availability: boolean;
 
   next_available_at: {
-    start_date: string;
-    start_time: string;
+    start_date: string
+    start_time: string
+    end_date?: string | null
+    end_time?: string | null
   } | null;
 
   status: "published";

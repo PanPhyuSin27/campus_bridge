@@ -4,7 +4,7 @@
     class="booking-dialog"
     aria-labelledby="schedule-session-title"
     @close="handleNativeClose"
-    @cancel.prevent="close"
+    @cancel.prevent
   >
     <section class="dialog-shell">
       <header class="dialog-heading">
