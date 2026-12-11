@@ -31,7 +31,7 @@ import {
   useUpdateSubjectOffering,
   useDeleteSubjectOffering,
 } from "../mutations/subjectOffering.mutations";
-
+import { downloadSubjectOfferingImportErrorReport } from "../api/subjectOfferings.api";
 import type {
   SubjectDraft,
   SubjectOffering,
@@ -58,6 +58,7 @@ import type {
   SubjectOfferingImportPreviewResponse,
   SubjectOfferingImportResult,
 } from "../api/subjectOfferings.api";
+const isDownloadingErrorReport = ref(false);
 
 const queryClient = useQueryClient();
 
@@ -116,10 +117,6 @@ function goToSubjects() {
 
 const toast = useToast();
 
-// ==========================================
-// API ERROR MESSAGE
-// ==========================================
-
 function getApiErrorMessage(
   error: unknown,
   fallback = "Something went wrong. Please try again.",
@@ -135,64 +132,64 @@ function getApiErrorMessage(
         message?: string;
         errors?: Record<string, string[] | string>;
       };
-    };
+    } | null;
     message?: string;
   };
 
   const response = axiosError.response;
-  const status = response?.status;
-  const data = response?.data;
 
-  // Laravel validation errors (422)
+  if (response == null) {
+    return (
+      axiosError.message ||
+      "Unable to connect to the server. Please check your internet connection."
+    );
+  }
+
+  const status = response.status;
+  const data = response.data;
+
   if (status === 422 && data?.errors) {
     const messages = Object.values(data.errors).flatMap((value) =>
       Array.isArray(value) ? value : [value],
     );
 
     const firstError = messages.find(
-      (message) => typeof message === "string",
+      (message): message is string => typeof message === "string",
     );
 
-    if (firstError) return firstError;
+    if (firstError) {
+      return firstError;
+    }
   }
 
-  // Common HTTP errors
-  if (status === 401) {
-    return "Your session has expired. Please log in again.";
-  }
+  switch (status) {
+    case 401:
+      return "Your session has expired. Please log in again.";
 
-  if (status === 403) {
-    return "You do not have permission to perform this action.";
-  }
+    case 403:
+      return "You do not have permission to perform this action.";
 
-  if (status === 404) {
-    return "The requested subject offering could not be found.";
-  }
+    case 404:
+      return "The requested subject offering could not be found.";
 
-  if (status === 409) {
-    return (
-      data?.message || "This subject offering conflicts with existing data."
-    );
-  }
+    case 409:
+      return (
+        data?.message || "This subject offering conflicts with existing data."
+      );
 
-  if (status === 422) {
-    return data?.message || "Please check your input and try again.";
-  }
+    case 422:
+      return data?.message || "Please check your input and try again.";
 
-  if (status === 429) {
-    return "Too many requests. Please wait a moment and try again.";
-  }
+    case 429:
+      return "Too many requests. Please wait a moment and try again.";
 
-  if (status !== undefined && status >= 500) {
-    return "A server error occurred. Please try again later.";
-  }
+    default:
+      if (status !== undefined && status >= 500) {
+        return "A server error occurred. Please try again later.";
+      }
 
-  // Network error
-  if (!response) {
-    return "Unable to connect to the server. Please check your internet connection.";
+      return data?.message || fallback;
   }
-
-  return data?.message || fallback;
 }
 
 // ==========================================
@@ -251,35 +248,42 @@ function handleSubjectOfferingImportFileChange(event: Event) {
 
   subjectOfferingImportFile.value = file;
 }
-
 // ==========================================
 // PREVIEW SUBJECT OFFERING IMPORT
 // ==========================================
 
 async function handlePreviewSubjectOfferingImport() {
-  if (!subjectOfferingImportFile.value || isPreviewingImport.value) return;
+  if (
+    !subjectOfferingImportFile.value ||
+    isPreviewingImport.value ||
+    isConfirmingImport.value
+  ) {
+    return;
+  }
 
   isPreviewingImport.value = true;
+  subjectOfferingImportPreview.value = null;
 
   try {
     const response = await previewSubjectOfferingImport(
       subjectOfferingImportFile.value,
     );
 
+    if (response === null) {
+      toast.error("Preview returned no data. Please try again.");
+      return;
+    }
+
     subjectOfferingImportPreview.value = response.data;
 
-    if (response.data.total_rows === 0) {
-      toast.warning("The Excel file does not contain any importable rows.");
-    } else if (response.data.invalid_rows > 0) {
+    if (response.data.invalid_rows > 0) {
       toast.warning(
-        `Preview completed: ${response.data.invalid_rows} invalid row(s) found.`,
+        `${response.data.invalid_rows} invalid row(s) found. Please download the error report.`,
       );
     } else {
       toast.success("Preview completed. All rows are valid.");
     }
   } catch (error) {
-    subjectOfferingImportPreview.value = null;
-
     toast.error(
       getApiErrorMessage(error, "Unable to preview Subject Offering import."),
     );
@@ -288,6 +292,39 @@ async function handlePreviewSubjectOfferingImport() {
   }
 }
 
+// ==========================================
+// DOWNLOAD SUBJECT OFFERING ERROR REPORT
+// ==========================================
+
+async function handleDownloadSubjectOfferingErrorReport() {
+  if (
+    !subjectOfferingImportFile.value ||
+    !subjectOfferingImportPreview.value ||
+    subjectOfferingImportPreview.value.invalid_rows <= 0 ||
+    isDownloadingErrorReport.value
+  ) {
+    return;
+  }
+
+  isDownloadingErrorReport.value = true;
+
+  try {
+    await downloadSubjectOfferingImportErrorReport(
+      subjectOfferingImportFile.value,
+    );
+
+    toast.success("Subject Offering error report downloaded successfully.");
+  } catch (error) {
+    toast.error(
+      getApiErrorMessage(
+        error,
+        "Unable to download Subject Offering error report.",
+      ),
+    );
+  } finally {
+    isDownloadingErrorReport.value = false;
+  }
+}
 // ==========================================
 // CONFIRM SUBJECT OFFERING IMPORT
 // ==========================================
@@ -1006,7 +1043,6 @@ function handlePageChange(page: number) {
             {{ subjectOfferingImportFile.name }}
           </span>
         </div>
-
         <div class="subject-import-actions">
           <BaseButton
             type="button"
@@ -1018,6 +1054,20 @@ function handlePageChange(page: number) {
             @click="handlePreviewSubjectOfferingImport"
           >
             {{ isPreviewingImport ? "Previewing..." : "Preview Import" }}
+          </BaseButton>
+
+          <BaseButton
+            v-if="(subjectOfferingImportPreview?.invalid_rows ?? 0) > 0"
+            type="button"
+            variant="outline"
+            :disabled="isDownloadingErrorReport || isPreviewingImport"
+            @click="handleDownloadSubjectOfferingErrorReport"
+          >
+            {{
+              isDownloadingErrorReport
+                ? "Downloading..."
+                : "Download Error Report"
+            }}
           </BaseButton>
 
           <BaseButton
@@ -1056,8 +1106,9 @@ function handlePageChange(page: number) {
           v-if="subjectOfferingImportPreview.invalid_rows > 0"
           class="subject-import-warning"
         >
-          Please fix all invalid rows in your Excel file and preview again.
-          Import is disabled while errors exist.
+          Validation errors were found. Please check the downloaded Excel error
+          report, fix the highlighted cells, and upload the corrected file
+          again.
         </p>
 
         <p
@@ -1066,55 +1117,6 @@ function handlePageChange(page: number) {
         >
           All rows are valid. You can confirm the import.
         </p>
-
-        <div
-          v-if="subjectOfferingImportPreview.rows.length > 0"
-          class="subject-import-table-wrapper"
-        >
-          <table class="subject-import-table">
-            <thead>
-              <tr>
-                <th>Excel Row</th>
-                <th>Subject Code</th>
-                <th>Subject Name</th>
-                <th>Academic Year</th>
-                <th>Year Level</th>
-                <th>Major Code</th>
-                <th>Semester</th>
-                <th>Validation</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              <tr
-                v-for="row in subjectOfferingImportPreview.rows"
-                :key="row.row_number"
-              >
-                <td>{{ row.row_number }}</td>
-                <td>{{ row.data.subject_code || "—" }}</td>
-                <td>{{ row.data.subject_name || "—" }}</td>
-                <td>{{ row.data.academic_year || "—" }}</td>
-                <td>{{ row.data.year_level || "—" }}</td>
-                <td>{{ row.data.major_code || "—" }}</td>
-                <td>{{ row.data.semester || "—" }}</td>
-                <td>
-                  <span
-                    v-if="row.errors.length === 0"
-                    class="subject-import-row-valid"
-                  >
-                    Valid
-                  </span>
-
-                  <ul v-else class="subject-import-errors">
-                    <li v-for="(error, index) in row.errors" :key="index">
-                      {{ error }}
-                    </li>
-                  </ul>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </section>
 
@@ -1275,9 +1277,7 @@ function handlePageChange(page: number) {
     <BaseConfirmDialog
       :open="showDeleteDialog"
       title="Delete Subject Offering"
-      :message="
-        `Are you sure you want to delete the subject offering for '${selectedOffering?.subject?.subject_name ?? 'this subject'}'? This action cannot be undone.`
-      "
+      :message="`Are you sure you want to delete the subject offering for '${selectedOffering?.subject?.subject_name ?? 'this subject'}'? This action cannot be undone.`"
       confirm-label="Delete"
       cancel-label="Cancel"
       confirm-variant="danger"
@@ -1777,55 +1777,6 @@ function handlePageChange(page: number) {
 
 .subject-import-success {
   color: #16834a;
-}
-
-.subject-import-table-wrapper {
-  width: 100%;
-  overflow-x: auto;
-  margin-top: 14px;
-  border: 1px solid #eee9f7;
-  border-radius: 10px;
-}
-
-.subject-import-table {
-  width: 100%;
-  min-width: 850px;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.subject-import-table th,
-.subject-import-table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid #eee9f7;
-  text-align: left;
-  vertical-align: top;
-}
-
-.subject-import-table th {
-  background: #f8f5ff;
-  color: #514568;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.subject-import-table td {
-  color: #49415d;
-}
-
-.subject-import-row-valid {
-  color: #16834a;
-  font-weight: 700;
-}
-
-.subject-import-errors {
-  margin: 0;
-  padding-left: 16px;
-  color: #d04444;
-}
-
-.subject-import-errors li {
-  margin-bottom: 4px;
 }
 
 @media (max-width: 640px) {

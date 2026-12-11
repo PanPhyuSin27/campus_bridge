@@ -2,7 +2,6 @@
 import { useRoute, useRouter } from "vue-router";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 
@@ -170,7 +169,11 @@ async function deleteListing() {
 <template>
   <main class="detail-page">
     <!-- Back Button -->
-    <BaseBackButton to="/marketplace" />
+    <!-- Back Button -->
+    <RouterLink to="/marketplace" class="back-button">
+      <span aria-hidden="true">←</span>
+      Back to Marketplace
+    </RouterLink>
 
     <!-- Loading -->
     <section v-if="isLoading" class="state-container">
@@ -266,7 +269,11 @@ async function deleteListing() {
               type="button"
               variant="outline"
               :disabled="listing.status === 'sold'"
-              :title="listing.status === 'sold' ? 'Sold listings cannot be edited' : 'Edit listing'"
+              :title="
+                listing.status === 'sold'
+                  ? 'Sold listings cannot be edited'
+                  : 'Edit listing'
+              "
               @click="goToEdit"
             >
               Edit Listing

@@ -48,10 +48,24 @@ Route::prefix('v1/academic')
             'subject-offerings/import-template',
             [SubjectOfferingImportTemplateController::class, 'download']
         );
+        // Route::post(
+        //     'subject-offerings/import-preview',
+        //     [SubjectOfferingImportController::class, 'preview']
+        // );
+        Route::post(
+            'subject-offerings/import',
+            [SubjectOfferingImportController::class, 'import']
+        );
         Route::post(
             'subject-offerings/import-preview',
             [SubjectOfferingImportController::class, 'preview']
         );
+
+        Route::post(
+            'subject-offerings/import-error-report',
+            [SubjectOfferingImportController::class, 'downloadErrorReport']
+        );
+
         Route::post(
             'subject-offerings/import',
             [SubjectOfferingImportController::class, 'import']
