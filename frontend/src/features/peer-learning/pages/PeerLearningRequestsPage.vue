@@ -165,20 +165,36 @@ const createDialog = ref<HTMLDialogElement | null>(null)
 const formKey = ref(0)
 const dialogMode = ref<'create' | 'edit' | 'details' | null>(null)
 const activeRequest = ref<PeerLearningRequest | null>(null)
+const activeSubjectOffering = computed(() => {
+  const subjectOfferingId = activeRequest.value?.subject_offering_id
+
+  if (!subjectOfferingId) return null
+
+  return subjectOfferingPage.value?.data.find(
+    (offering) => offering.id === subjectOfferingId,
+  ) ?? null
+})
 const isSubmittingForm = computed(() => isCreating.value || isUpdating.value)
+const dialogTitle = computed(() => {
+  if (dialogMode.value === 'edit') return 'Edit Learning Need'
+  if (dialogMode.value === 'details') {
+    return activeRequest.value?.source === 'direct' ? 'Learning Request Details' : 'Learning Need Details'
+  }
+  return 'Create Learning Need'
+})
 const requestsErrorMessage = computed(() =>
-  getPeerLearningApiErrorMessage(requestsError.value, 'load your learning requests'),
+  getPeerLearningApiErrorMessage(requestsError.value, 'load your learning needs'),
 )
 const dialogErrorMessage = computed(() => {
   const error = dialogMode.value === 'edit' ? updateError.value : createError.value
   const action = dialogMode.value === 'edit'
-    ? 'update the learning request'
-    : 'create the learning request'
+    ? 'update the learning need'
+    : 'create the learning need'
 
   return error ? getPeerLearningApiErrorMessage(error, action) : ''
 })
 const deleteErrorMessage = computed(() =>
-  getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning request'),
+  getPeerLearningApiErrorMessage(deleteError.value, 'delete the learning need'),
 )
 
 onMounted(() => {
@@ -199,19 +215,19 @@ watch(academicYearId, () => {
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
-  toast.success('Learning request created successfully.')
+  toast.success('Learning need created.')
   closeCreateDialog()
 })
 
 watch(isUpdateSuccess, (success) => {
   if (!success) return
 
-  toast.success('Learning request updated successfully.')
+  toast.success('Learning need updated.')
   closeCreateDialog()
 })
 
 watch(isDeleteSuccess, (success) => {
-  if (success) toast.success('Learning request deleted successfully.')
+  if (success) toast.success('Learning need deleted.')
 })
 
 function resetMutations(): void {
@@ -285,9 +301,9 @@ async function handleDelete(request: PeerLearningRequest): Promise<void> {
   if (!canDelete(request)) return
 
   const shouldDelete = await requestConfirmation({
-    title: 'Delete learning request?',
+    title: 'Delete Learning Need?',
     message: `Delete "${request.title}"? This cannot be undone.`,
-    confirmLabel: 'Delete request',
+    confirmLabel: 'Delete Learning Need',
   })
   if (!shouldDelete) return
 
@@ -306,9 +322,9 @@ function formatDate(value: string | null): string {
 <template>
   <section class="peer-learning" aria-labelledby="peer-learning-title">
     <PageHero
-      title="My Learning posts"
+      title="My Learning Needs"
       title-id="peer-learning-title"
-      description="Ask for help with a topic and connect with mentor who can support your goals."
+      description="Post what you want to study and find mentors who can help."
       :icon="FileText"
     />
 
@@ -316,22 +332,22 @@ function formatDate(value: string | null): string {
       {{ deleteErrorMessage }}
     </p>
 
-    <BaseCard as="section" padded class="panel" aria-labelledby="requests-heading">
+    <BaseCard as="section" padded class="panel" aria-label="Your learning needs">
       <div class="requests-toolbar">
         <label class="request-search-field">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search your learning requests</span>
+          <span class="sr-only">Search your learning needs</span>
           <input
             v-model="searchInput"
             type="search"
             maxlength="100"
-            placeholder="Search requests or topics..."
+            placeholder="Search learning needs or topics..."
           />
         </label>
         <div class="request-toolbar-actions">
-          <div class="request-filters" aria-label="Filter my learning requests">
+          <div class="request-filters" aria-label="Filter my learning needs">
             <div class="filter-field">
-              <select id="my-request-status" v-model="status">
+              <select id="my-request-status" v-model="status" aria-label="Status">
                 <option value="">All statuses</option>
                 <option value="open">Open</option>
                 <option value="matched">Matched</option>
@@ -340,7 +356,7 @@ function formatDate(value: string | null): string {
               </select>
             </div>
             <div class="filter-field">
-              <select id="my-topic-type" v-model="topicType">
+              <select id="my-topic-type" v-model="topicType" aria-label="Topic type">
                 <option value="">All topics</option>
                 <option value="official">Official subjects</option>
                 <option value="custom">Custom topics</option>
@@ -350,6 +366,7 @@ function formatDate(value: string | null): string {
               <select
                 id="my-academic-year"
                 v-model="academicYearId"
+                aria-label="Academic year"
                 :disabled="topicType === 'custom' || !academicYearOptions.length"
               >
                 <option :value="null">All years</option>
@@ -362,6 +379,7 @@ function formatDate(value: string | null): string {
               <select
                 id="my-year-level"
                 v-model="yearLevelId"
+                aria-label="Year level"
                 :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
               >
                 <option :value="null">All levels</option>
@@ -377,36 +395,36 @@ function formatDate(value: string | null): string {
           </div>
           <BaseButton class="create-button" @click="openCreateDialog">
             <Plus :size="17" aria-hidden="true" />
-            Create Learning Needs
+            Create Learning Need
           </BaseButton>
         </div>
       </div>
       <div v-if="requestPage" class="requests-summary" aria-live="polite">
-        {{ requestPage.meta.total }} {{ requestPage.meta.total === 1 ? 'request' : 'requests' }}
+        {{ requestPage.meta.total }} {{ requestPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
       <BaseEmptyState
         v-if="isRequestsPending"
-        title="Loading requests..."
-        description="Your learning requests will appear here shortly."
+        title="Loading learning needs..."
+        description="Your learning needs will appear here shortly."
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
 
       <div v-else-if="isRequestsError" class="error-state" role="alert">
-        <strong>Requests could not be loaded.</strong>
+        <strong>Learning needs could not be loaded.</strong>
         <p>{{ requestsErrorMessage }}</p>
       </div>
 
       <BaseEmptyState
         v-else-if="requestPage?.data.length === 0"
-        title="No learning requests yet"
-        description="Create a request to tell other learners what you want to study."
+        title="No learning needs yet"
+        description="Create a learning need to share what you want to study."
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
           <BaseButton size="sm" @click="openCreateDialog">
-            Create a request
+            Create Learning Need
           </BaseButton>
         </template>
       </BaseEmptyState>
@@ -432,7 +450,7 @@ function formatDate(value: string | null): string {
               v-if="canRecommend(request)"
               variant="outline"
               size="sm"
-              title="View recommended mentors for this request"
+              title="View recommended mentors for this learning need"
               @click="viewRecommendations(request)"
             >
               <Sparkles :size="15" aria-hidden="true" />
@@ -443,10 +461,10 @@ function formatDate(value: string | null): string {
               size="sm"
               :disabled="!canEdit(request)"
               :title="canEdit(request)
-                ? 'Edit this request'
+                ? 'Edit Learning Need'
                 : request.source === 'direct'
                   ? 'Direct mentor requests cannot be edited here.'
-                  : 'Matched requests cannot be edited.'"
+                  : 'Matched learning needs cannot be edited.'"
               :aria-label="`Edit ${request.title}`"
               @click="openEdit(request)"
             >
@@ -457,10 +475,10 @@ function formatDate(value: string | null): string {
               size="sm"
               :disabled="isDeleting || !canDelete(request)"
               :title="canDelete(request)
-                ? 'Delete this request'
+                ? 'Delete Learning Need'
                 : request.source === 'direct'
                   ? 'Direct mentor requests cannot be deleted here.'
-                  : 'Matched requests or requests with matches cannot be deleted.'"
+                  : 'Learning needs with matches cannot be deleted.'"
               :aria-label="`Delete ${request.title}`"
               @click="handleDelete(request)"
             >
@@ -487,14 +505,10 @@ function formatDate(value: string | null): string {
         <header class="dialog-heading" :class="{ 'dialog-heading--details': dialogMode === 'details' }">
           <div>
             <p class="dialog-eyebrow">
-              {{ dialogMode === 'details' ? 'LEARNING NEED' : 'PEER LEARNING · LEARNER' }}
+              {{ dialogMode === 'details' ? (activeRequest?.source === 'direct' ? 'LEARNING REQUEST' : 'LEARNING NEED') : 'PEER LEARNING · LEARNER' }}
             </p>
             <h2 id="request-dialog-title">
-              {{ dialogMode === 'details' && activeRequest
-                ? activeRequest.title
-                : dialogMode === 'edit'
-                  ? 'Edit Learning Request'
-                  : 'Request Peer Learning' }}
+              {{ dialogMode === 'details' && activeRequest ? (activeRequest.title || dialogTitle) : dialogTitle }}
             </h2>
           </div>
           <BaseButton
@@ -514,7 +528,7 @@ function formatDate(value: string | null): string {
           <section
             v-if="dialogMode === 'details' && activeRequest"
             class="request-detail-view"
-            aria-label="Learning request details"
+            aria-labelledby="request-dialog-title"
           >
             <section class="details-section">
               <h3>Description</h3>
@@ -522,10 +536,49 @@ function formatDate(value: string | null): string {
             </section>
 
             <section class="details-section">
+              <h3>Learning goal</h3>
+              <p>{{ activeRequest.learning_goal || 'No learning goal provided.' }}</p>
+            </section>
+
+            <section class="details-section">
               <h3>Topics</h3>
               <span class="topic-chip">
                 {{ activeRequest.topic_title || activeRequest.custom_topic?.title || 'Peer learning topic' }}
               </span>
+            </section>
+
+            <section v-if="activeRequest.subject_offering_id" class="details-section">
+              <h3>Academic subject</h3>
+              <dl class="details-facts">
+                <div>
+                  <dt>Subject</dt>
+                  <dd>
+                    <template v-if="activeSubjectOffering?.subject">
+                      <span v-if="activeSubjectOffering.subject.subject_code">
+                        {{ activeSubjectOffering.subject.subject_code }} —
+                      </span>
+                      {{ activeSubjectOffering.subject.subject_name || 'Not specified' }}
+                    </template>
+                    <template v-else>Not available</template>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Academic year</dt>
+                  <dd>{{ activeSubjectOffering?.academic_year.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Year level</dt>
+                  <dd>{{ activeSubjectOffering?.year_level.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Major</dt>
+                  <dd>{{ activeSubjectOffering?.major.name || 'Not specified' }}</dd>
+                </div>
+                <div>
+                  <dt>Semester</dt>
+                  <dd>{{ activeSubjectOffering?.semester.name || 'Not specified' }}</dd>
+                </div>
+              </dl>
             </section>
 
             <dl class="details-facts" aria-label="Learning mode">
@@ -596,8 +649,27 @@ function formatDate(value: string | null): string {
               <p>{{ activeRequest.preferred_availability || 'No additional availability notes.' }}</p>
             </section>
 
+            <section class="details-section">
+              <h3>Status</h3>
+              <p>{{ activeRequest.status }}</p>
+              <h3>Created</h3>
+              <p>{{ formatDate(activeRequest.created_at.slice(0, 10)) }}</p>
+            </section>
+
             <div class="details-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
+              <BaseButton
+                :disabled="!canEdit(activeRequest)"
+                :title="canEdit(activeRequest)
+                  ? 'Edit Learning Need'
+                  : activeRequest.source === 'direct'
+                    ? 'Direct mentor requests cannot be edited here.'
+                    : 'Matched learning needs cannot be edited.'"
+                @click="openEdit(activeRequest)"
+              >
+                <Pencil :size="15" aria-hidden="true" />
+                Edit Learning Need
+              </BaseButton>
             </div>
           </section>
 
@@ -647,7 +719,7 @@ function formatDate(value: string | null): string {
   flex: 1 1 240px;
   align-items: center;
   gap: 8px;
-  min-width: 180px;
+  min-width: min(180px, 100%);
   max-width: 330px;
   min-height: 38px;
   padding: 0 11px;

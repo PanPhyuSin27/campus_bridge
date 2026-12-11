@@ -57,7 +57,7 @@ async function toggleSave() {
 </script>
 
 <template>
-  <BaseCard as="article" class="listing-card" :class="{ selected }">
+  <BaseCard as="article" class="listing-card flex flex-col h-full" :class="{ selected }">
     <div class="listing-image-wrapper">
       <img
         v-if="imageUrl"
@@ -100,7 +100,7 @@ async function toggleSave() {
       </BaseButton>
     </div>
 
-    <div class="listing-content">
+    <div class="listing-content flex flex-col">
       <div class="listing-meta-row">
         <span class="listing-category">{{
           listing.category?.name || "Uncategorized"
@@ -122,14 +122,14 @@ async function toggleSave() {
         <strong>{{ listing.condition || "Not specified" }}</strong>
       </div>
       <slot name="context" />
-      <div class="listing-card-footer">
-        <div>
+      <div class="listing-card-footer mt-auto">
+        <div class="listing-credit">
           <div v-if="!readOnly || listing.listing_type !== 'wanted'" class="listing-price">{{ formattedPrice }}</div>
           <div class="seller-name">
             Posted by: {{ listing.user?.name || (readOnly ? "Marketplace member" : "Unknown Seller") }}
           </div>
         </div>
-        <div class="card-actions">
+        <div class="card-actions flex flex-wrap items-center justify-end gap-2 w-full">
           <slot name="management-actions" :listing="listing" />
           <slot name="primary-action" :listing="listing">
             <BaseButton type="button" variant="subtle" size="sm" @click="emit('viewDetails', listing)">
@@ -144,10 +144,7 @@ async function toggleSave() {
 
 <style scoped>
 .listing-card.base-card {
-  display: flex;
   min-width: 0;
-  height: 100%;
-  flex-direction: column;
   overflow: hidden;
   border: 1px solid #e7e5ef;
   border-radius: 12px;
@@ -174,7 +171,7 @@ async function toggleSave() {
   position: relative;
   display: grid;
   width: 100%;
-  height: 200px;
+  aspect-ratio: 3 / 2;
   flex: none;
   place-items: center;
   overflow: hidden;
@@ -184,10 +181,10 @@ async function toggleSave() {
 
 .listing-image {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   object-fit: contain;
   object-position: center;
 }
@@ -252,9 +249,9 @@ async function toggleSave() {
   right: 8px;
   z-index: 1;
   display: grid;
-  width: 34px;
-  height: 34px;
-  min-height: 34px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   place-items: center;
   border-radius: 9px;
@@ -289,10 +286,8 @@ async function toggleSave() {
 }
 
 .listing-content {
-  display: flex;
   min-width: 0;
   flex: 1;
-  flex-direction: column;
   gap: 7px;
   padding: 12px;
 }
@@ -368,13 +363,16 @@ async function toggleSave() {
 }
 
 .listing-card-footer {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin-top: auto;
   padding-top: 9px;
   border-top: 1px solid #efedf2;
+}
+
+.listing-credit {
+  min-width: 0;
+  text-align: left;
 }
 
 .listing-status-badge {
@@ -426,6 +424,7 @@ async function toggleSave() {
   font-size: 14px;
   font-weight: 800;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .seller-name {
@@ -437,34 +436,49 @@ async function toggleSave() {
 }
 
 .card-actions {
-  display: flex;
   min-width: 0;
-  flex: none;
+}
+
+.card-actions :deep(.base-button),
+.card-actions :deep(.listing-view-trigger) {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+/* The Vue app uses scoped CSS for these card utilities. */
+.flex {
+  display: flex;
+}
+
+.flex-col {
+  flex-direction: column;
+}
+
+.h-full {
+  height: 100%;
+}
+
+.mt-auto {
+  margin-top: auto;
+}
+
+.flex-wrap {
   flex-wrap: wrap;
+}
+
+.items-center {
   align-items: center;
+}
+
+.justify-end {
   justify-content: flex-end;
-  gap: 5px;
 }
 
-.card-actions :deep(button) {
-  min-height: 30px;
-  padding: 5px 9px;
-  border-radius: 7px;
-  font-size: 11px;
+.gap-2 {
+  gap: 0.5rem;
 }
-@media (max-width: 700px) {
-  .listing-image-wrapper {
-    height: 126px;
-  }
 
-  .listing-card-footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .card-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
+.w-full {
+  width: 100%;
 }
 </style>

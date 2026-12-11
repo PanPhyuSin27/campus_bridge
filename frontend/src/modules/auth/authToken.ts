@@ -3,14 +3,14 @@ import { readonly, shallowRef } from 'vue'
 const TOKEN_KEY = 'campusbridge_token'
 
 let sessionToken = typeof window === 'undefined' ? null : getToken()
-const session = shallowRef({ version: 0, authenticated: sessionToken !== null })
+const session = shallowRef({ version: 0, authenticated: sessionToken !== null, expired: false })
 export const authSession = readonly(session)
 
-function syncSession(token: string | null): void {
+function syncSession(token: string | null, expired = false): void {
   if (token === sessionToken) return
 
   sessionToken = token
-  session.value = { version: session.value.version + 1, authenticated: token !== null }
+  session.value = { version: session.value.version + 1, authenticated: token !== null, expired }
 }
 
 if (typeof window !== 'undefined') {
@@ -30,7 +30,11 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
-export function clearToken(): void {
+export function isAuthSessionCurrent(version: number): boolean {
+  return version === session.value.version && sessionToken === getToken()
+}
+
+export function clearToken(expired = false): void {
   localStorage.removeItem(TOKEN_KEY)
-  syncSession(null)
+  syncSession(null, expired)
 }

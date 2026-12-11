@@ -35,9 +35,11 @@ export async function fetchMentorProfile(
 
 export async function fetchPublicMentorPost(
   postId: number,
+  signal?: AbortSignal,
 ): Promise<PublicMentorPost> {
   const response = await http.get<LaravelResourceResponse<PublicMentorPost>>(
     `/mentors/posts/${postId}`,
+    { signal },
   )
 
   return response.data.data

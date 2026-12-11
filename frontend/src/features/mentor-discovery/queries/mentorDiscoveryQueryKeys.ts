@@ -1,4 +1,5 @@
 import type { MentorDiscoveryFilters } from "../interfaces/mentorDiscovery.interface";
+import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
 
 export const mentorDiscoveryQueryKeys = {
   all: ["mentor-discovery"] as const,
@@ -23,9 +24,10 @@ export const mentorDiscoveryQueryKeys = {
     ] as const,
 
   publishedPosts: (
+    sessionVersion: number,
     page: number,
     perPage: number,
-    filters: Record<string, unknown> = {},
+    filters: PublishedMentorPostsParams = {},
   ) =>
-    ["mentor-discovery", "published-posts", page, perPage, filters] as const,
+    ["mentor-discovery", "published-posts", sessionVersion, page, perPage, filters] as const,
 };

@@ -3,12 +3,16 @@
 namespace Tests\Support;
 
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 final class MarketplaceTransactionSchema
 {
     public static function legacy(): void
     {
+        config(['queue.connections.database.connection' => DB::getDefaultConnection()]);
+        (require database_path('migrations/0001_01_01_000002_create_jobs_table.php'))->up();
+
         Schema::create('users', function (Blueprint $table): void {
             $table->id();
             $table->string('name');

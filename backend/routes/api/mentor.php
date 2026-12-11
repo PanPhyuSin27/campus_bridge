@@ -92,6 +92,11 @@ Route::prefix('v1/mentors')
             'filters',
         ]);
 
+        Route::get('/published-posts', [
+            MentorDiscoveryController::class,
+            'publishedPosts',
+        ])->middleware('role:student');
+
         Route::get('/posts/{post}', [
             MentorDiscoveryController::class,
             'post',
@@ -106,9 +111,4 @@ Route::prefix('v1/mentors')
             MentorDiscoveryController::class,
             'show',
         ])->whereNumber('mentorProfile');
-        // Static routes must be registered before /{mentorProfile}.
-        Route::get('/published-posts', [
-            MentorDiscoveryController::class,
-            'publishedPosts',
-        ]);
     });

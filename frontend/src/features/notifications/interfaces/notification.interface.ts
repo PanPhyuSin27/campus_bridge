@@ -3,6 +3,7 @@ export interface NotificationData {
   title?: string
   message?: string
   action_url?: string
+  action_label?: string
   peer_learning_match_id?: number | null
   mentor_post_id?: number | null
   peer_learning_request_id?: number

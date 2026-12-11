@@ -11,9 +11,11 @@ export const peerLearningQueryKeys = {
   requestLists: () => [...peerLearningRootKey, 'requests', 'list'] as const,
   requestList: (filters: PeerLearningRequestFilters) =>
     [...peerLearningRootKey, 'requests', 'list', filters] as const,
-  feed: () => [...peerLearningRootKey, 'feed'] as const,
-  feedList: (filters: LearningNeedsFeedFilters) =>
-    [...peerLearningRootKey, 'feed', 'list', filters] as const,
+  feed: (sessionVersion?: number) => sessionVersion === undefined
+    ? [...peerLearningRootKey, 'feed'] as const
+    : [...peerLearningRootKey, 'feed', sessionVersion] as const,
+  feedList: (sessionVersion: number, filters: LearningNeedsFeedFilters) =>
+    [...peerLearningRootKey, 'feed', sessionVersion, 'list', filters] as const,
   recentCustomTopics: () =>
     [...peerLearningRootKey, 'custom-topics', 'recent'] as const,
   subjectOfferings: () =>

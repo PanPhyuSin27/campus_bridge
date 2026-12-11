@@ -9,11 +9,20 @@ use App\Models\MentorProfile;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Models\User;
+use App\Notifications\PeerLearning\MentorRequestReceived;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Broadcasting\Broadcasters\Broadcaster;
+use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
+use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -32,6 +41,12 @@ class DirectMentorRequestTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $connection = DB::connection();
+        $this->assertSame('sqlite', $connection->getPdo()->getAttribute(PDO::ATTR_DRIVER_NAME));
+        $this->assertSame(':memory:', $connection->getDatabaseName());
+        $this->assertSame('', $connection->selectOne('PRAGMA database_list')->file);
+        $this->assertSame('array', config('cache.default'));
 
         Carbon::setTestNow(Carbon::parse('2026-11-27 09:00:00', 'Asia/Yangon'));
         CarbonImmutable::setTestNow(
@@ -71,6 +86,112 @@ class DirectMentorRequestTest extends TestCase
 
         $this->assertSame(1, PeerLearningRequest::query()->count());
         $this->assertSame(1, PeerLearningMatch::query()->count());
+    }
+
+    public static function notificationQueueDrivers(): array
+    {
+        return [
+            'synchronous queue' => ['sync'],
+            'database queue' => ['database'],
+        ];
+    }
+
+    #[DataProvider('notificationQueueDrivers')]
+    public function test_direct_request_broadcast_waits_for_outer_commit_and_matches_its_notification(string $driver): void
+    {
+        $frames = $this->captureNotificationBroadcasts($driver);
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+
+        DB::beginTransaction();
+        $matchId = $this->send($this->student(), $post)->assertCreated()->json('data.id');
+        $notification = $mentor->notifications()->sole();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+        DB::commit();
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame('/peer-learning/mentor?section=incoming&request='.$matchId, $notification->data['action_url']);
+        if ($driver === 'database') {
+            $this->assertEmpty($frames);
+            $this->assertDatabaseCount('jobs', 1);
+            $job = Queue::connection('database')->pop();
+            $this->assertNotNull($job);
+            $job->fire();
+            $this->assertDatabaseCount('jobs', 0);
+        }
+
+        $this->assertSame([
+            'channel' => 'private-App.Models.User.'.$mentor->id,
+            'event' => BroadcastNotificationCreated::class,
+            'payload' => [...$notification->data, 'id' => $notification->id, 'type' => MentorRequestReceived::class, 'socket' => null],
+        ], $frames->sole());
+    }
+
+    #[DataProvider('notificationQueueDrivers')]
+    public function test_outer_and_nested_rollbacks_discard_direct_request_broadcasts(string $driver): void
+    {
+        $frames = $this->captureNotificationBroadcasts($driver);
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+
+        DB::beginTransaction();
+        $this->send($learner, $post)->assertCreated();
+        $this->assertDatabaseCount('notifications', 1);
+        DB::rollBack();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseCount('notifications', 0);
+
+        DB::beginTransaction();
+        DB::beginTransaction();
+        $this->send($learner, $post)->assertCreated();
+        $rolledBackId = $mentor->notifications()->sole()->id;
+        DB::rollBack();
+        $this->assertEmpty($frames);
+        $this->assertDatabaseCount('jobs', 0);
+
+        $this->send($learner, $post)->assertCreated();
+        $survivingId = $mentor->notifications()->sole()->id;
+        $this->assertNotSame($rolledBackId, $survivingId);
+        DB::commit();
+
+        if ($driver === 'database') {
+            $this->assertDatabaseCount('jobs', 1);
+            $job = Queue::connection('database')->pop();
+            $this->assertNotNull($job);
+            $job->fire();
+        }
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertSame($survivingId, $frames->sole()['payload']['id']);
+    }
+
+    private function captureNotificationBroadcasts(string $driver): Collection
+    {
+        (require database_path('migrations/0001_01_01_000002_create_jobs_table.php'))->up();
+        config([
+            'queue.default' => $driver,
+            'queue.connections.database.connection' => 'sqlite',
+            'queue.connections.database.after_commit' => false,
+            'broadcasting.default' => 'recording',
+            'broadcasting.connections.recording.driver' => 'recording',
+        ]);
+
+        $frames = collect();
+        $broadcaster = Mockery::mock(Broadcaster::class);
+        $broadcaster->shouldReceive('broadcast')->andReturnUsing(
+            function (array $channels, string $event, array $payload) use ($frames): void {
+                $frames->push(['channel' => (string) $channels[0], 'event' => $event, 'payload' => $payload]);
+            }
+        );
+        app(BroadcastManager::class)->extend('recording', fn () => $broadcaster);
+
+        return $frames;
     }
 
     public function test_message_is_optional_and_may_be_empty(): void
@@ -218,7 +339,7 @@ class DirectMentorRequestTest extends TestCase
         $this->assertSame('direct', $internal->source);
     }
 
-    public function test_direct_requests_are_excluded_from_another_students_feed(): void
+    public function test_direct_requests_are_excluded_from_another_mentors_feed(): void
     {
         [, $profile] = $this->mentor();
         $post = $this->publishedPost($profile);
@@ -231,7 +352,7 @@ class DirectMentorRequestTest extends TestCase
         $publicLearner = $this->student();
         $this->createFeedRequest($publicLearner, 'Public need');
 
-        $viewer = $this->student();
+        [$viewer] = $this->mentor();
         $feed = $this->actingAs($viewer, 'sanctum')
             ->getJson(self::FEED_ENDPOINT)
             ->assertOk();
@@ -244,6 +365,116 @@ class DirectMentorRequestTest extends TestCase
         $this->assertNotContains($internalId, $ids);
         $this->assertCount(1, $ids);
         $this->assertSame('feed', $feed->json('data.0.source'));
+    }
+
+    public function test_learning_needs_feed_requires_authentication(): void
+    {
+        $this->getJson(self::FEED_ENDPOINT)->assertUnauthorized();
+    }
+
+    public function test_an_administrator_with_an_active_mentor_profile_cannot_access_the_feed(): void
+    {
+        [$viewer] = $this->mentor();
+        $viewer->update(['role' => 'admin']);
+
+        $this->actingAs($viewer, 'sanctum')
+            ->getJson(self::FEED_ENDPOINT)
+            ->assertForbidden();
+    }
+
+    public function test_learning_needs_feed_and_other_learners_details_are_forbidden_without_a_mentor_profile(): void
+    {
+        $viewer = $this->student();
+        $request = $this->createFeedRequest($this->student(), 'Another learner’s need');
+
+        $this->actingAs($viewer, 'sanctum')->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->getJson('/api/v1/peer-learning/requests/'.$request->id)->assertForbidden();
+    }
+
+    public function test_mentor_registration_and_activation_control_feed_access_without_a_sharing_post(): void
+    {
+        $viewer = $this->student();
+        $request = $this->createFeedRequest($this->student(), 'Calculus practice');
+
+        $this->actingAs($viewer, 'sanctum');
+        $this->postJson('/api/v1/mentor/profile', ['introduction' => 'Happy to help.'])
+            ->assertCreated()->assertJsonPath('data.is_active', true);
+        $this->assertDatabaseCount('mentor_posts', 0);
+        $this->getJson(self::FEED_ENDPOINT)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $request->id);
+        $this->getJson('/api/v1/peer-learning/requests/'.$request->id)->assertForbidden();
+
+        $this->postJson('/api/v1/mentor/profile/deactivate')->assertOk()
+            ->assertJsonPath('data.is_active', false);
+        $this->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->postJson('/api/v1/mentor/profile/reactivate')->assertOk();
+        $this->getJson(self::FEED_ENDPOINT)->assertOk();
+    }
+
+    public function test_a_suspended_student_with_an_active_mentor_profile_cannot_access_the_feed(): void
+    {
+        [$viewer] = $this->mentor();
+        $viewer->update(['status' => 'suspended']);
+
+        $this->actingAs($viewer, 'sanctum')->getJson(self::FEED_ENDPOINT)
+            ->assertForbidden()->assertJsonPath('message', 'Your account is not active.');
+    }
+
+    public function test_profile_deactivation_stops_new_requests_and_preserves_existing_requests(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $need = $this->createFeedRequest($learner, 'Calculus practice');
+
+        $matchId = $this->send($learner, $post)->assertCreated()->json('data.id');
+        $this->actingAs($mentor, 'sanctum')->getJson(self::FEED_ENDPOINT)
+            ->assertOk()->assertJsonPath('data.0.id', $need->id);
+
+        $this->postJson('/api/v1/mentor/profile/deactivate')->assertOk();
+        $this->getJson(self::FEED_ENDPOINT)->assertForbidden();
+        $this->getJson('/api/v1/peer-learning/incoming-requests')
+            ->assertOk()->assertJsonPath('data.0.id', $matchId);
+        $this->send($this->student(), $post)->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_unavailable');
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson('/api/v1/peer-learning/matches/'.$matchId.'/accept')
+            ->assertOk()->assertJsonPath('data.status', 'accepted');
+        $this->getJson('/api/v1/peer-learning/mentor/accepted-matches')
+            ->assertOk()->assertJsonPath('data.0.id', $matchId);
+        $bookingId = $this->postJson('/api/v1/peer-learning/matches/'.$matchId.'/bookings/propose', [
+            'match_ids' => [$matchId],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertCreated()->json('data.0.id');
+
+        $this->actingAs($learner, 'sanctum')
+            ->postJson('/api/v1/peer-learning/bookings/'.$bookingId.'/confirm')
+            ->assertOk()->assertJsonPath('data.status', 'confirmed');
+        $this->actingAs($mentor, 'sanctum')->getJson('/api/v1/peer-learning/mentor-bookings')
+            ->assertOk()->assertJsonPath('data.0.id', $bookingId);
+        $this->assertSame('published', $post->refresh()->status);
+    }
+
+    public function test_a_student_without_a_mentor_profile_can_manage_their_own_learning_need(): void
+    {
+        $this->actingAs($this->student(), 'sanctum');
+        $endpoint = '/api/v1/peer-learning/requests';
+        $id = $this->postJson($endpoint, [
+            'subject_offering_id' => $this->subjectOfferingId,
+            'title' => 'My study plan',
+            'description' => 'I would like help studying.',
+        ])->assertCreated()->json('data.id');
+
+        $this->getJson($endpoint)->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->getJson($endpoint.'/'.$id)->assertOk()->assertJsonPath('data.id', $id);
+        $this->patchJson($endpoint.'/'.$id, ['title' => 'My updated study plan'])
+            ->assertOk()->assertJsonPath('data.title', 'My updated study plan');
+        $this->deleteJson($endpoint.'/'.$id)->assertOk();
+        $this->assertDatabaseMissing('peer_learning_requests', ['id' => $id]);
     }
 
     public function test_private_direct_request_detail_is_not_accessible_to_unrelated_users(): void
@@ -764,7 +995,7 @@ class DirectMentorRequestTest extends TestCase
         $this->send($requester, $post)->assertCreated();
 
         $directRequestId = PeerLearningRequest::query()->value('id');
-        $viewer = $this->student();
+        [$viewer] = $this->mentor();
 
         $feed = $this->actingAs($viewer, 'sanctum')
             ->getJson(self::FEED_ENDPOINT)
@@ -927,6 +1158,53 @@ class DirectMentorRequestTest extends TestCase
             $table->rememberToken();
             $table->timestamps();
             $table->softDeletes();
+        });
+
+        Schema::create('student_profiles', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->unique()->constrained('users')->restrictOnDelete();
+            $table->string('student_number')->unique();
+            $table->string('avatar_url')->nullable();
+            $table->string('avatar_cloudinary_public_id')->nullable();
+            $table->string('avatar_cloudinary_asset_id')->nullable();
+            $table->text('bio')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('academic_years', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('year_levels', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('majors', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('code')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('semesters', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('student_academic_enrollments', function (\Illuminate\Database\Schema\Blueprint $table): void {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users');
+            $table->foreignId('academic_year_id')->constrained('academic_years');
+            $table->foreignId('year_level_id')->constrained('year_levels');
+            $table->foreignId('major_id')->constrained('majors');
+            $table->foreignId('semester_id')->constrained('semesters');
+            $table->string('status')->default('active');
+            $table->timestamps();
         });
 
         Schema::create('personal_access_tokens', function (Blueprint $table): void {

@@ -17,10 +17,12 @@ class IndexListingRequestsRequest extends FormRequest
         return [
             'include_matched' => ['sometimes', 'boolean'],
             'request_id' => ['sometimes', 'integer', 'min:1'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'between:1,100'],
             'status' => [
                 'sometimes',
                 'string',
-                Rule::in(['pending', 'accepted', 'rejected', 'cancelled']),
+                Rule::in(['pending', 'waiting', 'accepted', 'rejected', 'cancelled', 'completed']),
             ],
 
             'search' => [

@@ -1,14 +1,24 @@
-import { createRouter, createWebHistory } from "vue-router";
-import axios from "axios";
+import { createRouter, createWebHistory } from 'vue-router'
+import axios from 'axios'
+import { ref, watch } from 'vue'
 
-import AppLayout from "../layouts/AppLayout.vue";
-import AdminLayout from "../layouts/AdminLayout.vue";
+import AppLayout from '../layouts/AppLayout.vue'
+import AdminLayout from '../layouts/AdminLayout.vue'
 
-import { authApi } from "../modules/auth/api/authApi";
-import { getToken, clearToken } from "../modules/auth/authToken";
+import { authApi } from '../modules/auth/api/authApi'
+import { authSession, getToken, clearToken, isAuthSessionCurrent } from '../modules/auth/authToken'
+import { useToast } from '../composables/useToast'
+import { mentorProfileQueryOptions } from '../features/mentor/queries/useMentor'
+import { isMentorFeedDenied } from '../features/peer-learning/utils/mentorFeedAccess'
+import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
+import { queryClient } from '../services/queryClient'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior(to, from, savedPosition) {
+    if (to.name !== 'peer-learning-requests' && to.name !== 'learning-needs-feed') return false
+    return savedPosition ?? (to.path !== from.path ? { top: 0 } : false)
+  },
 
   routes: [
     // PUBLIC ROUTES
@@ -85,7 +95,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/PeerLearningRequestsPage.vue"),
           meta: {
-            title: "My Learning Needs",
+            title: 'My Learning Needs',
           },
         },
         {
@@ -94,7 +104,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MyMentoringBookingsPage.vue"),
           meta: {
-            title: "My Bookings ",
+            title: "My Bookings",
           },
         },
         {
@@ -112,7 +122,8 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/LearningNeedsFeedPage.vue"),
           meta: {
-            title: "Learning Needs Feed",
+            title: 'Learning Demand',
+            requiresActiveMentorProfile: true,
           },
         },
         {
@@ -233,7 +244,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/MyRequestsPage.vue"),
           meta: {
-            title: "My Requests",
+            title: "Item Requests",
           },
         },
         {
@@ -436,6 +447,28 @@ const router = createRouter({
   ],
 });
 
+export const protectedSessionVersion = ref<number>()
+
+router.afterEach((to, _from, failure) => {
+  if (!failure && to.meta.authorizedSession === authSession.value.version) {
+    protectedSessionVersion.value = authSession.value.version
+  }
+})
+
+watch(authSession, (session) => {
+  const route = router.currentRoute.value
+  if (!route.meta.requiresAuth) return
+
+  if (session.authenticated) {
+    void router.replace({ path: route.path, query: route.query, hash: route.hash, force: true })
+  } else {
+    void router.replace({
+      name: 'login',
+      query: session.expired ? { redirect: route.fullPath } : undefined,
+    })
+  }
+})
+
 // GLOBAL AUTHENTICATION AND AUTHORIZATION GUARD
 router.beforeEach(async (to) => {
   const isLoginPage = to.name === "login";
@@ -466,9 +499,11 @@ router.beforeEach(async (to) => {
         };
   }
 
+  const sessionVersion = authSession.value.version
   try {
     // Validate token with Laravel
-    const user = await authApi.me();
+    const user = await authApi.me()
+    if (!isAuthSessionCurrent(sessionVersion)) return false
 
     // Validate account status and role
     const validRole = user.role === "admin" || user.role === "student";
@@ -509,8 +544,38 @@ router.beforeEach(async (to) => {
       };
     }
 
-    return true;
+    if (to.meta.requiresActiveMentorProfile) {
+      let denied: boolean
+      try {
+        const profile = await queryClient.fetchQuery({
+          ...mentorProfileQueryOptions(sessionVersion),
+          staleTime: 0,
+        })
+        denied = isMentorFeedDenied(profile, null)
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 401) throw error
+        // The feed page renders retry feedback when eligibility could not be checked.
+        denied = isMentorFeedDenied(undefined, error)
+      }
+
+      if (!isAuthSessionCurrent(sessionVersion)) return false
+      if (denied) {
+        queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+        useToast().warning('Learning Needs Feed is only available to active mentors.')
+        return { name: 'peer-learning-requests', replace: true }
+      }
+    }
+
+    to.meta.authorizedSession = sessionVersion
+    return true
   } catch (error: unknown) {
+    if (!isAuthSessionCurrent(sessionVersion)) {
+      if (authSession.value.version === sessionVersion + 1 && authSession.value.expired
+        && axios.isAxiosError(error) && error.response?.status === 401) {
+        return isLoginPage ? true : { name: 'login', query: { redirect: to.fullPath }, replace: true }
+      }
+      return false
+    }
     if (
       axios.isAxiosError(error) &&
       [401, 403].includes(error.response?.status ?? 0)

@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
+import axios from 'axios'
 import {
-  ChevronLeft,
-  ChevronRight,
   CalendarDays,
   Clock3,
   GraduationCap,
@@ -18,11 +20,15 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { mentorProfileQueryOptions, useMentorProfile } from '@/features/mentor/queries/useMentor'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import LearningNeedFeedCard from '../components/LearningNeedFeedCard.vue'
 import type { LearningNeedFeedItem } from '../interfaces/peerLearningRequest.interface'
 import { useLearningNeedsFeed } from '../queries/useLearningNeedsFeed'
+import { peerLearningQueryKeys } from '../queries/peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import { isMentorFeedDenied } from '../utils/mentorFeedAccess'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 
 const { searchInput: search, searchTerm, clearSearch } = useDebouncedSearch()
@@ -33,6 +39,18 @@ const currentPage = ref(1)
 const selectedRequest = ref<LearningNeedFeedItem | null>(null)
 const learnerAvatarFailed = ref(false)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
+const router = useRouter()
+const queryClient = useQueryClient()
+const sessionVersion = authSession.value.version
+const profile = useMentorProfile()
+const accessDenied = ref(false)
+const canViewFeed = computed(() =>
+  !accessDenied.value
+  && authSession.value.authenticated
+  && authSession.value.version === sessionVersion
+  && profile.isSuccess.value
+  && profile.data.value?.is_active === true,
+)
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const selectedSubjectOffering = computed(() => {
   const subjectOfferingId = selectedRequest.value?.subject_offering_id
@@ -90,7 +108,36 @@ const {
   isPending,
   isError,
   error,
-} = useLearningNeedsFeed(filters)
+} = useLearningNeedsFeed(filters, canViewFeed)
+
+function leaveFeed(): void {
+  if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return
+
+  accessDenied.value = true
+  selectedRequest.value = null
+  queryClient.removeQueries({ queryKey: peerLearningQueryKeys.feed(sessionVersion) })
+  void router.replace({ name: 'peer-learning-requests' })
+}
+
+watch(
+  () => isMentorFeedDenied(profile.data.value, profile.error.value),
+  (denied) => {
+    if (denied) leaveFeed()
+  },
+  { immediate: true, flush: 'sync' },
+)
+watch(canViewFeed, (allowed) => {
+  if (!allowed) selectedRequest.value = null
+})
+watch(error, (feedError) => {
+  if (axios.isAxiosError(feedError) && feedError.response?.status === 403) {
+    leaveFeed()
+    void queryClient.resetQueries({
+      queryKey: mentorProfileQueryOptions(sessionVersion).queryKey,
+      exact: true,
+    })
+  }
+})
 
 const errorMessage = computed(() =>
   getPeerLearningApiErrorMessage(error.value, 'load the learning needs feed'),
@@ -149,25 +196,32 @@ function formatDate(value: string | null): string {
     <PageHero
       title="Learning Demand"
       title-id="feed-title"
-      description="Browse learning needs of learners who are looking to study the topics and help each other."
+      description="Discover learners who need support and find opportunities to share your knowledge and skills."
       :icon="Search"
     />
 
-    <BaseCard as="section" padded class="feed-panel" aria-labelledby="feed-list-title">
+    <BaseCard v-if="profile.isError.value && !accessDenied" padded>
+      <p role="alert">Could not check your Mentor Profile. Please try again.</p>
+      <BaseButton variant="outline" @click="profile.refetch()">Try again</BaseButton>
+    </BaseCard>
+    <BaseCard v-else-if="!canViewFeed && !accessDenied" padded>
+      <p role="status">Checking your Mentor Profile…</p>
+    </BaseCard>
+    <BaseCard v-if="canViewFeed" as="section" padded class="feed-panel" aria-label="Learning needs list">
       <div class="feed-toolbar">
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search learning requests</span>
+          <span class="sr-only">Search learning needs</span>
           <input
             v-model="search"
             type="search"
             maxlength="100"
-            placeholder="Search topics or requests..."
+            placeholder="Search learning needs"
           />
         </label>
-        <div class="feed-filters" aria-label="Filter learning requests">
+        <div class="feed-filters" aria-label="Filter learning needs">
           <div class="filter-field">
-            <select id="feed-topic-type" v-model="topicType">
+            <select id="feed-topic-type" v-model="topicType" aria-label="Topic type">
               <option value="">All topics</option>
               <option value="official">Official subjects</option>
               <option value="custom">Custom topics</option>
@@ -177,6 +231,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-academic-year"
               v-model="academicYearId"
+              aria-label="Academic year"
               :disabled="topicType === 'custom' || !academicYearOptions.length"
             >
               <option :value="null">All years</option>
@@ -189,6 +244,7 @@ function formatDate(value: string | null): string {
             <select
               id="feed-year-level"
               v-model="yearLevelId"
+              aria-label="Year level"
               :disabled="topicType === 'custom' || !academicYearId || !yearLevelOptions.length"
             >
               <option :value="null">All levels</option>
@@ -209,8 +265,8 @@ function formatDate(value: string | null): string {
 
       <BaseEmptyState
         v-if="isPending"
-        title="Loading learning requests..."
-        description="Requests from other learners will appear here shortly."
+        title="Loading learning needs..."
+        description="Learning needs from other learners will appear here shortly."
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
@@ -222,7 +278,7 @@ function formatDate(value: string | null): string {
 
       <BaseEmptyState
         v-else-if="feedPage?.data.length === 0"
-        :title="search.trim() ? 'No matching requests' : 'No open learning requests yet'"
+        :title="search.trim() ? 'No matching learning needs' : 'No open learning needs yet'"
         :description="search.trim()
           ? 'Try another topic or search phrase.'
           : 'Check back later to see what other learners want to study.'"
@@ -240,31 +296,23 @@ function formatDate(value: string | null): string {
           />
         </ul>
 
-        <nav v-if="feedPage.meta.last_page > 1" class="pagination" aria-label="Feed pages">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage <= 1 || isPending"
-            @click="currentPage--"
-          >
-            <ChevronLeft :size="16" aria-hidden="true" />
-            Previous
-          </BaseButton>
-          <span>Page {{ feedPage.meta.current_page }} of {{ feedPage.meta.last_page }}</span>
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="currentPage >= feedPage.meta.last_page || isPending"
-            @click="currentPage++"
-          >
-            Next
-            <ChevronRight :size="16" aria-hidden="true" />
-          </BaseButton>
-        </nav>
+        <BasePagination
+          v-if="feedPage.meta.last_page > 1"
+          class="pagination"
+          label="Feed pages"
+          :current-page="currentPage"
+          :last-page="feedPage.meta.last_page"
+          :total="feedPage.meta.total"
+          :per-page="feedPage.meta.per_page"
+          item-label="learning needs"
+          :busy="isPending"
+          @page="currentPage = $event"
+        />
       </template>
     </BaseCard>
 
     <dialog
+      v-if="canViewFeed"
       ref="detailsDialog"
       class="details-dialog"
       aria-labelledby="details-title"
@@ -323,6 +371,11 @@ function formatDate(value: string | null): string {
           <section class="details-section">
             <h3>Description</h3>
             <p>{{ selectedRequest.description || 'No description provided.' }}</p>
+          </section>
+
+          <section class="details-section">
+            <h3>Learning goal</h3>
+            <p>{{ selectedRequest.learning_goal || 'No learning goal provided.' }}</p>
           </section>
 
           <section class="details-section">
@@ -514,7 +567,7 @@ function formatDate(value: string | null): string {
   display: flex;
   flex: 1 1 240px;
   width: 100%;
-  min-width: 180px;
+  min-width: min(14rem, 100%);
   max-width: 330px;
   min-height: 38px;
   align-items: center;
@@ -543,15 +596,15 @@ function formatDate(value: string | null): string {
 .feed-filters {
   display: flex;
   flex-wrap: wrap;
-  flex: none;
-  justify-content: flex-end;
+  flex: 1 1 25rem;
+  min-width: 0;
+  align-items: center;
   gap: 8px;
 }
 
 .filter-field {
-  display: grid;
-  min-width: 125px;
-  gap: 4px;
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
 }
 
 .filter-field label {
@@ -562,6 +615,7 @@ function formatDate(value: string | null): string {
 }
 
 .filter-field select {
+  width: 100%;
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid #dcd8ef;
