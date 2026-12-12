@@ -65,7 +65,14 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
         ?int $perPage = null,
         ?int $viewerId = null
     ): LengthAwarePaginator {
-        $query = $this->baseQuery()->where('status', 'active');
+        $query = $this->baseQuery()
+            ->where('status', 'active')
+            ->whereHas('uploader', fn (Builder $uploaderQuery) => $uploaderQuery
+                ->where('status', 'active'));
+
+        if ($viewerId !== null) {
+            $query->where('user_id', '!=', $viewerId);
+        }
 
         $this->applyFilters($query, $filters);
         $this->withBookmarkState($query, $viewerId);
@@ -153,6 +160,10 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
     {
         return StudyMaterial::query()->with([
             'uploader:id,name',
+            'subjectOffering.academicYear',
+            'subjectOffering.yearLevel',
+            'subjectOffering.major',
+            'subjectOffering.semester',
             'subjectOffering.subject',
         ]);
     }

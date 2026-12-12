@@ -8,7 +8,9 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import MyUploadCard from '../components/MyUploadCard.vue'
 import StudyMaterialEditForm from '../components/StudyMaterialEditForm.vue'
 import StudyMaterialPreviewDialog from '../components/StudyMaterialPreviewDialog.vue'
@@ -23,10 +25,12 @@ const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
+const currentPage = ref(1)
 const toast = useToast()
 const selectedMaterial = ref<StudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 const editDialog = ref<HTMLDialogElement | null>(null)
+const editFormKey = ref(0)
 const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const academicYearOptions = computed(() => {
@@ -59,7 +63,8 @@ const filters = computed(() => ({
   material_type: materialType.value || undefined,
   academic_year_id: academicYearId.value ?? undefined,
   year_level_id: yearLevelId.value ?? undefined,
-  per_page: 20,
+  per_page: ITEMS_PER_PAGE,
+  page: currentPage.value,
 }))
 const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
@@ -80,6 +85,14 @@ watch(academicYearId, () => {
   yearLevelId.value = null
 })
 
+watch([searchTerm, materialType, academicYearId, yearLevelId], () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
+
+watch(() => uploadPage.value?.meta.last_page, (pages) => {
+  if (pages && currentPage.value > pages) currentPage.value = pages
+})
+
 function clearFilters(): void {
   clearSearch()
   materialType.value = ''
@@ -98,6 +111,7 @@ function closeDetails(): void {
 }
 
 async function openEdit(material: StudyMaterial): Promise<void> {
+  editFormKey.value += 1
   selectedMaterial.value = material
   await nextTick()
   editDialog.value?.showModal()
@@ -155,7 +169,7 @@ function formatFileSize(size: number): string {
 <template>
   <section class="my-uploads-page" aria-labelledby="my-uploads-title">
     <PageHero
-      title="My Study Uploads"
+      title="My Uploads"
       title-id="my-uploads-title"
       description="Manage the learning resources you have shared with your campus community."
       :icon="Upload"
@@ -163,50 +177,46 @@ function formatFileSize(size: number): string {
 
     <BaseCard as="section" padded class="uploads-panel" aria-label="Manage your study uploads">
       <div class="uploads-toolbar">
-        <span class="result-count">
-          <strong>{{ uploadPage?.meta.total ?? 0 }}</strong>
-          {{ uploadPage?.meta.total === 1 ? 'upload' : 'uploads' }}
-        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search your uploads</span>
           <input v-model="searchInput" type="search" placeholder="Search titles or filenames..." />
         </label>
         <div class="uploads-toolbar-actions">
-          <div class="material-filters">
-          <label class="filter-field">
-            <span class="sr-only">Material type</span>
-            <select v-model="materialType">
-              <option value="">All materials</option>
-              <option value="official">Official subjects</option>
-              <option value="custom">Custom materials</option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Academic year</span>
-            <select
-              v-model="academicYearId"
-              :disabled="materialType === 'custom' || !academicYearOptions.length"
-            >
-              <option :value="null">All years</option>
-              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Year level</span>
-            <select
-              v-model="yearLevelId"
-              :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
-            >
-              <option :value="null">All levels</option>
-              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          <div class="material-filters" aria-label="Filter your uploads">
+            <label class="filter-field">
+              <span class="sr-only">Material type</span>
+              <select v-model="materialType">
+                <option value="">All materials</option>
+                <option value="official">Official subjects</option>
+                <option value="custom">Custom materials</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Academic year</span>
+              <select
+                v-model="academicYearId"
+                :disabled="materialType === 'custom' || !academicYearOptions.length"
+              >
+                <option :value="null">All years</option>
+                <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Year level</span>
+              <select
+                v-model="yearLevelId"
+                :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
+              >
+                <option :value="null">All levels</option>
+                <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
           </div>
           <RouterLink :to="{ name: 'study-materials', query: { upload: '1' } }" custom v-slot="{ navigate }">
             <BaseButton @click="navigate">
@@ -215,6 +225,10 @@ function formatFileSize(size: number): string {
             </BaseButton>
           </RouterLink>
         </div>
+      </div>
+
+      <div v-if="uploadPage" class="uploads-summary" aria-live="polite">
+        {{ uploadPage.meta.total }} {{ uploadPage.meta.total === 1 ? 'upload' : 'uploads' }}
       </div>
 
       <BaseEmptyState
@@ -238,6 +252,17 @@ function formatFileSize(size: number): string {
           @delete="deleteUpload"
         />
       </div>
+      <BasePagination
+        v-if="!isUploadsPending && (uploadPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        label="My study uploads pagination"
+        :current-page="currentPage"
+        :last-page="uploadPage?.meta.last_page ?? 1"
+        :total="uploadPage?.meta.total ?? 0"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="uploads"
+        :busy="isUploadsPending"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <dialog
@@ -252,9 +277,15 @@ function formatFileSize(size: number): string {
             <p class="eyebrow">UPLOAD DETAILS</p>
             <h2 id="upload-details-title">{{ selectedMaterial.title }}</h2>
           </div>
-          <button class="close-button" type="button" aria-label="Close details" @click="closeDetails">
+          <BaseButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="Close details"
+            @click="closeDetails"
+          >
             <X :size="19" aria-hidden="true" />
-          </button>
+          </BaseButton>
         </header>
         <div class="details-content">
           <p class="details-description">
@@ -286,6 +317,7 @@ function formatFileSize(size: number): string {
     >
       <section v-if="selectedMaterial" class="details-shell">
         <StudyMaterialEditForm
+          :key="editFormKey"
           :material="selectedMaterial"
           :submitting="isUpdating"
           @submit="submitEdit"
@@ -329,37 +361,31 @@ function formatFileSize(size: number): string {
   gap: 20px;
 }
 
-.close-button:focus-visible {
-  outline: 2px solid #6c2dea;
-  outline-offset: 2px;
-}
-
 .uploads-toolbar {
   display: flex;
   width: 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.result-count {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 5px;
+.uploads-summary {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  margin: 0 0 6px;
   color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.result-count strong {
-  color: var(--text);
-  font-size: 17px;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .uploads-toolbar-actions {
   display: flex;
   min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -368,9 +394,8 @@ function formatFileSize(size: number): string {
 
 .material-filters {
   display: flex;
-  flex-wrap: nowrap;
-  flex: none;
-  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -404,22 +429,23 @@ function formatFileSize(size: number): string {
 
 .search-field {
   display: flex;
-  width: min(225px, 21vw);
-  min-width: 150px;
-  flex: 0 1 225px;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
-  color: #817998;
+  color: #85809a;
 }
 
 .search-field:focus-within {
-  border-color: #966cf0;
-  box-shadow: 0 0 0 3px #966cf01a;
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
 }
 
 .search-field input {
@@ -430,14 +456,14 @@ function formatFileSize(size: number): string {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .uploads-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  align-items: stretch;
-  gap: 15px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
 }
 
 .sr-only {
@@ -492,19 +518,6 @@ function formatFileSize(size: number): string {
   overflow-wrap: anywhere;
 }
 
-.close-button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: #fff;
-  color: #6335c5;
-  cursor: pointer;
-}
-
 .details-content {
   padding: 22px;
 }
@@ -549,13 +562,11 @@ function formatFileSize(size: number): string {
 }
 
 @media (max-width: 1000px) {
-  .uploads-toolbar {
-    flex-wrap: wrap;
+  .uploads-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
   .search-field {
-    width: min(280px, calc(100% - 100px));
-    flex: 1 1 220px;
+    max-width: none;
   }
 
   .uploads-toolbar-actions {
@@ -572,6 +583,10 @@ function formatFileSize(size: number): string {
 }
 
 @media (max-width: 480px) {
+  .uploads-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .uploads-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;

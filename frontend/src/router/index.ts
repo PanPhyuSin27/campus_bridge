@@ -152,7 +152,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/StudyMaterialsPage.vue"),
           meta: {
-            title: "Study Materials",
+            title: "Explore Materials",
           },
         },
         {
@@ -161,7 +161,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/MyUploadsPage.vue"),
           meta: {
-            title: "My Uploads",
+            title: "My Materials",
           },
         },
         {
@@ -170,7 +170,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/BookmarkedMaterialsPage.vue"),
           meta: {
-            title: "Bookmarked Materials",
+            title: "Saved Materials",
           },
         },
         {

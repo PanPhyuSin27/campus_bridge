@@ -407,10 +407,7 @@ const quickActions: {
               />
             </BaseButton>
           </div>
-          <p class="muted">
-            Marketplace pickups and in-person mentoring use approved locations
-            only.
-          </p>
+
           <BaseEmptyState
             v-if="isCampusLocationsPending"
             title="Loading approved locations..."

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { Download, X } from '@lucide/vue'
+import { X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import StudyMaterialDownloadButton from './StudyMaterialDownloadButton.vue'
 import type {
   StudyMaterial,
   StudyMaterialFileType,
@@ -161,26 +162,21 @@ defineExpose({ open, close })
           <h2 id="material-preview-title">{{ material.title }}</h2>
         </div>
         <div class="preview-actions">
+          <StudyMaterialDownloadButton
+            :material-title="material.original_filename"
+            :downloading="isDownloading"
+            @click="download"
+          />
           <BaseButton
             type="button"
             size="sm"
-            variant="subtle"
-            title="Download file"
-            :aria-label="`Download ${material.original_filename}`"
-            :disabled="isDownloading"
-            @click="download"
-          >
-            <Download :size="15" aria-hidden="true" />
-          </BaseButton>
-          <button
-            type="button"
-            class="close-button"
+            variant="ghost"
             aria-label="Close preview"
             title="Close preview"
             @click="close"
           >
             <X :size="19" aria-hidden="true" />
-          </button>
+          </BaseButton>
         </div>
       </header>
 
@@ -271,18 +267,6 @@ defineExpose({ open, close })
   align-items: center;
   gap: 8px;
   flex: none;
-}
-
-.close-button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: #fff;
-  color: #6335c5;
-  cursor: pointer;
 }
 
 .preview-content {

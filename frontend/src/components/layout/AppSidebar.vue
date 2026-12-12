@@ -164,17 +164,17 @@ const studentGroups: NavigationGroup[] = [
     items: [
       {
         icon: sidebarIcons.browseMaterials,
-        label: 'Browse Materials',
+        label: 'Explore Materials',
         routeName: 'study-materials',
       },
       {
         icon: sidebarIcons.myUploads,
-        label: 'My Uploads',
+        label: 'My Materials',
         routeName: 'my-uploads',
       },
       {
         icon: sidebarIcons.bookmarkedMaterials,
-        label: 'Bookmarked Materials',
+        label: 'Saved Materials',
         routeName: 'bookmarked-materials',
       },
     ],

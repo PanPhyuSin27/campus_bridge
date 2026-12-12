@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Http\Resources\StudyMaterial\StudyMaterialResource;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -40,7 +42,7 @@ class StudyMaterialFilteringTest extends TestCase
         $this->assertTrue((bool) $bookmarkedForViewer[$this->firstMaterialId]->is_bookmarked);
 
         $notBookmarkedForViewer = $this->repository
-            ->paginateActive([], null, 1)
+            ->paginateActive([], null, 3)
             ->getCollection()
             ->keyBy('id');
 
@@ -52,6 +54,76 @@ class StudyMaterialFilteringTest extends TestCase
             ->first();
 
         $this->assertTrue((bool) $savedMaterial->is_bookmarked);
+    }
+
+    public function test_browse_excludes_the_current_users_own_uploads(): void
+    {
+        $materials = $this->repository
+            ->paginateActive([], null, 1)
+            ->getCollection();
+        $otherUsersMaterials = $this->repository
+            ->paginateActive([], null, 2)
+            ->getCollection();
+
+        $this->assertNotContains(
+            $this->firstMaterialId,
+            $materials->pluck('id')->all()
+        );
+        $this->assertNotContains(
+            $this->secondMaterialId,
+            $materials->pluck('id')->all()
+        );
+        $this->assertNotContains(
+            $this->customMaterialId,
+            $materials->pluck('id')->all()
+        );
+        $this->assertCount(3, $otherUsersMaterials);
+    }
+
+    public function test_browse_excludes_materials_from_inactive_or_suspended_uploaders(): void
+    {
+        $this->assertSame(
+            3,
+            $this->repository->paginateActive([], null, 2)->total()
+        );
+
+        DB::table('users')->where('id', 1)->update(['status' => 'inactive']);
+        $this->assertSame(
+            0,
+            $this->repository->paginateActive([], null, 2)->total()
+        );
+
+        DB::table('users')->where('id', 1)->update(['status' => 'suspended']);
+        $this->assertSame(
+            0,
+            $this->repository->paginateActive([], null, 2)->total()
+        );
+    }
+
+    public function test_material_resource_includes_official_offering_details(): void
+    {
+        $material = $this->repository
+            ->paginateActive(['material_type' => 'official'], null, 2)
+            ->first();
+        $resource = (new StudyMaterialResource($material))->resolve(Request::create('/'));
+
+        $this->assertSame([
+            'id' => 2,
+            'name' => '2026/2027',
+        ], $resource['subject_offering']['academic_year']);
+        $this->assertSame([
+            'id' => 2,
+            'name' => 'Year 2',
+        ], $resource['subject_offering']['year_level']);
+        $this->assertSame([
+            'id' => 1,
+            'name' => 'Computer Science',
+            'code' => 'CS',
+        ], $resource['subject_offering']['major']);
+        $this->assertSame([
+            'id' => 1,
+            'name' => 'Semester 1',
+        ], $resource['subject_offering']['semester']);
     }
 
     public function test_active_materials_can_be_filtered_by_type_year_and_level(): void
@@ -247,6 +319,14 @@ class StudyMaterialFilteringTest extends TestCase
                 'id' => 2,
                 'name' => 'Bookmarker',
                 'email' => 'bookmarker@example.com',
+                'password' => 'secret',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'id' => 3,
+                'name' => 'Other Viewer',
+                'email' => 'other-viewer@example.com',
                 'password' => 'secret',
                 'created_at' => $now,
                 'updated_at' => $now,

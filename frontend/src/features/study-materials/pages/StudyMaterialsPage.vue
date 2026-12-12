@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, Download, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
+import { BookOpen, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import StudyMaterialCard from '../components/StudyMaterialCard.vue'
+import StudyMaterialDownloadButton from '../components/StudyMaterialDownloadButton.vue'
 import StudyMaterialBookmarkButton from '../components/StudyMaterialBookmarkButton.vue'
 import StudyMaterialUploadForm from '../components/StudyMaterialUploadForm.vue'
 import StudyMaterialPreviewDialog from '../components/StudyMaterialPreviewDialog.vue'
@@ -32,9 +35,11 @@ const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
+const currentPage = ref(1)
 const materialNotice = ref('')
 const uploadFormKey = ref(0)
 const bookmarkPendingId = ref<number | null>(null)
+const downloadingMaterialIds = ref(new Set<number>())
 const route = useRoute()
 const router = useRouter()
 const { data: subjectOfferingPage } = useSubjectOfferings()
@@ -68,7 +73,8 @@ const filters = computed(() => ({
   material_type: materialType.value || undefined,
   academic_year_id: academicYearId.value ?? undefined,
   year_level_id: yearLevelId.value ?? undefined,
-  per_page: 20,
+  per_page: ITEMS_PER_PAGE,
+  page: currentPage.value,
 }))
 const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
@@ -98,6 +104,14 @@ watch(materialType, (type) => {
 
 watch(academicYearId, () => {
   yearLevelId.value = null
+})
+
+watch([searchTerm, materialType, academicYearId, yearLevelId], () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
+
+watch(() => materialPage.value?.meta.last_page, (pages) => {
+  if (pages && currentPage.value > pages) currentPage.value = pages
 })
 
 function clearFilters(): void {
@@ -164,6 +178,9 @@ function toggleBookmark(material: StudyMaterial): void {
 }
 
 async function downloadMaterial(id: number, filename: string): Promise<void> {
+  if (downloadingMaterialIds.value.has(id)) return
+
+  downloadingMaterialIds.value.add(id)
   try {
     const blob = await downloadStudyMaterial(id)
     const url = URL.createObjectURL(blob)
@@ -174,6 +191,8 @@ async function downloadMaterial(id: number, filename: string): Promise<void> {
     URL.revokeObjectURL(url)
   } catch {
     materialNotice.value = 'Material could not be downloaded. Please try again.'
+  } finally {
+    downloadingMaterialIds.value.delete(id)
   }
 }
 
@@ -213,10 +232,6 @@ watch(
 
     <BaseCard as="section" padded class="materials-panel" aria-label="Browse study materials">
       <div class="materials-toolbar" role="search" aria-label="Filter study materials">
-        <span class="materials-count">
-          <strong>{{ materialPage?.meta.total ?? materialPage?.data.length ?? 0 }}</strong>
-          {{ (materialPage?.meta.total ?? materialPage?.data.length ?? 0) === 1 ? 'material' : 'materials' }}
-        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search materials</span>
@@ -227,46 +242,51 @@ watch(
           />
         </label>
         <div class="materials-toolbar-actions">
-          <div class="material-filters">
-          <label class="filter-field">
-            <span class="sr-only">Material type</span>
-            <select v-model="materialType">
-              <option value="">All materials</option>
-              <option value="official">Official subjects</option>
-              <option value="custom">Custom materials</option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Academic year</span>
-            <select
-              v-model="academicYearId"
-              :disabled="materialType === 'custom' || !academicYearOptions.length"
-            >
-              <option :value="null">All years</option>
-              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Year level</span>
-            <select
-              v-model="yearLevelId"
-              :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
-            >
-              <option :value="null">All levels</option>
-              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          <div class="material-filters" aria-label="Filter study materials">
+            <label class="filter-field">
+              <span class="sr-only">Material type</span>
+              <select v-model="materialType">
+                <option value="">All materials</option>
+                <option value="official">Official subjects</option>
+                <option value="custom">Custom materials</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Academic year</span>
+              <select
+                v-model="academicYearId"
+                :disabled="materialType === 'custom' || !academicYearOptions.length"
+              >
+                <option :value="null">All years</option>
+                <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Year level</span>
+              <select
+                v-model="yearLevelId"
+                :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
+              >
+                <option :value="null">All levels</option>
+                <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
           </div>
           <BaseButton class="upload-button" @click="openUploadDialog">
             <Upload :size="15" aria-hidden="true" />
             Upload Material
           </BaseButton>
         </div>
+      </div>
+
+      <div v-if="materialPage" class="materials-summary" aria-live="polite">
+        {{ materialPage.meta.total }}
+        {{ materialPage.meta.total === 1 ? 'material' : 'materials' }}
       </div>
 
       <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
@@ -299,7 +319,7 @@ watch(
         >
           <template #primary-action>
             <BaseButton
-              variant="subtle"
+              variant="ghost"
               size="sm"
               :aria-label="`Preview ${material.title}`"
               @click="openPreview(material)"
@@ -314,18 +334,25 @@ watch(
               :disabled="bookmarkPendingId === material.id"
               @toggle="toggleBookmark(material)"
             />
-            <BaseButton
-              variant="subtle"
-              size="sm"
-              title="Download material"
-              :aria-label="`Download ${material.title}`"
+            <StudyMaterialDownloadButton
+              :material-title="material.title"
+              :downloading="downloadingMaterialIds.has(material.id)"
               @click="downloadMaterial(material.id, material.original_filename)"
-            >
-              <Download :size="15" aria-hidden="true" />
-            </BaseButton>
+            />
           </template>
         </StudyMaterialCard>
       </div>
+      <BasePagination
+        v-if="!isMaterialsPending && !isMaterialsError && (materialPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        label="Study materials pagination"
+        :current-page="currentPage"
+        :last-page="materialPage?.meta.last_page ?? 1"
+        :total="materialPage?.meta.total ?? 0"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="materials"
+        :busy="isMaterialsPending"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <StudyMaterialPreviewDialog ref="previewDialog" />
@@ -348,12 +375,10 @@ watch(
         </header>
 
         <div class="dialog-content">
-          <p v-if="uploadErrorMessage" class="upload-error" role="alert">
-            {{ uploadErrorMessage }}
-          </p>
           <StudyMaterialUploadForm
             :key="uploadFormKey"
             :submitting="isUploading"
+            :upload-error-message="uploadErrorMessage"
             @submit="handleUploadSubmit"
             @cancel="closeUploadDialog"
           />
@@ -383,43 +408,35 @@ watch(
   gap: 20px;
 }
 
-.upload-error {
-  margin: 0;
-  color: #b4233a;
-  font-size: 13px;
-  font-weight: 650;
-}
-
 .materials-toolbar {
   display: flex;
   width: 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .upload-button {
   flex: none;
 }
 
-.materials-count {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 5px;
+.materials-summary {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  margin: 0 0 6px;
   color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.materials-count strong {
-  color: var(--text);
-  font-size: 17px;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .materials-toolbar-actions {
   display: flex;
   min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -428,9 +445,8 @@ watch(
 
 .material-filters {
   display: flex;
-  flex-wrap: nowrap;
-  flex: none;
-  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -464,29 +480,30 @@ watch(
 
 .materials-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  align-items: stretch;
-  gap: 15px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
 }
 
 .search-field {
   display: flex;
-  width: min(225px, 21vw);
-  min-width: 150px;
-  flex: 0 1 225px;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
-  color: #817998;
+  color: #85809a;
 }
 
 .search-field:focus-within {
-  border-color: #966cf0;
-  box-shadow: 0 0 0 3px #966cf01a;
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
 }
 
 .search-field input {
@@ -497,7 +514,7 @@ watch(
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .sr-only {
@@ -582,13 +599,11 @@ watch(
 }
 
 @media (max-width: 1000px) {
-  .materials-toolbar {
-    flex-wrap: wrap;
+  .materials-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
   .search-field {
-    width: min(280px, calc(100% - 100px));
-    flex: 1 1 220px;
+    max-width: none;
   }
 
   .materials-toolbar-actions {
@@ -605,6 +620,10 @@ watch(
 }
 
 @media (max-width: 480px) {
+  .materials-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .materials-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;
