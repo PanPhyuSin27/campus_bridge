@@ -521,7 +521,7 @@ function closeOnBackdrop(
   overflow: hidden;
   border: 1px solid #e7e0f5;
   border-radius: 19px;
-  background: #fff;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
   box-shadow: 0 24px 80px #21134230;
 }
 
@@ -531,6 +531,8 @@ function closeOnBackdrop(
 }
 
 .mentor-dialog__body {
+  --mentor-dialog-body-inset: 22px;
+  --mentor-dialog-body-inset-negative: -22px;
   flex: 1 1 auto;
   min-height: 0;
   max-height: calc(100dvh - 76px);
@@ -538,7 +540,28 @@ function closeOnBackdrop(
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 22px;
+  scrollbar-color: #9b9b9b #eeeeee;
+  background: #fff;
+  padding: 0 var(--mentor-dialog-body-inset) var(--mentor-dialog-body-inset);
+}
+
+.mentor-dialog__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: #eeeeee;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb {
+  border: 2px solid #eeeeee;
+  border-radius: 8px;
+  background: #9b9b9b;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb:hover {
+  background: #7e7e7e;
 }
 
 .mentor-dialog__body:focus-visible {

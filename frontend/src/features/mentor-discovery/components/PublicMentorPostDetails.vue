@@ -8,9 +8,9 @@ import {
   MapPin,
   UsersRound,
   Video,
-  X,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import { useToast } from '@/composables/useToast'
 import { mentorDiscoveryQueryKeys } from '../queries/mentorDiscoveryQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
@@ -128,7 +128,7 @@ const isPostFull = computed(() => post.value?.is_full === true)
 const spotsLabel = computed(() => {
   if (post.value === undefined) return ''
 
-  return `${post.value.remaining_capacity} / ${post.value.max_participants}`
+  return `${post.value.occupied_participants_count} / ${post.value.max_participants} learners`
 })
 const upcomingSlots = computed(
   () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],
@@ -164,21 +164,14 @@ function sendRequest(): void {
 
 <template>
   <section class="post-details" aria-live="polite">
-    <header class="post-heading">
-      <div>
-        <p class="eyebrow">MENTOR POST</p>
-        <h2 id="mentor-post-details-title">
-          {{ post?.title || 'Post details' }}
-        </h2>
-      </div>
-      <BaseButton
-        variant="ghost"
-        aria-label="Close mentor post details"
-        @click="emit('close')"
-      >
-        <X :size="19" aria-hidden="true" />
-      </BaseButton>
-    </header>
+    <FormDialogHeader
+      class="post-heading"
+      eyebrow="MENTOR POST"
+      :title="post?.title || 'Post details'"
+      title-id="mentor-post-details-title"
+      close-label="Close mentor post details"
+      @close="emit('close')"
+    />
 
     <div v-if="isPending" class="post-state" role="status">
       Loading post details...
@@ -281,12 +274,10 @@ function sendRequest(): void {
           </dd>
         </div>
         <div>
-          <dt>Capacity</dt>
+          <dt>Capacity (booked / total)</dt>
           <dd>
             <UsersRound :size="14" aria-hidden="true" />
-            Up to {{ post.max_participants }} learner{{
-              post.max_participants === 1 ? '' : 's'
-            }}
+            {{ post.occupied_participants_count }} / {{ post.max_participants }} learners
           </dd>
         </div>
       </dl>
@@ -316,10 +307,6 @@ function sendRequest(): void {
           </ul>
         </template>
       </div>
-
-      <p class="post-note">
-        The meeting link stays private until a booking is confirmed.
-      </p>
 
       <p v-if="isSelfPost" class="post-note" role="status">
         You cannot request mentoring from your own post.
@@ -353,7 +340,7 @@ function sendRequest(): void {
               <dd>{{ post.mentor?.name || 'CampusBridge mentor' }}</dd>
             </div>
             <div>
-              <dt>Available spots</dt>
+              <dt>Capacity (booked / total)</dt>
               <dd :class="{ 'request-modal__spots--full': isPostFull }">
                 {{ spotsLabel }}
               </dd>
@@ -414,27 +401,7 @@ function sendRequest(): void {
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0 8px;
-  background: #fff;
-}
-
-.eyebrow {
-  margin: 0 0 5px;
-  color: #6a43cc;
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.12em;
-}
-
-.post-heading h2 {
-  margin: 0;
-  font-size: 21px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
+  margin: 0 var(--mentor-dialog-body-inset-negative, -22px);
 }
 
 .post-content {

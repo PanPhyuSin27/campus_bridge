@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { CalendarDays, Clock3, Eye, UserRound, UsersRound, Video } from '@lucide/vue'
+import { CalendarDays, ClipboardList, Clock3, UserRound, UsersRound, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type {
   LearningNeedFeedItem,
@@ -136,9 +136,9 @@ function formatLearnerAcademicInformation(): string {
 
     <footer class="feed-card-actions">
       <slot name="actions">
-        <BaseButton variant="outline" size="sm" @click="emit('view')">
-          <Eye :size="15" aria-hidden="true" />
-          View Details
+        <BaseButton variant="ghost" size="sm" @click="emit('view')">
+          <ClipboardList :size="15" aria-hidden="true" />
+          View
         </BaseButton>
       </slot>
     </footer>

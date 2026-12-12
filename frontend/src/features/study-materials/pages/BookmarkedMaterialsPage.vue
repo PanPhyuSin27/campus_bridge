@@ -209,8 +209,8 @@ function formatFileSize(size: number): string {
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
-          <RouterLink class="empty-browse-link" :to="{ name: 'study-materials' }">
-            Browse Materials
+          <RouterLink :to="{ name: 'study-materials' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Browse Materials</BaseButton>
           </RouterLink>
         </template>
       </BaseEmptyState>
@@ -293,28 +293,6 @@ function formatFileSize(size: number): string {
   gap: 20px;
 }
 
-.empty-browse-link {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  margin: 15px auto 0;
-  padding: 0 14px;
-  border: 1px solid #a68af9;
-  border-radius: 10px;
-  background: #fff;
-  color: #6427d4;
-  font-size: 12px;
-  font-weight: 750;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.empty-browse-link:hover {
-  background: #f8f5ff;
-}
-
-.empty-browse-link:focus-visible,
 .close-button:focus-visible {
   outline: 2px solid #6c2dea;
   outline-offset: 2px;

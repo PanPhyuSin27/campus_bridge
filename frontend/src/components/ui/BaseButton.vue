@@ -40,7 +40,7 @@ withDefaults(
   padding: 10px 15px;
   border: 0;
   border-radius: 10px;
-  background: linear-gradient(115deg, #8233f4, #5727ce);
+  background: var(--button-primary-background);
   color: #fff;
   font: inherit;
   font-weight: 750;
@@ -54,7 +54,7 @@ withDefaults(
 }
 
 .base-button:focus-visible {
-  outline: 2px solid #6c2dea;
+  outline: 2px solid var(--button-focus-outline);
   outline-offset: 2px;
 }
 
@@ -64,66 +64,66 @@ withDefaults(
 }
 
 .base-button--outline {
-  border: 1px solid #a68af9;
-  background: #fff;
-  color: #6427d4;
+  border: 1px solid var(--button-outline-border);
+  background: var(--button-outline-background);
+  color: var(--button-outline-color);
 }
 
 .base-button--subtle {
   min-height: 34px;
   padding: 0 11px;
-  border: 1px solid var(--line, #e7e0f5);
+  border: 1px solid var(--button-subtle-border);
   border-radius: 9px;
-  background: #fff;
-  color: var(--purple, #6c2dea);
+  background: var(--button-subtle-background);
+  color: var(--button-subtle-color);
   font-size: 12px;
   font-weight: 700;
   transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
 }
 
 .base-button--subtle:hover:not(:disabled) {
-  border-color: #c9b8f3;
-  background: #f8f5ff;
+  border-color: var(--button-subtle-hover-border);
+  background: var(--button-subtle-hover-background);
 }
 
 .base-button--subtle:focus-visible {
-  outline: 3px solid #a98af0;
+  outline: 3px solid var(--button-subtle-focus-outline);
   outline-offset: 2px;
 }
 
 /* GHOST - View and Edit */
 .base-button--ghost {
   border: 1px solid transparent;
-  background: #f2eeff;
-  color: #652ece;
+  background: var(--button-ghost-background);
+  color: var(--button-ghost-color);
   transition: border-color 160ms ease,
     background-color 160ms ease,
     color 160ms ease;
 }
 
 .base-button--ghost:hover:not(:disabled) {
-  border-color: #a68af9;
-  background: #f8f5ff;
-  color: #5727ce;
+  border-color: var(--button-ghost-hover-border);
+  background: var(--button-ghost-hover-background);
+  color: var(--button-ghost-hover-color);
 }
 
 /* DANGER - Delete */
 .base-button--danger {
   border: 1px solid transparent;
-  background: #ffe8ec;
-  color: #c92f49;
+  background: var(--button-danger-background);
+  color: var(--button-danger-color);
   transition:
     border-color 160ms ease,
     background-color 160ms ease;
 }
 
 .base-button--danger:hover:not(:disabled) {
-  border-color: #e98a99;
-  background: #ffeded;
+  border-color: var(--button-danger-hover-border);
+  background: var(--button-danger-hover-background);
 }
 
 .base-button--green {
-  background: #15966e;
+  background: var(--button-green-background);
   color: #fff;
 }
 

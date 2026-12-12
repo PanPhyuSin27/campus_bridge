@@ -79,7 +79,7 @@
         :title="hasActiveFilters ? 'No matching learning requests' : 'No mentor matches yet'"
         :description="hasActiveFilters
           ? 'Try changing your search or filters.'
-          : 'When a mentor accepts your request, they will appear here.'"
+          : 'Your pending requests and accepted matches will appear here.'"
       >
         <template #icon><Sparkles :size="38" /></template>
         <template #action>
@@ -88,7 +88,7 @@
       </BaseEmptyState>
 
       <ul v-else class="match-list">
-        <li v-for="match in matches" :key="match.id" class="match-card">
+        <li v-for="match in visibleMatches" :key="match.id" class="match-card">
           <div class="match-card-top">
             <div class="mentor-identity">
               <span class="mentor-avatar" :class="{ 'mentor-avatar--empty': !match.mentor?.avatar_url }">
@@ -166,6 +166,7 @@
                   Awaiting scheduling
                 </span>
                 <template v-else-if="match.status === 'completed'">Session completed</template>
+                <template v-else-if="match.status === 'pending'">Pending mentor response</template>
                 <template v-else>Match {{ match.status }}</template>
                 <span
                   v-if="requiresLearnerConfirmation(match)"
@@ -183,7 +184,6 @@
                   v-if="match.mentor_post?.status === 'paused'"
                   class="confirmation-help"
                 >
-                  This mentor post is paused and no longer takes new learners. Your accepted match and any existing booking stay valid.
                 </span>
                 <span
                   v-else-if="match.mentor_post?.status === 'archived' && match.archived_availability_expired"
@@ -204,7 +204,7 @@
           <div class="match-card-actions">
             <BaseButton
               v-if="match.booking"
-              variant="subtle"
+              variant="ghost"
               size="sm"
               @click="goToBookings"
             >
@@ -231,6 +231,18 @@
           </div>
         </li>
       </ul>
+
+      <BasePagination
+        v-if="matches.length > ITEMS_PER_PAGE"
+        label="Learning progress pagination"
+        :current-page="currentPage"
+        :last-page="matchesLastPage"
+        :total="matches.length"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="requests"
+        :busy="isBusy"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <ReviewArrangementDialog
@@ -274,8 +286,10 @@ import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import {
   useLearnerMatches,
@@ -294,6 +308,7 @@ const matchStatus = ref<'pending' | 'accepted' | 'completed' | ''>('')
 const topicType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
+const currentPage = ref(1)
 const { data: subjectOfferingPage } = useSubjectOfferings()
 const academicYearOptions = computed(() => {
   const options = new Map<number, string>()
@@ -335,6 +350,13 @@ const hasActiveFilters = computed(() => Boolean(
   || academicYearId.value
   || yearLevelId.value,
 ))
+watch(
+  [searchTerm, matchStatus, topicType, academicYearId, yearLevelId],
+  () => {
+    currentPage.value = 1
+  },
+  { flush: 'sync' },
+)
 const query = useLearnerMatches(matchFilters)
 const confirmArrangement = useConfirmArrangement()
 const cancelLearnerMatch = useCancelLearnerMatch()
@@ -470,6 +492,19 @@ function onConfirmCancel(): void {
 }
 
 const matches = computed<LearnerMatch[]>(() => query.data.value ?? [])
+const matchesLastPage = computed(() =>
+  Math.max(1, Math.ceil(matches.value.length / ITEMS_PER_PAGE)),
+)
+const visibleMatches = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return matches.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+watch(matches, () => {
+  if (currentPage.value > matchesLastPage.value) {
+    currentPage.value = matchesLastPage.value
+  }
+})
 
 const deepLinkedMatchId = computed<number | null>(() => {
   const raw = route.query.match

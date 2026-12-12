@@ -2,6 +2,7 @@
 import BaseTable from '@/components/ui/BaseTable.vue'
 import { computed } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import type { ArrangementSlot, ArrangementSummary, LearnerMatch } from '../interfaces/mentoringBooking.interface'
 
 const props = withDefaults(
@@ -114,12 +115,14 @@ const differences = computed(() => {
 <template>
   <dialog v-if="props.open" class="review-dialog" open aria-labelledby="review-dialog-title">
     <section class="dialog-shell">
-      <header class="dialog-heading">
-        <div>
-          <p class="dialog-eyebrow">MENTOR POST UPDATED</p>
-          <h2 id="review-dialog-title">Review Changes</h2>
-        </div>
-      </header>
+      <FormDialogHeader
+        eyebrow="MENTOR POST UPDATED"
+        title="Review Changes"
+        title-id="review-dialog-title"
+        close-label="Close review"
+        :disabled="props.busy"
+        @close="emit('close')"
+      />
 
       <div class="dialog-content">
         <p v-if="props.notice" class="stale-notice" role="alert">
@@ -214,36 +217,24 @@ const differences = computed(() => {
 
 .dialog-shell {
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   width: min(640px, 100%);
+  max-height: calc(100dvh - 32px);
   overflow: hidden;
-  border: 1px solid #e7ddff;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 24px 50px rgb(54 32 96 / 20%);
-}
-
-.dialog-heading {
-  padding: 18px 22px;
+  border: 1px solid #e7e0f5;
+  border-radius: 22px;
   background: linear-gradient(105deg, #f3edff, #e6ddff);
-}
-
-.dialog-eyebrow {
-  margin: 0 0 4px;
-  color: #6939d2;
-  font-size: 11px;
-  font-weight: 850;
-  letter-spacing: 0.13em;
-}
-
-.dialog-heading h2 {
-  margin: 0;
-  font-size: 20px;
+  box-shadow: 0 24px 80px #21134230;
 }
 
 .dialog-content {
   display: grid;
+  min-height: 0;
   gap: 14px;
   padding: 20px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #fff;
 }
 
 .meta {

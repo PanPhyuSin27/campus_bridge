@@ -362,24 +362,24 @@ function submitForm(): void {
       </div>
 
       <div class="topic-source-toggle" role="group" aria-label="Topic source">
-        <button
-          type="button"
-          :class="{ active: topicSource === 'subject_offering' }"
+        <BaseButton
+          size="sm"
+          :variant="topicSource === 'subject_offering' ? 'primary' : 'outline'"
           :aria-pressed="topicSource === 'subject_offering'"
           :disabled="props.submitting"
           @click="selectTopicSource('subject_offering')"
         >
           Official Subject
-        </button>
-        <button
-          type="button"
-          :class="{ active: topicSource === 'custom_topic' }"
+        </BaseButton>
+        <BaseButton
+          size="sm"
+          :variant="topicSource === 'custom_topic' ? 'primary' : 'outline'"
           :aria-pressed="topicSource === 'custom_topic'"
           :disabled="props.submitting"
           @click="selectTopicSource('custom_topic')"
         >
           Custom Topic
-        </button>
+        </BaseButton>
       </div>
 
       <div v-if="topicSource === 'subject_offering'" class="academic-selection">
@@ -719,44 +719,15 @@ function submitForm(): void {
   background: #f5f3fa;
 }
 
-.topic-source-toggle button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.topic-source-toggle .base-button {
   min-width: 0;
   min-height: 42px;
   padding: 13px 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  color: #64748b;
-  font: inherit;
   font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.topic-source-toggle button:hover:not(.active):not(:disabled) {
-  background: #ebe7f5;
-  color: var(--purple);
-}
-
-.topic-source-toggle button.active {
-  border-color: #e7defd;
-  background: #fff;
-  color: var(--purple);
-  box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
-}
-
-.topic-source-toggle button:focus-visible {
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
-}
-
-.topic-source-toggle button:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .academic-selection {

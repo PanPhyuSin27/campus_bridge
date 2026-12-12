@@ -7,6 +7,7 @@ import {
   UsersRound,
   Video,
   Clock,
+  Eye,
   Search,
   SlidersHorizontal,
   X,
@@ -16,6 +17,7 @@ import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import ClearFiltersButton from "@/components/ui/ClearFiltersButton.vue";
 
 import PublicMentorPostDetails from "../components/PublicMentorPostDetails.vue";
 
@@ -299,16 +301,10 @@ function closeOnBackdrop(event: MouseEvent): void {
             </select>
           </div>
 
-          <BaseButton
+          <ClearFiltersButton
             v-if="hasActiveFilters"
-            variant="outline"
-            size="sm"
-            class="clear-filter-button"
-            @click="clearFilters"
-          >
-            <X :size="15" />
-            Clear Filters
-          </BaseButton>
+            @clear="clearFilters"
+          />
         </div>
       </div>
       <div v-if="!isPending && postPage" class="posts-summary" aria-live="polite">
@@ -360,9 +356,6 @@ function closeOnBackdrop(event: MouseEvent): void {
                 <span v-else class="topic-chip">Topic not selected</span>
               </div>
 
-              <span class="post-status post-status--published">
-                Published
-              </span>
             </div>
 
             <div class="post-copy">
@@ -491,15 +484,16 @@ function closeOnBackdrop(event: MouseEvent): void {
               <span class="post-capacity">
                 <UsersRound :size="15" aria-hidden="true" />
                 <strong>
-                  {{ post.remaining_capacity }} of {{ post.max_participants }} spots open
+                  {{ post.occupied_participants_count }} / {{ post.max_participants }} learners
                 </strong>
               </span>
               <BaseButton
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 @click="openPost(post.id)"
               >
-                View Details
+                <Eye :size="15" aria-hidden="true" />
+                View
               </BaseButton>
             </div>
           </li>
@@ -636,6 +630,10 @@ function closeOnBackdrop(event: MouseEvent): void {
   gap: 10px;
 }
 
+.post-card-top {
+  justify-content: flex-start;
+}
+
 .post-topic-chips {
   display: flex;
   flex-wrap: wrap;
@@ -654,17 +652,6 @@ function closeOnBackdrop(event: MouseEvent): void {
   font-size: 11px;
   font-weight: 750;
   white-space: normal;
-}
-
-.post-status {
-  flex: none;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: #e9f7f1;
-  color: #197b5d;
-  font-size: 11px;
-  font-weight: 750;
-  text-transform: capitalize;
 }
 
 .post-copy {
@@ -898,11 +885,13 @@ function closeOnBackdrop(event: MouseEvent): void {
   overflow: hidden;
   border: 1px solid #e7e0f5;
   border-radius: 19px;
-  background: #fff;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
   box-shadow: 0 24px 80px #21134230;
 }
 
 .mentor-dialog__body {
+  --mentor-dialog-body-inset: 22px;
+  --mentor-dialog-body-inset-negative: -22px;
   display: block;
   flex: 1 1 auto;
   width: 100%;
@@ -913,8 +902,9 @@ function closeOnBackdrop(event: MouseEvent): void {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: #8f50f8 #f1edfa;
-  padding: 22px;
+  scrollbar-color: #9b9b9b #eeeeee;
+  background: #fff;
+  padding: 0 var(--mentor-dialog-body-inset) var(--mentor-dialog-body-inset);
   box-sizing: border-box;
 }
 
@@ -923,17 +913,17 @@ function closeOnBackdrop(event: MouseEvent): void {
 }
 
 .mentor-dialog__body::-webkit-scrollbar-track {
-  background: #f1edfa;
+  background: #eeeeee;
   border-radius: 8px;
 }
 
 .mentor-dialog__body::-webkit-scrollbar-thumb {
-  background: #8f50f8;
+  background: #9b9b9b;
   border-radius: 8px;
 }
 
 .mentor-dialog__body::-webkit-scrollbar-thumb:hover {
-  background: #7138e5;
+  background: #7e7e7e;
 }
 
 .mentor-dialog__body:focus-visible {
@@ -963,7 +953,8 @@ function closeOnBackdrop(event: MouseEvent): void {
   }
 
   .mentor-dialog__body {
-    padding: 15px;
+    --mentor-dialog-body-inset: 15px;
+    --mentor-dialog-body-inset-negative: -15px;
   }
 }
 
@@ -1099,12 +1090,6 @@ function closeOnBackdrop(event: MouseEvent): void {
   color: #a09aad;
 }
 
-.clear-filter-button {
-  flex: none;
-  min-height: 38px;
-  white-space: nowrap;
-}
-
 @media (max-width: 760px) {
   .post-filters {
     grid-template-columns: minmax(0, 1fr);
@@ -1131,8 +1116,5 @@ function closeOnBackdrop(event: MouseEvent): void {
     width: 100%;
   }
 
-  .clear-filter-button {
-    width: 100%;
-  }
 }
 </style>

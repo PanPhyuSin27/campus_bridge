@@ -777,11 +777,12 @@ class RequestMentorTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'open');
 
-        // Matched Mentors: nothing is accepted yet.
+        // My Matches shows the request while it waits for the mentor.
         $this->actingAs($learner, 'sanctum')
             ->getJson('/api/v1/peer-learning/my-matches')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'pending');
 
         // Mentor's own inbox reports the match as pending, not accepted.
         $this->actingAs($mentor, 'sanctum')
@@ -790,7 +791,7 @@ class RequestMentorTest extends TestCase
             ->assertJsonPath('data.0.status', 'pending');
     }
 
-    public function test_direct_request_also_starts_pending_and_is_not_listed_as_accepted(): void
+    public function test_direct_request_also_starts_pending_and_is_listed_as_pending(): void
     {
         [, $profile] = $this->mentor();
         $post = $this->publishedPost($profile);
@@ -812,12 +813,13 @@ class RequestMentorTest extends TestCase
             'status' => 'open',
         ]);
 
-        // The direct request's internal anchor must never be surfaced as an
-        // accepted match to the learner.
+        // The direct request's internal anchor is surfaced with its real
+        // pending status, not as an accepted match.
         $this->actingAs($learner, 'sanctum')
             ->getJson('/api/v1/peer-learning/my-matches')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', 'pending');
     }
 
     public function test_learner_status_becomes_accepted_only_after_the_mentor_accepts(): void
