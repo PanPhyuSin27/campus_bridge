@@ -2,7 +2,16 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import { Pencil, Plus, Search, ShieldX, Trash2, UserCog } from "@lucide/vue";
+import {
+  Download,
+  Pencil,
+  Plus,
+  Search,
+  ShieldX,
+  Trash2,
+  UserCog,
+  Upload,
+} from "@lucide/vue";
 import { useForm } from "vee-validate";
 import { toTypedSchema } from "@vee-validate/zod";
 import { z } from "zod";
@@ -14,6 +23,7 @@ import BasePagination from "@/components/ui/BasePagination.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
 import BaseClearFiltersButton from "@/components/ui/ClearFiltersButton.vue";
+import BulkImport from "@/components/common/BulkImport.vue";
 
 import { useToast } from "@/composables/useToast";
 import { ITEMS_PER_PAGE } from "@/constants/pagination";
@@ -34,7 +44,6 @@ import type {
   CreateStudentPayload,
   CreateStudentWithEnrollmentPayload,
   StudentUpdatePayload,
-  StudentImportPreviewResponse,
   StudentImportResult,
 } from "@/features/admin/api/adminStudents.api";
 
@@ -54,6 +63,9 @@ const toast = useToast();
 const searchQuery = ref("");
 const statusFilter = ref("all");
 const currentPage = ref(1);
+
+// BULK IMPORT MODAL STATE
+const showBulkImportModal = ref(false);
 
 const allowedStatusFilters = ["all", "active", "suspended", "inactive"];
 
@@ -77,25 +89,16 @@ watch(
 const selectedStudentId = ref<number | null>(null);
 
 // STUDENT BULK IMPORT STATE
-const studentImportFile = ref<File | null>(null);
+type StudentBulkImportResult = Omit<
+  StudentImportResult["data"],
+  "imported"
+> & {
+  imported: boolean;
+  invalid_rows: number;
+};
 
-const studentImportPreview = ref<StudentImportPreviewResponse["data"] | null>(
-  null,
-);
-
-const isPreviewingStudentImport = ref(false);
-const isConfirmingStudentImport = ref(false);
-
-const canConfirmStudentImport = computed(
-  () =>
-    !!studentImportFile.value &&
-    !!studentImportPreview.value &&
-    studentImportPreview.value.total_rows > 0 &&
-    studentImportPreview.value.valid_rows > 0 &&
-    studentImportPreview.value.invalid_rows === 0 &&
-    !isPreviewingStudentImport.value &&
-    !isConfirmingStudentImport.value,
-);
+// DOWNLOAD STUDENT TEMPLATE STATE
+const isDownloadingTemplate = ref(false);
 
 // CREATE STUDENT + ENROLLMENT STATE
 const showCreateStudentModal = ref(false);
@@ -225,6 +228,10 @@ const selectedStudent = computed(
 
 // DOWNLOAD STUDENT IMPORT TEMPLATE
 async function handleDownloadStudentTemplate() {
+  if (isDownloadingTemplate.value) return;
+
+  isDownloadingTemplate.value = true;
+
   try {
     await downloadStudentImportTemplate();
     toast.success("Student import template downloaded successfully.");
@@ -235,138 +242,45 @@ async function handleDownloadStudentTemplate() {
         "Unable to download the student import template. Please try again.",
       ),
     );
+  } finally {
+    isDownloadingTemplate.value = false;
   }
 }
 
 // STUDENT BULK IMPORT
-function handleStudentImportFileChange(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const file = target.files?.[0] ?? null;
+async function previewStudents(file: File) {
+  const response = await previewStudentImport(file);
 
-  studentImportFile.value = file;
-  studentImportPreview.value = null;
-
-  if (!file) return;
-
-  if (!file.name.toLowerCase().endsWith(".xlsx")) {
-    studentImportFile.value = null;
-    target.value = "";
-    toast.error("Please select a valid .xlsx Excel file.");
-    return;
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    studentImportFile.value = null;
-    target.value = "";
-    toast.error("The Excel file must not exceed 5 MB.");
-  }
+  return response.data;
 }
-async function handlePreviewStudentImport() {
-  const file = studentImportFile.value;
 
-  if (!file) {
-    toast.error("Please select an Excel file first.");
-    return;
-  }
+async function confirmStudents(
+  file: File,
+): Promise<StudentBulkImportResult> {
+  const response: StudentImportResult = await confirmStudentImport(file);
+  const result = response.data;
 
-  isPreviewingStudentImport.value = true;
-  studentImportPreview.value = null;
-
-  try {
-    const response = await previewStudentImport(file);
-
-    // JSON preview response
-    studentImportPreview.value = response.data;
-
-    if (response.data.total_rows === 0) {
-      toast.error("No student data found in the Excel file.");
-    } else if (response.data.invalid_rows > 0) {
-      toast.error(
-        `${response.data.invalid_rows} row(s) contain validation errors. Please fix them before importing.`,
-      );
-    } else {
-      toast.success(
-        `${response.data.valid_rows} valid student row(s) ready to import.`,
-      );
-    }
-  } catch (error) {
-    toast.error(
-      getErrorMessage(
-        error,
-        "Unable to preview the Excel file. Please check the template and try again.",
-      ),
-    );
-  } finally {
-    isPreviewingStudentImport.value = false;
-  }
+  return {
+    ...result,
+    imported: result.failed_count === 0 && result.imported_count > 0,
+    invalid_rows: result.failed_count,
+  };
 }
-async function handleConfirmStudentImport() {
-  const file = studentImportFile.value;
-  const preview = studentImportPreview.value;
 
-  if (!file || !preview || !canConfirmStudentImport.value) {
-    toast.error("Please preview a valid Excel file before importing.");
-    return;
-  }
-
-  isConfirmingStudentImport.value = true;
-
-  try {
-    const response: StudentImportResult = await confirmStudentImport(file);
-    const result = response.data;
-
-    if (result.failed_count > 0 || result.imported_count === 0) {
-      toast.error(
-        `${result.failed_count} row(s) failed. No students were imported.`,
-      );
-      studentImportPreview.value = null;
-      return;
-    }
-
-    await refreshStudentQueries();
-
-    toast.success(`${result.imported_count} student(s) imported successfully.`);
-
-    studentImportFile.value = null;
-    studentImportPreview.value = null;
-  } catch (error) {
-    toast.error(
-      getErrorMessage(
-        error,
-        "Student import failed. Please check the Excel file and try again.",
-      ),
-    );
-  } finally {
-    isConfirmingStudentImport.value = false;
-  }
+async function handleStudentImportCompleted() {
+  await refreshStudentQueries();
 }
-async function handleDownloadStudentImportErrorReport() {
-  const file = studentImportFile.value;
 
-  if (!file) {
-    toast.error("Please select an Excel file first.");
-    return;
-  }
+function getStudentImportSuccessMessage(
+  result: StudentBulkImportResult,
+) {
+  return `${result.imported_count} student(s) imported successfully.`;
+}
 
-  if (
-    !studentImportPreview.value ||
-    studentImportPreview.value.invalid_rows === 0
-  ) {
-    toast.error("No validation errors found.");
-    return;
-  }
-
-  try {
-    await downloadStudentImportErrorReport(file);
-    toast.success("Student import error report downloaded successfully.");
-  } catch (error) {
-    toast.error(
-      getErrorMessage(
-        error,
-        "Unable to download the error report. Please try again.",
-      ),
-    );
-  }
+function getStudentImportFailureMessage(
+  result: StudentBulkImportResult,
+) {
+  return `Import failed. ${result.failed_count} row(s) could not be imported.`;
 }
 
 // ERROR HANDLING
@@ -864,117 +778,7 @@ const statusOptions = [
         <p class="eyebrow">ADMINISTRATION</p>
         <h1 id="admin-students-title">Student Management</h1>
       </div>
-
-      <BaseButton
-        type="button"
-        variant="outline"
-        @click="handleDownloadStudentTemplate"
-      >
-        Download Excel Template
-      </BaseButton>
     </header>
-
-    <!-- STUDENT BULK IMPORT -->
-    <section class="bulk-import-section">
-      <div class="bulk-import-header">
-        <div>
-          <h2>Bulk Import Students</h2>
-          <p>
-            Upload an Excel file, preview the student records, and import all
-            valid rows.
-          </p>
-        </div>
-      </div>
-
-      <div class="bulk-import-controls">
-        <label class="bulk-import-file">
-          <span>Select Excel File (.xlsx)</span>
-          <input
-            type="file"
-            accept=".xlsx"
-            @change="handleStudentImportFileChange"
-          />
-        </label>
-
-        <span v-if="studentImportFile" class="selected-file">
-          {{ studentImportFile.name }}
-        </span>
-
-        <div class="bulk-import-actions">
-          <BaseButton
-            type="button"
-            variant="outline"
-            :disabled="
-              !studentImportFile ||
-              isPreviewingStudentImport ||
-              isConfirmingStudentImport
-            "
-            @click="handlePreviewStudentImport"
-          >
-            {{ isPreviewingStudentImport ? "Previewing..." : "Preview Excel" }}
-          </BaseButton>
-
-          <BaseButton
-            type="button"
-            :disabled="!canConfirmStudentImport"
-            @click="handleConfirmStudentImport"
-          >
-            {{ isConfirmingStudentImport ? "Importing..." : "Confirm Import" }}
-          </BaseButton>
-        </div>
-      </div>
-
-      <!-- PREVIEW SUMMARY -->
-      <div v-if="studentImportPreview" class="import-preview">
-        <h3>Import Preview</h3>
-
-        <div class="import-summary">
-          <div>
-            <span>Total Rows</span>
-            <strong>{{ studentImportPreview.total_rows }}</strong>
-          </div>
-
-          <div>
-            <span>Valid Rows</span>
-            <strong class="valid-count">
-              {{ studentImportPreview.valid_rows }}
-            </strong>
-          </div>
-
-          <div>
-            <span>Invalid Rows</span>
-            <strong class="invalid-count">
-              {{ studentImportPreview.invalid_rows }}
-            </strong>
-          </div>
-        </div>
-
-        <p v-if="studentImportPreview.invalid_rows > 0" class="import-warning">
-          Import is disabled because some rows contain errors. Please fix the
-          Excel file and preview it again.
-        </p>
-
-        <div
-          v-if="studentImportPreview.invalid_rows > 0"
-          class="bulk-import-actions"
-        >
-          <BaseButton
-            type="button"
-            variant="outline"
-            @click="handleDownloadStudentImportErrorReport"
-          >
-            Download Error Report
-          </BaseButton>
-        </div>
-
-        <p
-          v-else-if="studentImportPreview.total_rows > 0"
-          class="import-success"
-        >
-          All rows are valid. You can confirm the import.
-        </p>
-      </div>
-    </section>
 
     <!-- LOADING -->
     <div v-if="isLoading" class="empty-state-wrap">
@@ -1007,10 +811,37 @@ const statusOptions = [
         <div class="list-header">
           <p>View and Manage all students.</p>
 
-          <BaseButton type="button" @click="openCreateStudentForm">
-            <Plus :size="16" aria-hidden="true" />
-            Create Student
-          </BaseButton>
+          <div class="list-header-actions">
+            <BaseButton
+              type="button"
+              variant="outline"
+              class="download-template-button"
+              :disabled="isDownloadingTemplate"
+              @click="handleDownloadStudentTemplate"
+            >
+              <Download :size="18" aria-hidden="true" />
+              {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
+            </BaseButton>
+
+            <!-- BULK IMPORT BUTTON -->
+            <BaseButton
+              type="button"
+              variant="outline"
+              class="bulk-import-button"
+              @click="showBulkImportModal = true"
+            >
+              <Upload :size="18" aria-hidden="true" />
+              Bulk Import
+            </BaseButton>
+
+            <BaseButton
+              type="button"
+              @click="openCreateStudentForm"
+            >
+              <Plus :size="16" aria-hidden="true" />
+              Create Student
+            </BaseButton>
+          </div>
         </div>
 
         <!-- SEARCH AND FILTER -->
@@ -1174,6 +1005,29 @@ const statusOptions = [
         </template>
       </div>
     </BaseCard>
+
+    <!-- BULK IMPORT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showBulkImportModal"
+      eyebrow="STUDENT MANAGEMENT"
+      title="Bulk Import Students"
+      subtitle="Upload an Excel file, preview the student records, and import all valid rows."
+      :manage-focus="true"
+      :dismissible="true"
+    >
+      <BulkImport
+        title="Bulk Import Students"
+        description="Upload an Excel file, preview the student records, and import all valid rows."
+        :preview-import="previewStudents"
+        :confirm-import="confirmStudents"
+        :download-error-report="downloadStudentImportErrorReport"
+        :get-error-message="getErrorMessage"
+        :get-success-message="getStudentImportSuccessMessage"
+        :get-failure-message="getStudentImportFailureMessage"
+        :on-imported="handleStudentImportCompleted"
+        @close="showBulkImportModal = false"
+      />
+    </BaseModal>
 
     <!-- CREATE STUDENT / ENROLLMENT GLOBAL MODAL -->
     <BaseModal
@@ -1462,6 +1316,43 @@ h1 {
   font-size: 12px;
 }
 
+.list-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* DOWNLOAD TEMPLATE BUTTON */
+.download-template-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.download-template-button:hover:not(:disabled) {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.download-template-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
 .list-heading {
   min-width: 0;
 }
@@ -1723,6 +1614,10 @@ h1 {
   background: #f7f5ff;
 }
 
+.edit-status-select {
+  cursor: pointer;
+}
+
 .detail-meta {
   display: grid;
   gap: 8px;
@@ -1773,6 +1668,11 @@ h1 {
     flex-direction: column;
   }
 
+  .list-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
   .filters-toolbar {
     grid-template-columns: minmax(0, 1fr) 100px;
   }
@@ -1793,210 +1693,6 @@ h1 {
   }
 }
 
-/* ==========================================
-   STUDENT BULK IMPORT
-========================================== */
-
-.bulk-import-section {
-  margin-bottom: 24px;
-  padding: 22px;
-  border: 1px solid #e5e0fb;
-  border-radius: 16px;
-  background: #fff;
-}
-
-.bulk-import-header {
-  margin-bottom: 18px;
-}
-
-.bulk-import-header h2 {
-  color: var(--text);
-  font-size: 19px;
-  font-weight: 750;
-}
-
-.bulk-import-header p {
-  margin: 7px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.bulk-import-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 14px;
-}
-
-.bulk-import-file {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 220px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.bulk-import-file input {
-  width: 100%;
-  min-height: 42px;
-  padding: 8px;
-  border: 1px solid #e2ddef;
-  border-radius: 10px;
-  background: #faf9ff;
-  color: var(--text);
-  font-size: 12px;
-}
-
-.selected-file {
-  max-width: 260px;
-  overflow: hidden;
-  color: #6a43cc;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bulk-import-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.import-preview {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid #eee9f8;
-}
-
-.import-preview h3 {
-  margin: 0 0 14px;
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 750;
-}
-
-.import-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.import-summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 15px;
-  border: 1px solid #eee9f8;
-  border-radius: 12px;
-  background: #faf9ff;
-}
-
-.import-summary span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.import-summary strong {
-  color: var(--text);
-  font-size: 23px;
-}
-
-.valid-count {
-  color: #16834b !important;
-}
-
-.invalid-count {
-  color: #dc3545 !important;
-}
-
-.import-warning,
-.import-success {
-  margin: 0 0 16px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.import-warning {
-  border: 1px solid #f4d69b;
-  background: #fff9eb;
-  color: #95600b;
-}
-
-.import-success {
-  border: 1px solid #b9e5cc;
-  background: #f0fbf4;
-  color: #16834b;
-}
-
-.import-table-wrap {
-  overflow-x: auto;
-  border: 1px solid #e5e0fb;
-  border-radius: 12px;
-}
-
-.import-table {
-  width: 100%;
-  min-width: 900px;
-  border-collapse: collapse;
-  color: var(--text);
-}
-
-.import-table th,
-.import-table td {
-  padding: 13px 12px;
-  border-bottom: 1px solid #f0ebff;
-  text-align: left;
-  vertical-align: top;
-  font-size: 12px;
-}
-
-.import-table th {
-  background: #faf8ff;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.import-valid {
-  color: #16834b;
-  font-weight: 750;
-}
-
-.import-errors {
-  margin: 0;
-  padding-left: 17px;
-  color: #dc3545;
-  line-height: 1.6;
-}
-
-@media (max-width: 640px) {
-  .bulk-import-section {
-    padding: 16px;
-  }
-
-  .bulk-import-controls {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .bulk-import-actions {
-    width: 100%;
-  }
-
-  .import-summary {
-    grid-template-columns: 1fr;
-  }
-}
-
-
 @media (max-width: 640px) {
   .students-page > .page-header {
     flex-direction: column;
@@ -2012,6 +1708,33 @@ h1 {
   }
 }
 
+.bulk-import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.bulk-import-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.bulk-import-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
 </style>
-
-
