@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import BaseModal from "@/components/ui/BaseModal.vue";
@@ -50,6 +51,7 @@ const {
   isError,
   refetch,
 } = useMarketplaceRequestHistory(() => null, () => requestFilters.value, () => page.value);
+useInitialLoadingOverlay(isLoading);
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();

@@ -2,6 +2,7 @@
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { useQueryClient } from '@tanstack/vue-query'
 import axios from 'axios'
 import {
@@ -110,6 +111,7 @@ const {
   isError,
   error,
 } = useLearningNeedsFeed(filters, canViewFeed)
+useInitialLoadingOverlay(computed(() => profile.isPending.value || isPending.value))
 
 function leaveFeed(): void {
   if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return
@@ -264,21 +266,13 @@ function formatDate(value: string | null): string {
         {{ feedPage.meta.total }} {{ feedPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
-      <BaseEmptyState
-        v-if="isPending"
-        title="Loading learning needs..."
-        description="Learning needs from other learners will appear here shortly."
-      >
-        <template #icon><Inbox :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="isError" class="feed-error" role="alert">
+      <div v-if="isError" class="feed-error" role="alert">
         <strong>The learning needs feed could not be loaded.</strong>
         <p>{{ errorMessage }}</p>
       </div>
 
       <BaseEmptyState
-        v-else-if="feedPage?.data.length === 0"
+        v-else-if="!isPending && feedPage?.data.length === 0"
         :title="search.trim() ? 'No matching learning needs' : 'No open learning needs yet'"
         :description="search.trim()
           ? 'Try another topic or search phrase.'

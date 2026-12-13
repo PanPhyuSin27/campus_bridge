@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Bookmark, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
@@ -68,6 +69,7 @@ const hasActiveFilters = computed(() =>
 )
 const { data: bookmarkPage, isPending: isBookmarksPending } =
   useBookmarkedStudyMaterials(filters)
+useInitialLoadingOverlay(isBookmarksPending)
 const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
 const toast = useToast()
 
@@ -217,8 +219,8 @@ function formatFileSize(size: number): string {
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="isBookmarksPending || !bookmarkPage?.data.length"
-        :title="isBookmarksPending ? 'Loading bookmarks...' : hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
+        v-if="!isBookmarksPending && !bookmarkPage?.data.length"
+        :title="hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
         :description="hasActiveFilters
           ? 'Try different filters or clear them to see all your bookmarks.'
           : 'Bookmark an active resource from Browse Materials to save it here.'"

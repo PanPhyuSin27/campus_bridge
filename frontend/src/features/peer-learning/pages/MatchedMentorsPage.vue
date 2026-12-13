@@ -59,13 +59,7 @@
         {{ matches.length }} {{ matches.length === 1 ? 'request' : 'requests' }}
       </div>
 
-      <BaseEmptyState
-        v-if="loading"
-        title="Loading matches..."
-        description="Your mentor matches will appear here shortly."
-      />
-
-      <div v-else-if="error" class="error-state" role="alert">
+      <div v-if="error" class="error-state" role="alert">
         <strong>Mentor matches could not be loaded.</strong>
         <p>{{ loadErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetch">
@@ -75,7 +69,7 @@
       </div>
 
       <BaseEmptyState
-        v-else-if="!matches.length"
+        v-else-if="!loading && !matches.length"
         :title="hasActiveFilters ? 'No matching learning requests' : 'No mentor matches yet'"
         :description="hasActiveFilters
           ? 'Try changing your search or filters.'
@@ -87,7 +81,7 @@
         </template>
       </BaseEmptyState>
 
-      <ul v-else class="match-list">
+      <ul v-else-if="!loading" class="match-list">
         <li v-for="match in visibleMatches" :key="match.id" class="match-card">
           <div class="match-card-top">
             <div class="mentor-identity">
@@ -272,6 +266,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarCheck,
@@ -537,6 +532,7 @@ watch(
   { immediate: true },
 )
 const loading = computed(() => query.isPending.value)
+useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 
 const loadErrorMessage = computed(() =>

@@ -10,6 +10,7 @@ import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
 import { authSession } from "@/modules/auth/authToken";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 import { ITEMS_PER_PAGE } from "@/constants/pagination";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
@@ -44,6 +45,7 @@ watch([searchQuery, selectedCategory, selectedType], () => {
 });
 
 const { data, isLoading, isFetching, isError, refetch } = useSavedListings(true, filters);
+useInitialLoadingOverlay(isLoading);
 
 const savedListings = computed(() => data.value?.data ?? []);
 const totalListings = computed(() => data.value?.meta.total ?? savedListings.value.length);
@@ -148,15 +150,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </div>
 
       <BaseEmptyState
-        v-if="isLoading"
-        title="Loading wishlist..."
-        description="Your saved marketplace listings will appear here."
-      >
-        <template #icon><Heart :size="34" /></template>
-      </BaseEmptyState>
-
-      <BaseEmptyState
-        v-else-if="isError"
+        v-if="isError"
         title="Wishlist could not be loaded"
         description="Please try again in a moment."
       >
@@ -167,7 +161,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!savedListings.length && !hasActiveFilters"
+        v-else-if="!isLoading && !savedListings.length && !hasActiveFilters"
         title="Your wishlist is empty"
         description="Save listings from Browse Marketplace and they’ll be collected here."
       >
@@ -180,7 +174,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!savedListings.length"
+        v-else-if="!isLoading && !savedListings.length"
         title="No saved listings found"
         description="Try changing your search or filters, or clear them to see your saved listings."
       >
@@ -192,7 +186,7 @@ function openListingDetails(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="wishlist-grid marketplace-card-grid">
+      <div v-else-if="!isLoading" class="wishlist-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in savedListings"
           :key="listing.id"

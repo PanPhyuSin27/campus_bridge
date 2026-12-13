@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, Eye, Inbox, Search, Upload, X } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
@@ -81,6 +82,7 @@ const hasActiveFilters = computed(() =>
 )
 const { data: materialPage, isPending: isMaterialsPending, isError: isMaterialsError } =
   useStudyMaterials(filters)
+useInitialLoadingOverlay(isMaterialsPending)
 const {
   mutate: uploadMaterial,
   isPending: isUploading,
@@ -292,12 +294,8 @@ watch(
       <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
 
       <BaseEmptyState
-        v-if="isMaterialsPending || isMaterialsError || !materialPage?.data.length"
-        :title="isMaterialsPending
-          ? 'Loading study materials...'
-          : isMaterialsError
-            ? 'Study materials could not be loaded'
-            : 'No study materials to show yet'"
+        v-if="isMaterialsError || (!isMaterialsPending && !materialPage?.data.length)"
+        :title="isMaterialsError ? 'Study materials could not be loaded' : 'No study materials to show yet'"
         :description="isMaterialsError
           ? 'Please try again later.'
           : 'Course resources shared by learners will appear here. You can be the first to upload one.'"
@@ -311,7 +309,10 @@ watch(
         </template>
       </BaseEmptyState>
 
-      <div v-else class="materials-grid">
+      <div
+        v-else-if="!isMaterialsPending && !isMaterialsError && materialPage"
+        class="materials-grid"
+      >
         <StudyMaterialCard
           v-for="material in materialPage.data"
           :key="material.id"

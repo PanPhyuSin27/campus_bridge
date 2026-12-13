@@ -6,6 +6,7 @@ import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import {
   useMarketplaceListing,
@@ -62,6 +63,9 @@ const {
   isLoading: isRequestsLoading,
   isError: isRequestsError,
 } = useMyRequests();
+useInitialLoadingOverlay(computed(() =>
+  isLoading.value || isUserLoading.value || isRequestsLoading.value,
+));
 
 // ============================================
 // Computed Properties
@@ -189,14 +193,8 @@ async function deleteListing() {
     <!-- Back Button -->
     <BaseBackButton to="/marketplace" />
 
-    <!-- Loading -->
-    <section v-if="isLoading" class="state-container">
-      <div class="spinner"></div>
-      <h3>Loading listing details...</h3>
-    </section>
-
     <!-- Error -->
-    <section v-else-if="isError" class="state-container">
+    <section v-if="isError" class="state-container">
       <h3>Unable to load listing</h3>
       <p>{{ errorMessage }}</p>
 
@@ -204,7 +202,7 @@ async function deleteListing() {
     </section>
 
     <!-- Listing Detail -->
-    <template v-else-if="listing">
+    <template v-else-if="!isLoading && listing">
       <div class="detail-layout">
         <!-- Image Gallery -->
         <section class="gallery-section">
@@ -306,15 +304,10 @@ async function deleteListing() {
           <!-- STUDENT REQUEST SECTION -->
           <!-- ================================= -->
 
-          <template v-else>
-            <!-- Checking current user -->
-            <div v-if="isUserLoading" class="unavailable-message">
-              Checking user information...
-            </div>
-
+          <template v-else-if="!isUserLoading && !isRequestsLoading">
             <!-- Wanted Listing -->
             <div
-              v-else-if="isWantedListing"
+              v-if="isWantedListing"
               class="unavailable-message wanted-message"
             >
               <strong>Wanted Post</strong>
@@ -331,11 +324,6 @@ async function deleteListing() {
               class="already-requested-message"
             >
               <strong>You already have an active request for this item.</strong>
-            </div>
-
-            <!-- Checking Request -->
-            <div v-else-if="isRequestsLoading" class="unavailable-message">
-              Checking your request...
             </div>
 
             <!-- Failed to Load Requests -->

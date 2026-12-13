@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Inbox, Search, Upload, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
@@ -71,6 +72,7 @@ const hasActiveFilters = computed(() =>
 )
 
 const { data: uploadPage, isPending: isUploadsPending } = useMyStudyMaterials(filters)
+useInitialLoadingOverlay(isUploadsPending)
 const { mutate: updateMaterial, isPending: isUpdating } = useUpdateStudyMaterial()
 const { mutate: deleteMaterial } = useDeleteStudyMaterial()
 
@@ -232,8 +234,8 @@ function formatFileSize(size: number): string {
       </div>
 
       <BaseEmptyState
-        v-if="isUploadsPending || !uploadPage?.data.length"
-        :title="isUploadsPending ? 'Loading uploads...' : hasActiveFilters ? 'No matching uploads' : 'No uploads yet'"
+        v-if="!isUploadsPending && !uploadPage?.data.length"
+        :title="hasActiveFilters ? 'No matching uploads' : 'No uploads yet'"
         :description="hasActiveFilters
           ? 'Try different filters or clear them to see all your uploads.'
           : 'Upload a study resource and it will appear here.'"
@@ -241,7 +243,7 @@ function formatFileSize(size: number): string {
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
 
-      <div v-else class="uploads-grid">
+      <div v-else-if="!isUploadsPending && uploadPage" class="uploads-grid">
         <MyUploadCard
           v-for="material in uploadPage.data"
           :key="material.id"

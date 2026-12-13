@@ -25,6 +25,7 @@ import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
@@ -143,6 +144,7 @@ const {
   isError: isRequestsError,
   error: requestsError,
 } = usePeerLearningRequests(requestFilters)
+useInitialLoadingOverlay(isRequestsPending)
 
 watch(
   [searchTerm, status, topicType, academicYearId, yearLevelId],
@@ -422,21 +424,13 @@ function formatDate(value: string | null): string {
         {{ requestPage.meta.total }} {{ requestPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
-      <BaseEmptyState
-        v-if="isRequestsPending"
-        title="Loading learning needs..."
-        description="Your learning needs will appear here shortly."
-      >
-        <template #icon><Inbox :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="isRequestsError" class="error-state" role="alert">
+      <div v-if="isRequestsError" class="error-state" role="alert">
         <strong>Learning needs could not be loaded.</strong>
         <p>{{ requestsErrorMessage }}</p>
       </div>
 
       <BaseEmptyState
-        v-else-if="requestPage?.data.length === 0"
+        v-else-if="!isRequestsPending && requestPage?.data.length === 0"
         title="No learning needs yet"
         description="Create a learning need to share what you want to study."
       >
@@ -448,7 +442,7 @@ function formatDate(value: string | null): string {
         </template>
       </BaseEmptyState>
 
-      <ul v-else class="request-list">
+      <ul v-else-if="requestPage" class="request-list">
         <LearningNeedFeedCard
           v-for="request in requestPage?.data ?? []"
           :key="request.id"

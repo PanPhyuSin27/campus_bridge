@@ -73,13 +73,7 @@
         {{ bookings.length === 1 ? 'booking' : 'bookings' }}
       </div>
 
-      <BaseEmptyState
-        v-if="loading"
-        title="Loading bookings..."
-        description="Your mentoring bookings will appear here shortly."
-      />
-
-      <div v-else-if="error" class="error-state" role="alert">
+      <div v-if="error" class="error-state" role="alert">
         <strong>Mentoring bookings could not be loaded.</strong>
         <p>{{ loadErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetch">
@@ -89,7 +83,7 @@
       </div>
 
       <BaseEmptyState
-        v-else-if="!bookings.length"
+        v-else-if="!loading && !bookings.length"
         :title="hasActiveFilters ? 'No matching bookings' : 'No bookings yet'"
         :description="hasActiveFilters
           ? 'Try changing your search or filters.'
@@ -98,7 +92,7 @@
         <template #icon><CalendarDays :size="38" /></template>
       </BaseEmptyState>
 
-      <ul v-else class="booking-list">
+      <ul v-else-if="!loading" class="booking-list">
         <li
           v-for="booking in visibleBookings"
           :id="`learner-booking-${booking.id}`"
@@ -218,6 +212,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { useRoute } from 'vue-router'
 import {
   CalendarDays,
@@ -382,6 +377,7 @@ const postFilterOptions = computed(() => {
   return [...options].map(([id, label]) => ({ id, label }))
 })
 const loading = computed(() => query.isPending.value)
+useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
 

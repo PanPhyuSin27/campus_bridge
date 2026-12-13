@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { PackageSearch, RefreshCw } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PageHero from '@/components/layout/PageHero.vue'
@@ -51,6 +52,7 @@ const {
   isRefetchError,
   refetch,
 } = useMarketplaceMatches(activeTab)
+useInitialLoadingOverlay(isPending)
 
 const canCreate = computed(() => data.value?.pages[0]?.meta.matched_creation_enabled === true && !isRefetchError.value)
 const {
@@ -157,11 +159,8 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
       tabindex="0"
     >
       <template v-if="activeTab === tab.id">
-        <BaseCard v-if="isPending || !authSession.authenticated" class="match-loading" padded>
-          <p role="status">{{ authSession.authenticated ? 'Loading recommendations…' : 'Sign in to view your matches.' }}</p>
-          <div v-if="authSession.authenticated" class="loading-preview" aria-hidden="true">
-            <span v-for="placeholder in 3" :key="placeholder" />
-          </div>
+        <BaseCard v-if="!authSession.authenticated" class="match-loading" padded>
+          <p role="status">Sign in to view your matches.</p>
         </BaseCard>
 
         <div v-else-if="isError && (!data || isMarketplaceMatchAccessError(error))" class="match-message match-error" role="alert">
@@ -169,7 +168,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           <BaseButton v-if="canRetryMarketplaceMatch(error)" variant="outline" size="sm" @click="refetch()">Retry</BaseButton>
         </div>
 
-        <template v-else>
+        <template v-else-if="!isPending">
           <div class="match-summary" role="status">
             {{ groups.length }} {{ groups.length === 1 ? 'source listing' : 'source listings' }} shown
             <span v-if="isFetching && !isFetchingNextPage"> · Refreshing…</span>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from "vue";
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import {
   CalendarDays,
   GraduationCap,
@@ -158,6 +159,7 @@ const {
   error,
   refetch,
 } = usePublishedMentorPosts(currentPage, perPage, postFilters);
+useInitialLoadingOverlay(isPending)
 
 // Safely access pagination data
 const paginationMeta = computed(() => postPage.value?.meta ?? null);
@@ -311,17 +313,7 @@ function closeOnBackdrop(event: MouseEvent): void {
         {{ postPage.meta.total }} {{ postPage.meta.total === 1 ? 'mentor post' : 'mentor posts' }}
       </div>
 
-      <BaseEmptyState
-        v-if="isPending"
-        title="Loading published posts..."
-        description="Mentor posts will appear here shortly."
-      >
-        <template #icon>
-          <GraduationCap :size="38" />
-        </template>
-      </BaseEmptyState>
-
-      <div v-else-if="isError" class="error-state" role="alert">
+      <div v-if="isError" class="error-state" role="alert">
         <strong>Published posts could not be loaded.</strong>
         <p>{{ errorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetch()">
@@ -330,7 +322,7 @@ function closeOnBackdrop(event: MouseEvent): void {
       </div>
 
       <BaseEmptyState
-        v-else-if="!postPage?.data.length"
+        v-else-if="!isPending && !postPage?.data.length"
         title="No published posts yet"
         description="Check back later when mentors publish new learning opportunities."
       >
