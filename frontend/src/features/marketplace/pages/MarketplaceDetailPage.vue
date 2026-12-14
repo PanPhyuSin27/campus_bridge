@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from "vue-router";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -16,7 +16,9 @@ import {
 import { authApi } from "../../../modules/auth/api/authApi";
 import { authSession } from "../../../modules/auth/authToken";
 
+import ListingImagePlaceholder from "../components/ListingImagePlaceholder.vue";
 import ListingRequestForm from "../components/ListingRequestForm.vue";
+import { formatMarketplaceCondition } from "../utils/formatMarketplaceCondition";
 import { listingManagementRestriction, transactionError } from "../utils/marketplaceTransactionMessages";
 
 // ============================================
@@ -29,6 +31,14 @@ const toast = useToast();
 const closeListingMutation = useDeleteListing();
 
 const listingId = computed(() => Number(route.params.id));
+const hasHistoryOrigin = computed(() => {
+  if (route.name !== "marketplace-detail") return false;
+  const back = router.options.history.state.back;
+  if (typeof back !== "string" || !back.startsWith("/seller/requests?")) return false;
+
+  const origin = router.resolve(back);
+  return origin.name === "seller-requests-list" && (origin.query.tab === "requests" || origin.query.tab === "offers");
+});
 
 // ============================================
 // Marketplace Listing
@@ -99,6 +109,7 @@ const isAlreadyRequested = computed(() => {
 // ============================================
 
 const selectedImage = ref(0);
+const imageFailed = ref(false);
 
 const images = computed(() => {
   return listing.value?.images ?? [];
@@ -107,6 +118,12 @@ const images = computed(() => {
 const currentImage = computed(() => {
   return images.value[selectedImage.value]?.url ?? "";
 });
+
+watch(listingId, () => { selectedImage.value = 0; });
+watch(currentImage, () => { imageFailed.value = false; });
+
+const conditionLabel = computed(() => listing.value?.condition
+  ? formatMarketplaceCondition(listing.value.condition) : "Condition not specified");
 
 // ============================================
 // Price
@@ -164,9 +181,9 @@ async function deleteListing() {
   if (!listingToClose || !isOwner.value || managementRestriction.value || closeListingMutation.isPending.value) return;
   const session = authSession.value.version;
   const confirmed = await requestConfirmation({
-    title: "Close marketplace listing?",
+    title: "Close marketplace item?",
     message: `Close "${listingToClose.title}"? Existing request history will be kept.`,
-    confirmLabel: "Close listing",
+    confirmLabel: "Close item",
   });
 
   if (!confirmed || session !== authSession.value.version || listingId.value !== listingToClose.id || closeListingMutation.isPending.value) return;
@@ -187,7 +204,11 @@ async function deleteListing() {
 <template>
   <main class="detail-page">
     <!-- Back Button -->
-    <BaseBackButton to="/marketplace" />
+    <BaseBackButton
+      to="/marketplace"
+      :use-history="hasHistoryOrigin"
+      :label="hasHistoryOrigin ? 'Back to My Posts' : 'Back to Explore Marketplace'"
+    />
 
     <!-- Loading -->
     <section v-if="isLoading" class="state-container">
@@ -209,9 +230,9 @@ async function deleteListing() {
         <!-- Image Gallery -->
         <section class="gallery-section">
           <div class="main-image">
-            <img v-if="currentImage" :src="currentImage" :alt="listing.title" />
+            <img v-if="currentImage && !imageFailed" :src="currentImage" :alt="listing.title" @error="imageFailed = true" />
 
-            <div v-else class="image-placeholder">No Image Available</div>
+            <ListingImagePlaceholder v-else :listing-type="listing.listing_type" detail />
           </div>
 
           <!-- Thumbnails -->
@@ -245,7 +266,7 @@ async function deleteListing() {
             <span>{{ listing.listing_type }}</span>
 
             <span>
-              {{ listing.condition || "Condition not specified" }}
+              {{ conditionLabel }}
             </span>
 
             <span>{{ listing.status }}</span>
@@ -262,14 +283,14 @@ async function deleteListing() {
           <!-- Seller Information -->
           <div class="seller-information">
             <div class="seller-avatar">
-              {{ (listing.user?.name || "S").charAt(0).toUpperCase() }}
+              {{ (listing.user?.name || "M").charAt(0).toUpperCase() }}
             </div>
 
             <div>
-              <span class="seller-label">Seller</span>
+              <span class="seller-label">Posted by</span>
 
               <strong>
-                {{ listing.user?.name || "Unknown Seller" }}
+                {{ listing.user?.name || "Marketplace member" }}
               </strong>
             </div>
           </div>
@@ -295,10 +316,10 @@ async function deleteListing() {
               variant="danger"
               :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
               :aria-description="managementRestriction || undefined"
-              :title="managementRestriction || 'Close listing'"
+              :title="managementRestriction || 'Close item'"
               @click="deleteListing"
             >
-              {{ closeListingMutation.isPending.value ? "Closing…" : "Close Listing" }}
+              {{ closeListingMutation.isPending.value ? "Closing…" : "Close Item" }}
             </BaseButton>
           </div>
 
@@ -429,11 +450,6 @@ async function deleteListing() {
   height: 100%;
   object-fit: contain;
   object-position: center;
-}
-
-.image-placeholder {
-  color: var(--muted);
-  font-size: 14px;
 }
 
 /* Thumbnails */
@@ -582,28 +598,17 @@ async function deleteListing() {
   margin-top: 20px;
 }
 
-.owner-actions button {
+.owner-actions .base-button {
   flex: 1;
   padding: 12px;
-  border: none;
-  border-radius: 8px;
-  color: #ffffff;
   font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.edit-button {
-  background: var(--purple);
-}
-
-.delete-button {
-  background: #dc2626;
-}
-
-.delete-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.owner-actions .base-button:disabled {
+  border: 1px solid #ded9e9;
+  background: #f3f0f7;
+  color: #585266;
+  opacity: 1;
 }
 
 /* Request Section */

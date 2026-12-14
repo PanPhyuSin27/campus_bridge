@@ -1,18 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import TransactionListingSummary from './TransactionListingSummary.vue'
-import type { MarketplaceTransaction } from '../types/marketplaceTransactions'
-import { formatTransactionDate } from '../utils/marketplaceTransactionMessages'
+import { computed } from "vue";
+import TransactionListingSummary from "./TransactionListingSummary.vue";
+import type { MarketplaceTransaction } from "../types/marketplaceTransactions";
+import { formatTransactionDate } from "../utils/marketplaceTransactionMessages";
 
-const props = defineProps<{ transaction: MarketplaceTransaction }>()
+const props = defineProps<{ transaction: MarketplaceTransaction }>();
+
 const reasonLabels: Record<string, string> = {
-  listing_changed: 'A participant changed the listing terms.',
-  listing_allocated: 'Another transaction reserved one of the listings.',
-  listing_withdrawn: 'A participant withdrew a listing.',
-  participant_unavailable: 'A participant is unavailable.',
-  recipient_declined: 'The recipient declined this transaction.',
-}
-const reason = computed(() => reasonLabels[props.transaction.reason ?? ''])
+  listing_changed: "A participant changed the listing terms.",
+  listing_allocated: "Another transaction reserved one of the listings.",
+  listing_withdrawn: "A participant withdrew a listing.",
+  participant_unavailable: "A participant is unavailable.",
+  recipient_declined: "The recipient declined this transaction.",
+};
+
+const reason = computed(() => reasonLabels[props.transaction.reason ?? ""]);
+const meeting = computed(() => {
+  const { schedule, status } = props.transaction;
+  return status === "accepted" || status === "completed" ? schedule : null;
+});
 </script>
 
 <template>
@@ -32,22 +38,22 @@ const reason = computed(() => reasonLabels[props.transaction.reason ?? ''])
     </div>
     <p v-if="transaction.message"><strong>Message</strong> {{ transaction.message }}</p>
     <p v-if="reason">{{ reason }}</p>
-    <dl v-if="transaction.schedule" class="transaction-schedule">
-      <template v-if="transaction.schedule.meeting_at">
+    <dl v-if="meeting" class="transaction-schedule">
+      <template v-if="meeting.meeting_at">
         <dt>Meeting</dt>
-        <dd>{{ formatTransactionDate(transaction.schedule.meeting_at) }}</dd>
+        <dd>{{ formatTransactionDate(meeting.meeting_at) }}</dd>
       </template>
-      <template v-if="transaction.schedule.campus_location">
+      <template v-if="meeting.campus_location">
         <dt>Location</dt>
-        <dd>{{ transaction.schedule.campus_location.name }}</dd>
+        <dd>{{ meeting.campus_location.name }}</dd>
       </template>
-      <template v-if="transaction.schedule.seller_phone">
+      <template v-if="transaction.status === 'accepted' && meeting.seller_phone">
         <dt>Provider phone</dt>
-        <dd>{{ transaction.schedule.seller_phone }}</dd>
+        <dd>{{ meeting.seller_phone }}</dd>
       </template>
-      <template v-if="transaction.schedule.seller_message">
+      <template v-if="transaction.status === 'accepted' && meeting.seller_message">
         <dt>Meeting note</dt>
-        <dd>{{ transaction.schedule.seller_message }}</dd>
+        <dd>{{ meeting.seller_message }}</dd>
       </template>
       <template v-if="transaction.completed_at">
         <dt>Completion recorded</dt>

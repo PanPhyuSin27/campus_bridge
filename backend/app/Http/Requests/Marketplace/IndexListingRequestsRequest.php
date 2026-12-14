@@ -15,6 +15,7 @@ class IndexListingRequestsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'box' => ['sometimes', 'string', Rule::in(['incoming', 'outgoing'])],
             'include_matched' => ['sometimes', 'boolean'],
             'request_id' => ['sometimes', 'integer', 'min:1'],
             'page' => ['sometimes', 'integer', 'min:1'],

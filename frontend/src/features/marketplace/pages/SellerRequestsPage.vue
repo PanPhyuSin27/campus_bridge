@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import "../styles/listingGrid.css";
-import { computed, ref, watch } from "vue";
-import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
-import { useRouter } from "vue-router";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
+import { Handshake, Inbox, Package, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
+import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import { useToast } from "@/composables/useToast";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
@@ -17,6 +17,8 @@ import { ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
+import MyItemRequestsPanel from "../components/MyItemRequestsPanel.vue";
+import MyItemHistoryPanel from "../components/MyItemHistoryPanel.vue";
 import CreateListingView from "./CreateListingView.vue";
 import EditListingPage from "./EditListingPage.vue";
 
@@ -25,8 +27,60 @@ import { useDeleteListing, useMyListings } from "../composables/useMarketplace";
 import type { MarketplaceListing } from "../types/marketplace";
 import { listingManagementRestriction, transactionError } from "../utils/marketplaceTransactionMessages";
 
+const route = useRoute();
 const router = useRouter();
 const toast = useToast();
+
+const tabs = [
+  { id: "items", label: "My Posts", icon: Package },
+  { id: "requests", label: "Incoming Requests", icon: Inbox },
+  { id: "offers", label: "Offers", icon: Handshake },
+] as const;
+type ListingTab = (typeof tabs)[number]["id"];
+type HistoryTab = Exclude<ListingTab, "items">;
+
+const activeTab = computed(() => tabs.find((tab) => tab.id === route.query.tab)?.id ?? "items");
+const historyScopes: Partial<Record<HistoryTab, LocationQueryRaw>> = {};
+
+watch(
+  () => ({
+    tab: activeTab.value, direction: route.query.direction, item: route.query.item,
+    search: route.query.search, status: route.query.status, page: route.query.page,
+  }),
+  ({ tab, ...scope }) => {
+    if (tab !== "items") historyScopes[tab] = scope;
+  },
+  { immediate: true },
+);
+
+watch(activeTab, (tab) => {
+  if (tab !== "items") window.scrollTo({ top: 0 });
+}, { flush: "post" });
+
+function tabLocation(tab: ListingTab, scope?: LocationQueryRaw) {
+  const { request, transaction, direction, item, search, status, page, ...query } = route.query;
+  return { query: { ...query, ...scope, tab }, hash: route.hash };
+}
+
+function selectTab(tab: ListingTab) {
+  if (tab === activeTab.value) return;
+  void router.push(tabLocation(tab, tab === "items" ? undefined : historyScopes[tab]));
+}
+
+function moveTabFocus(event: KeyboardEvent, index: number) {
+  const offsets: Record<string, number> = {
+    ArrowRight: 1,
+    ArrowLeft: -1,
+    Home: -index,
+    End: tabs.length - 1 - index,
+  };
+  const offset = offsets[event.key];
+  if (offset === undefined || !(event.currentTarget instanceof HTMLButtonElement)) return;
+
+  event.preventDefault();
+  const next = (index + offset + tabs.length) % tabs.length;
+  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+}
 
 const searchQuery = ref("");
 const selectedCategory = ref("");
@@ -35,6 +89,7 @@ const page = ref(1);
 
 const listingFilters = computed(() => ({
   page: page.value,
+  exclude_closed: true,
   search: searchQuery.value.trim(),
   category_id: selectedCategory.value || undefined,
   listing_type: selectedType.value || undefined,
@@ -50,6 +105,8 @@ const isEditModalOpen = ref(false);
 const isDetailsModalOpen = ref(false);
 
 const editingListingId = ref<number | null>(null);
+const editFormId = useId();
+const editForm = useTemplateRef<InstanceType<typeof EditListingPage>>("edit-form");
 const selectedListing = ref<MarketplaceListing | null>(null);
 
 watch(
@@ -94,8 +151,6 @@ const hasActiveFilters = computed(() =>
   ),
 );
 
-const filteredListings = computed(() => listings.value.filter((listing) => listing.status !== "closed"));
-
 function clearFilters() {
   searchQuery.value = "";
   selectedCategory.value = "";
@@ -128,58 +183,11 @@ function closeEditModal() {
 
 function handleListingUpdated() {
   closeEditModal();
-  void refetch();
 }
 
 function viewListingDetails(listing: MarketplaceListing) {
   selectedListing.value = listing;
   isDetailsModalOpen.value = true;
-}
-
-function closeListingViewMenu(event: MouseEvent) {
-  (event.currentTarget as HTMLElement)
-    .closest<HTMLElement>(".listing-view-menu")
-    ?.hidePopover();
-}
-
-function showListingDetailsFromMenu(
-  event: MouseEvent,
-  listing: MarketplaceListing,
-) {
-  closeListingViewMenu(event);
-  viewListingDetails(listing);
-}
-
-function showListingRequestsFromMenu(
-  event: MouseEvent,
-  listing: MarketplaceListing,
-) {
-  closeListingViewMenu(event);
-  viewRequests(listing);
-}
-
-function viewRequests(listing: MarketplaceListing) {
-  void router.push({
-    name: "seller-requests",
-    params: { id: listing.id },
-  });
-}
-
-function showListingOffersFromMenu(
-  event: MouseEvent,
-  listing: MarketplaceListing,
-) {
-  closeListingViewMenu(event);
-  void router.push({
-    name: "seller-requests",
-    params: { id: listing.id },
-    query: {
-      view:
-        listing.listing_type === "wanted"
-          ? "received-offers"
-          : "sent-offers",
-    },
-  });
 }
 
 async function deleteListing(listing: MarketplaceListing) {
@@ -213,22 +221,44 @@ async function deleteListing(listing: MarketplaceListing) {
 <template>
   <main class="seller-page">
     <PageHero
-      title="Manage Listings"
+      title="Manage My Posts"
       title-id="seller-requests-title"
       description="Track each post, check its status, and manage interest from other students."
       :icon="Store"
     />
 
+    <div class="listing-tabs" role="tablist" aria-label="My Posts views">
+      <button
+        v-for="(tab, index) in tabs"
+        :id="`my-item-tab-${tab.id}`"
+        :key="tab.id"
+        type="button"
+        role="tab"
+        :aria-controls="`my-item-panel-${tab.id}`"
+        :aria-selected="activeTab === tab.id"
+        :tabindex="activeTab === tab.id ? 0 : -1"
+        @click="selectTab(tab.id)"
+        @keydown="moveTabFocus($event, index)"
+      >
+        <component :is="tab.icon" :size="16" aria-hidden="true" />
+        {{ tab.label }}
+      </button>
+    </div>
+
     <BaseCard
+      v-show="activeTab === 'items'"
+      id="my-item-panel-items"
       as="section"
       padded
       class="seller-panel"
-      aria-label="Your marketplace listings"
+      role="tabpanel"
+      aria-labelledby="my-item-tab-items"
+      tabindex="0"
     >
       <div
         class="listings-toolbar"
         role="search"
-        aria-label="Search your listings"
+        aria-label="Search My Posts"
       >
         <span class="listing-count">
           <strong>{{ totalListings }}</strong>
@@ -237,11 +267,11 @@ async function deleteListing(listing: MarketplaceListing) {
 
         <label class="listing-search">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search your listings</span>
+          <span class="sr-only">Search My Posts</span>
           <input
             v-model="searchQuery"
             type="search"
-            placeholder="Search listings..."
+            placeholder="Search My Posts..."
           />
         </label>
 
@@ -288,15 +318,15 @@ async function deleteListing(listing: MarketplaceListing) {
             @click="isCreateModalOpen = true"
           >
             <Plus :size="17" aria-hidden="true" />
-            Create Listing
+            Create Item
           </BaseButton>
         </div>
       </div>
 
       <BaseEmptyState
         v-if="isLoading"
-        title="Loading your listings..."
-        description="Your marketplace listings will appear here."
+        title="Loading your posts..."
+        description="Your Marketplace posts will appear here."
       >
         <template #icon>
           <Store :size="34" />
@@ -305,7 +335,7 @@ async function deleteListing(listing: MarketplaceListing) {
 
       <BaseEmptyState
         v-else-if="isError"
-        title="Your listings could not be loaded"
+        title="Your posts could not be loaded"
         :description="error?.message || 'Please try again in a moment.'"
       >
         <template #icon>
@@ -318,9 +348,9 @@ async function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length && !hasActiveFilters"
-        title="No listings yet"
-        description="Create a marketplace listing to receive requests from other students."
+        v-else-if="!listings.length && !hasActiveFilters"
+        title="No posts yet"
+        description="Create a Marketplace post to receive requests from other students."
       >
         <template #icon>
           <Store :size="34" />
@@ -329,15 +359,15 @@ async function deleteListing(listing: MarketplaceListing) {
         <template #action>
           <BaseButton type="button" @click="isCreateModalOpen = true">
             <Plus :size="17" aria-hidden="true" />
-            Create Listing
+            Create Item
           </BaseButton>
         </template>
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length"
-        title="No matching listings"
-        description="Try changing your search or filters, or clear them to see all your listings."
+        v-else-if="!listings.length"
+        title="No matching posts"
+        description="Change or clear your filters to see your posts."
       >
         <template #icon>
           <Search :size="34" />
@@ -356,50 +386,13 @@ async function deleteListing(listing: MarketplaceListing) {
 
       <div v-else class="listing-grid marketplace-card-grid">
         <ListingCard
-          v-for="listing in filteredListings"
+          v-for="listing in listings"
           :key="listing.id"
           :listing="listing"
           :show-save="false"
           badge-mode="status"
+          @view-details="viewListingDetails"
         >
-          <template #primary-action>
-            <div class="listing-view-dropdown">
-              <button
-                type="button"
-                class="listing-view-trigger"
-                :aria-label="'View options for ' + listing.title"
-                :popovertarget="`listing-view-menu-${listing.id}`"
-              >
-                View
-                <ChevronDown :size="15" aria-hidden="true" />
-              </button>
-
-              <div :id="`listing-view-menu-${listing.id}`" class="listing-view-menu" popover>
-                <button
-                  type="button"
-                  @click.stop="showListingDetailsFromMenu($event, listing)"
-                >
-                  View Details
-                </button>
-
-                <button
-                  v-if="listing.listing_type !== 'wanted' || listing.has_legacy_requests"
-                  type="button"
-                  @click.stop="showListingRequestsFromMenu($event, listing)"
-                >
-                  View Requests
-                </button>
-
-                <button
-                  type="button"
-                  @click.stop="showListingOffersFromMenu($event, listing)"
-                >
-                  View Offers
-                </button>
-              </div>
-            </div>
-          </template>
-
           <template #management-actions="{ listing: cardListing }">
             <!-- Edit Button -->
             <BaseButton
@@ -437,10 +430,11 @@ async function deleteListing(listing: MarketplaceListing) {
       <BasePagination
         v-if="!isLoading && !isError && totalListings > 0"
         class="seller-pagination"
-        label="My listings pagination"
+        label="My Posts pagination"
         :current-page="currentPage"
         :last-page="lastPage"
-        :per-page="ITEMS_PER_PAGE"
+        :per-page="data?.meta.per_page ?? ITEMS_PER_PAGE"
+        :visible-count="listings.length"
         :total="totalListings"
         item-label="listings"
         :busy="isFetching"
@@ -448,9 +442,31 @@ async function deleteListing(listing: MarketplaceListing) {
       />
     </BaseCard>
 
+    <section
+      v-show="activeTab === 'requests'"
+      id="my-item-panel-requests"
+      class="listing-history-panel"
+      role="tabpanel"
+      aria-labelledby="my-item-tab-requests"
+      tabindex="0"
+    >
+      <MyItemRequestsPanel v-if="activeTab === 'requests'" />
+    </section>
+
+    <section
+      v-show="activeTab === 'offers'"
+      id="my-item-panel-offers"
+      class="listing-history-panel"
+      role="tabpanel"
+      aria-labelledby="my-item-tab-offers"
+      tabindex="0"
+    >
+      <MyItemHistoryPanel v-if="activeTab === 'offers'" kind="offers" />
+    </section>
+
     <BaseModal
       v-model="isCreateModalOpen"
-      eyebrow="CAMPUS MARKETPLACE"
+      eyebrow="My Posts"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >
@@ -462,17 +478,29 @@ async function deleteListing(listing: MarketplaceListing) {
     </BaseModal>
 
     <BaseModal
-      v-model="isEditModalOpen"
-      title="Edit marketplace listing"
+      :model-value="isEditModalOpen"
+      title="Edit Item"
       subtitle="Update your item information and photos."
+      manage-focus
+      close-on-escape
+      :dismissible="!editForm?.isSubmitting"
+      @close="editForm?.requestClose()"
     >
       <EditListingPage
         v-if="isEditModalOpen && editingListingId !== null"
+        ref="edit-form"
         embedded
+        :form-id="editFormId"
         :listing-id="editingListingId"
         @close="closeEditModal"
         @updated="handleListingUpdated"
       />
+      <template #footer>
+        <BaseButton variant="outline" :disabled="editForm?.isSubmitting" @click="editForm?.requestClose()">Cancel</BaseButton>
+        <BaseButton type="submit" :form="editFormId" :disabled="!editForm?.canSave">
+          {{ editForm?.isSubmitting ? "Saving…" : "Save Changes" }}
+        </BaseButton>
+      </template>
     </BaseModal>
 
     <ListingDetailsModal
@@ -488,6 +516,55 @@ async function deleteListing(listing: MarketplaceListing) {
   max-width: 1400px;
   gap: 18px;
   margin: 0 auto;
+}
+
+.listing-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border, var(--line));
+  border-radius: 12px;
+  background: #fff;
+}
+
+.listing-tabs button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.listing-tabs button:hover {
+  background: #f8f5ff;
+  color: var(--purple);
+}
+
+.listing-tabs button[aria-selected="true"] {
+  border-color: #e5dcf8;
+  background: #f3edff;
+  color: #6034bd;
+}
+
+.listing-tabs button:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+
+.listing-history-panel {
+  min-width: 0;
 }
 
 .seller-panel {
@@ -601,84 +678,6 @@ async function deleteListing(listing: MarketplaceListing) {
   flex: none;
 }
 
-.listing-view-dropdown {
-  flex: none;
-}
-
-.listing-view-trigger {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--purple);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.listing-view-trigger:hover,
-.listing-view-dropdown:has(:popover-open) .listing-view-trigger {
-  border-color: #c9b8f3;
-  background: #f8f5ff;
-}
-
-.listing-view-trigger:focus-visible,
-.listing-view-menu button:focus-visible {
-  outline: 3px solid #a98af0;
-  outline-offset: 2px;
-}
-
-.listing-view-menu {
-  position: fixed;
-  inset: auto 12px 12px auto;
-  width: max-content;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
-  margin: 0;
-  overflow-y: auto;
-  gap: 3px;
-  padding: 5px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 10px 28px rgb(26 18 54 / 14%);
-}
-
-.listing-view-menu:popover-open {
-  display: grid;
-}
-
-@supports (position-area: top span-left) {
-  .listing-view-menu {
-    inset: auto;
-    margin-block: 6px;
-    position-area: top span-left;
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  }
-}
-
-.listing-view-menu button {
-  min-height: 44px;
-  padding: 9px 10px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-}
-
-.listing-view-menu button:hover {
-  background: #f5f0ff;
-  color: var(--purple);
-}
-
 .listing-grid :deep(.icon-only-action) {
   width: 44px;
   height: 44px;
@@ -715,6 +714,20 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 @media (max-width: 760px) {
+  .listing-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .listing-tabs button {
+    gap: 4px;
+    padding-inline: 3px;
+    text-align: center;
+  }
+
+  .listing-tabs button svg {
+    flex-shrink: 0;
+  }
+
   .listings-toolbar {
     align-items: stretch;
   }

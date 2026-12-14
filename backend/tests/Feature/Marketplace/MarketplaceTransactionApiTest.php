@@ -91,8 +91,10 @@ final class MarketplaceTransactionApiTest extends TestCase
         Sanctum::actingAs($this->provider);
         $sent = self::ROOT.'/transactions?intent=matched_offer&box=outgoing&source_listing_id='.$this->supply->id;
         $this->getJson($sent)->assertOk()->assertJsonPath('data.0.allowed_actions', ['cancel', 'accept']);
+        $sentDestination = '/seller/requests?tab=offers&direction=sent&item='.$this->supply->id.'&transaction='.$offer;
         $this->getJson('/api/v1/notifications')->assertOk()
-            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$this->supply->id.'/requests?view=sent-offers&transaction='.$offer);
+            ->assertJsonPath('data.0.data.action_url', $sentDestination);
+        $this->assertSame($sentDestination, $this->provider->notifications()->firstOrFail()->data['action_url']);
         $this->action($this->buyer, $offer, 'confirm', 1, $versions)->assertOk();
         $this->action($this->provider, $offer, 'accept', 2, $this->schedule())->assertOk()
             ->assertJsonPath('data.status', 'accepted')->assertJsonPath('data.schedule.seller_phone', '09123456789');
@@ -212,7 +214,7 @@ final class MarketplaceTransactionApiTest extends TestCase
         $response = $this->getJson($inbox)->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.data.title', 'New Marketplace offer')
-            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/'.$this->wanted->id.'/requests?view=received-offers&transaction='.$id)
+            ->assertJsonPath('data.0.data.action_url', '/seller/requests?tab=offers&direction=received&item='.$this->wanted->id.'&transaction='.$id)
             ->assertJsonMissing(['message' => 'Private transaction note'])
             ->assertJsonPath('data.0.read_at', null);
         $event = $response->json('data.0.id');
@@ -267,7 +269,15 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->getJson('/api/v1/notifications')->assertOk()->assertJsonFragment([
             'event' => 'request_created',
             'transaction_id' => $match,
-            'action_url' => "/marketplace/my-listings/{$this->supply->id}/requests?transaction={$match}",
+            'action_url' => "/seller/requests?tab=requests&item={$this->supply->id}&transaction={$match}",
+        ]);
+
+        $this->action($this->provider, $match, 'accept', 1, $this->schedule())->assertOk();
+        Sanctum::actingAs($this->buyer);
+        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonFragment([
+            'event' => 'scheduled',
+            'transaction_id' => $match,
+            'action_url' => "/my-requests?transaction={$match}",
         ]);
     }
 
@@ -326,6 +336,214 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->action($this->provider, $other, 'cancel', 1)->assertOk();
         $this->getJson($sent.$otherSource->id.'&status=cancelled')->assertOk()
             ->assertJsonPath('data.0.id', $other)->assertJsonPath('data.0.allowed_actions', []);
+    }
+
+    public function test_incoming_request_history_filters_owned_listings_before_pagination(): void
+    {
+        $this->supply->update(['status' => 'reserved', 'title' => 'Campus Laptop']);
+        $this->wanted->update(['title' => 'Wanted Student Laptop']);
+        $donation = $this->listing($this->provider, 'donation', 'active');
+        $wanted = $this->listing($this->provider, 'wanted');
+        $foreign = $this->listing($this->other, 'sale', 'active');
+        $browse = ListingRequest::create([
+            'listing_id' => $this->supply->id,
+            'requester_id' => $this->buyer->id,
+            'message' => 'Shared enquiry',
+            'status' => 'pending',
+        ]);
+        $matched = ListingRequest::create([
+            'listing_id' => $donation->id,
+            'source_listing_id' => $this->wanted->id,
+            'requester_id' => $this->buyer->id,
+            'intent' => ListingRequest::MATCHED_REQUEST,
+            'status' => 'pending',
+        ]);
+        $legacy = ListingRequest::create([
+            'listing_id' => $wanted->id,
+            'requester_id' => $this->other->id,
+            'status' => 'cancelled',
+        ]);
+        $accepted = ListingRequest::create([
+            'listing_id' => $donation->id,
+            'requester_id' => $this->other->id,
+            'status' => 'accepted',
+        ]);
+        $completed = ListingRequest::create([
+            'listing_id' => $this->supply->id,
+            'requester_id' => $this->other->id,
+            'status' => 'completed',
+        ]);
+        $retypedRequest = ListingRequest::create([
+            'listing_id' => $wanted->id,
+            'source_listing_id' => $this->wanted->id,
+            'requester_id' => $this->buyer->id,
+            'intent' => ListingRequest::MATCHED_REQUEST,
+            'status' => 'rejected',
+        ]);
+        $offer = ListingRequest::create([
+            'listing_id' => $wanted->id,
+            'source_listing_id' => $foreign->id,
+            'requester_id' => $this->other->id,
+            'intent' => ListingRequest::MATCHED_OFFER,
+            'status' => 'pending',
+        ]);
+        $foreignRequest = ListingRequest::create([
+            'listing_id' => $foreign->id,
+            'requester_id' => $this->buyer->id,
+            'message' => 'Shared enquiry',
+            'status' => 'pending',
+        ]);
+        $sent = ListingRequest::create([
+            'listing_id' => $foreign->id,
+            'requester_id' => $this->provider->id,
+            'message' => 'Shared enquiry',
+            'status' => 'pending',
+        ]);
+
+        $incoming = self::ROOT.'/my-requests?box=incoming';
+        $this->getJson($incoming)->assertUnauthorized();
+
+        Sanctum::actingAs($this->provider);
+        $this->getJson($incoming.'&per_page=2')->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $completed->id)
+            ->assertJsonPath('data.0.status', 'completed')
+            ->assertJsonPath('data.1.id', $accepted->id)
+            ->assertJsonPath('meta.total', 5)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.last_page', 3);
+        $this->getJson($incoming.'&include_matched=1&per_page=2&page=2')->assertOk()
+            ->assertJsonPath('data.0.id', $legacy->id)
+            ->assertJsonPath('data.0.listing.id', $wanted->id)
+            ->assertJsonPath('data.0.intent', ListingRequest::BROWSE)
+            ->assertJsonPath('data.1.id', $matched->id)
+            ->assertJsonPath('data.1.target_listing.id', $donation->id)
+            ->assertJsonPath('data.1.source_listing.id', $this->wanted->id)
+            ->assertJsonPath('meta.total', 5);
+        $this->getJson($incoming.'&per_page=2&page=3')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $browse->id)
+            ->assertJsonPath('data.0.listing.id', $this->supply->id);
+
+        $this->getJson($incoming.'&status=pending')->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('data.0.id', $matched->id)
+            ->assertJsonPath('data.1.id', $browse->id);
+        $this->getJson($incoming.'&status=waiting')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $browse->id)
+            ->assertJsonPath('data.0.status', 'pending');
+        $this->getJson($incoming.'&status=accepted')->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('data.0.status', 'completed')
+            ->assertJsonPath('data.1.status', 'accepted');
+        $this->getJson($incoming.'&search=Campus%20Laptop')->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('data.0.id', $completed->id)
+            ->assertJsonPath('data.1.id', $browse->id);
+        $this->getJson($incoming.'&search=Shared%20enquiry')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $browse->id);
+        $this->getJson($incoming.'&search=Wanted%20Student%20Laptop')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $matched->id);
+        $this->getJson($incoming.'&search='.urlencode($this->buyer->email))->assertOk()
+            ->assertJsonPath('meta.total', 2);
+        foreach ([$foreignRequest, $sent, $offer, $retypedRequest] as $excluded) {
+            $this->getJson($incoming.'&request_id='.$excluded->id)->assertOk()
+                ->assertJsonPath('meta.total', 0);
+        }
+
+        $this->getJson($incoming.'&include_matched=0')->assertOk()
+            ->assertJsonPath('meta.total', 4)
+            ->assertJsonPath('data.0.status', 'accepted')
+            ->assertJsonMissingPath('data.0.intent');
+        $this->getJson(self::ROOT.'/my-requests')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $sent->id)
+            ->assertJsonMissingPath('data.0.intent')
+            ->assertJsonMissingPath('meta');
+        $this->getJson(self::ROOT.'/my-requests?box=outgoing&include_matched=1&page=1')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $sent->id)
+            ->assertJsonPath('data.0.intent', ListingRequest::BROWSE);
+        $this->getJson(self::ROOT.'/my-requests?box=all')->assertUnprocessable()
+            ->assertJsonValidationErrors('box');
+
+        $this->provider->update(['role' => 'admin']);
+        Sanctum::actingAs($this->provider);
+        $this->getJson($incoming.'&include_matched=1')->assertOk()
+            ->assertJsonPath('meta.total', 4)
+            ->assertJsonPath('data.0.id', $completed->id);
+
+        $this->provider->update(['status' => 'suspended']);
+        Sanctum::actingAs($this->provider);
+        $this->getJson($incoming)->assertForbidden();
+    }
+
+    public function test_outgoing_matched_request_history_scopes_by_owned_wanted_source_before_pagination(): void
+    {
+        $secondTarget = $this->listing($this->provider, 'donation', 'active');
+        $otherWanted = $this->listing($this->buyer, 'wanted');
+        $first = $this->match($this->buyer, $this->wanted, $this->supply)->assertCreated()->json('data.id');
+        $second = $this->match($this->buyer, $this->wanted, $secondTarget)->assertCreated()->json('data.id');
+        $other = $this->match($this->buyer, $otherWanted, $this->supply)->assertCreated()->json('data.id');
+        ListingRequest::findOrFail($first)->update(['status' => 'completed']);
+
+        $path = self::ROOT.'/transactions?intent=matched_request';
+        $source = '&source_listing_id='.$this->wanted->id;
+        $this->getJson($path.$source.'&box=outgoing&per_page=1&page=1')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $second)
+            ->assertJsonPath('data.0.source_listing.id', $this->wanted->id)
+            ->assertJsonPath('data.0.target_listing.id', $secondTarget->id)
+            ->assertJsonPath('data.0.viewer_side', 'outgoing')
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.last_page', 2);
+        $this->getJson($path.$source.'&per_page=1&page=2')->assertOk()
+            ->assertJsonPath('data.0.id', $first)
+            ->assertJsonPath('meta.total', 2);
+        $this->getJson($path.$source.'&status=accepted&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.id', $first)
+            ->assertJsonPath('data.0.status', 'completed')
+            ->assertJsonPath('meta.total', 1);
+        $this->getJson($path.$source.'&status=pending&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.id', $second)
+            ->assertJsonPath('meta.total', 1);
+        $this->getJson($path.'&source_listing_id='.$otherWanted->id)->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $other);
+        $this->getJson($path.'&box=outgoing&per_page=10')->assertOk()
+            ->assertJsonPath('meta.total', 3);
+    }
+
+    public function test_matched_request_listing_filter_rejects_foreign_sources_types_and_invalid_combinations(): void
+    {
+        $sale = $this->listing($this->buyer, 'sale');
+        $donation = $this->listing($this->buyer, 'donation');
+        $foreignWanted = $this->listing($this->other, 'wanted');
+        $path = self::ROOT.'/transactions?intent=matched_request';
+        $source = '&source_listing_id='.$this->wanted->id;
+        $target = '&target_listing_id='.$this->supply->id;
+
+        Sanctum::actingAs($this->buyer);
+        foreach ([$sale, $donation, $foreignWanted] as $invalidSource) {
+            $this->getJson($path.'&source_listing_id='.$invalidSource->id)->assertNotFound();
+        }
+        foreach ([
+            $path.'&box=incoming'.$source,
+            $path.'&box=incoming'.$target,
+            $path.'&box=outgoing'.$target,
+            $path.$source.$target,
+            self::ROOT.'/transactions?intent=browse_request'.$source,
+        ] as $invalidFilter) {
+            $this->getJson($invalidFilter)->assertUnprocessable()->assertJsonValidationErrors('listing');
+        }
+
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        Sanctum::actingAs($admin);
+        $this->getJson($path.$source)->assertForbidden();
     }
 
     public function test_wanted_listing_menu_can_retain_access_to_legacy_direct_requests(): void

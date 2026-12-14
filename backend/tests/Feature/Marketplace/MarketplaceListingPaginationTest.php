@@ -5,7 +5,11 @@ namespace Tests\Feature\Marketplace;
 use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
+use App\Notifications\GlobalNotification;
+use Illuminate\Notifications\Events\BroadcastNotificationCreated;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use PDO;
 use Tests\Support\MarketplaceTransactionSchema;
@@ -179,6 +183,75 @@ class MarketplaceListingPaginationTest extends TestCase
         $afterDelete->assertJsonPath('meta.total', 10)->assertJsonPath('meta.last_page', 1);
     }
 
+    public function test_saving_another_students_post_creates_a_private_bookmark(): void
+    {
+        $owner = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $listing = $this->listing('Campus book', ['user_id' => $owner->id, 'status' => 'active']);
+        Sanctum::actingAs($this->student);
+        Event::fake([BroadcastNotificationCreated::class]);
+
+        $this->postJson('/api/v1/marketplace/listings/'.$listing->id.'/save')
+            ->assertCreated()
+            ->assertJsonPath('message', 'Listing saved successfully.');
+
+        $this->assertDatabaseHas('marketplace_listing_saves', [
+            'user_id' => $this->student->id,
+            'marketplace_listing_id' => $listing->id,
+        ]);
+        $this->assertDatabaseCount('notifications', 0);
+        Event::assertNotDispatched(BroadcastNotificationCreated::class);
+    }
+
+    public function test_unsaving_a_post_leaves_the_existing_owner_inbox_intact(): void
+    {
+        $owner = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $listing = $this->listing('Campus book', ['user_id' => $owner->id, 'status' => 'active']);
+        $this->student->savedMarketplaceListings()->attach($listing->id);
+        $existing = $owner->notifications()->create([
+            'id' => Str::uuid()->toString(),
+            'type' => GlobalNotification::class,
+            'data' => ['type' => 'marketplace_listing_saved', 'listing_id' => $listing->id],
+            'created_at' => now(),
+        ]);
+        Sanctum::actingAs($this->student);
+        Event::fake([BroadcastNotificationCreated::class]);
+
+        $this->deleteJson('/api/v1/marketplace/listings/'.$listing->id.'/save')
+            ->assertOk()
+            ->assertJsonPath('message', 'Listing removed from saved listings.');
+
+        $this->assertDatabaseMissing('marketplace_listing_saves', [
+            'user_id' => $this->student->id,
+            'marketplace_listing_id' => $listing->id,
+        ]);
+        $this->assertModelExists($existing);
+        $this->assertDatabaseCount('notifications', 1);
+        Event::assertNotDispatched(BroadcastNotificationCreated::class);
+    }
+
+    public function test_repeated_save_and_unsave_preserve_api_responses_and_saved_posts(): void
+    {
+        $owner = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $listing = $this->listing('Campus book', ['user_id' => $owner->id, 'status' => 'active']);
+        $url = '/api/v1/marketplace/listings/'.$listing->id.'/save';
+        Sanctum::actingAs($this->student);
+
+        $this->postJson($url)->assertCreated();
+        $this->postJson($url)->assertOk()->assertJsonPath('message', 'Listing is already saved.');
+        $this->getJson('/api/v1/marketplace/saved-listings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $listing->id);
+
+        $this->deleteJson($url)->assertOk();
+        $this->deleteJson($url)->assertNotFound()->assertJsonPath('message', 'Listing was not saved.');
+        $this->getJson('/api/v1/marketplace/saved-listings')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->postJson($url)->assertCreated();
+        $this->deleteJson($url)->assertOk();
+        $this->assertDatabaseCount('marketplace_listing_saves', 0);
+    }
+
     public function test_filtered_my_listings_last_page_shrinks_after_delete(): void
     {
         Sanctum::actingAs($this->student);
@@ -204,6 +277,13 @@ class MarketplaceListingPaginationTest extends TestCase
         $this->getJson('/api/v1/marketplace/my-listings?status=closed')
             ->assertOk()
             ->assertJsonPath('meta.total', 1);
+
+        $this->getJson('/api/v1/marketplace/my-listings?exclude_closed=1&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 10)
+            ->assertJsonPath('meta.last_page', 1)
+            ->assertJsonCount(10, 'data')
+            ->assertJsonMissing(['id' => $listings[10]->id]);
 
         $after = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2&status=pending')->assertOk();
         $after->assertJsonPath('meta.total', 10)->assertJsonPath('meta.last_page', 1)->assertJsonCount(0, 'data');

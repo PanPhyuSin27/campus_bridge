@@ -134,27 +134,27 @@ const studentGroups: NavigationGroup[] = [
     items: [
       {
         icon: sidebarIcons.browseMarketplace,
-        label: 'Browse Marketplace',
+        label: 'Explore Marketplace',
         routeName: 'marketplace',
       },
       {
         icon: sidebarIcons.myListings,
-        label: 'My Listings',
+        label: 'My Posts',
         routeName: 'seller-requests-list',
       },
       {
         icon: sidebarIcons.matchedItems,
-        label: 'Matched Items',
+        label: 'Find Matches',
         routeName: 'marketplace-matched-items',
       },
       {
         icon: sidebarIcons.itemRequests,
-        label: 'Item Requests',
+        label: 'Sent Requests',
         routeName: 'my-requests',
       },
       {
         icon: sidebarIcons.wishlist,
-        label: 'Wishlist',
+        label: 'Saved Posts',
         routeName: 'saved-listings',
       },
     ],

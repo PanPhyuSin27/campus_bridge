@@ -30,6 +30,7 @@ export interface MarketplaceListingFilters {
   category_id?: number | string;
   listing_type?: string;
   status?: string;
+  exclude_closed?: boolean;
   user_id?: number;
 }
 
@@ -205,10 +206,12 @@ export const marketplaceApi = {
     filters: MarketplaceRequestHistoryFilters,
     signal: AbortSignal,
     page: number,
+    box?: "incoming",
   ): Promise<MarketplaceRequestHistoryPage> {
     const path = listingId === null ? "/marketplace/my-requests" : `/marketplace/listings/${listingId}/requests`;
     const response = await http.get<MarketplaceRequestHistoryPage>(path, {
       params: {
+        box: listingId === null ? box : undefined,
         include_matched: 1,
         status: filters.status || undefined,
         search: filters.search?.trim() || undefined,
@@ -224,10 +227,13 @@ export const marketplaceApi = {
 
   async getMyListings(
     filters: MarketplaceListingFilters = {},
+    signal?: AbortSignal,
+    perPage = ITEMS_PER_PAGE,
   ): Promise<MarketplaceListingsResponse> {
     const params = {
       page: filters.page ?? 1,
-      per_page: ITEMS_PER_PAGE,
+      per_page: perPage,
+      ...(filters.exclude_closed ? { exclude_closed: 1 } : {}),
       ...(filters.search?.trim()
         ? { search: filters.search.trim() }
         : {}),
@@ -244,7 +250,7 @@ export const marketplaceApi = {
 
     const response = await http.get<MarketplaceListingsResponse>(
       "/marketplace/my-listings",
-      { params },
+      { params, signal },
     );
 
     return response.data;

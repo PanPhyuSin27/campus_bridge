@@ -69,6 +69,18 @@ function fixtureApi(req, res, next) {
   if (path === '/mentors/filters') return json({ data: { year_levels: [], subjects: [], majors: [], academic_years: [], topics: [], teaching_modes: [] } })
   if (path === '/notifications/unread-count') return json({ data: { unread_count: 1 } })
   if (path === '/notifications') return page([{ id: 'layout-notice', type: 'fixture', data: { title: 'CampusBridge fixture notification', message: 'A longer notification summary for a narrow screen.' }, created_at: created }])
+  if (path === '/marketplace/my-listings' && url.searchParams.get('search') === 'Tab fixture'
+    && url.searchParams.get('category_id') === String(category.id) && url.searchParams.get('listing_type') === 'sale') {
+    const currentPage = Number(url.searchParams.get('page') ?? 1)
+    const perPage = Number(url.searchParams.get('per_page') ?? 10)
+    const items = Array.from({ length: perPage + 1 }, (_, index) => ({
+      ...listings[1], id: 300 + index, title: 'Tab fixture ' + (index + 1),
+    }))
+    return json({
+      data: items.slice((currentPage - 1) * perPage, currentPage * perPage),
+      meta: { total: items.length, current_page: currentPage, last_page: 2, per_page: perPage },
+    })
+  }
   if (['/marketplace/listings', '/marketplace/my-listings', '/marketplace/saved-listings'].includes(path)) return page(listings)
   if (path === '/marketplace/categories') return json({ data: [category] })
   if (path === '/marketplace/my-requests' || path === '/marketplace/listings/101/requests') {
@@ -81,9 +93,13 @@ function fixtureApi(req, res, next) {
   }
   if (path === '/marketplace/transactions') {
     const perPage = Number(url.searchParams.get('per_page') ?? 10)
+    const sentRequest = { ...offer, intent: 'matched_request', source_listing: listings[2], target_listing: listings[1],
+      viewer_side: 'outgoing', viewer_role: 'buyer', initiator: student, recipient: request.requester, allowed_actions: ['cancel'] }
+    const sentOffer = { ...offer, viewer_side: 'outgoing', viewer_role: 'provider', source_listing: listings[1],
+      target_listing: { ...listings[2], id: 203, user: request.requester }, recipient: request.requester, initiator: student }
     return json({
-      data: (url.searchParams.get('box') === 'outgoing'
-        ? [{ ...offer, viewer_side: 'outgoing', recipient: request.requester, initiator: student }] : [offer]).slice(0, perPage),
+      data: (url.searchParams.get('intent') === 'matched_request' ? [sentRequest] : url.searchParams.get('box') === 'outgoing'
+        ? [sentOffer] : [offer]).slice(0, perPage),
       links: { first: '?page=1', last: '?page=1', prev: null, next: null },
       meta: { total: 1, current_page: 1, last_page: 1, per_page: perPage },
     })
@@ -129,9 +145,9 @@ const cardRoutes = [
 ]
 const historyRoutes = [
   '/my-requests',
-  '/marketplace/my-listings/101/requests',
-  '/marketplace/my-listings/103/requests?view=received-offers',
-  '/marketplace/my-listings/102/requests?view=sent-offers',
+  '/seller/requests?tab=requests&item=101',
+  '/seller/requests?tab=offers&direction=received&item=103',
+  '/seller/requests?tab=offers&direction=sent&item=102',
 ]
 const studentRoutes = [
   '/dashboard', '/notifications', '/notifications/marketplace', '/profile',
@@ -150,7 +166,7 @@ const adminRoutes = [
 
 test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widths in Chrome', { timeout: 180_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'campusbridge-responsive-'))
-  const cleanup = [() => rm(directory, { recursive: true, force: true })]
+  const cleanup = [() => rm(directory, { recursive: true, force: true, maxRetries: 3 })]
   t.after(async () => { for (const close of cleanup.reverse()) await close() })
   const vite = await createServer({
     root, envDir: false, configFile: false, cacheDir: join(directory, 'vite'),
@@ -241,7 +257,7 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
       const cardBox = card.getBoundingClientRect()
       const prices = priceLine ? [...priceLine.getClientRects()] : []
       const actionRow = rect('.card-actions')
-      const buttons = [...card.querySelectorAll('.card-actions > button, .listing-view-trigger')]
+      const buttons = [...card.querySelectorAll('.card-actions > button')]
         .map(button => button.getBoundingClientRect())
       const contentPadding = parseFloat(getComputedStyle(card.querySelector('.listing-content')).paddingBottom)
       const bottomBorder = parseFloat(getComputedStyle(card).borderBottomWidth)
@@ -318,7 +334,7 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
         })()`), true, path + ' rendered pagination inside the horizontal table scroller')
         assert.equal(await evaluate("document.querySelector('.history-scroll').scrollWidth > document.querySelector('.history-scroll').clientWidth"), true, path)
         assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table th')].map(cell => cell.textContent.trim())"),
-          ['ID', 'Listing', 'Student', 'Message', 'Type', 'Price', 'Status', 'Date', 'Actions'])
+          ['No.', 'Listing', 'Student', 'Message', 'Type', 'Price', 'Status', 'Date', 'Actions'])
         assert.equal(await evaluate(`(() => {
           const rail = document.querySelector('.history-scroll')
           rail.scrollLeft = rail.scrollWidth
@@ -329,6 +345,182 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
     }
   }
 
+  if (!baseline) {
+    for (const path of [
+      '/seller/requests?tab=requests',
+      '/seller/requests?tab=offers',
+      '/seller/requests?tab=offers&direction=received&item=103',
+    ]) {
+      await visit(path, '.marketplace-history .requests-table')
+      assert.equal(await evaluate("Boolean(document.querySelector('.history-heading h2') && document.querySelector('.page-hero:has(#seller-requests-title) + .listing-tabs'))"), true)
+      const requestTab = path.includes('tab=requests')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.history-directions button')].map(button =>
+        [button.textContent.trim(), button.getAttribute('aria-label')])`), requestTab
+        ? []
+        : [['Sent', 'Sent Offers'], ['Received', 'Received Offers']])
+      for (const width of [320, 800]) {
+        await tab.resize(width, 690)
+        await checkOverflow(path, width)
+        const layout = await evaluate(`(() => {
+          const controls = document.querySelectorAll('.history-directions button, .history-item-trigger, .history-search input, .history-toolbar select')
+          const table = document.querySelector('.history-scroll')
+          table.scrollLeft = table.scrollWidth
+          const actions = [...table.querySelectorAll('tbody tr:first-child .history-actions button')].map(button => button.getBoundingClientRect())
+          const rail = table.getBoundingClientRect()
+          const row = table.querySelector('tbody tr')
+          return {
+            controls: controls.length,
+            clipped: [...controls].filter(control => {
+              const rect = control.getBoundingClientRect()
+              return rect.width <= 0 || rect.left < 0 || rect.right > innerWidth
+            }).map(control => control.getAttribute('aria-label') ?? control.className),
+            actionsVisible: actions.length > 0 && actions.every(action => action.left >= rail.left && action.right <= rail.right),
+            originalCells: row.querySelectorAll('.row-number, .message-cell, .listing-type-badge').length,
+            moreButtons: table.querySelectorAll('.history-more-trigger').length,
+          }
+        })()`)
+        assert.deepEqual(layout, { controls: requestTab ? 3 : 5, clipped: [], actionsVisible: true, originalCells: 3, moreButtons: 0 }, path + ' at ' + width)
+        await evaluate("document.querySelector('.history-item-trigger').click()")
+        await until(() => evaluate("document.activeElement?.matches('.history-item-popup input')"), 'Item search did not get focus')
+        assert.equal(await evaluate(`(() => {
+          const popup = document.querySelector('.history-item-popup').getBoundingClientRect()
+          const options = document.querySelector('.history-item-options')
+          return popup.left >= 0 && popup.right <= innerWidth && options.clientHeight > 0
+        })()`), true, 'Item picker was clipped at ' + width)
+        await tab.pressKey('Escape', 27)
+        assert.equal(await evaluate("document.activeElement?.matches('.history-item-trigger') && !document.querySelector('.history-item-popup')"), true)
+
+      }
+    }
+
+    await tab.resize(320, 690)
+    await evaluate(`import('/src/router/index.ts').then(({default: router}) =>
+      router.push('/seller/requests?tab=requests&direction=sent&item=103'))`)
+    await until(() => evaluate("location.pathname + location.search === '/my-requests?item=103' && !!document.querySelector('.requests-table')"),
+      'Obsolete Sent Requests route did not redirect on mobile')
+    await checkOverflow('/my-requests?item=103', 320)
+
+    await t.test('My Posts tabs keep filters and support keyboard, history, and reload on mobile', async () => {
+      await tab.resize(320, 690)
+      await visit('/seller/requests?origin=responsive', '.listing-card')
+
+      const waitForTab = (id, query = id) => until(() => evaluate(`(() => {
+        const selected = document.querySelectorAll('.listing-tabs [aria-selected="true"]')
+        const panels = [...document.querySelectorAll('.seller-page > [role="tabpanel"]')]
+          .filter(panel => panel.getClientRects().length)
+        const params = new URLSearchParams(location.search)
+        return selected.length === 1 && selected[0].id === 'my-item-tab-${id}'
+          && selected[0].tabIndex === 0 && panels.length === 1
+          && panels[0].id === selected[0].getAttribute('aria-controls')
+          && panels[0].getAttribute('aria-labelledby') === selected[0].id
+          && params.get('origin') === 'responsive' && params.get('tab') === ${JSON.stringify(query)}
+      })()`), 'Listing tab did not follow the URL: ' + id)
+
+      await waitForTab('items', null)
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('.listing-tabs [role="tab"]')]
+        .map(button => button.textContent.trim())`), ['My Posts', 'Incoming Requests', 'Offers'])
+      assert.equal(await evaluate(`(() => {
+        const tabs = document.querySelector('.listing-tabs')
+        return Boolean(tabs.previousElementSibling.querySelector('#seller-requests-title'))
+          && [...tabs.children].every(button => {
+            const rect = button.getBoundingClientRect()
+            return rect.left >= 0 && rect.right <= innerWidth && rect.height >= 38
+          })
+      })()`), true, 'Listing tabs were misplaced or clipped on mobile')
+
+      for (const width of [320, 800]) {
+        await tab.resize(width, 420)
+        await evaluate('scrollTo(0, 0)')
+        const before = await evaluate("document.querySelector('.listing-tabs').getBoundingClientRect().top")
+        await evaluate(`scrollTo(0, ${Math.ceil(before + 60)})`)
+        await until(() => evaluate('scrollY > 50'), 'The My Posts page did not scroll')
+        assert.equal(await evaluate(`(() => {
+          const tabs = document.querySelector('.listing-tabs').getBoundingClientRect()
+          const topbar = document.querySelector('.topbar').getBoundingClientRect()
+          return Math.abs(tabs.top - (${before} - scrollY)) <= 1 && topbar.top === 0
+        })()`), true, 'Listing tabs overlapped scrolling content at ' + width)
+      }
+      await tab.resize(320, 690)
+      await evaluate('scrollTo(0, 0)')
+
+      const bannerLayout = () => evaluate(`(() => {
+        const banners = document.querySelectorAll('.seller-page .page-hero')
+        const banner = banners[0]
+        const rect = banner.getBoundingClientRect()
+        const tabs = document.querySelector('.listing-tabs')
+        return {
+          count: banners.length,
+          title: banner.querySelector('h1').textContent.trim(),
+          width: rect.width,
+          height: rect.height,
+          tabTop: tabs.getBoundingClientRect().top + scrollY,
+          aboveTabs: banner.nextElementSibling === tabs,
+        }
+      })()`)
+      const itemsBanner = await bannerLayout()
+      assert.equal(itemsBanner.count, 1)
+
+      await evaluate(`(() => {
+        const fields = document.querySelectorAll('.listings-toolbar select')
+        fields[0].value = '1'
+        fields[1].value = 'sale'
+        fields.forEach(field => field.dispatchEvent(new Event('change', { bubbles: true })))
+        const search = document.querySelector('.listing-search input')
+        search.value = 'Tab fixture'
+        search.dispatchEvent(new Event('input', { bubbles: true }))
+      })()`)
+      await clickButton('2', '.seller-pagination')
+      await until(() => evaluate("document.querySelector('.seller-pagination [aria-current=page]')?.textContent.trim() === '2'"),
+        'The filtered My Posts list did not reach page two')
+
+      await evaluate("document.querySelector('#my-item-tab-items').focus()")
+      await tab.pressKey('ArrowLeft', 37)
+      assert.equal(await evaluate('document.activeElement?.id'), 'my-item-tab-offers')
+      await tab.pressKey('Home', 36)
+      assert.equal(await evaluate('document.activeElement?.id'), 'my-item-tab-items')
+      await tab.pressKey('End', 35)
+      assert.equal(await evaluate('document.activeElement?.id'), 'my-item-tab-offers')
+      await tab.pressKey('ArrowRight', 39)
+      await tab.pressKey('ArrowRight', 39)
+      assert.equal(await evaluate('document.activeElement?.id'), 'my-item-tab-requests')
+      await waitForTab('items', null)
+      await tab.pressKey('Enter', 13)
+      await waitForTab('requests')
+      assert.equal(await evaluate("document.querySelector('.history-heading h2')?.textContent.trim()"), 'Incoming Requests')
+      assert.deepEqual(await bannerLayout(), itemsBanner)
+
+      await clickButton('Offers', '.listing-tabs')
+      await waitForTab('offers')
+      assert.deepEqual(await bannerLayout(), itemsBanner)
+      await checkOverflow('/seller/requests?tab=offers', 320)
+
+      await evaluate('history.back()')
+      await waitForTab('requests')
+      await evaluate('history.back()')
+      await waitForTab('items', null)
+      assert.deepEqual(await evaluate(`[
+        ...[...document.querySelectorAll('.listings-toolbar input, .listings-toolbar select')].map(field => field.value),
+        document.querySelector('.seller-pagination [aria-current=page]')?.textContent.trim(),
+      ]`), ['Tab fixture', '1', 'sale', '2'])
+
+      await evaluate('history.forward()')
+      await waitForTab('requests')
+      await evaluate('history.forward()')
+      await waitForTab('offers')
+      await evaluate('window.listingTabReloadMarker = true')
+      await tab.navigate(origin + '/seller/requests?origin=responsive&tab=offers')
+      await until(() => evaluate('window.listingTabReloadMarker === undefined'), 'The listing route did not reload')
+      await waitForTab('offers')
+
+      await visit('/seller/requests?origin=responsive&tab=unknown', '.listing-card')
+      await waitForTab('items', 'unknown')
+      await clickButton('View', '.listing-card:first-child')
+      await inspectDialog('direct-listing-view-320', '.modal-container')
+      assert.equal(await evaluate("Boolean(document.querySelector('.listing-view-menu'))"), false)
+      await clickButton('Close modal', '.modal-container')
+    })
+  }
+
   await visit('/seller/requests', '.listing-card')
   for (const width of [320, 800, 1440]) {
     await tab.resize(width, 690)
@@ -337,28 +529,23 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
         const card = document.querySelector('.listing-card')
         card.style.width = '170px'
         const row = card.querySelector('.card-actions').getBoundingClientRect()
-        const buttons = [...card.querySelectorAll('.card-actions > button, .listing-view-trigger')]
+        const buttons = [...card.querySelectorAll('.card-actions > button')]
           .map(button => button.getBoundingClientRect())
         card.style.removeProperty('width')
         return new Set(buttons.map(button => button.top)).size > 1 &&
           buttons.every(button => button.left >= row.left && button.right <= row.right) &&
           Math.abs(buttons.at(-1).right - row.right) <= 1
-      })()`), true, 'My Listings actions did not wrap to the right in a constrained card')
+      })()`), true, 'My Posts actions did not wrap to the right in a constrained card')
     }
-    await evaluate("document.querySelector('.listing-view-trigger').scrollIntoView({ block: 'center' }); document.querySelector('.listing-view-trigger').click()")
+    await evaluate("document.querySelector('.listing-card:first-child .card-actions').scrollIntoView({ block: 'center' })")
+    await clickButton('View', '.listing-card:first-child')
+    await inspectDialog('my-listings-view-' + width, '.modal-container')
     if (!baseline) {
-      await until(() => evaluate("Boolean(document.querySelector('.listing-view-menu:popover-open'))"), 'Listing menu did not open')
-      assert.equal(await evaluate(`(() => {
-        const menu = document.querySelector('.listing-view-menu:popover-open')
-        const rect = menu.getBoundingClientRect()
-        const target = menu.querySelector('button').getBoundingClientRect()
-        return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight &&
-          menu.contains(document.elementFromPoint(target.left + 10, target.top + 10))
-      })()`), true, 'A card or the viewport clipped the listing menu')
       assert.equal(await evaluate("['Edit', 'Close'].every(action => document.querySelector('[aria-label=\"' + action + ' Advanced Linear Algebra Textbook\"]').disabled)"), true)
     }
-    await capture('listing-menu-' + width)
-    await evaluate("document.querySelector('.listing-view-trigger').click(); scrollTo(0, 0)")
+    await capture('listing-details-' + width)
+    await clickButton('Close modal', '.modal-container')
+    await evaluate('scrollTo(0, 0)')
   }
 
   if (!baseline) {
@@ -394,7 +581,7 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
   await capture('profile-menu-320')
   await clickButton('Account menu', '.topbar')
 
-  await clickButton('Create Listing', '.listing-toolbar, .listings-toolbar')
+  await clickButton(baseline ? 'Create Listing' : 'Create Item', '.listing-toolbar, .listings-toolbar')
   await inspectDialog('create-listing-320', '.modal-container')
   result.createSubmitReachable = await evaluate(`(() => {
     const body = document.querySelector('.modal-body .listing-fields')
@@ -408,6 +595,19 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
   await clickButton('Close modal', '.modal-container')
   await clickButton('Edit Campus Reference Atlas', '.listing-grid')
   await inspectDialog('edit-listing-320', '.modal-container')
+  if (!baseline) {
+    await until(() => evaluate("Boolean(document.querySelector('.modal-body .locked-listing-type'))"), 'Edit listing type did not load')
+    await until(() => evaluate(`(() => {
+      const body = document.querySelector('.modal-body')
+      const footer = document.querySelector('.modal-footer')
+      const before = footer.getBoundingClientRect().top
+      body.scrollTop = body.scrollHeight
+      return body.scrollTop > 0 && footer.getBoundingClientRect().top === before
+        && body.getBoundingClientRect().top + 1 >= document.querySelector('.modal-header').getBoundingClientRect().bottom
+        && footer.getBoundingClientRect().bottom <= innerHeight + 1
+        && footer.querySelector('button[type=submit]').form === body.querySelector('form')
+    })()`), 'Edit controls or body were clipped by the modal frame')
+  }
   await clickButton('Close modal', '.modal-container')
 
   await evaluate(`import('/src/composables/useConfirmationDialog.ts').then(({requestConfirmation}) => {
@@ -466,7 +666,7 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
     await checkOverflow('/peer-learning/mentor/' + id, 320)
   }
 
-  await visit('/marketplace/my-listings/103/requests?view=received-offers')
+  await visit('/seller/requests?tab=offers&direction=received&item=103')
   await clickButton('View Offer', '.requests-table')
   await inspectDialog('transaction-details-320', '.modal-container')
   await clickButton('Close modal', '.modal-container')

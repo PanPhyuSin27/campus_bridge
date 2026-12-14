@@ -30,6 +30,7 @@ final class MarketplaceNotificationDestination
                 $participants->where('requester_id', $user->id)
                     ->orWhereHas('listing', fn (Builder $listing) => $listing->where('user_id', $user->id));
             })
+            ->with(['listing:id,user_id,listing_type', 'sourceListing:id,user_id,listing_type'])
             ->get(['id', 'requester_id', 'listing_id', 'source_listing_id', 'intent'])
             ->keyBy('id');
 
@@ -37,7 +38,7 @@ final class MarketplaceNotificationDestination
         foreach ($events as $event) {
             $request = $requests->get((int) ($event->data['transaction_id'] ?? 0));
             if ($request !== null) {
-                $destination = $this->destination($request, (int) $user->id);
+                $destination = $this->forParticipant($request, (int) $user->id);
                 if ($destination !== null) {
                     $destinations[$event->id] = $destination;
                 }
@@ -47,19 +48,29 @@ final class MarketplaceNotificationDestination
         return $destinations;
     }
 
-    private function destination(ListingRequest $request, int $viewer): ?string
+    public function forParticipant(ListingRequest $request, int $viewer): ?string
     {
         $outgoing = (int) $request->requester_id === $viewer;
-        if ($request->intent === ListingRequest::MATCHED_OFFER) {
-            $listing = $outgoing ? $request->source_listing_id : $request->listing_id;
-            $view = $outgoing ? 'sent-offers' : 'received-offers';
+        if (! $outgoing && (int) $request->listing?->user_id !== $viewer) {
+            return null;
+        }
 
-            return $listing === null ? null : "/marketplace/my-listings/{$listing}/requests?view={$view}&transaction={$request->id}";
+        if ($request->intent === ListingRequest::MATCHED_OFFER) {
+            $listing = $outgoing ? $request->sourceListing : $request->listing;
+            $allowedTypes = $outgoing ? ['sale', 'donation'] : ['wanted'];
+            if ($listing === null || (int) $listing->user_id !== $viewer || ! in_array($listing->listing_type, $allowedTypes, true)) {
+                return null;
+            }
+
+            $direction = $outgoing ? 'sent' : 'received';
+
+            return "/seller/requests?tab=offers&direction={$direction}&item={$listing->id}&transaction={$request->id}";
         }
 
         $parameter = $request->isMatched() ? 'transaction' : 'request';
-        $path = $outgoing ? '/my-requests' : "/marketplace/my-listings/{$request->listing_id}/requests";
 
-        return "{$path}?{$parameter}={$request->id}";
+        return $outgoing
+            ? "/my-requests?{$parameter}={$request->id}"
+            : "/seller/requests?tab=requests&item={$request->listing_id}&{$parameter}={$request->id}";
     }
 }

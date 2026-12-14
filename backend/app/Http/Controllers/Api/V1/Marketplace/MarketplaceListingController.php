@@ -92,6 +92,7 @@ class MarketplaceListingController extends Controller
         ]);
 
         $filters['user_id'] = $request->user()->id;
+        $filters['exclude_closed'] = $request->boolean('exclude_closed');
 
         $listings = $this->listingService->getAll($filters);
         $listings->getCollection()

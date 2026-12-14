@@ -38,5 +38,14 @@ interface ListingRequestRepositoryInterface
         ?int $perPage = null
     ): Collection|LengthAwarePaginator;
 
+    public function getIncomingRequests(
+        int $ownerId,
+        ?string $status,
+        ?string $search,
+        bool $includeMatched,
+        ?int $requestId,
+        int $perPage,
+    ): LengthAwarePaginator;
+
     public function findById(int $id): ?ListingRequest;
 }

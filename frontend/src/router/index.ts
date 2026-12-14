@@ -12,6 +12,7 @@ import { mentorProfileQueryOptions } from '../features/mentor/queries/useMentor'
 import { isMentorFeedDenied } from '../features/peer-learning/utils/mentorFeedAccess'
 import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
 import { queryClient } from '../services/queryClient'
+import { readHistoryStatusFilter, requestLinkId } from '../features/marketplace/utils/marketplaceTransactionMessages'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -190,7 +191,7 @@ const router = createRouter({
           component: () =>
             import('../features/marketplace/pages/MarketplacePage.vue'),
           meta: {
-            title: 'Campus Marketplace',
+            title: 'Explore Marketplace',
             requiresAuth: true,
           },
         },
@@ -200,7 +201,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/MatchedItemsPage.vue"),
           meta: {
-            title: "Matched Items",
+            title: "Find Matches",
             requiresAuth: true,
           },
         },
@@ -222,7 +223,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/SellerRequestsPage.vue"),
           meta: {
-            title: "My Listings",
+            title: "My Posts",
             requiresAuth: true,
           },
         },
@@ -234,7 +235,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/SellerRequestsView.vue"),
           meta: {
-            title: "Seller Requests",
+            title: "My Posts",
             requiresAuth: true,
           },
         },
@@ -244,7 +245,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/MyRequestsPage.vue"),
           meta: {
-            title: "Item Requests",
+            title: "Sent Requests",
           },
         },
         {
@@ -263,7 +264,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/SavedListingsPage.vue"),
           meta: {
-            title: "Saved Listings",
+            title: "Saved Posts",
             requiresAuth: true,
           },
         },
@@ -490,6 +491,34 @@ watch(authSession, (session) => {
 
 // GLOBAL AUTHENTICATION AND AUTHORIZATION GUARD
 router.beforeEach(async (to) => {
+  const { item, request, transaction, status, search, page, view } = to.query
+  const validId = (value: unknown) => requestLinkId(value)?.toString()
+  const historyQuery = {
+    request: validId(request),
+    transaction: validId(transaction),
+    status: readHistoryStatusFilter(status) || undefined,
+    search: typeof search === 'string' ? search.trim().slice(0, 255) || undefined : undefined,
+    page: validId(page),
+  }
+  if (to.name === 'seller-requests' && (view === undefined || view === 'incoming-requests' || view === 'sent-offers' || view === 'received-offers')) {
+    const listing = validId(to.params.id)
+    if (listing) {
+      const direction = view === 'sent-offers' ? 'sent' : view === 'received-offers' ? 'received' : undefined
+      return {
+        name: 'seller-requests-list',
+        query: { tab: direction ? 'offers' : 'requests', direction, item: listing, ...historyQuery },
+        hash: to.hash,
+      }
+    }
+  }
+  if (to.name === 'seller-requests-list' && to.query.tab === 'requests' && to.query.direction === 'sent') {
+    return {
+      name: 'my-requests',
+      query: { item: validId(item), ...historyQuery },
+      hash: to.hash,
+    }
+  }
+
   const isLoginPage = to.name === "login";
 
   const requiresAuth = to.matched.some(

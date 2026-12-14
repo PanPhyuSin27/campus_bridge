@@ -55,7 +55,7 @@ class MarketplaceTransactionController extends Controller
             $query->where('requester_id', $userId);
         }
         if (isset($data['source_listing_id']) || isset($data['target_listing_id'])) {
-            $this->scopeListingOffers($query, (int) $userId, $box, $data);
+            $this->scopeListingHistory($query, (int) $userId, $box, $data);
         }
         if (isset($data['intent'])) {
             $query->where('intent', $data['intent']);
@@ -102,15 +102,21 @@ class MarketplaceTransactionController extends Controller
     }
 
     /** @param Builder<ListingRequest> $query */
-    private function scopeListingOffers(Builder $query, int $userId, string $box, array $data): void
+    private function scopeListingHistory(Builder $query, int $userId, string $box, array $data): void
     {
         $listingId = $box === 'outgoing' ? ($data['source_listing_id'] ?? null) : ($data['target_listing_id'] ?? null);
         $wrongListingId = $box === 'outgoing' ? ($data['target_listing_id'] ?? null) : ($data['source_listing_id'] ?? null);
-        if (($data['intent'] ?? null) !== ListingRequest::MATCHED_OFFER || $listingId === null || $wrongListingId !== null) {
-            throw ValidationException::withMessages(['listing' => 'Choose the source listing for sent offers or the target listing for received offers.']);
+        $intent = $data['intent'] ?? null;
+        $sentRequest = $box === 'outgoing' && $intent === ListingRequest::MATCHED_REQUEST;
+        if ((! $sentRequest && $intent !== ListingRequest::MATCHED_OFFER) || $listingId === null || $wrongListingId !== null) {
+            throw ValidationException::withMessages([
+                'listing' => $intent === ListingRequest::MATCHED_REQUEST
+                    ? 'Choose the source listing for outgoing matched requests.'
+                    : 'Choose the source listing for sent offers or the target listing for received offers.',
+            ]);
         }
 
-        $allowedTypes = $box === 'outgoing' ? ['sale', 'donation'] : ['wanted'];
+        $allowedTypes = $sentRequest || $box === 'incoming' ? ['wanted'] : ['sale', 'donation'];
         abort_unless(MarketplaceListing::query()
             ->whereKey($listingId)
             ->where('user_id', $userId)

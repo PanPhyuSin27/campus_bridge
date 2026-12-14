@@ -160,6 +160,24 @@ class ListingRequestService
         return $requests;
     }
 
+    public function getIncomingRequests(
+        User $owner,
+        ?string $status,
+        ?string $search,
+        bool $includeMatched,
+        ?int $requestId,
+        int $perPage,
+    ): LengthAwarePaginator {
+        return $this->listingRequestRepository->getIncomingRequests(
+            $owner->id,
+            $status,
+            $search,
+            $includeMatched && $owner->role === 'student',
+            $requestId,
+            $perPage,
+        );
+    }
+
     /**
      * Seller releases an accepted Browse schedule.
      */

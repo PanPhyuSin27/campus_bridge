@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends MarketplaceListing | MarketplaceMatchListing">
 import { computed } from "vue";
-import { GraduationCap, Heart } from "@lucide/vue";
+import { Heart } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
+import ListingImagePlaceholder from "./ListingImagePlaceholder.vue";
 import type { MarketplaceListing } from "../types/marketplace";
 import type { MarketplaceMatchListing } from "../types/marketplaceMatches";
 import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
@@ -66,21 +67,7 @@ async function toggleSave() {
         class="listing-image"
         loading="lazy"
       />
-      <div
-        v-else
-        class="image-placeholder"
-        aria-label="No listing photo uploaded"
-      >
-        <span class="placeholder-icon"
-          ><GraduationCap :size="29" aria-hidden="true"
-        /></span>
-        <strong>Campus community</strong>
-        <span class="placeholder-caption">{{
-          listing.listing_type === "wanted"
-            ? "Wanted by a student"
-            : "Shared by a student"
-        }}</span>
-      </div>
+      <ListingImagePlaceholder v-else :listing-type="listing.listing_type" />
       <span :class="['listing-type-badge', listing.listing_type]">
         {{ listing.listing_type }}
       </span>
@@ -187,36 +174,6 @@ async function toggleSave() {
   min-height: 0;
   object-fit: contain;
   object-position: center;
-}
-
-.image-placeholder {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: #f4f4f6;
-  color: #6d6878;
-}
-
-.placeholder-icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  color: #7652c8;
-}
-
-.image-placeholder strong {
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.placeholder-caption {
-  color: #817d89;
-  font-size: 10px;
 }
 
 .listing-type-badge {

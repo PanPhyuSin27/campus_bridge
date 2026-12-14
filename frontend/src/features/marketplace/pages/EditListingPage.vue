@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { Pencil, ShoppingBag, Gift, Search, Lock } from "@lucide/vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
+import { Lock, Pencil } from "@lucide/vue";
+import { isAxiosError } from "axios";
 
+import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -13,10 +15,7 @@ import {
   useUpdateListing,
 } from "../composables/useMarketplace";
 
-import type {
-  MarketplaceImage,
-  MarketplaceListing,
-} from "../types/marketplace";
+import type { MarketplaceImage } from "../types/marketplace";
 
 const route = useRoute();
 const router = useRouter();
@@ -26,6 +25,7 @@ const props = withDefaults(
   defineProps<{
     embedded?: boolean;
     listingId?: number;
+    formId?: string;
   }>(),
   { embedded: false },
 );
@@ -40,7 +40,7 @@ const listingId = computed(() => props.listingId ?? Number(route.params.id));
 const {
   data: listing,
   isLoading: listingLoading,
-  isError: listingError,
+  refetch: refetchListing,
 } = useMarketplaceListing(listingId);
 
 const {
@@ -66,41 +66,69 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
+const errorBanner = ref<HTMLElement>();
 
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
 // Do not allow editing when the listing has been accepted and scheduled.
 const isScheduled = computed(() => listing.value?.status === "reserved");
 
-// Listing type display options.
-// These are read-only in the Edit Listing page.
-const listingTypeOptions = [
-  {
-    value: "sale",
-    label: "For Sale",
-    description: "Sell your item",
-    icon: ShoppingBag,
-  },
-  {
-    value: "donation",
-    label: "Donation",
-    description: "Give it for free",
-    icon: Gift,
-  },
-  {
-    value: "wanted",
-    label: "Wanted",
-    description: "Looking for an item",
-    icon: Search,
-  },
-] as const;
+const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Wanted" };
+const canSave = computed(() => Boolean(listing.value && !isScheduled.value && !isSubmitting.value
+  && !categoriesLoading.value && categoryId.value));
+const currentFields = computed(() => JSON.stringify([title.value, description.value, categoryId.value, price.value, condition.value]));
+const savedFields = ref("");
+const draftListingId = ref<number>();
+const hasChanges = computed(() => draftListingId.value !== undefined && (
+  savedFields.value !== currentFields.value || removedImageIds.value.length > 0 || selectedImages.value.length > 0
+));
+
+watch(errorMessage, async (message) => {
+  if (!message) return;
+  await nextTick();
+  errorBanner.value?.focus({ preventScroll: true });
+  errorBanner.value?.scrollIntoView({ block: "nearest" });
+});
+
+async function confirmDiscard() {
+  if (!hasChanges.value) return true;
+  if (isSubmitting.value) return false;
+  return requestConfirmation({
+    title: "Discard unsaved changes?",
+    message: "Your changes and photo selections will be lost.",
+    confirmLabel: "Discard changes",
+    cancelLabel: "Keep editing",
+  });
+}
+
+async function requestClose() {
+  if (!isSubmitting.value && await confirmDiscard()) emit("close");
+}
+
+onBeforeRouteLeave(confirmDiscard);
+onBeforeRouteUpdate((to, from) => to.params.id !== from.params.id ? confirmDiscard() : true);
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!hasChanges.value) return;
+  event.preventDefault();
+  event.returnValue = "";
+}
+
+watch(hasChanges, (dirty) => {
+  if (dirty) window.addEventListener("beforeunload", warnBeforeUnload);
+  else window.removeEventListener("beforeunload", warnBeforeUnload);
+});
+
+defineExpose({ requestClose, canSave, isSubmitting });
 
 // Load existing listing data into form.
 watch(
   listing,
   (value) => {
-    if (!value) return;
+    if (!value || (value.id === draftListingId.value && hasChanges.value)) return;
 
+    if (draftListingId.value !== value.id) clearImageDraft();
+    draftListingId.value = value.id;
     title.value = value.title;
     description.value = value.description ?? "";
     categoryId.value = String(value.category.id);
@@ -109,6 +137,7 @@ watch(
     condition.value = value.condition ?? "";
 
     existingImages.value = [...(value.images ?? [])];
+    savedFields.value = currentFields.value;
   },
   { immediate: true },
 );
@@ -175,7 +204,7 @@ function removeNewImage(index: number) {
 
 function cancelForm() {
   if (props.embedded) {
-    emit("close");
+    void requestClose();
     return;
   }
 
@@ -184,6 +213,7 @@ function cancelForm() {
 
 // Submit update.
 function submitListing() {
+  if (!listing.value || isSubmitting.value) return;
   errorMessage.value = "";
 
   // Extra protection: do not submit scheduled listings.
@@ -254,43 +284,44 @@ function submitListing() {
       onSuccess: () => {
         toast.success("Marketplace listing updated successfully.");
 
-        imagePreviews.value.forEach((url) => {
-          URL.revokeObjectURL(url);
-        });
+        savedFields.value = currentFields.value;
+        clearImageDraft();
 
         if (props.embedded) {
           emit("updated");
         } else {
           void router.push({
-            name: "seller-requests",
+            name: "seller-requests-list",
           });
         }
       },
 
-      onError: (error: any) => {
-        const errors = error.response?.data?.errors;
-
-        if (errors) {
-          errorMessage.value = Object.values(errors).flat().join(" ");
-        } else {
-          errorMessage.value =
-            error.response?.data?.message ??
-            "Failed to update listing. Please try again.";
-        }
+      onError: (error) => {
+        const response = isAxiosError<{ errors?: Record<string, string[]>; message?: string }>(error)
+          ? error.response?.data : undefined;
+        errorMessage.value = response?.errors
+          ? Object.values(response.errors).flat().join(" ")
+          : response?.message ?? "Failed to update listing. Please try again.";
       },
     },
   );
 }
 
+function clearImageDraft() {
+  imagePreviews.value.forEach((url) => URL.revokeObjectURL(url));
+  imagePreviews.value = [];
+  selectedImages.value = [];
+  removedImageIds.value = [];
+}
+
 onBeforeUnmount(() => {
-  imagePreviews.value.forEach((url) => {
-    URL.revokeObjectURL(url);
-  });
+  window.removeEventListener("beforeunload", warnBeforeUnload);
+  clearImageDraft();
 });
 </script>
 
 <template>
-  <main
+  <div
     class="create-listing-page"
     :class="{
       'create-listing-page--embedded': embedded,
@@ -298,18 +329,19 @@ onBeforeUnmount(() => {
   >
     <PageHero
       v-if="!embedded"
-      title="Edit listing"
+      title="Edit Item"
       title-id="edit-listing-title"
       description="Update your item information."
       :icon="Pencil"
     />
 
     <!-- Loading -->
-    <div v-if="listingLoading" class="alert">Loading listing...</div>
+    <div v-if="listingLoading" class="alert" role="status">Loading listing...</div>
 
     <!-- Listing error -->
-    <div v-else-if="listingError || !listing" class="alert error-alert">
-      Unable to load this listing. Please try again.
+    <div v-else-if="!listing" class="alert error-alert" role="alert">
+      <p>Unable to load this listing.</p>
+      <BaseButton variant="outline" size="sm" @click="refetchListing()">Try again</BaseButton>
     </div>
 
     <!-- Scheduled listing: editing is not allowed -->
@@ -325,47 +357,25 @@ onBeforeUnmount(() => {
         cannot edit this listing while the schedule is active.
       </p>
 
-      <BaseButton type="button" variant="outline" @click="cancelForm">
+      <BaseButton v-if="!embedded" type="button" variant="outline" @click="cancelForm">
         Back
       </BaseButton>
     </div>
 
     <!-- Edit form -->
-    <form v-else class="listing-form" @submit.prevent="submitListing">
+    <form v-else :id="formId" class="listing-form" @submit.prevent="submitListing">
       <!-- Error message -->
-      <div v-if="errorMessage" class="alert error-alert">
+      <div v-if="errorMessage" ref="errorBanner" class="alert error-alert" role="alert" tabindex="-1">
         {{ errorMessage }}
       </div>
 
-      <!-- Listing Type: read-only -->
       <div class="form-group">
-        <label>Listing Type</label>
-
-        <div class="listing-type-grid">
-          <div
-            v-for="option in listingTypeOptions"
-            :key="option.value"
-            class="listing-type-card"
-            :class="{
-              'listing-type-card--active': listingType === option.value,
-            }"
-            :aria-current="listingType === option.value ? 'true' : undefined"
-          >
-            <component :is="option.icon" :size="22" />
-
-            <strong>{{ option.label }}</strong>
-
-            <small>{{ option.description }}</small>
-
-            <span v-if="listingType === option.value" class="selected-label">
-              Current Type
-            </span>
-          </div>
-        </div>
-
-        <small class="field-hint">
-          Listing type cannot be changed after creating a post.
-        </small>
+        <strong>Listing type</strong>
+        <span class="locked-listing-type">
+          <Lock :size="14" aria-hidden="true" />
+          {{ typeLabels[listingType] }}
+        </span>
+        <small class="field-hint">Listing type is fixed after posting.</small>
       </div>
 
       <!-- Title -->
@@ -459,7 +469,7 @@ onBeforeUnmount(() => {
 
       <!-- Existing and newly selected images -->
       <div class="form-group">
-        <label>Listing Images</label>
+        <label for="images">Listing Images</label>
 
         <div
           v-if="existingImages.length || imagePreviews.length"
@@ -516,7 +526,7 @@ onBeforeUnmount(() => {
 
         <input
           id="images"
-          class="file-input"
+          class="sr-only file-input"
           type="file"
           accept=".jpg,.jpeg,.png,.webp"
           multiple
@@ -530,20 +540,20 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Actions -->
-      <div class="form-actions">
+      <div v-if="!embedded" class="form-actions">
         <BaseButton type="button" variant="outline" @click="cancelForm">
           Cancel
         </BaseButton>
 
         <BaseButton
           type="submit"
-          :disabled="isSubmitting || categoriesLoading || !categoryId"
+          :disabled="!canSave"
         >
           {{ isSubmitting ? "Updating..." : "Save Changes" }}
         </BaseButton>
       </div>
     </form>
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -618,57 +628,18 @@ onBeforeUnmount(() => {
   font-size: 11px;
 }
 
-/* Listing Type */
-.listing-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.listing-type-card {
-  position: relative;
-  display: flex;
-  min-height: 130px;
-  flex-direction: column;
+.locked-listing-type {
+  display: inline-flex;
+  width: fit-content;
   align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 16px 10px;
+  gap: 6px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #f8fafc;
-  color: var(--muted);
-  text-align: center;
-  transition: all 0.2s ease;
-}
-
-.listing-type-card strong {
-  color: var(--text);
-  font-size: 13px;
-}
-
-.listing-type-card small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.listing-type-card--active {
-  border: 2px solid var(--purple);
-  background: #f2eeff;
-  color: var(--purple);
-}
-
-.listing-type-card--active strong {
-  color: var(--purple);
-}
-
-.selected-label {
-  padding: 4px 9px;
   border-radius: 20px;
-  background: var(--purple);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
+  background: #f2eeff;
+  color: #5736a4;
+  font-size: 13px;
+  font-weight: 750;
 }
 
 /* Scheduled notice */
@@ -743,8 +714,9 @@ onBeforeUnmount(() => {
   font-size: 11px;
 }
 
-.file-input {
-  display: none;
+.form-group:has(.file-input:focus-visible) .upload-area {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
 }
 
 .image-grid {
@@ -821,25 +793,12 @@ onBeforeUnmount(() => {
     padding: 16px;
   }
 
+  .create-listing-page--embedded {
+    padding: 0;
+  }
+
   .listing-form {
     padding: 18px;
-  }
-
-  .listing-type-grid {
-    gap: 7px;
-  }
-
-  .listing-type-card {
-    min-height: 120px;
-    padding: 12px 5px;
-  }
-
-  .listing-type-card strong {
-    font-size: 11px;
-  }
-
-  .listing-type-card small {
-    font-size: 10px;
   }
 
   .image-grid {

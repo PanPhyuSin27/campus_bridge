@@ -36,6 +36,12 @@ export const historyStatusFilterLabels: Record<HistoryStatusFilter, string> = {
   cancelled: 'Cancelled',
 }
 
+export function readHistoryStatusFilter(value: unknown): HistoryStatusFilter | '' {
+  return typeof value === 'string' && Object.hasOwn(historyStatusFilterLabels, value)
+    ? value as HistoryStatusFilter
+    : ''
+}
+
 export function historyStatusQuery(status: HistoryStatusFilter | ''): TransactionStatus | '' {
   return status
 }
@@ -90,9 +96,9 @@ export function formatTransactionDate(date: string | null | undefined): string {
 }
 
 const conflictMessages: Record<string, string> = {
-  active_pair_exists: 'An active request or offer already exists for these listings. Check Item Requests.',
-  direct_request_exists: 'The buyer already has a Browse request for this item. Check Item Requests.',
-  idempotency_key_reused: 'This submission identifier is already in use. Check Item Requests before starting again.',
+  active_pair_exists: 'An active request or offer already exists for these listings. Check your request or offer history.',
+  direct_request_exists: 'The buyer already has a Browse request for this item. Check Sent Requests.',
+  idempotency_key_reused: 'This submission identifier is already in use. Check your request or offer history before starting again.',
   listing_terms_changed: 'The listing terms changed. Review the latest details before confirming again.',
   listing_reserved: 'Another transaction already reserved one of these listings.',
   listing_unavailable: 'One of these listings is no longer available.',
@@ -104,7 +110,7 @@ const conflictMessages: Record<string, string> = {
   precondition_required: 'The transaction needs to be refreshed before you can act.',
 }
 
-export function transactionError(error: unknown, creating = false, history = 'Item Requests', fallback?: string) {
+export function transactionError(error: unknown, creating = false, history = 'Sent Requests', fallback?: string) {
   const response = axios.isAxiosError<{ code?: string; message?: string; errors?: Record<string, string[]> }>(error)
     ? error.response
     : undefined

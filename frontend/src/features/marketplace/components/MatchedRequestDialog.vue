@@ -88,10 +88,11 @@ watch(transactionDetail.data, (transaction) => {
   const listing = sent ? transaction.source_listing : transaction.target_listing;
   if (!listing) return;
   void router.replace({
-    name: "seller-requests",
-    params: { id: listing.id },
+    name: "seller-requests-list",
     query: {
-      ...(isOffer ? { view: sent ? "sent-offers" : "received-offers" } : {}),
+      tab: isOffer ? "offers" : "requests",
+      direction: isOffer ? (sent ? "sent" : "received") : undefined,
+      item: String(listing.id),
       transaction: String(transaction.id),
     },
   });

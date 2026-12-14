@@ -52,8 +52,9 @@ class NotificationInboxTest extends TestCase
         Sanctum::actingAs($owner);
         $this->getJson($inbox)->assertOk()
             ->assertJsonPath('data.0.id', $notification->id)
-            ->assertJsonPath('data.0.data.action_url', "/marketplace/my-listings/{$listing->id}/requests?request={$request->id}")
+            ->assertJsonPath('data.0.data.action_url', "/seller/requests?tab=requests&item={$listing->id}&request={$request->id}")
             ->assertJsonPath('data.0.read_at', null);
+        $this->assertSame("/seller/requests?tab=requests&item={$listing->id}&request={$request->id}", $notification->data['action_url']);
         $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 1);
         $this->patchJson($read)->assertOk();
         $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 0);

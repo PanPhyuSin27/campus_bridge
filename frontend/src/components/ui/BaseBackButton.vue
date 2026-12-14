@@ -6,15 +6,19 @@ const router = useRouter()
 
 const props = withDefaults(
   defineProps<{
+    label?: string
     to?: string
+    useHistory?: boolean
   }>(),
   {
+    label: 'Back',
     to: '/admin/academics',
   },
 )
 
 function goBack() {
-  router.push(props.to)
+  if (props.useHistory) router.back()
+  else router.push(props.to)
 }
 </script>
 
@@ -25,7 +29,7 @@ function goBack() {
     @click="goBack"
   >
     <ArrowLeft :size="17" />
-    <span>Back</span>
+    <span>{{ label }}</span>
   </button>
 </template>
 

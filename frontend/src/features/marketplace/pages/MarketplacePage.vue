@@ -110,7 +110,7 @@ function closeCreateModal() {
 <template>
   <main class="marketplace-page">
     <PageHero
-      title="Find what you need"
+      title="Explore Marketplace"
       title-id="marketplace-title"
       description="Buy, donate, or post a wanted listing with your campus community."
       :icon="Store"
@@ -184,7 +184,7 @@ function closeCreateModal() {
             @click="isCreateModalOpen = true"
           >
             <Plus :size="17" aria-hidden="true" />
-            Create Listing
+            Create Item
           </BaseButton>
         </div>
       </div>
@@ -267,7 +267,7 @@ function closeCreateModal() {
 
     <BaseModal
       v-model="isCreateModalOpen"
-      eyebrow="CAMPUS MARKETPLACE"
+      eyebrow="Explore Marketplace"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >

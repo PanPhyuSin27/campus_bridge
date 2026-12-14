@@ -11,6 +11,7 @@ import { marketplaceApi } from "../api/marketplaceApi";
 
 import type {
   ListingRequestForm,
+  MarketplaceListing,
   UpdateListingRequestStatusPayload,
   AcceptListingRequestPayload,
   ListingRequestStatus,
@@ -117,6 +118,28 @@ export function useMyListings(
   });
 }
 
+export function useOwnedItemsForHistory() {
+  return useQuery({
+    queryKey: computed(() => [...marketplaceKeys.myListings(), authSession.value.version, "history-picker"]),
+    enabled: computed(() => authSession.value.authenticated),
+    staleTime: 30_000,
+    queryFn: async ({ signal }) => {
+      const perPage = 100;
+      const items = new Map<number, MarketplaceListing>();
+      let lastPage = 1;
+      for (let page = 1; page <= lastPage; page++) {
+        const { data, meta } = await marketplaceApi.getMyListings({ page }, signal, perPage);
+        lastPage = meta.last_page;
+        for (const listing of data) {
+          items.set(listing.id, listing);
+        }
+      }
+
+      return [...items.values()];
+    },
+  });
+}
+
 // ============================================
 // Buyer: My Requests
 // ============================================
@@ -210,19 +233,25 @@ export function useMarketplaceRequestHistory(
 }
 
 export function useIncomingMarketplaceRequestHistory(
-  listingId: () => number,
+  listingId: () => number | null,
   filters: () => Omit<MarketplaceRequestHistoryFilters, "requestId">,
   page: () => number,
   enabled: () => boolean,
 ) {
   return useQuery({
-    queryKey: computed(() => [
-      ...marketplaceKeys.all, "listing-requests", listingId(), "incoming-history",
-      { id: listingId(), filters: filters(), page: page(), session: authSession.value.version },
-    ] as const),
+    queryKey: computed(() => {
+      const id = listingId();
+      const context = { id, filters: filters(), page: page(), session: authSession.value.version };
+      return id === null
+        ? [...marketplaceKeys.myRequestsRoot(), id, "incoming-history", context] as const
+        : [...marketplaceKeys.all, "listing-requests", id, "incoming-history", context] as const;
+    }),
     queryFn: ({ queryKey: [, , , , context], signal }) =>
-      marketplaceApi.getRequestHistory(context.id, context.filters, signal, context.page),
-    enabled: computed(() => authSession.value.authenticated && enabled() && listingId() > 0),
+      marketplaceApi.getRequestHistory(context.id, context.filters, signal, context.page, "incoming"),
+    enabled: computed(() => {
+      const id = listingId();
+      return authSession.value.authenticated && enabled() && (id === null || id > 0);
+    }),
   });
 }
 
@@ -374,6 +403,7 @@ function useBrowseReservationAction<T>(
 
       toast.error("This request has changed. Please review the latest schedule and try again.");
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: marketplaceKeys.myRequestsRoot() }),
         queryClient.invalidateQueries({ queryKey: marketplaceKeys.listingRequests(listingId) }),
         queryClient.invalidateQueries({ queryKey: marketplaceKeys.listing(listingId) }),
         queryClient.invalidateQueries({ queryKey: marketplaceKeys.myListings() }),

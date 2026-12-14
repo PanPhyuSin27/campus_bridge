@@ -7,7 +7,7 @@ import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import MarketplaceHistoryFrame from "../components/MarketplaceHistoryFrame.vue";
-import MarketplaceHistoryAction from "../components/MarketplaceHistoryAction.vue";
+import MarketplaceHistoryRowActions, { type HistoryRowAction } from "../components/MarketplaceHistoryRowActions.vue";
 import MarketplaceHistoryTable from "../components/MarketplaceHistoryTable.vue";
 import { authSession } from "@/modules/auth/authToken";
 import { ITEMS_PER_PAGE } from "@/constants/pagination";
@@ -18,15 +18,18 @@ import {
   useConfirmListingRequest,
 } from "../composables/useMarketplace";
 
+import { useTransactionHistory } from "../composables/useMarketplaceTransactions";
+
 import type {
   ListingRequest,
   MarketplaceListing,
+  MarketplaceHistoryRow,
   MarketplaceRequestHistoryFilters,
 } from "../types/marketplace";
 
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import MatchedRequestDialog from "../components/MatchedRequestDialog.vue";
-import { formatTransactionDate, historyStatus, historyStatusQuery, needsListingReview, requestLinkId, transactionError, type HistoryStatusFilter } from "../utils/marketplaceTransactionMessages";
+import { formatTransactionDate, historyStatusQuery, needsListingReview, readHistoryStatusFilter, requestLinkId, transactionError, type HistoryStatusFilter } from "../utils/marketplaceTransactionMessages";
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +39,7 @@ const searchQuery = ref("");
 const page = ref(1);
 
 const browseRequestId = computed(() => requestLinkId(route.query.request));
+const sourceListingId = computed(() => browseRequestId.value === null ? requestLinkId(route.query.item) : null);
 const linkedTransactionId = computed(() => requestLinkId(route.query.transaction));
 
 const requestFilters = computed<MarketplaceRequestHistoryFilters>(() => ({
@@ -43,19 +47,34 @@ const requestFilters = computed<MarketplaceRequestHistoryFilters>(() => ({
   search: searchQuery.value.trim(),
 }));
 
-const {
-  data: requestsResponse,
-  isLoading,
-  isFetching,
-  isError,
-  refetch,
-} = useMarketplaceRequestHistory(() => null, () => requestFilters.value, () => page.value);
+const allRequests = useMarketplaceRequestHistory(
+  () => null, () => requestFilters.value, () => page.value, () => sourceListingId.value === null,
+);
+const itemRequests = useTransactionHistory(
+  () => ({
+    box: "outgoing",
+    intent: "matched_request",
+    source_listing_id: sourceListingId.value ?? undefined,
+    search: requestFilters.value.search || undefined,
+    status: historyStatusQuery(statusFilter.value) || undefined,
+  }),
+  () => page.value,
+  () => sourceListingId.value !== null,
+);
+const history = computed(() => sourceListingId.value === null ? allRequests : itemRequests);
+const requestsResponse = computed(() => history.value.data.value);
+const isLoading = computed(() => history.value.isLoading.value);
+const isFetching = computed(() => history.value.isFetching.value);
+const isError = computed(() => history.value.isError.value);
+const refetch = () => history.value.refetch();
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
 const toast = useToast();
 
-const requests = computed(() => requestsResponse.value?.data ?? []);
+const requests = computed<MarketplaceHistoryRow[]>(() => sourceListingId.value === null
+  ? allRequests.data.value?.data ?? []
+  : (itemRequests.data.value?.data ?? []).filter((row): row is typeof row & { intent: "matched_request" } => row.intent === "matched_request"));
 const totalRequests = computed(() => requestsResponse.value?.meta.total ?? requests.value.length);
 const lastPage = computed(() => requestsResponse.value?.meta.last_page ?? 1);
 
@@ -66,6 +85,24 @@ watch(() => requestsResponse.value?.meta.last_page, (pages) => {
 watch([statusFilter, searchQuery], () => {
   page.value = 1;
 }, { flush: "sync" });
+
+function applyLinkedFilters() {
+  const { search, status, page: linkedPage } = route.query;
+  searchQuery.value = typeof search === "string" ? search.trim().slice(0, 255) : "";
+  statusFilter.value = readHistoryStatusFilter(status);
+  page.value = requestLinkId(linkedPage) ?? 1;
+}
+
+// The original history remains the default. Item links reuse the authorized Wanted-source filter.
+watch([() => route.query.item, () => route.query.search, () => route.query.status, () => route.query.page],
+  applyLinkedFilters, { immediate: true });
+
+function clearLinkedFilters() {
+  const { item, search, status, page: linkedPage, ...query } = route.query;
+  if (item !== undefined || search !== undefined || status !== undefined || linkedPage !== undefined) {
+    void router.replace({ query, hash: route.hash });
+  }
+}
 
 function closeBrowseLink() {
   if (browseRequestId.value !== null) removeQueryParameter("request");
@@ -83,6 +120,7 @@ const lastOpenedBrowseRequestId = ref<number | null>(null);
 watch(browseRequestId, (id) => {
   if (id === null) {
     lastOpenedBrowseRequestId.value = null;
+    if (route.query.item || route.query.search || route.query.status || route.query.page) applyLinkedFilters();
     return;
   }
   statusFilter.value = "";
@@ -235,17 +273,56 @@ function handleConfirmRequest(requestId: number, expectedStateVersion: number) {
     },
   });
 }
+
+function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
+  if (request.intent !== "browse_request") {
+    return [{
+      id: "details",
+      label: request.status === "accepted" ? "View Schedule" : "View Request",
+      view: true,
+      run: () => openTransaction(request.id),
+    }];
+  }
+
+  if (canViewBrowseSchedule(request)) {
+    return [{ id: "schedule", label: "View Schedule", view: true, run: () => openScheduleModal(request) }];
+  }
+  if (request.status !== "pending") return [];
+
+  const details: HistoryRowAction = {
+    id: "details",
+    label: request.confirmation ? "View Listing" : "Review Listing",
+    variant: needsListingReview(request, "outgoing") ? "warning" : "outline",
+    disabled: !request.listing,
+    view: true,
+    run: () => {
+      if (request.listing) openListingDetails(request.listing, request, !request.confirmation);
+    },
+  };
+  if (!request.confirmation) return [details];
+
+  return [details, {
+    id: "cancel",
+    label: cancelMutation.isPending.value && cancelMutation.variables.value === request.id ? "Cancelling…" : "Cancel",
+    variant: "danger",
+    disabled: cancelMutation.isPending.value || confirmRequestMutation.isPending.value,
+    run: () => { void cancelRequest(request); },
+  }];
+}
 </script>
 
 <template>
   <MarketplaceHistoryFrame
     v-model:search="searchQuery"
     v-model:status="statusFilter"
-    title="Request History"
-    description="Manage the item requests you have sent."
+    title="Sent Requests"
+    :description="sourceListingId === null ? 'Manage the item requests you have sent.' : 'Matched requests sent from the selected Wanted item.'"
+    :scoped="sourceListingId !== null"
+    @clear-scope="clearLinkedFilters"
     entry="request"
     :count="totalRequests"
-    :current-page="page"
+    :visible-count="requests.length"
+    :current-page="requestsResponse?.meta.current_page ?? page"
     :last-page="lastPage"
     :per-page="requestsResponse?.meta.per_page ?? ITEMS_PER_PAGE"
     :loading="isLoading"
@@ -263,41 +340,14 @@ function handleConfirmRequest(requestId: number, expectedStateVersion: number) {
 
     <MarketplaceHistoryTable
       :rows="requests"
+      :pagination="requestsResponse?.meta"
       box="outgoing"
       browse-row-prefix="my-browse-request"
     >
       <template #actions="{ request }">
-        <div class="history-actions">
-          <MarketplaceHistoryAction v-if="request.intent !== 'browse_request'" view @click="openTransaction(request.id)">
-            {{ request.status === "accepted" ? "View Schedule" : "View Request" }}
-          </MarketplaceHistoryAction>
-          <template v-else-if="request.status === 'pending'">
-            <MarketplaceHistoryAction
-              view
-              :disabled="!request.listing"
-              :variant="needsListingReview(request, 'outgoing') ? 'warning' : 'outline'"
-              @click="request.listing && openListingDetails(request.listing, request, !request.confirmation)"
-            >
-              {{ request.confirmation ? "View Listing" : "Review Listing" }}
-            </MarketplaceHistoryAction>
-            <MarketplaceHistoryAction
-              v-if="request.confirmation"
-              variant="danger"
-              :disabled="cancelMutation.isPending.value || confirmRequestMutation.isPending.value"
-              @click="cancelRequest(request)"
-            >
-              {{ cancelMutation.isPending.value && cancelMutation.variables.value === request.id ? "Cancelling…" : "Cancel" }}
-            </MarketplaceHistoryAction>
-          </template>
-          <MarketplaceHistoryAction
-            v-else-if="canViewBrowseSchedule(request)"
-            view
-            @click="openScheduleModal(request)"
-          >
-            View Schedule
-          </MarketplaceHistoryAction>
-          <span v-else class="action-hint">—</span>
-        </div>
+        <MarketplaceHistoryRowActions :actions="rowActions(request)">
+          <span class="action-hint">—</span>
+        </MarketplaceHistoryRowActions>
       </template>
     </MarketplaceHistoryTable>
   </MarketplaceHistoryFrame>
@@ -357,7 +407,8 @@ function handleConfirmRequest(requestId: number, expectedStateVersion: number) {
     :transaction-id="linkedTransactionId"
     intent="matched_request"
     box="outgoing"
-    redirect-legacy
+    :listing-id="sourceListingId ?? undefined"
+    :redirect-legacy="sourceListingId === null"
     @close="removeQueryParameter('transaction')"
   />
 </template>

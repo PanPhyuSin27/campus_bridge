@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   lastPage?: number
   total?: number
   perPage?: number
+  visibleCount?: number
   itemLabel?: string
   label?: string
   busy?: boolean
@@ -27,6 +28,13 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ page: [number]; more: [] }>()
+
+const range = computed(() => {
+  if (props.visibleCount === undefined) return `${props.currentPage}–${props.lastPage}`
+  if (!props.visibleCount) return '0'
+  const offset = (props.currentPage - 1) * props.perPage
+  return `${offset + 1}–${Math.min(offset + props.visibleCount, props.total ?? Infinity)}`
+})
 
 const pages = computed(() => {
   const totalPages = Math.max(1, props.lastPage)
@@ -68,7 +76,7 @@ const goToPage = (page: number) => {
 
     <template v-else-if="total !== undefined">
       <p class="pagination-info">
-        Showing {{ currentPage }}–{{ lastPage }} of {{ total }} {{ itemLabel }}
+        Showing {{ range }} of {{ total }} {{ itemLabel }}
       </p>
 
       <div class="pagination-buttons">

@@ -27,6 +27,7 @@ final class MarketplaceTransactionService
     public function __construct(
         private readonly MarketplaceTransactionPolicy $policy,
         private readonly HybridListingPairScorer $compatibility,
+        private readonly MarketplaceNotificationDestination $notificationDestination,
     ) {}
 
     /** @return array{ListingRequest, bool} */
@@ -619,6 +620,10 @@ final class MarketplaceTransactionService
             ->where('status', 'active')
             ->get();
 
+        if ($active->isNotEmpty()) {
+            $request->loadMissing($request->intent === ListingRequest::MATCHED_OFFER ? ['listing', 'sourceListing'] : 'listing');
+        }
+
         foreach ($active as $recipient) {
             $recipientId = (int) $recipient->id;
             $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipientId}";
@@ -634,6 +639,10 @@ final class MarketplaceTransactionService
             }
             if ($message !== null) {
                 $data['message'] = $message;
+            }
+            $destination = $this->notificationDestination->forParticipant($request, $recipientId);
+            if ($destination !== null) {
+                $data['action_url'] = $destination;
             }
 
             DB::table('notifications')->insert([
