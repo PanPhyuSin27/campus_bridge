@@ -11,11 +11,12 @@ import { openBrowser, until } from './chrome-fixture.mjs'
 
 const baseline = Boolean(process.env.MARKETPLACE_BASELINE_ROOT)
 const root = process.env.MARKETPLACE_BASELINE_ROOT ?? fileURLToPath(new URL('..', import.meta.url))
-const requestPath = '/marketplace/my-listings/101/requests'
-const receivedPath = '/marketplace/my-listings/103/requests?view=received-offers'
-const sentPath = '/marketplace/my-listings/104/requests?view=sent-offers'
-const workflowReceivedPath = '/marketplace/my-listings/114/requests?view=received-offers'
-const workflowSentPath = '/marketplace/my-listings/113/requests?view=sent-offers'
+const requestPath = '/seller/requests?tab=requests&item=101'
+const receivedPath = '/seller/requests?tab=offers&direction=received&item=103'
+const sentPath = '/seller/requests?tab=offers&direction=sent&item=104'
+const workflowReceivedPath = '/seller/requests?tab=offers&direction=received&item=114'
+const workflowSentPath = '/seller/requests?tab=offers&direction=sent&item=113'
+const legacyRequestPath = '/marketplace/my-listings/101/requests'
 const created = '2026-11-02T04:00:00Z'
 const campus = { id: 1, name: 'Main Library', display_name: 'Main Library', is_active: true }
 const owner = { id: 1, name: 'Alex Lin', role: 'student', status: 'active' }
@@ -43,7 +44,7 @@ function fixture() {
   const reserved = listing(101, 'Linear Algebra Textbook', 'sale', owner, 'reserved')
   const wanted = listing(103, 'Wanted: Lab Coat', 'wanted')
   const supply = listing(104, 'Scientific Calculator (current listing)', 'donation')
-  const active = listing(105, 'Campus Atlas')
+  const active = { ...listing(105, 'Campus Atlas'), condition: 'like_new' }
   const otherWanted = listing(110, 'Wanted: Calculator', 'wanted', requester)
   const otherSupply = { ...listing(111, 'Lab Coat, Size M', 'sale', requester), price: '13500.25' }
   const otherItem = listing(112, 'Organic Chemistry Textbook', 'sale', requester, 'reserved')
@@ -66,13 +67,48 @@ function fixture() {
   const incomingMatch = transaction(81, 'matched_request', otherWanted, reserved, requester, owner, ['accept', 'reject'])
   incomingMatch.viewer_role = 'provider'
   const outgoingMatch = transaction(82, 'matched_request', wanted, otherSupply, owner, requester, ['cancel'])
+  const tabSale = listing(201, 'History Phone', 'sale', owner, 'reserved')
+  const tabDonation = listing(202, 'History Phone', 'donation', owner, 'closed')
+  const tabLegacy = { ...listing(203, 'Legacy Wanted', 'wanted', owner, 'closed'), has_legacy_requests: true }
+  const tabActive = listing(204, 'Desk Lamp', 'sale', owner, 'active')
+  const editSample = {
+    ...listing(205, 'Edit Fixture Calculator', 'sale', owner, 'active'),
+    condition: 'like_new',
+    images: [{ id: 501, url: '/edit-fixture-photo.png', sort_order: 0 }],
+  }
+  const editBrowse = { ...queuedBrowse, id: 219, listing: editSample, confirmation: true, message: 'Is this available for pickup?' }
+  const tabWaiting = { ...queuedBrowse, id: 210, listing: tabSale, message: 'Superseded search' }
+  const tabCompleted = { ...browse, id: 211, status: 'completed', listing: tabDonation, message: 'Archived pickup' }
+  const tabPending = { ...tabWaiting, id: 212, confirmation: true, listing: tabActive }
+  const tabNewRequest = { ...tabPending, id: 214, meeting_at: null, seller_phone: null, campus_location: null }
+  const tabHistorical = { ...tabCompleted, id: 213, listing: tabLegacy, status: 'cancelled' }
+  const tabIncoming = [
+    tabWaiting, tabCompleted, tabPending, tabHistorical,
+    ...Array.from({ length: 7 }, (_, index) => ({ ...tabWaiting, id: 220 + index, status: 'rejected' })),
+  ]
+  const tabSent = { ...outgoingMatch, id: 215, state_version: 4 }
+  const tabEarlier = { ...outgoingMatch, id: 216, source_listing: tabLegacy, status: 'completed', allowed_actions: [] }
   const received = transaction(83, 'matched_offer', otherSupply, wanted, requester, owner, ['confirm', 'reject'])
   const sent = transaction(84, 'matched_offer', { ...supply, title: 'Scientific Calculator' }, otherWanted, owner, requester, ['cancel'])
   const previousOffer = { ...received, id: 85, status: 'completed', allowed_actions: [] }
   const laterOffer = { ...received, id: 86, pending_stage: 'awaiting_schedule', allowed_actions: ['reject'] }
-  const byId = new Map([incomingMatch, outgoingMatch, received, sent, previousOffer, laterOffer].map((entry) => [entry.id, entry]))
+  const byId = new Map([incomingMatch, outgoingMatch, received, sent, previousOffer, laterOffer, tabSent, tabEarlier]
+    .map((entry) => [entry.id, entry]))
   const workflow = transaction(87, 'matched_offer', listing(113, 'Physics Lab Manual', 'sale', requester),
     listing(114, 'Wanted: Physics Lab Manual', 'wanted'), requester, owner, [])
+  const archivedOffer = { ...transaction(227, 'matched_offer', tabDonation, otherWanted, owner, requester, []), status: 'completed' }
+  const releasableOffer = {
+    ...transaction(228, 'matched_offer', tabSale, listing(115, 'Wanted: Practice Phone', 'wanted', requester, 'reserved'),
+      owner, requester, ['release', 'complete']),
+    status: 'accepted', state_version: 2, confirmation: true,
+    schedule: { meeting_at: browse.meeting_at, campus_location: campus, seller_phone: browse.seller_phone },
+  }
+  byId.set(releasableOffer.id, releasableOffer)
+  const tabSentOffers = [archivedOffer, releasableOffer, ...Array.from({ length: 8 }, (_, index) => ({
+    ...archivedOffer, id: 229 + index, source_listing: tabSale, status: 'rejected',
+  }))]
+  const secondPhone = { ...listing(300, 'History Phone'), category: { id: 2, name: 'Electronics' } }
+  const catalogPadding = [secondPhone, ...Array.from({ length: 193 }, (_, index) => listing(301 + index, 'Catalog fixture ' + index))]
   const workflowInbox = { owner: [], other: [] }
   const workflowWrites = []
   function notifyWorkflow(account, event, title) {
@@ -98,8 +134,9 @@ function fixture() {
   const notifications = [
     ['offer', 'Matched offer received', receivedPath + '&transaction=83'],
     ['sent', 'Offer terms confirmed', sentPath + '&transaction=84'],
-    ['request', 'Matched request received', requestPath + '?transaction=81'],
-    ['browse', 'Browse request scheduled', requestPath + '?request=71'],
+    ['request', 'Matched request received', requestPath + '&transaction=81'],
+    ['browse', 'Browse request scheduled', requestPath + '&request=71'],
+    ['legacy-browse', 'Previously stored request notification', legacyRequestPath + '?request=71'],
     ['buyer', 'Your request was scheduled', '/my-requests?request=72'],
     ['matched-buyer', 'Your matched request was updated', '/my-requests?transaction=82'],
     ['match-item', 'New Matching Item Found', '/marketplace/matched-items?direction=items'],
@@ -111,9 +148,33 @@ function fixture() {
   const state = {
     browse, outgoingBrowse, updatedBrowse, incomingMatch, outgoingMatch, received, sent, supply, writes: [], matchedWrites: [], reads: [], closeRequests: [],
     failure: '', failPage: false, loading: false,
-    paginateIncoming: false, incomingReads: [], historyReads: [], transactionReads: [], forcedHistoryCount: null, workflow, workflowWrites,
+    paginateIncoming: false, paginateSent: false, incomingReads: [], historyReads: [], transactionReads: [],
+    forcedHistoryCount: null, historyPageSize: null, workflow, workflowWrites,
+    tabReads: [], tabCatalogPages: [], tabWrites: [], tabSlowComplete: false, tabFailure: false,
+    includeNewRequest: false, listingPaginationFixture: false, editFixture: false, editError: false, edits: [],
   }
   const own = [reserved, wanted, supply, active]
+  const electronics = { id: 2, name: 'Electronics' }
+  const saved = [listing(701, 'Saved Book'), { ...listing(702, 'Saved Calculator', 'donation'), category: electronics }]
+  const paginatedListings = [
+    ...Array.from({ length: 22 }, (_, index) => listing(800 + index, index < 7 ? 'Selected item ' + index : 'Other item ' + index)),
+    listing(822, 'Closed history item', 'sale', owner, 'closed'),
+  ]
+
+  function listingPage(items, params) {
+    const page = Number(params.get('page') ?? 1)
+    const perPage = Number(params.get('per_page') ?? 10)
+    const search = params.get('search')?.toLowerCase()
+    const category = params.get('category_id')
+    const type = params.get('listing_type')
+    const filtered = items.filter(item => (!search || item.title.toLowerCase().includes(search))
+      && (!category || String(item.category.id) === category) && (!type || item.listing_type === type)
+      && (params.get('exclude_closed') !== '1' || item.status !== 'closed'))
+    return {
+      data: filtered.slice((page - 1) * perPage, page * perPage),
+      meta: { current_page: page, per_page: perPage, last_page: Math.max(1, Math.ceil(filtered.length / perPage)), total: filtered.length },
+    }
+  }
   const earlierRequests = Array.from({ length: 12 }, (_, index) => ({
     ...queuedBrowse, id: 90 + index, status: 'rejected',
   }))
@@ -127,7 +188,9 @@ function fixture() {
         ? entry.status === 'pending' && entry.intent === 'browse_request' && entry.listing?.status === 'reserved'
         : status === 'pending'
           ? entry.status === 'pending'
-          : entry.status === status)) &&
+          : status === 'accepted'
+            ? ['accepted', 'completed'].includes(entry.status)
+            : entry.status === status)) &&
       (!id || String(entry.id) === id) &&
       (!term || [entry.message, entry.requester?.name, entry.initiator?.name, entry.listing?.title]
         .some((value) => value?.toLowerCase().includes(term))),
@@ -136,7 +199,7 @@ function fixture() {
 
   function pageResponse(entries, params) {
     const page = Number(params.get('page') ?? 1)
-    const perPage = Number(params.get('per_page') ?? 10)
+    const perPage = state.historyPageSize ?? Number(params.get('per_page') ?? 10)
     const rows = state.forcedHistoryCount === null
       ? entries
       : Array.from({ length: state.forcedHistoryCount }, (_, index) => ({
@@ -176,6 +239,8 @@ function fixture() {
       response.end(JSON.stringify(body))
     }
     if (path === '/auth/me') return send(200, { data: isOwner ? owner : requester })
+    if (path === '/marketplace/categories') return send(200, { data: [editSample.category, electronics] })
+    if (path === '/marketplace/saved-listings') return send(200, listingPage(isOwner ? saved : [], url.searchParams))
     if (path === '/notifications/unread-count') {
       return send(200, { data: { unread_count: inbox.filter(({ read_at }) => !read_at).length } })
     }
@@ -191,9 +256,46 @@ function fixture() {
       return send(200, {})
     }
     if (path === '/marketplace/my-listings') {
-      return send(200, { data: isOwner ? own : [], meta: { current_page: 1, last_page: 1 } })
+      if (state.listingPaginationFixture && url.searchParams.get('exclude_closed') === '1') {
+        return send(200, listingPage(isOwner ? paginatedListings : [], url.searchParams))
+      }
+      if (state.editFixture && url.searchParams.get('search') === 'Edit Fixture') {
+        const page = Number(url.searchParams.get('page'))
+        const items = Array.from({ length: 10 }, (_, index) => listing(600 + index, 'Edit Fixture Item ' + index))
+        return send(200, {
+          data: page === 2 ? [items[0], editSample, ...items.slice(1, 4)] : items,
+          meta: { current_page: page, last_page: 2, per_page: 10, total: 15 },
+        })
+      }
+      if (url.searchParams.get('per_page') === '100') {
+        const page = Number(url.searchParams.get('page'))
+        state.tabCatalogPages.push(page)
+        const catalog = isOwner
+          ? [...own, tabSale, tabActive, ...catalogPadding, tabDonation, tabLegacy, workflow.target_listing, ...(state.editFixture ? [editSample] : [])]
+          : account === 'other' ? [workflow.source_listing] : []
+        return send(200, {
+          data: catalog.slice((page - 1) * 100, page * 100),
+          meta: { current_page: page, last_page: Math.max(1, Math.ceil(catalog.length / 100)), per_page: 100 },
+        })
+      }
+      return send(200, listingPage(isOwner ? own : [], url.searchParams))
     }
     if (path === '/campus/locations/active') return send(200, { data: [campus] })
+    const tabListingId = /^\/marketplace\/listings\/(20[1-5])\/requests$/.exec(path)?.[1]
+    if (tabListingId || (path === '/marketplace/my-requests' && url.searchParams.get('box') === 'incoming')) {
+      if (!isOwner) return send(403, {})
+      const params = url.searchParams
+      const search = params.get('search')
+      state.tabReads.push({ path, page: Number(params.get('page')), status: params.get('status'), search })
+      if (search === 'Superseded search') {
+        await delay(500)
+        state.tabSlowComplete = true
+      }
+      if (state.tabFailure && search === 'Temporary error') return send(503, {})
+      const rows = [...tabIncoming, ...(state.includeNewRequest ? [tabNewRequest] : []), ...(state.editFixture ? [editBrowse] : [])]
+      const entries = tabListingId ? rows.filter((row) => String(row.listing.id) === tabListingId) : rows
+      return send(200, pageResponse(entries, params))
+    }
     if (path === '/marketplace/my-requests') {
       const entries = isOwner ? [outgoingBrowse, updatedBrowse, outgoingMatch] : [browse]
       const needsReview = entry =>
@@ -230,20 +332,34 @@ function fixture() {
     if (path === '/marketplace/transactions') {
       const params = url.searchParams
       const page = Number(params.get('page'))
-      const matchesWorkflow = isOwner
-        ? params.get('box') === 'incoming' && params.get('target_listing_id') === '114'
-        : account === 'other' && params.get('box') === 'outgoing' && params.get('source_listing_id') === '113'
-      const entries = matchesWorkflow ? [workflowOffer(account)]
-        : isOwner && params.get('target_listing_id') === '103' ? [received, previousOffer, laterOffer]
-          : isOwner && params.get('source_listing_id') === '104' ? [sent] : []
+      if (isOwner && params.get('box') === 'outgoing' && params.get('intent') === 'matched_request') {
+        const source = params.get('source_listing_id')
+        state.tabReads.push({ path, page, source, status: params.get('status'), search: params.get('search') })
+        if (source && ![wanted, tabLegacy].some((item) => String(item.id) === source)) return send(404, {})
+        const entries = [tabSent, tabEarlier].filter((row) => !source || String(row.source_listing.id) === source)
+        return send(200, pageResponse(entries, params))
+      }
+      const box = params.get('box')
+      const sourceListingId = params.get('source_listing_id')
+      const targetListingId = params.get('target_listing_id')
+      let offers = []
+      if (isOwner) {
+        const earlierOffers = state.paginateSent && sourceListingId === '104'
+          ? Array.from({ length: 12 }, (_, index) => ({ ...sent, id: 450 + index, status: 'rejected', allowed_actions: [] }))
+          : []
+        offers = box === 'outgoing' ? [...earlierOffers, sent, ...tabSentOffers] : [received, previousOffer, laterOffer, workflowOffer(account)]
+      } else if (account === 'other' && box === 'outgoing') {
+        offers = [workflowOffer(account)]
+      }
+      const entries = offers.filter((row) =>
+        (!sourceListingId || String(row.source_listing.id) === sourceListingId)
+        && (!targetListingId || String(row.target_listing.id) === targetListingId))
       state.transactionReads.push({
         page,
         perPage: Number(params.get('per_page') ?? 0),
         status: params.get('status'),
         search: params.get('search'),
-        box: params.get('box'),
-        sourceListingId: params.get('source_listing_id'),
-        targetListingId: params.get('target_listing_id'),
+        box, sourceListingId, targetListingId, intent: params.get('intent'),
       })
       return send(200, pageResponse(entries, params))
     }
@@ -252,6 +368,53 @@ function fixture() {
       if (account !== 'other') return send(403, { code: 'action_forbidden' })
       updatedBrowse.confirmation = true
       return send(200, { data: updatedBrowse })
+    }
+    if (isOwner && request.method === 'PATCH' && path === '/marketplace/transactions/215/cancel') {
+      const payload = await readPayload(request)
+      if (payload.expected_state_version !== tabSent.state_version) return send(409, { code: 'stale_transaction' })
+      state.tabWrites.push({ path, payload })
+      tabSent.status = 'cancelled'
+      tabSent.allowed_actions = []
+      tabSent.state_version++
+      return send(200, { data: tabSent })
+    }
+    if (isOwner && request.method === 'PATCH' && path === '/marketplace/requests/212/status') {
+      const payload = await readPayload(request)
+      state.tabWrites.push({ path, payload })
+      tabPending.status = payload.status
+      return send(200, { data: tabPending })
+    }
+    if (isOwner && state.includeNewRequest && request.method === 'POST' && path === '/marketplace/requests/214/accept') {
+      const payload = await readPayload(request)
+      if (tabNewRequest.status !== 'pending' || payload.campus_location_id !== campus.id) return send(409, {})
+      state.tabWrites.push({ path, payload })
+      Object.assign(tabNewRequest, {
+        status: 'accepted', seller_phone: payload.seller_phone, seller_message: payload.seller_message,
+        meeting_at: payload.meeting_at, campus_location: campus, state_version: tabNewRequest.state_version + 1,
+      })
+      tabActive.status = 'reserved'
+      return send(200, { data: tabNewRequest })
+    }
+    if (isOwner && state.includeNewRequest && request.method === 'PATCH' && path === '/marketplace/listings/204/complete') {
+      const payload = await readPayload(request)
+      if (payload.listing_request_id !== tabNewRequest.id || payload.expected_state_version !== tabNewRequest.state_version) {
+        return send(409, { code: 'stale_transaction' })
+      }
+      state.tabWrites.push({ path, payload })
+      tabNewRequest.status = 'completed'
+      tabActive.status = 'sold'
+      return send(200, { data: tabActive })
+    }
+    if (isOwner && request.method === 'PATCH' && path === '/marketplace/transactions/86/reject') {
+      const payload = await readPayload(request)
+      if (!laterOffer.allowed_actions.includes('reject') || payload.expected_state_version !== laterOffer.state_version) {
+        return send(409, { code: 'stale_transaction' })
+      }
+      state.tabWrites.push({ path, payload })
+      laterOffer.status = 'rejected'
+      laterOffer.allowed_actions = []
+      laterOffer.state_version++
+      return send(200, { data: laterOffer })
     }
     const detail = /^\/marketplace\/transactions\/(\d+)$/.exec(path)
     if (detail) {
@@ -288,7 +451,7 @@ function fixture() {
       }
       return send(200, { data: workflowOffer(account) })
     }
-    const matchedAction = /^\/marketplace\/transactions\/(81|84)\/(release|complete)$/.exec(path)
+    const matchedAction = /^\/marketplace\/transactions\/(81|84|228)\/(release|complete)$/.exec(path)
     if (matchedAction && request.method === 'PATCH' && isOwner) {
       const entry = byId.get(Number(matchedAction[1]))
       const action = matchedAction[2]
@@ -329,8 +492,25 @@ function fixture() {
     }
     const listingDetail = /^\/marketplace\/listings\/(\d+)$/.exec(path)
     if (listingDetail) {
-      const item = own.find(({ id }) => id === Number(listingDetail[1]))
+      const item = [...own, tabSale, tabDonation, editSample].find(({ id }) => id === Number(listingDetail[1]))
       if (!item) return send(404, {})
+      if (request.method === 'POST' && item === editSample && isOwner) {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        const body = Buffer.concat(chunks).toString()
+        const field = (name) => body.split('name="' + name + '"\r\n\r\n')[1]?.split('\r\n')[0]
+        state.edits.push({
+          title: field('title'), method: field('_method'), type: field('listing_type'),
+          removed: field('removed_image_ids[]'), uploaded: body.includes('name="images[]"; filename="new-photo.png"'),
+        })
+        if (state.editError) return send(422, { errors: { title: ['This title was rejected by the server.'] } })
+        editSample.title = field('title')
+        editSample.terms_version++
+        editSample.images = []
+        editBrowse.confirmation = false
+        editBrowse.state_version++
+        return send(200, { data: editSample })
+      }
       if (request.method === 'DELETE' && isOwner) {
         state.closeRequests.push(item.id)
         item.status = 'closed'
@@ -346,7 +526,7 @@ function fixture() {
 
 test('Marketplace history, listing permissions and notification routes work in Chrome', { timeout: 100_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'campusbridge-marketplace-browser-'))
-  const cleanup = [() => rm(directory, { recursive: true, force: true })]
+  const cleanup = [() => rm(directory, { recursive: true, force: true, maxRetries: 3 })]
   t.after(async () => {
     for (const close of cleanup.reverse()) await close()
   })
@@ -411,6 +591,7 @@ test('Marketplace history, listing permissions and notification routes work in C
     assert.equal(await evaluate("Array.from(document.querySelectorAll('.confirm-dialog[open] .confirm-dialog__actions button'), button => button.textContent.trim()).join('|')"), 'Cancel|Mark as Done')
   }
   const setField = (selector, value, event = 'input', browser = tab) => browser.evaluate('(() => { const field = document.querySelector(' + JSON.stringify(selector) + '); field.value = ' + JSON.stringify(value) + '; field.dispatchEvent(new Event(' + JSON.stringify(event) + ', { bubbles: true })); })()')
+  const closeItemLabel = baseline ? 'Close Listing' : 'Close Item'
   const dialogActions = () => evaluate("[...document.querySelectorAll('[role=dialog] .transaction-actions button')].map(button => button.textContent.trim())")
   async function closeModal() {
     const closeButton = "document.querySelector('[role=dialog] button[aria-label=\"Close modal\"]:enabled')"
@@ -433,21 +614,17 @@ test('Marketplace history, listing permissions and notification routes work in C
     controls: [...document.querySelectorAll('.history-toolbar input, .history-toolbar select, .history-toolbar button, .history-pagination button')]
       .map(control => [control.tagName, control.value, control.innerText, control.disabled]),
   })`)
+  const rowNumbers = () => evaluate("[...document.querySelectorAll('.requests-table tbody tr')].map(row => Number(row.cells[0].textContent))")
   async function openIncomingManually() {
-    await go('/seller/requests')
-    await waitText('.listing-grid', 'Linear Algebra Textbook')
-    await evaluate(`(() => {
-      const card = [...document.querySelectorAll('.listing-card')].find(card => card.querySelector('h2')?.textContent.trim() === 'Linear Algebra Textbook')
-      card.querySelector('.listing-view-trigger').click()
-      ;[...card.querySelectorAll('button')].find(button => button.textContent.trim() === 'View Requests').click()
-    })()`)
-    await until(() => evaluate('location.pathname + location.search === ' + JSON.stringify(requestPath)), 'View Requests did not open normal Incoming Requests')
+    await go(requestPath)
+    await waitText('.history-heading h2', 'Incoming Requests')
   }
+  const sentRequestsTitle = baseline ? 'Request History' : 'Sent Requests'
   const workspaces = [
-    ['/my-requests', 'Request History', 'Organic Chemistry Textbook', 'request-history'],
+    ['/my-requests', sentRequestsTitle, 'Organic Chemistry Textbook', 'request-history'],
     [requestPath, 'Incoming Requests', 'Dana Chen', 'incoming-requests'],
-    [receivedPath, 'Received Offers', 'Lab Coat, Size M', 'received-offers'],
-    [sentPath, 'Sent Offers', baseline ? 'Wanted: Calculator' : 'Scientific Calculator', 'sent-offers'],
+    [receivedPath, 'Offers', 'Lab Coat, Size M', 'received-offers'],
+    [sentPath, 'Offers', baseline ? 'Wanted: Calculator' : 'Scientific Calculator', 'sent-offers'],
   ]
 
   await tab.resize(1440, 900)
@@ -455,32 +632,55 @@ test('Marketplace history, listing permissions and notification routes work in C
   await until(() => evaluate('location.pathname === "/login" && !!document.querySelector("form")'), 'Login did not load')
   await evaluate('localStorage.setItem("campusbridge_token", "owner")')
   await tab.navigate(origin + '/my-requests')
-  await waitText('h1', 'Request History')
+  await waitText('h1', sentRequestsTitle)
+
+  if (!baseline) {
+    await t.test('Marketplace sidebar labels match the page headings at the existing URLs', async () => {
+      const expected = [
+        ['/marketplace', 'Explore Marketplace', 'Explore Marketplace'],
+        ['/seller/requests', 'My Posts', 'Manage My Posts'],
+        ['/marketplace/matched-items', 'Find Matches', 'Find Matches'],
+        ['/my-requests', 'Sent Requests', 'Sent Requests'],
+        ['/marketplace/saved', 'Saved Posts', 'Saved Posts'],
+      ]
+      const links = await evaluate(`(() => {
+        const group = [...document.querySelectorAll('#sidebar section')].find(
+          section => section.querySelector('.side-label')?.textContent.trim() === 'MARKETPLACE',
+        )
+        return [...group.querySelectorAll('a')].map(link => [link.pathname, link.querySelector('.nav-text').textContent.trim()])
+      })()`)
+      assert.deepEqual(links, expected.map(([path, label]) => [path, label]))
+      for (const [path, , heading] of expected) {
+        await go(path)
+        await waitText('h1', heading)
+      }
+    })
+  }
 
   const presentations = []
   const statusStyles = new Map()
-  const headers = ['ID', 'Listing', 'Student', 'Message', 'Type', 'Price', 'Status', 'Date', 'Actions']
+  const headers = ['No.', 'Listing', 'Student', 'Message', 'Type', 'Price', 'Status', 'Date', 'Actions']
   const filterLabels = ['All statuses', 'Pending', 'Accepted', 'Completed', 'Rejected', 'Cancelled']
   const firstRows = [
-    ['74', 'Linear Algebra Textbook — Revised', 'Browse Request', 'Alex Lin', 'Sale', '12,500 MMK', 'Waiting'],
-    ['71', 'Linear Algebra Textbook', 'Browse Request', 'Dana Chen', 'Sale', '12,000 MMK', 'Accepted'],
-    ['83', 'Lab Coat, Size M', 'Matched Offer', 'Dana Chen', 'Sale', '13,500.25 MMK', 'Pending'],
-    ['84', 'Scientific Calculator', 'Matched Offer', 'Dana Chen', 'Donation', 'Free', 'Pending'],
+    ['my-browse-request-74', 'Linear Algebra Textbook — Revised', 'Browse Request', 'Alex Lin', 'Sale', '12,500 MMK', 'Waiting'],
+    ['browse-request-71', 'Linear Algebra Textbook', 'Browse Request', 'Dana Chen', 'Sale', '12,000 MMK', 'Accepted'],
+    ['transaction-83', 'Lab Coat, Size M', 'Matched Offer', 'Dana Chen', 'Sale', '13,500.25 MMK', 'Pending'],
+    ['transaction-84', 'Scientific Calculator', 'Matched Offer', 'Dana Chen', 'Donation', 'Free', 'Pending'],
   ]
   for (const [index, [path, title, record, screenshot]] of workspaces.entries()) {
     await go(path)
-    await waitText('h1', title)
+    await waitText('h1, .history-heading h2', title)
     await waitText('.requests-table', record)
     await capture(screenshot)
     if (!baseline) {
       assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table th')].map(cell => cell.textContent.trim())"), headers)
+      assert.equal(await evaluate("Boolean(document.querySelector('.history-more-trigger, .history-more-menu'))"), false)
       assert.deepEqual(await evaluate("[...document.querySelectorAll('.history-toolbar select option')].map(option => option.textContent.trim())"), filterLabels)
       const row = await evaluate(`(() => {
-        const cells = document.querySelector('.requests-table tbody tr').cells
-        const text = (cell, selector) => cells[cell].querySelector(selector).textContent.trim()
-        return [text(0, '.id-badge'), text(1, 'a'), text(1, '.request-origin'), text(2, '.student-name'),
-          text(4, '.listing-type-badge'), cells[5].textContent.trim(),
-          text(6, '.history-status'), text(7, 'time')]
+        const row = document.querySelector('.requests-table tbody tr')
+        const text = (selector) => row.querySelector(selector).textContent.trim()
+        return [row.id, text('.listing-title-link'), text('.request-origin'), text('.student-name'), text('.listing-type-badge'),
+          text('.price-cell'), text('.history-status'), text('time')]
       })()`)
       assert.deepEqual(row, [...firstRows[index], '02 Nov 2026, 10:30 am'])
       const badges = await evaluate(`[...document.querySelectorAll('.history-status')].map(badge => {
@@ -494,26 +694,12 @@ test('Marketplace history, listing permissions and notification routes work in C
       const reviewRows = await evaluate("[...document.querySelectorAll('.requests-table tbody tr.review-row')].map(row => row.id)")
       assert.deepEqual(reviewRows, index === 0 ? ['my-browse-request-74'] : [])
 
-      presentations.push(await evaluate(`(() => {
-        const normalRow = document.querySelector(${JSON.stringify(index === 0 ? '#my-browse-request-72' : '.requests-table tbody tr')})
-        const styleOf = (selector) => {
-          const element = selector === '.history-action--view'
-            ? document.querySelector('.requests-table tbody tr:not(.review-row) .history-action--view')
-            : ['td', '.id-badge'].includes(selector)
-              ? normalRow.querySelector(selector)
-              : document.querySelector(selector)
+      presentations.push(await evaluate(`['.history-search', '.history-toolbar select', '.requests-table th', '.requests-table td',
+        '.history-action'].map(selector => {
+        const style = getComputedStyle(document.querySelector(selector))
+        return [style.fontSize, style.fontWeight, style.padding, style.borderRadius]
+      })`))
 
-          if (!element) throw new Error('Missing presentation element: ' + selector)
-          const style = getComputedStyle(element)
-          return [style.fontSize, style.fontWeight, style.padding, style.borderRadius, style.backgroundColor, style.color]
-        }
-        return {
-          table: ['.history-toolbar', '.history-scroll', 'th', 'td', '.id-badge', '.history-action--view'].map(styleOf),
-          rowHeight: Math.round(normalRow.getBoundingClientRect().height),
-          widths: [...document.querySelectorAll('.requests-table th, .history-action--view')].slice(0, 10)
-            .map(element => Math.round(element.getBoundingClientRect().width)),
-        }
-      })()`))
     }
   }
   await go('/seller/requests')
@@ -573,15 +759,15 @@ test('Marketplace history, listing permissions and notification routes work in C
     })`)
     assert.deepEqual(view, { specialRows: [], disabledFilters: 0, showAll: false })
   }
-  await openNotification('/notifications', 'Browse request scheduled', requestPath + '?request=71')
+  await openNotification('/notifications', 'Browse request scheduled', requestPath + '&request=71')
   await waitText('#browse-request-71', 'Mark as Done')
   assert.deepEqual(await browseActions(), manualBrowseActions)
   assert.deepEqual(await historyView(), manualHistory)
   await assertPlainRows()
-  assert.equal(await evaluate("location.search"), '?request=71')
+  assert.equal(await evaluate("new URLSearchParams(location.search).get('request')"), '71')
 
   for (const [path, label, inbox, title, destination, actions] of [
-    [requestPath, 'View Request', '/notifications/marketplace', 'Matched request received', requestPath + '?transaction=81', ['Schedule meeting', 'Decline']],
+    [requestPath, 'View Request', '/notifications/marketplace', 'Matched request received', requestPath + '&transaction=81', ['Schedule meeting', 'Decline']],
     [receivedPath, 'View Offer', '/notifications', 'Matched offer received', receivedPath + '&transaction=83', ['Confirm terms', 'Decline']],
     [sentPath, 'View Offer', '/notifications/marketplace', 'Offer terms confirmed', sentPath + '&transaction=84', ['Cancel transaction']],
     ['/my-requests', 'View Request', '/notifications/marketplace', 'Your matched request was updated', '/my-requests?transaction=82', ['Cancel transaction']],
@@ -602,9 +788,16 @@ test('Marketplace history, listing permissions and notification routes work in C
   await click('Review Listing', '#my-browse-request-74')
   await waitText('[role=dialog]', 'Listing updated.')
   await waitText('[role=dialog]', 'Field-by-field previous-value comparisons are unavailable')
+  assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog] a[href^=\"tel:\"]'))"), false)
   assert.deepEqual(await evaluate("[...document.querySelectorAll('[role=dialog] .review-action-buttons button')].map(button => button.textContent.trim())"), ['Cancel', 'Confirm'])
   await capture('requester-review-dialog')
+  await evaluate("document.querySelector('.modal-body .review-action-buttons button:last-child').focus()")
+  await tab.pressKey('Tab', 9)
+  assert.equal(await evaluate("document.activeElement?.getAttribute('aria-label')"), 'Close modal')
+  await tab.pressKey('Escape', 27)
+  assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog] .review-action-buttons'))"), true)
   await closeModal()
+  await until(() => evaluate("document.activeElement?.matches('#my-browse-request-74 .history-action')"), 'The transaction dialog did not restore focus')
   await click('View Schedule', '#my-browse-request-72')
   await checkReadOnlySchedule('Seller Schedule', 'Organic Chemistry Textbook')
   await closeModal()
@@ -628,7 +821,7 @@ test('Marketplace history, listing permissions and notification routes work in C
   await waitText('#transaction-83 .history-status', 'Pending')
   assert.equal(await has('.requests-table', 'Completed'), false)
   await waitText('#transaction-86 .history-status', 'Pending')
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table tbody .id-badge')].map(badge => badge.textContent.trim())"), ['83', '86'])
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table tbody tr')].map(row => row.id)"), ['transaction-83', 'transaction-86'])
   await setField('.history-toolbar select', 'rejected', 'change')
   await waitText('main', 'No matching offers')
   assert.equal(await evaluate("Boolean(document.querySelector('.history-pagination'))"), false)
@@ -679,9 +872,9 @@ test('Marketplace history, listing permissions and notification routes work in C
   assert.deepEqual(state.closeRequests, [])
   await go('/marketplace/101')
   await until(() => evaluate('(' + button('Edit Listing') + ')?.disabled'), 'Reserved edit missing from details')
-  assert.equal(await evaluate('(' + button('Close Listing') + ').disabled'), true)
+  assert.equal(await evaluate('(' + button(closeItemLabel) + ').disabled'), true)
   await go(requestPath)
-  await click('Release Schedule')
+  await click('Release Schedule', '#browse-request-71')
   await click('Release schedule', 'dialog[open]')
   await waitText('.toast', 'Schedule released successfully.')
   await evaluate("document.querySelector('.toast--success button[aria-label=\"Dismiss notification\"]').click()")
@@ -746,7 +939,7 @@ test('Marketplace history, listing permissions and notification routes work in C
   }
 
   await tab.resize(390, 820)
-  const scheduledButtons = (id) => evaluate(`[...document.querySelectorAll('#transaction-${id} .history-actions button')].map(button => [button.textContent.trim(), button.disabled])`)
+  const scheduledButtons = (id) => evaluate(`[...document.querySelectorAll('#transaction-${id} .history-actions > button')].map(button => [button.textContent.trim(), button.disabled])`)
   for (const [entry, path, title] of [
     [state.incomingMatch, requestPath, 'Matched request received'],
     [state.sent, sentPath, 'Offer terms confirmed'],
@@ -755,6 +948,11 @@ test('Marketplace history, listing permissions and notification routes work in C
     await go(path)
     await waitText('#transaction-' + entry.id, entry === state.incomingMatch ? 'View Request' : 'View Offer')
     scheduleMatched(entry, ['release', 'complete'])
+    if (entry === state.sent) {
+      state.paginateSent = true
+      await evaluate(`import('/src/services/queryClient.ts').then(({queryClient}) =>
+        queryClient.removeQueries({ queryKey: ['marketplace', 'transactions'] }))`)
+    }
     await openNotification('/notifications', title, path + (path.includes('?') ? '&' : '?') + 'transaction=' + entry.id)
     await until(() => evaluate(`(() => {
       const button = document.querySelector('#transaction-${entry.id} .history-actions button')
@@ -763,6 +961,10 @@ test('Marketplace history, listing permissions and notification routes work in C
         && !document.querySelector('[role=dialog]') && document.documentElement.scrollWidth === innerWidth
     })()`), 'Notification did not reveal the table controls at a narrow viewport')
     assert.deepEqual(await scheduledButtons(entry.id), expected)
+    if (entry === state.sent) {
+      await waitText('.history-pagination', 'Showing 11–13 of 13 offers')
+      state.paginateSent = false
+    }
     await go(path)
     await waitText('#transaction-' + entry.id, 'Mark as Done')
     assert.deepEqual(await scheduledButtons(entry.id), expected)
@@ -788,20 +990,30 @@ test('Marketplace history, listing permissions and notification routes work in C
   await tab.resize(1440, 900)
   await go('/seller/requests')
   await until(async () => await has('.listing-grid', 'Campus Atlas')
-    && !await has('.listing-grid', 'Scientific Calculator (current listing)'), 'My Listings did not refresh after matched completion')
+    && !await has('.listing-grid', 'Scientific Calculator (current listing)'), 'My Posts did not refresh after matched completion')
 
   await go('/marketplace/105')
-  await click('Close Listing')
-  await click('Close listing', 'dialog[open]')
-  await until(() => evaluate('(' + button('Close Listing') + ')?.disabled'), 'Closed detail action remained enabled')
+  if (!baseline) {
+    await waitText('.seller-label', 'Posted by')
+    await waitText('.listing-meta', 'Like New')
+    await waitText('.main-image [role=img]', 'Campus community')
+    assert.equal(await evaluate('getComputedStyle(' + button('Edit Listing') + ').color'), 'rgb(100, 39, 212)')
+  }
+  await click(closeItemLabel)
+  await click(baseline ? 'Close listing' : 'Close item', 'dialog[open]')
+  await until(() => evaluate('(' + button(closeItemLabel) + ')?.disabled'), 'Closed detail action remained enabled')
   assert.deepEqual(state.closeRequests, [105])
+  if (!baseline) {
+    assert.equal(await evaluate('getComputedStyle(' + button(closeItemLabel) + ').color'), 'rgb(88, 82, 102)')
+    assert.equal(await evaluate('getComputedStyle(' + button(closeItemLabel) + ').opacity'), '1')
+  }
 
   state.paginateIncoming = true
   const clearIncomingCache = () => evaluate(`import('/src/services/queryClient.ts').then(({queryClient}) =>
     queryClient.removeQueries({ queryKey: ['marketplace', 'listing-requests', 101] }))`)
   await clearIncomingCache()
   await openIncomingManually()
-  await waitText('.requests-table', '90')
+  await until(() => evaluate("Boolean(document.querySelector('#browse-request-90'))"), 'Page one rows did not load')
   assert.equal(await evaluate("Boolean(document.querySelector('#browse-request-71'))"), false)
   assert.equal(await evaluate("document.querySelector('.history-count').textContent.trim()"), '15 requests')
   await click('2', '.history-pagination')
@@ -813,7 +1025,8 @@ test('Marketplace history, listing permissions and notification routes work in C
   await go('/notifications')
   await clearIncomingCache()
   const firstNotificationRead = state.incomingReads.length
-  await openNotification('/notifications', 'Browse request scheduled', requestPath + '?request=71')
+  await tab.resize(1440, 530)
+  await openNotification('/notifications', 'Previously stored request notification', requestPath + '&request=71')
   await waitText('#browse-request-71', 'Completed')
   await until(() => evaluate(`(() => {
     const row = document.querySelector('#browse-request-71').getBoundingClientRect()
@@ -828,21 +1041,24 @@ test('Marketplace history, listing permissions and notification routes work in C
   assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 5)
   assert.equal(state.historyReads.some(({ page, perPage }) => page === 2 && perPage === 10), true)
   assert.equal(state.reads.filter(id => id === 'browse').length, 1)
+  await tab.resize(1440, 900)
 
   await t.test('buyer and provider keep plain rows through offer confirmation, scheduling, and completion', async () => {
+    const sentTab = '/seller/requests?tab=offers&direction=sent&item=113'
+    const receivedTab = '/seller/requests?tab=offers&direction=received&item=114'
     const providerDir = await mkdtemp(join(directory, 'provider-'))
     const provider = await openBrowser(providerDir, cleanup)
     await provider.navigate(origin + '/login')
     await until(() => provider.evaluate('Boolean(document.querySelector("form"))'), 'Provider login did not load')
     await provider.evaluate('localStorage.setItem("campusbridge_token", "other")')
-    await provider.navigate(origin + workflowSentPath)
+    await provider.navigate(origin + sentTab)
 
     const offerRow = '#transaction-87'
     const badge = offerRow + ' .history-status'
-    const rowActions = (browser) => browser.evaluate(`[...document.querySelectorAll('${offerRow} button')]
+    const rowActions = (browser) => browser.evaluate(`[...document.querySelectorAll('${offerRow} .history-actions > button')]
       .map(button => button.textContent.trim())`)
     const statusColor = (browser) => browser.evaluate(`getComputedStyle(document.querySelector('${badge}')).color`)
-    const filterStatus = (browser, status) => setField('.history-toolbar select', status, 'change', browser)
+    const filterStatus = (browser, status) => setField('.history-toolbar select[aria-label="Status"]', status, 'change', browser)
     const receive = (browser, event) => browser.evaluate(`window.receiveMarketplaceNotification({
       id: 'workflow-${event}', type: 'marketplace_transaction',
     })`)
@@ -855,6 +1071,9 @@ test('Marketplace history, listing permissions and notification routes work in C
       assert.equal(await statusColor(browser), 'rgb(133, 77, 14)')
       await assertPlainRows(browser)
     }
+    await closeModal()
+    await go(receivedTab)
+    await click('View Offer', offerRow)
     await click('Confirm terms', '[role=dialog]')
     await click('Confirm action', '[role=dialog]')
     await waitText('[role=dialog]', 'Transaction updated.')
@@ -867,6 +1086,8 @@ test('Marketplace history, listing permissions and notification routes work in C
     await openNotification(inbox, 'Physics Lab Manual terms confirmed', workflowSentPath + '&transaction=87', provider)
     await waitText(badge, 'Pending', provider)
     await assertPlainRows(provider)
+    await go(sentTab, provider)
+    await click('View Offer', offerRow, provider)
     await click('Schedule meeting', '[role=dialog]', provider)
     await until(() => provider.evaluate("Boolean(document.querySelector('[role=dialog] select option[value=\"1\"]'))"), 'Meeting location did not load')
     await setField('[role=dialog] select', '1', 'change', provider)
@@ -894,6 +1115,8 @@ test('Marketplace history, listing permissions and notification routes work in C
     await checkReadOnlySchedule('Meeting Schedule', 'Physics Lab Manual')
     await assertPlainRows()
     await closeModal()
+    await go(receivedTab)
+    await waitText(badge, 'Accepted')
     await filterStatus(provider, '')
     await click('Mark as Done', offerRow, provider)
     await click('Mark as Done', '.confirm-dialog[open]', provider)
@@ -906,8 +1129,11 @@ test('Marketplace history, listing permissions and notification routes work in C
     for (const browser of [tab, provider]) {
       await assertPlainRows(browser)
       assert.equal(await statusColor(browser), 'rgb(22, 101, 52)')
+      const beforeFilter = state.transactionReads.length
       await filterStatus(browser, 'accepted')
-      await waitText('main', 'No matching offers', browser)
+      await until(() => state.transactionReads.slice(beforeFilter).some(({ status }) => status === 'accepted'),
+        'The Accepted filter did not request refreshed history')
+      await waitText(badge, 'Completed', browser)
       await filterStatus(browser, 'completed')
       await waitText(badge, 'Completed', browser)
     }
@@ -916,10 +1142,9 @@ test('Marketplace history, listing permissions and notification routes work in C
 
   await evaluate("import('/src/modules/auth/authToken.ts').then(({saveToken}) => saveToken('other'))")
   await go(receivedPath + '&transaction=83')
-  await waitText('[role=dialog]', 'This transaction is unavailable.')
-  assert.deepEqual(await dialogActions(), [])
-  await closeModal()
-  await go(requestPath + '?request=71')
+  await waitText('.marketplace-history [role=alert]', 'Could not load offers')
+  assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog]'))"), false)
+  await go(requestPath + '&request=71')
   await waitText('main', 'Could not load requests')
   assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 0)
   await go('/my-requests')
@@ -936,7 +1161,7 @@ test('Marketplace history, listing permissions and notification routes work in C
     queryClient.removeQueries({ queryKey: ['marketplace'] }))`)
   await evaluate("import('/src/modules/auth/authToken.ts').then(({saveToken}) => saveToken('owner'))")
   for (const [path, label, name] of historyCases) {
-    for (const count of [0, 1, 10, 11, 21, 61]) {
+    for (const count of [0, 1, 3, 10, 11, 21, 61]) {
       state.forcedHistoryCount = count
       await go('/marketplace')
       await clearHistoryCaches()
@@ -968,18 +1193,19 @@ test('Marketplace history, listing permissions and notification routes work in C
         () => evaluate(`document.querySelectorAll('.requests-table tbody tr').length === ${expectedRows}`),
         `Expected ${expectedRows} visible rows in ${path}`,
       )
-      const initialRange = `Showing 1–${Math.ceil(count / 10)} of ${count} ${label}`
+      const initialRange = `Showing 1–${expectedRows} of ${count} ${label}`
       assert.equal(await has('.history-pagination', initialRange), true)
+      assert.deepEqual(await rowNumbers(), Array.from({ length: expectedRows }, (_, index) => index + 1))
       if (count === 1) {
-        assert.equal(await evaluate(`document.querySelector('.pagination-buttons button[aria-label="Previous page"]').disabled`), true)
-        assert.equal(await evaluate(`document.querySelector('.pagination-buttons button[aria-label="Next page"]').disabled`), true)
+        assert.equal(await evaluate(`document.querySelector('.history-pagination .pagination-buttons button[aria-label="Previous page"]').disabled`), true)
+        assert.equal(await evaluate(`document.querySelector('.history-pagination .pagination-buttons button[aria-label="Next page"]').disabled`), true)
       }
 
       if (count === 11) {
         await capture('numbered-' + name + '-page-one')
         await click('2', '.history-pagination')
-        await until(() => has('.history-pagination', `Showing 2–2 of 11 ${label}`), 'Page two range did not update')
-        assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 1)
+        await until(() => has('.history-pagination', `Showing 11–11 of 11 ${label}`), 'Page two range did not update')
+        assert.deepEqual(await rowNumbers(), [11])
         await capture('numbered-' + name + '-page-two')
         assert.equal(
           state.historyReads.some(({ page, perPage }) => page === 2 && perPage === 10)
@@ -987,9 +1213,9 @@ test('Marketplace history, listing permissions and notification routes work in C
           true,
         )
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Previous page"]').click()`)
-        await until(() => has('.history-pagination', 'Showing 1–2 of 11 ' + label), 'Previous page did not return to page one')
+        await until(() => has('.history-pagination', 'Showing 1–10 of 11 ' + label), 'Previous page did not return to page one')
         await click('2', '.history-pagination')
-        await until(() => has('.history-pagination', `Showing 2–2 of 11 ${label}`), 'Could not return to page two before filtering')
+        await until(() => has('.history-pagination', `Showing 11–11 of 11 ${label}`), 'Could not return to page two before filtering')
         await setField('.history-toolbar select', 'pending', 'change')
         await until(() => (
           state.historyReads.at(-1)?.page === 1 && state.historyReads.at(-1)?.status === 'pending'
@@ -1003,23 +1229,510 @@ test('Marketplace history, listing permissions and notification routes work in C
           state.transactionReads.at(-1)?.page === 1 && state.transactionReads.at(-1)?.search === 'no matching fixture'
         ), 'Search filter did not reset the API request to page one')
         await click('Clear filters')
-        await until(() => has('.history-pagination', `Showing 1–2 of 11 ${label}`), 'Clearing filters did not restore page one')
+        await until(() => has('.history-pagination', `Showing 1–10 of 11 ${label}`), 'Clearing filters did not restore page one')
       } else if (count === 21) {
+        await click('2', '.history-pagination')
+        await until(() => has('.history-pagination', 'Showing 11–20 of 21 ' + label), 'Page two range did not update')
+        assert.deepEqual(await rowNumbers(), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
         await click('3', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 3–3 of 21 ' + label), 'Direct last-page selection failed')
-        assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 1)
+        await until(() => has('.history-pagination', 'Showing 21–21 of 21 ' + label), 'Direct last-page selection failed')
+        assert.deepEqual(await rowNumbers(), [21])
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Next page"]').click()`)
-        await until(() => evaluate("document.querySelector('.pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')
+        await until(() => evaluate("document.querySelector('.history-pagination .pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')
       } else if (count === 61) {
-        assert.equal(await evaluate("document.querySelectorAll('.pagination-buttons button:not([aria-label])').length"), 5)
+        assert.equal(await evaluate("document.querySelectorAll('.history-pagination .pagination-buttons button:not([aria-label])').length"), 5)
         await click('5', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 5–7 of 61 ' + label), 'Page five selection failed')
+        await until(() => has('.history-pagination', 'Showing 41–50 of 61 ' + label), 'Page five selection failed')
         await click('7', '.history-pagination')
-        await until(() => has('.history-pagination', 'Showing 7–7 of 61 ' + label), 'Last page selection failed')
-        assert.equal(await evaluate("document.querySelectorAll('.pagination-buttons button:not([aria-label])').length"), 5)
+        await until(() => has('.history-pagination', 'Showing 61–61 of 61 ' + label), 'Last page selection failed')
+        assert.equal(await evaluate("document.querySelectorAll('.history-pagination .pagination-buttons button:not([aria-label])').length"), 5)
         await evaluate(`document.querySelector('.history-pagination button[aria-label="Next page"]').click()`)
-        await until(() => evaluate("document.querySelector('.pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')
+        await until(() => evaluate("document.querySelector('.history-pagination .pagination-buttons button[aria-label=\"Next page\"]').disabled"), 'Last-page Next button was not disabled')
       }
     }
   }
+
+  await t.test('History row numbers use the page size returned by the server', async () => {
+    state.historyPageSize = 4
+    state.forcedHistoryCount = 11
+    try {
+      await go('/marketplace')
+      await clearHistoryCaches()
+      await go('/my-requests')
+      await waitText('.history-pagination', 'Showing 1–4 of 11 requests')
+      assert.deepEqual(await rowNumbers(), [1, 2, 3, 4])
+      await click('2', '.history-pagination')
+      await waitText('.history-pagination', 'Showing 5–8 of 11 requests')
+      assert.deepEqual(await rowNumbers(), [5, 6, 7, 8])
+    } finally {
+      state.historyPageSize = null
+      state.forcedHistoryCount = null
+      await clearHistoryCaches()
+    }
+  })
+
+  const waitDirection = (label) => until(() => evaluate(`document.querySelector('.history-directions [aria-pressed=true]')?.getAttribute('aria-label') === ${JSON.stringify(label)}`),
+    'Direction did not change to ' + label)
+
+  const itemTrigger = '.history-item-trigger'
+  const itemInput = '.history-item-popup input'
+  const itemChoices = '.history-item-popup [role=option]'
+  const selectedItem = () => evaluate("new URLSearchParams(location.search).get('item') ?? ''")
+  const triggerText = () => evaluate("document.querySelector('.history-item-trigger')?.innerText.replace(/\\s+/g, ' ').trim()")
+  const pickerOptions = () => evaluate(`[...document.querySelectorAll('${itemChoices}')].map(node => node.innerText.replace(/\\s+/g, ' ').trim())`)
+  async function openPicker() {
+    await evaluate(`document.querySelector('${itemTrigger}').click()`)
+    await until(() => evaluate(`document.activeElement?.matches('${itemInput}')`), 'Item picker search did not get focus')
+  }
+  async function chooseItem(text) {
+    await evaluate(`[...document.querySelectorAll('${itemChoices}')].find(node => node.innerText.includes(${JSON.stringify(text)})).click()`)
+    await until(() => evaluate(`!document.querySelector('${itemInput}')`), 'Item picker stayed open after selection')
+  }
+  const historyPhoneOptions = [
+    'All My Items',
+    'History Phone · Sale Textbooks · reserved · 2 Nov 2026',
+    'History Phone · Sale Electronics · pending · 2 Nov 2026',
+    'History Phone · Donation',
+  ]
+
+  await t.test('Incoming Requests keeps scoped history, original actions and the item picker', async () => {
+    state.forcedHistoryCount = null
+    const path = '/seller/requests?tab=requests'
+    const historySearch = '.history-search input'
+    const historyStatus = '.history-toolbar select[aria-label="Status"]'
+    const tabRows = () => evaluate("[...document.querySelectorAll('.requests-table tbody tr')].map(row => row.id)")
+
+    await go(path)
+    await waitText('.history-heading h2', 'Incoming Requests')
+    assert.equal(await evaluate("Boolean(document.querySelector('.history-directions'))"), false)
+    await waitText('#browse-request-210 .history-status', 'Waiting')
+    await waitText('#browse-request-210 .listing-title-link', 'History Phone')
+    assert.equal(await evaluate("document.querySelectorAll('#browse-request-210 .history-actions button').length"), 0)
+    await until(() => state.tabCatalogPages.includes(2), 'The item picker did not load a later owned-listings page')
+    assert.ok(state.tabReads.some(({ path, page }) => path === '/marketplace/my-requests' && page === 1))
+    await click('2', '.history-pagination')
+    await waitText('#browse-request-226', 'Rejected')
+    await setField(historyStatus, 'pending', 'change')
+    await waitText('#browse-request-210 .history-status', 'Waiting')
+    assert.deepEqual(await tabRows(), ['browse-request-210', 'browse-request-212'])
+    assert.equal(state.tabReads.at(-1)?.page, 1)
+
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#browse-request-212 .history-actions > button')].map(button => button.textContent.trim())"),
+      ['Accept & Schedule', 'Reject'])
+    await click('Reject', '#browse-request-212')
+    await click('Reject request', '.confirm-dialog[open]')
+    await until(async () => (await tabRows()).join() === 'browse-request-210', 'Reject did not refresh the pending history')
+    assert.equal(state.tabWrites[0]?.payload.status, 'rejected')
+    await setField(historyStatus, 'accepted', 'change')
+    await waitText('#browse-request-211 .history-status', 'Completed')
+    assert.deepEqual(await tabRows(), ['browse-request-211'])
+    await click('Clear filters', '.marketplace-history')
+
+    await setField(historySearch, 'Superseded search')
+    await until(() => state.tabReads.some(({ search }) => search === 'Superseded search'), 'The slow search did not start')
+    await waitText('.marketplace-history [role="status"]', 'Loading requests')
+    await setField(historySearch, 'Archived pickup')
+    await waitText('#browse-request-211 .history-status', 'Completed')
+    await waitText('#browse-request-211 .message-cell', 'Archived pickup')
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.requests-table th')].map(cell => cell.textContent.trim())"), headers)
+    assert.equal(await evaluate("document.querySelectorAll('#browse-request-211 .actions-column button').length"), 0)
+    await until(() => state.tabSlowComplete, 'The older search did not finish in the fixture')
+    assert.deepEqual(await tabRows(), ['browse-request-211', 'browse-request-213'])
+
+    state.tabFailure = true
+    await setField(historySearch, 'Temporary error')
+    await waitText('.marketplace-history [role="alert"]', 'Could not load requests')
+    state.tabFailure = false
+    await click('Try again', '.marketplace-history')
+    await waitText('.marketplace-history', 'No matching requests')
+    await click('Clear filters', '.marketplace-history')
+
+    await openPicker()
+    assert.ok((await pickerOptions()).includes('Legacy Wanted · Wanted'), 'Legacy Wanted listing was missing from Incoming')
+    await setField(itemInput, 'history phone')
+    assert.deepEqual(await pickerOptions(), historyPhoneOptions)
+    assert.ok((await pickerOptions()).every(label => !/#\d+/.test(label)), 'Picker options exposed listing IDs')
+    await tab.pressKey('ArrowDown', 40)
+    await tab.pressKey('ArrowDown', 40)
+    await tab.pressKey('Enter', 13)
+    await until(() => state.tabReads.at(-1)?.path === '/marketplace/listings/202/requests', 'Archived item history did not use its listing endpoint')
+    await waitText('#browse-request-211 .listing-title-link', 'History Phone')
+    assert.deepEqual(await tabRows(), ['browse-request-211'])
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('item')"), '202')
+
+  })
+
+  await t.test('Obsolete sent request tab URLs open Sent Requests with authorized filters and notification context', async () => {
+    await go('/seller/requests?tab=requests&direction=sent&item=103&status=pending&search=library&page=1&transaction=215')
+    await until(() => evaluate(`(() => {
+      const query = new URLSearchParams(location.search)
+      return location.pathname === '/my-requests' && query.get('item') === '103' && query.get('status') === 'pending'
+        && query.get('search') === 'library' && query.get('page') === '1' && query.get('transaction') === '215'
+        && !query.has('tab') && !query.has('direction')
+    })()`), 'Sent Requests did not redirect with the legacy scope and notification')
+    await until(() => state.tabReads.some(({ source, status, search, page }) =>
+      source === '103' && status === 'pending' && search === 'library' && page === 1), 'Redirect did not apply the scoped history query')
+    await waitText('#transaction-215 .listing-title-link', 'Lab Coat, Size M')
+    assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 1)
+    await click('Cancel transaction', '[role=dialog]')
+    await click('Confirm action', '[role=dialog]')
+    await waitText('[role=dialog]', 'Transaction updated.')
+    assert.deepEqual(state.tabWrites.at(-1), {
+      path: '/marketplace/transactions/215/cancel', payload: { expected_state_version: 4 },
+    })
+    await closeModal()
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('transaction')"), null)
+    await waitText('.marketplace-history', 'No matching requests')
+    await click('Clear filters', '.marketplace-history')
+    await waitText('#my-browse-request-72', 'Organic Chemistry Textbook')
+    await waitText('#transaction-82', 'Lab Coat, Size M')
+    assert.equal(await evaluate("new URLSearchParams(location.search).has('item')"), false)
+
+    await go('/seller/requests?tab=requests&direction=sent&item=99999&status=invalid&transaction=bad')
+    await waitText('.marketplace-history [role=alert]', 'Could not load requests')
+    assert.equal(await evaluate("location.pathname + location.search"), '/my-requests?item=99999')
+    assert.equal(await evaluate("document.querySelectorAll('.requests-table tbody tr').length"), 0)
+  })
+
+  await t.test('My Posts offers keep their direction and item scope across history navigation', async () => {
+    const requestPath = '/seller/requests?tab=requests&direction=incoming&item=203'
+    const offersPath = '/seller/requests?tab=offers'
+    const currentScope = async () => [await evaluate(`document.querySelector('.history-directions [aria-pressed="true"]')?.dataset.direction`), await selectedItem()]
+    const waitForScope = (direction, id) => until(async () => (await currentScope()).join(':') === direction + ':' + id,
+      'Offer direction or item selection did not match history')
+
+    await go(requestPath)
+    await waitText('#browse-request-213 .listing-title-link', 'Legacy Wanted')
+    await click('Offers', '.listing-tabs')
+    await waitDirection('Sent Offers')
+    await waitForScope('sent', '')
+    assert.ok(state.transactionReads.some(({ box, intent, sourceListingId }) =>
+      box === 'outgoing' && intent === 'matched_offer' && sourceListingId === null))
+    await waitText('.history-pagination', 'Showing 1–10 of 11 offers')
+    await click('2', '.history-pagination')
+    await waitText('#transaction-236 .history-status', 'Rejected')
+    assert.equal(state.transactionReads.at(-1)?.page, 2)
+
+    await openPicker()
+    await setField(itemInput, 'history phone')
+    assert.ok(state.tabCatalogPages.includes(3), 'The item picker did not read the third API page')
+    assert.deepEqual(await pickerOptions(), historyPhoneOptions)
+    await chooseItem('History Phone · Donation')
+    await waitText('#transaction-227 .listing-title-link', 'History Phone')
+    await waitText('#transaction-227 .listing-title-link[href="/marketplace/110"]', 'Wanted: Calculator')
+    assert.equal(state.transactionReads.at(-1)?.sourceListingId, '202')
+    assert.equal(state.transactionReads.at(-1)?.targetListingId, null)
+    assert.equal(state.transactionReads.at(-1)?.page, 1)
+
+    await click('Received', '.history-directions')
+    await waitDirection('Received Offers')
+    await waitForScope('received', '')
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('item')"), null)
+    await openPicker()
+    assert.deepEqual(await pickerOptions(), ['All My Items', 'Wanted: Lab Coat · Wanted', 'Legacy Wanted · Wanted', 'Wanted: Physics Lab Manual · Wanted'])
+    await chooseItem('Wanted: Physics Lab Manual')
+    await waitText('#transaction-87 .request-origin', 'Wanted: Physics Lab Manual')
+    await waitText('#transaction-87 .listing-title-link[href="/marketplace/113"]', 'Physics Lab Manual')
+    assert.equal(state.transactionReads.at(-1)?.box, 'incoming')
+    assert.equal(state.transactionReads.at(-1)?.targetListingId, '114')
+    assert.equal(state.transactionReads.at(-1)?.sourceListingId, null)
+
+    await evaluate('history.back()')
+    await waitForScope('received', '')
+    await evaluate('history.back()')
+    await waitForScope('sent', '202')
+    await waitText('#transaction-227', 'History Phone')
+    await evaluate('history.forward()')
+    await waitForScope('received', '')
+    await evaluate('history.forward()')
+    await waitForScope('received', '114')
+
+    await click('Incoming Requests', '.listing-tabs')
+    await waitText('.history-heading h2', 'Incoming Requests')
+    await waitText('#browse-request-213 .listing-title-link', 'Legacy Wanted')
+    assert.equal(await evaluate('location.pathname + location.search'), requestPath)
+    await click('Offers', '.listing-tabs')
+    await waitForScope('received', '114')
+    await evaluate('window.offerReloadMarker = true')
+    await tab.navigate(origin + offersPath + '&direction=received&item=114')
+    await until(() => evaluate('window.offerReloadMarker === undefined'), 'The offer route did not reload')
+    await waitForScope('received', '114')
+    await waitText('#transaction-87 .history-status', 'Completed')
+
+    await click('Sent', '.history-directions')
+    await waitForScope('sent', '')
+    await openPicker()
+    await setField(itemInput, 'history phone')
+    await chooseItem('Textbooks · reserved')
+    await waitForScope('sent', '201')
+    await waitText('#transaction-228 .message-cell', 'Can we meet at the library?')
+    assert.equal(await has('#transaction-228 .price-cell', '12,000 MMK'), true)
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('#transaction-228 .history-actions > button')].map(node => node.textContent.trim())"),
+      ['Release Schedule', 'Mark as Done'])
+    await click('Release Schedule', '#transaction-228')
+    await click('Release schedule', '.confirm-dialog[open]')
+    await waitText('#transaction-228 .history-status', 'Rejected')
+    assert.deepEqual(state.matchedWrites.at(-1), {
+      id: 228, action: 'release', payload: { expected_state_version: 2 },
+    })
+    await until(async () => (await triggerText()).includes('Sale Textbooks · pending'),
+      'Releasing the offer did not refresh the listing picker')
+  })
+
+  await t.test('Listing Details returns to the originating history filters and page', async () => {
+    const path = '/seller/requests?tab=offers&direction=sent&item=201'
+    const status = '.history-toolbar select[aria-label="Status"]'
+    const search = '.history-search input'
+    state.forcedHistoryCount = 24
+    try {
+      await go(path)
+      await waitDirection('Sent Offers')
+      await setField(search, 'Can we meet')
+      await setField(status, 'rejected', 'change')
+      await click('2', '.history-pagination')
+      await until(() => state.transactionReads.some(({ page, search, status, sourceListingId }) =>
+        page === 2 && search === 'Can we meet' && status === 'rejected' && sourceListingId === '201'), 'Filtered page two was not requested')
+      await waitText('.requests-table tbody', 'History Phone')
+      await waitText('.history-pagination', 'Showing 11–20 of 24 offers')
+      assert.deepEqual(await rowNumbers(), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+
+      await evaluate("document.querySelector('.listing-title-link[href=\"/marketplace/201\"]').click()")
+      await waitText('.detail-page h1', 'History Phone')
+      await click('Back to My Posts', '.detail-page')
+      await until(() => evaluate('location.pathname + location.search === ' + JSON.stringify(path)), 'Back did not return to the originating tab')
+      const readFilters = () => evaluate(`[
+        document.querySelector('${search}')?.value,
+        document.querySelector('${status}')?.value,
+        document.querySelector('.history-pagination [aria-current="page"]')?.textContent.trim()
+      ]`)
+      await until(async () => (await readFilters()).join(':') === 'Can we meet:rejected:2', 'Back did not restore the history filters and page')
+
+      await evaluate('history.forward()')
+      await waitText('.detail-page h1', 'History Phone')
+      await evaluate('history.back()')
+      await until(async () => (await readFilters()).join(':') === 'Can we meet:rejected:2', 'Browser Back did not restore the history filters and page')
+    } finally {
+      state.forcedHistoryCount = null
+    }
+  })
+
+  await t.test('Original Browse scheduling, completion and matched decline remain available', async () => {
+    state.includeNewRequest = true
+    try {
+      await go('/seller/requests?tab=requests&direction=incoming&item=204')
+      const row = '#browse-request-214'
+      await click('Accept & Schedule', row)
+      await waitText('[role=dialog] h2', 'Schedule Meeting')
+      await until(() => evaluate("Boolean(document.querySelector('#campus-location option[value=\"1\"]'))"), 'Campus locations did not load')
+      const tomorrowInYangon = new Date(Date.now() + 30.5 * 3_600_000).toISOString()
+      await setField('#seller-phone', '0900000000')
+      await setField('#campus-location', '1', 'change')
+      await setField('#seller-message', 'Pickup at the main entrance')
+      await setField('#meeting-date', tomorrowInYangon.slice(0, 10))
+      await setField('#meeting-time', tomorrowInYangon.slice(11, 16))
+      await click('Confirm Schedule', '[role=dialog]')
+      await waitText(row + ' .history-status', 'Accepted')
+      assert.equal(state.tabWrites.at(-1)?.path, '/marketplace/requests/214/accept')
+      assert.equal(state.tabWrites.at(-1)?.payload.campus_location_id, 1)
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${row} .history-actions > button')].map(button => button.textContent.trim())`),
+        ['Release Schedule', 'Mark as Done'])
+      await click('Mark as Done', row)
+      await checkCompletionConfirmation()
+      await click('Mark as Done', '.confirm-dialog[open]')
+      await waitText(row + ' .history-status', 'Completed')
+      assert.deepEqual(state.tabWrites.at(-1), {
+        path: '/marketplace/listings/204/complete', payload: { listing_request_id: 214, expected_state_version: 8 },
+      })
+
+      await go('/seller/requests?tab=offers&direction=received&item=103')
+      await click('View Offer', '#transaction-86')
+      await click('Decline', '[role=dialog]')
+      await click('Confirm action', '[role=dialog]')
+      await waitText('#transaction-86 .history-status', 'Rejected')
+      assert.deepEqual(state.tabWrites.at(-1), {
+        path: '/marketplace/transactions/86/reject', payload: { expected_state_version: 1 },
+      })
+      await closeModal()
+    } finally {
+      state.includeNewRequest = false
+    }
+  })
+
+  await t.test('Legacy history links select the correct owned item, direction and filters', async () => {
+    await go('/marketplace/my-listings/103/requests?view=received-offers&search=library&status=accepted&page=1&transaction=87')
+    await until(() => evaluate(`(() => {
+      const params = new URLSearchParams(location.search)
+      return location.pathname === '/seller/requests' && params.get('tab') === 'offers'
+        && params.get('direction') === 'received' && params.get('item') === '103'
+        && params.get('search') === 'library' && params.get('status') === 'accepted'
+        && params.get('page') === '1' && params.get('transaction') === '87'
+    })()`), 'Received offer URL did not preserve its scope and filters')
+    await waitText('[role=dialog]', 'This transaction is unavailable in this view.')
+    assert.ok(state.transactionReads.some(({ box, intent, targetListingId, status, search }) =>
+      box === 'incoming' && intent === 'matched_offer' && targetListingId === '103' && status === 'accepted' && search === 'library'))
+    await closeModal()
+
+    await go('/marketplace/my-listings/201/requests?view=sent-offers')
+    await until(() => evaluate("location.pathname + location.search === '/seller/requests?tab=offers&direction=sent&item=201'"),
+      'Sent offer URL did not use the owned source')
+    await waitText('#transaction-228 .listing-title-link', 'History Phone')
+    assert.ok(state.transactionReads.some(({ box, intent, sourceListingId }) =>
+      box === 'outgoing' && intent === 'matched_offer' && sourceListingId === '201'))
+
+    await go('/marketplace/my-listings/203/requests')
+    await waitText('#browse-request-213 .listing-title-link', 'Legacy Wanted')
+    assert.equal(await evaluate("location.pathname + location.search"), '/seller/requests?tab=requests&item=203')
+
+    for (const [id, view] of [[103, 'sent-offers'], [201, 'received-offers'], [110, 'sent-offers']]) {
+      const reads = state.transactionReads.length
+      await go('/marketplace/my-listings/' + id + '/requests?view=' + view)
+      await waitText('.marketplace-history [role=alert]', 'Could not load offers')
+      assert.equal(await evaluate("new URLSearchParams(location.search).get('item')"), String(id))
+      assert.equal(await evaluate("Boolean(document.querySelector('.requests-table, [role=dialog]'))"), false)
+      assert.equal(state.transactionReads.length, reads)
+    }
+    await go('/marketplace/my-listings/201/requests?view=invalid')
+    await waitText('[role=alert]', 'Marketplace history link is unavailable')
+  })
+
+  await t.test('My Posts has a direct View action and paginates the visible cards', async () => {
+    state.listingPaginationFixture = true
+    try {
+      await tab.navigate(origin + '/seller/requests')
+      await waitText('.seller-pagination', 'Showing 1–10 of 22 listings')
+      assert.equal(await evaluate("document.querySelectorAll('.listing-grid .listing-card').length"), 10)
+      assert.equal(await evaluate("Boolean(document.querySelector('.listing-view-menu, .listing-history-shortcuts'))"), false)
+      assert.deepEqual(await evaluate(`[...document.querySelector('.listing-grid .card-actions').querySelectorAll('button')]
+        .map(button => button.getAttribute('aria-label')?.split(' ')[0] ?? button.textContent.trim())`), ['Edit', 'Close', 'View'])
+      await click('View', '.listing-card:first-child')
+      await waitText('[role=dialog] h2', 'Selected item 0')
+      await closeModal()
+
+      await click('2', '.seller-pagination')
+      await waitText('.seller-pagination', 'Showing 11–20 of 22 listings')
+      await click('3', '.seller-pagination')
+      await waitText('.seller-pagination', 'Showing 21–22 of 22 listings')
+      assert.equal(await evaluate("document.querySelectorAll('.listing-grid .listing-card').length"), 2)
+      await setField('.listings-toolbar input', 'Selected')
+      await waitText('.seller-pagination', 'Showing 1–7 of 7 listings')
+      assert.equal(await evaluate("document.querySelectorAll('.listing-grid .listing-card').length"), 7)
+      await setField('.listings-toolbar input', 'No fixture results')
+      await waitText('.seller-panel', 'No matching posts')
+      assert.equal(await evaluate("Boolean(document.querySelector('.seller-pagination'))"), false)
+    } finally {
+      state.listingPaginationFixture = false
+    }
+  })
+
+  await t.test('Saved Posts category and type options stay available across filters', async () => {
+    await go('/marketplace/saved')
+    await waitText('#saved-listings-title', 'Saved Posts')
+    await waitText('.wishlist-toolbar-actions', 'Explore Marketplace')
+    await waitText('.wishlist-grid', 'Saved Calculator')
+    const options = () => evaluate(`[...document.querySelectorAll('.wishlist-filters select')].map(select =>
+      [...select.options].map(option => option.textContent.trim()))`)
+    const expected = [['All Categories', 'Textbooks', 'Electronics'], ['All Types', 'For Sale', 'Donation', 'Wanted']]
+    assert.deepEqual(await options(), expected)
+    await setField('.wishlist-filters label:first-child select', '1', 'change')
+    await waitText('.wishlist-grid', 'Saved Book')
+    assert.equal(await has('.wishlist-grid', 'Saved Calculator'), false)
+    assert.deepEqual(await options(), expected)
+    await setField('.wishlist-filters label:first-child select', '2', 'change')
+    await setField('.wishlist-filters label:nth-child(2) select', 'donation', 'change')
+    await waitText('.wishlist-grid', 'Saved Calculator')
+    assert.deepEqual(await options(), expected)
+    await setField('.wishlist-search input', 'Not in wishlist')
+    await waitText('.wishlist-panel', 'No saved posts found')
+    assert.deepEqual(await options(), expected)
+    await click('Clear Filters', '.wishlist-filters')
+    await waitText('.wishlist-pagination', 'Showing 1–2 of 2 saved items')
+  })
+
+  await t.test('Edit Item preserves its draft on errors and refreshes the filtered grid and history after save', async () => {
+    state.editFixture = true
+    const gridPath = '/seller/requests?origin=edit'
+    const historyPath = '/seller/requests?tab=requests&item=205'
+    const editButton = '[aria-label="Edit Edit Fixture Calculator"]'
+    const dialog = '[role=dialog]'
+    const editTitle = dialog + ' #title'
+    try {
+      await clearHistoryCaches()
+      await go(historyPath)
+      await waitText('#browse-request-219 .listing-title-link', 'Edit Fixture Calculator')
+      await waitText('#browse-request-219 .history-action', 'Accept & Schedule')
+      await go(gridPath)
+      await waitText('.listing-grid', 'Wanted: Lab Coat')
+      await setField('.listings-toolbar .listing-search input', 'Edit Fixture')
+      await until(() => evaluate("Boolean(document.querySelector('.listing-filters select option[value=\"1\"]'))"), 'Filter category did not load')
+      await setField('.listing-filters select', '1', 'change')
+      await setField('.listing-filters label:nth-child(2) select', 'sale', 'change')
+      await click('2', '.seller-pagination')
+      await waitText('.listing-grid', 'Edit Fixture Calculator')
+      await tab.resize(390, 630)
+      await evaluate(`(() => {
+        const button = document.querySelector('${editButton}')
+        button.scrollIntoView({ block: 'center' })
+        button.focus({ preventScroll: true })
+      })()`)
+      const gridScroll = await evaluate('scrollY')
+      await tab.pressKey('Enter', 13)
+      await waitText(dialog + ' h2', 'Edit Item')
+      await waitText('.locked-listing-type', 'For Sale')
+      assert.equal(await evaluate('location.pathname + location.search'), gridPath)
+      assert.equal(await evaluate("Boolean(document.querySelector('.listing-type-card'))"), false)
+      assert.equal(await evaluate("document.activeElement?.getAttribute('aria-label')"), 'Close modal')
+
+      await setField(editTitle, '   ')
+      await click('Save Changes', '.modal-footer')
+      await waitText(dialog + ' [role=alert]', 'Please enter the item title.')
+      assert.deepEqual(state.edits, [])
+      await setField(editTitle, 'Edit Fixture Calculator Updated')
+      await evaluate("document.querySelector('[aria-label=\"Remove current image\"]').click()")
+      await evaluate(`(() => {
+        const photos = new DataTransfer()
+        photos.items.add(new File(['fixture-photo'], 'new-photo.png', { type: 'image/png' }))
+        const input = document.querySelector('${dialog} input[type=file]')
+        input.files = photos.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      await until(() => evaluate("Boolean(document.querySelector('img[alt=\"New selected image\"]'))"), 'Edit photo preview did not render')
+
+      await tab.pressKey('Escape', 27)
+      await waitText('.confirm-dialog[open] h2', 'Discard unsaved changes?')
+      await click('Keep editing', '.confirm-dialog[open]')
+      await until(() => evaluate("!document.querySelector('.confirm-dialog[open]')"), 'Discard confirmation stayed open')
+      assert.equal(await evaluate(`document.querySelector('${editTitle}').value`), 'Edit Fixture Calculator Updated')
+
+      state.editError = true
+      await click('Save Changes', '.modal-footer')
+      await waitText(dialog + ' [role=alert]', 'This title was rejected by the server.')
+      assert.equal(await evaluate(`document.querySelector('${editTitle}').value`), 'Edit Fixture Calculator Updated')
+      assert.equal(await evaluate("Boolean(document.querySelector('img[alt=\"New selected image\"]'))"), true)
+
+      state.editError = false
+      await click('Save Changes', '.modal-footer')
+      await until(() => evaluate(`!document.querySelector('${dialog}')`), 'Edit modal stayed open after save')
+      await waitText('.listing-grid', 'Edit Fixture Calculator Updated')
+      assert.deepEqual(state.edits.at(-1), {
+        title: 'Edit Fixture Calculator Updated', method: 'PUT', type: 'sale', removed: '501', uploaded: true,
+      })
+      assert.deepEqual(await evaluate(`[
+        ...[...document.querySelectorAll('.listings-toolbar input, .listing-filters select')].map(field => field.value),
+        document.querySelector('.seller-pagination [aria-current=page]')?.textContent.trim()
+      ]`), ['Edit Fixture', '1', 'sale', '2'])
+      assert.ok(Math.abs((await evaluate('scrollY')) - gridScroll) < 3)
+      assert.equal(await evaluate("document.activeElement?.getAttribute('aria-label')"), 'Edit Edit Fixture Calculator Updated')
+
+      await go(historyPath)
+      await waitText('#browse-request-219 .listing-title-link', 'Edit Fixture Calculator Updated')
+      await until(() => evaluate("Boolean(document.querySelector('#browse-request-219 .seller-confirmation-hourglass'))"), 'Updated terms did not refresh the affected history')
+      await go('/marketplace/205/edit')
+      await waitText('h1', 'Edit Item')
+      await waitText('.locked-listing-type', 'For Sale')
+      assert.equal(await evaluate("document.querySelector('input#title').value"), 'Edit Fixture Calculator Updated')
+    } finally {
+      state.editFixture = false
+      await tab.resize(1440, 900)
+    }
+  })
 })

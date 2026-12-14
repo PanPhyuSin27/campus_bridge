@@ -605,7 +605,7 @@ final class MarketplaceTransactionMySqlTest extends TestCase
         $this->actingAs($buyer, 'sanctum');
         $notifications = $this->getJson($inbox)->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.data.action_url', '/marketplace/my-listings/' . $wanted->id . '/requests?view=received-offers&transaction=' . $id)
+            ->assertJsonPath('data.0.data.action_url', '/seller/requests?tab=offers&direction=received&item='.$wanted->id.'&transaction='.$id)
             ->assertJsonPath('data.1.data.action_url', '/peer-learning/mentor?section=incoming&request=7')
             ->assertJsonMissing(['message' => 'Private offer note']);
         $noticeId = $notifications->json('data.0.id');

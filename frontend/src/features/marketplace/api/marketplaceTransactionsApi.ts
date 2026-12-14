@@ -7,7 +7,7 @@ import type {
   TransactionFilters,
   TransactionPage,
 } from '../types/marketplaceTransactions'
-import { ITEMS_PER_PAGE } from '@/constants/pagination'
+import { MARKETPLACE_ITEMS_PER_PAGE } from '@/constants/pagination'
 
 const path = '/marketplace/transactions'
 
@@ -22,7 +22,7 @@ export const marketplaceTransactionsApi = {
 
   async list(filters: TransactionFilters, page: number, signal: AbortSignal) {
     const { data } = await http.get<TransactionPage>(path, {
-      params: { ...filters, page, per_page: ITEMS_PER_PAGE },
+      params: { ...filters, page, per_page: MARKETPLACE_ITEMS_PER_PAGE },
       signal,
     })
     return data

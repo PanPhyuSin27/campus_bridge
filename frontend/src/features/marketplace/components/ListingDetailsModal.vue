@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { GraduationCap } from "@lucide/vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 
 import type { MarketplaceBrowseTermsSnapshot, MarketplaceListing } from "../types/marketplace";
 import type { MarketplaceMatchDetails, MarketplaceMatchListing } from "../types/marketplaceMatches";
+import { formatMarketplaceCondition } from "../utils/formatMarketplaceCondition";
 import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 
+import ListingImagePlaceholder from "./ListingImagePlaceholder.vue";
 import ListingRequestForm from "./ListingRequestForm.vue";
 
 import { authApi } from "../../../modules/auth/api/authApi";
@@ -72,10 +73,6 @@ function isReliableBrowseSnapshot(value: unknown): value is MarketplaceBrowseTer
     && Array.isArray(snapshot.images);
 }
 
-function displayCondition(value: string | null): string {
-  return value ? value.replaceAll("_", " ") : "Not specified";
-}
-
 const browseSnapshot = computed(() => {
   const value = props.request?.terms_snapshot?.browse;
   return isReliableBrowseSnapshot(value) ? value : null;
@@ -131,8 +128,8 @@ const changedFields = computed(() => {
       key: "condition",
       label: "Condition",
       changed: snapshot.condition !== listing.condition,
-      previous: displayCondition(snapshot.condition),
-      current: displayCondition(listing.condition),
+      previous: formatMarketplaceCondition(snapshot.condition),
+      current: formatMarketplaceCondition(listing.condition),
     },
     {
       key: "listing_type",
@@ -273,25 +270,7 @@ watch(
         <div class="main-image">
           <img v-if="currentImage" :src="currentImage" :alt="listing.title" />
 
-          <div
-            v-else
-            class="image-placeholder"
-            aria-label="No listing photo uploaded"
-          >
-            <span class="placeholder-icon">
-              <GraduationCap :size="29" aria-hidden="true" />
-            </span>
-
-            <strong>Campus community</strong>
-
-            <span class="placeholder-caption">
-              {{
-                listing.listing_type === "wanted"
-                  ? "Wanted by a student"
-                  : "Shared by a student"
-              }}
-            </span>
-          </div>
+          <ListingImagePlaceholder v-else :listing-type="listing.listing_type" detail />
         </div>
 
         <!-- Thumbnails -->
@@ -343,12 +322,12 @@ watch(
 
           <div>
             <dt>Condition</dt>
-            <dd>{{ listing.condition || "Not specified" }}</dd>
+            <dd>{{ formatMarketplaceCondition(listing.condition) }}</dd>
           </div>
 
           <div>
-            <dt>Seller</dt>
-            <dd>{{ listing.user?.name || "Unknown seller" }}</dd>
+            <dt>Posted by</dt>
+            <dd>{{ listing.user?.name || "Marketplace member" }}</dd>
           </div>
 
           <div v-if="formattedDate">
@@ -475,7 +454,7 @@ watch(
             >
               <h3>Interested in this item?</h3>
               <p class="request-description">
-                Send a request to contact the seller.
+                Send a request to the student who posted this item.
               </p>
               <ListingRequestForm :listing-id="listing.id" />
             </div>
@@ -519,77 +498,6 @@ watch(
   height: 100%;
   object-fit: contain;
   object-position: center;
-}
-
-.image-placeholder {
-  position: relative;
-  display: flex;
-  width: 100%;
-  min-height: 220px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  overflow: hidden;
-  border: 1px dashed #d9cef4;
-  border-radius: 12px;
-  background: radial-gradient(
-    ellipse at 50% 120%,
-    #e9ddff 0,
-    #f4efff 42%,
-    #faf9ff 80%
-  );
-  color: var(--text);
-}
-
-.image-placeholder::before,
-.image-placeholder::after {
-  position: absolute;
-  width: 105px;
-  height: 105px;
-  border: 1px solid #e5dcf7;
-  border-radius: 50%;
-  content: "";
-}
-
-.image-placeholder::before {
-  top: -65px;
-  left: -35px;
-}
-
-.image-placeholder::after {
-  right: -38px;
-  bottom: -72px;
-  width: 140px;
-  height: 140px;
-}
-
-.placeholder-icon {
-  z-index: 1;
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border: 1px solid #e3d9f8;
-  border-radius: 15px;
-  background: #fff;
-  color: var(--purple);
-  box-shadow: 0 5px 15px #4c2c8e12;
-}
-
-.image-placeholder strong,
-.placeholder-caption {
-  z-index: 1;
-}
-
-.image-placeholder strong {
-  font-size: 13px;
-  font-weight: 750;
-}
-
-.placeholder-caption {
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .thumbnail-list {

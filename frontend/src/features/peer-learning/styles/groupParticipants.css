@@ -1,0 +1,64 @@
+/*
+ * Group participant rows live in a BaseModal, which teleports its content to
+ * <body> so MentorBookingsSection's scoped styles cannot reach it. These rules
+ * are namespaced (.group-participant) and loaded once from
+ * MentorBookingsSection.vue, so both surfaces share one definition.
+ */
+.group-participants {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-participant {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e9e3f7;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.group-participant .booking-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.group-participant .booking-topic-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.group-participant .status-badge {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f3edff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 750;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.group-participant .status-badge--confirmed {
+  background: #e9f7f1;
+  color: #197b5d;
+}
+
+.group-participant .status-badge--completed {
+  background: #e7f0ff;
+  color: #1f5fbf;
+}
+
+.group-participant .status-badge--rejected,
+.group-participant .status-badge--cancelled {
+  background: #fff1f3;
+  color: #b43a52;
+}

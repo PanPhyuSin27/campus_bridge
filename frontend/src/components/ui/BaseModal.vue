@@ -1,7 +1,9 @@
-
+<script lang="ts">
+const openModals = new Set<symbol>()
+</script>
 <script setup lang="ts">
 import { X } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, useId, useTemplateRef, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -11,6 +13,7 @@ const props = withDefaults(
     subtitle?: string
     manageFocus?: boolean
     dismissible?: boolean
+    closeOnEscape?: boolean
   }>(),
   {
     subtitle: '',
@@ -25,33 +28,53 @@ const emit = defineEmits<{
 
 const dialog = useTemplateRef<HTMLElement>('dialog')
 const closeButton = useTemplateRef<HTMLButtonElement>('close-button')
+const titleId = useId()
+const modalId = Symbol()
 let opener: HTMLElement | null = null
 
+function updateScrollLock(isOpen: boolean) {
+  if (isOpen) openModals.add(modalId)
+  else openModals.delete(modalId)
+  document.documentElement.classList.toggle('modal-open', openModals.size > 0)
+  document.body.classList.toggle('modal-open', openModals.size > 0)
+}
+
 function restoreFocus() {
-  if (opener?.isConnected) opener.focus()
+  if (opener?.isConnected) opener.focus({ preventScroll: true })
   opener = null
 }
 
 function onDialogKeydown(event: KeyboardEvent) {
-  if (!props.manageFocus) return
+  const active = document.activeElement
+  if (!dialog.value || [...openModals].at(-1) !== modalId || active?.closest('dialog[open]')) return
 
   if (event.key === 'Escape') {
     event.preventDefault()
+    if (props.closeOnEscape) {
+      event.stopPropagation()
+      closeModal()
+    }
     return
   }
 
-  if (event.key === 'Tab' && dialog.value) {
-    const buttons = dialog.value.querySelectorAll<HTMLElement>(
+  if (event.key === 'Tab') {
+    const controls = [...dialog.value.querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
-    )
-    const first = buttons[0]
-    const last = buttons[buttons.length - 1]
-    if (event.shiftKey && document.activeElement === first) {
+    )].filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0)
+    const first = controls[0]
+    const last = controls.at(-1)
+    if (!first || !last) {
       event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (active === dialog.value || !dialog.value.contains(active)) {
       event.preventDefault()
-      first?.focus()
+      const target = event.shiftKey ? last : first
+      target.focus()
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault()
+      first.focus()
     }
   }
 }
@@ -61,15 +84,18 @@ watch(
   async (isOpen) => {
     if (typeof document === 'undefined') return
 
-    document.documentElement.classList.toggle('modal-open', isOpen)
-    document.body.classList.toggle('modal-open', isOpen)
+    updateScrollLock(isOpen)
 
     if (!props.manageFocus) return
     if (isOpen) {
+      document.addEventListener('keydown', onDialogKeydown)
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
       await nextTick()
-      closeButton.value?.focus()
+      if (!props.modelValue) return
+      if (closeButton.value && !closeButton.value.disabled) closeButton.value.focus()
+      else dialog.value?.focus()
     } else {
+      document.removeEventListener('keydown', onDialogKeydown)
       restoreFocus()
     }
   },
@@ -79,8 +105,8 @@ watch(
 onBeforeUnmount(() => {
   if (typeof document === 'undefined') return
 
-  document.documentElement.classList.remove('modal-open')
-  document.body.classList.remove('modal-open')
+  document.removeEventListener('keydown', onDialogKeydown)
+  updateScrollLock(false)
   restoreFocus()
 })
 
@@ -103,8 +129,8 @@ function closeModal() {
           class="modal-container"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="base-modal-title"
-          @keydown="onDialogKeydown"
+          :aria-labelledby="titleId"
+          tabindex="-1"
         >
           <header
             class="modal-header"
@@ -114,7 +140,7 @@ function closeModal() {
               <p v-if="eyebrow" class="modal-eyebrow">
                 {{ eyebrow }}
               </p>
-              <h2 id="base-modal-title">
+              <h2 :id="titleId">
                 {{ title }}
               </h2>
 
@@ -138,6 +164,9 @@ function closeModal() {
           <div class="modal-body">
             <slot />
           </div>
+          <footer v-if="$slots.footer" class="modal-footer">
+            <slot name="footer" />
+          </footer>
         </section>
       </div>
     </Transition>
@@ -189,6 +218,7 @@ function closeModal() {
   width: 100%;
   max-width: 620px;
   max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   min-height: 0;
 
   /* Container must not scroll */
@@ -230,6 +260,7 @@ function closeModal() {
 
 .modal-heading {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-eyebrow {
@@ -314,6 +345,17 @@ function closeModal() {
   height: 0 !important;
 }
 
+.modal-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px;
+  border-top: 1px solid #eae6f2;
+  background: #fff;
+}
+
 /* ==========================================
    TRANSITIONS
 ========================================== */
@@ -349,6 +391,7 @@ function closeModal() {
 
   .modal-container {
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
   }
 
   .modal-header {
@@ -366,6 +409,10 @@ function closeModal() {
 
   .modal-body {
     padding: 16px;
+  }
+
+  .modal-footer {
+    padding: 10px 16px;
   }
 }
 </style>

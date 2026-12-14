@@ -66,6 +66,13 @@ export async function openBrowser(directory, cleanup) {
     pressEscape: () => command('Input.dispatchKeyEvent', {
       type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27,
     }),
+    async pressKey(key, windowsVirtualKeyCode, code = key) {
+      const text = key === 'Enter' ? '\r' : key.length === 1 ? key : undefined
+      await command('Input.dispatchKeyEvent', {
+        type: text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode, text, unmodifiedText: text,
+      })
+      await command('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode })
+    },
     screenshot: async (path) => {
       const { data } = await command('Page.captureScreenshot', { format: 'png' })
       await writeFile(path, Buffer.from(data, 'base64'))

@@ -93,20 +93,29 @@ class ListingRequestController extends Controller
     }
 
     /**
-     * Buyer views their own requests.
+     * View requests sent by the user or received on their own listings.
      */
     public function myRequests(
         IndexListingRequestsRequest $request
     ): AnonymousResourceCollection {
-        $includeMatched = $request->boolean('include_matched');
-        $requests = $this->listingRequestService->getMyRequests(
-            $request->user(),
-            $request->validated('status'),
-            $request->validated('search'),
-            $includeMatched,
-            $request->has('request_id') ? (int) $request->validated('request_id') : null,
-            $includeMatched && $request->has('page') ? $request->validated('per_page', 10) : null,
-        );
+        $incoming = $request->validated('box') === 'incoming';
+        $includeMatched = $request->boolean('include_matched', $incoming);
+        $user = $request->user();
+        $status = $request->validated('status');
+        $search = $request->validated('search');
+        $requestId = $request->has('request_id') ? (int) $request->validated('request_id') : null;
+        $perPage = (int) $request->validated('per_page', 10);
+
+        $requests = $incoming
+            ? $this->listingRequestService->getIncomingRequests($user, $status, $search, $includeMatched, $requestId, $perPage)
+            : $this->listingRequestService->getMyRequests(
+                $user,
+                $status,
+                $search,
+                $includeMatched,
+                $requestId,
+                $includeMatched && $request->has('page') ? $perPage : null,
+            );
 
         return $includeMatched ? MarketplaceRequestHistoryResource::collection($requests) : ListingRequestResource::collection($requests);
     }

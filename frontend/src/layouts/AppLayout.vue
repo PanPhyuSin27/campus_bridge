@@ -7,6 +7,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog.vue'
 import { useConfirmationDialog } from '../composables/useConfirmationDialog'
 import { authApi, type AuthUser } from '@/modules/auth/api/authApi'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { useSessionActivity } from '@/modules/auth/composables/useSessionActivity'
 import { useNotificationRealtime } from '@/services/echo'
 
 const {
@@ -21,6 +22,10 @@ const {
 } = useConfirmationDialog()
 
 const route = useRoute()
+// Mounted exactly once for the authenticated shell (student and admin). It is
+// inert on auth pages because there is no token there, and logout or unmount
+// removes all of its listeners and timers.
+useSessionActivity()
 const overlayNavigation = '(max-width: 760px), (max-width: 1100px) and (hover: none)'
 const pageTitle = computed(() => {
   if (typeof route.meta.title === 'string') return route.meta.title

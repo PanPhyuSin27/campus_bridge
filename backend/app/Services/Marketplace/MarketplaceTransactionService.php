@@ -27,6 +27,7 @@ final class MarketplaceTransactionService
     public function __construct(
         private readonly MarketplaceTransactionPolicy $policy,
         private readonly HybridListingPairScorer $compatibility,
+        private readonly MarketplaceNotificationDestination $notificationDestination,
     ) {}
 
     /** @return array{ListingRequest, bool} */
@@ -612,13 +613,16 @@ final class MarketplaceTransactionService
         return [(int) $request->requester_id, (int) $request->listing->user_id];
     }
 
-    
     private function notify(ListingRequest $request, string $event, array $recipients, ?string $message = null): void
     {
         $active = User::query()
             ->whereIn('id', array_unique($recipients))
             ->where('status', 'active')
             ->get();
+
+        if ($active->isNotEmpty()) {
+            $request->loadMissing($request->intent === ListingRequest::MATCHED_OFFER ? ['listing', 'sourceListing'] : 'listing');
+        }
 
         foreach ($active as $recipient) {
             $recipientId = (int) $recipient->id;
@@ -640,6 +644,10 @@ final class MarketplaceTransactionService
 
             if ($message !== null) {
                 $data['message'] = $message;
+            }
+            $destination = $this->notificationDestination->forParticipant($request, $recipientId);
+            if ($destination !== null) {
+                $data['action_url'] = $destination;
             }
 
             DB::table('notifications')->insert([

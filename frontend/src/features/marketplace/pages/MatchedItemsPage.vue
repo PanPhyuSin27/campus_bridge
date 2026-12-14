@@ -107,7 +107,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
 <template>
   <section class="matched-items-page" aria-labelledby="matched-items-title">
     <PageHero
-      title="Matched Items"
+      title="Find Matches"
       title-id="matched-items-title"
       description="Discover relevant listings based on your Wanted, Sale, and Donation posts."
       :icon="PackageSearch"
@@ -142,10 +142,10 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
       <BaseButton v-if="canCreate" variant="outline" size="sm" @click="resume(submission)">Review and retry</BaseButton>
       <RouterLink
         v-if="submission.draft.intent === 'matched_offer'"
-        :to="{ name: 'seller-requests', params: { id: submission.payload.source_listing_id }, query: { view: 'sent-offers' } }"
+        :to="{ name: 'seller-requests-list', query: { tab: 'offers', direction: 'sent', item: String(submission.payload.source_listing_id) } }"
         class="match-link"
-      >Check Sent Offers</RouterLink>
-      <RouterLink v-else :to="{ name: 'my-requests' }" class="match-link">Check Item Requests</RouterLink>
+      >Check My Posts → Offers → Sent</RouterLink>
+      <RouterLink v-else :to="{ name: 'my-requests' }" class="match-link">Check Sent Requests</RouterLink>
     </div>
 
     <section
@@ -190,7 +190,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           </BaseEmptyState>
           <div v-else-if="allGroupsEmpty" class="match-message">
             <p>Your source listings are shown below. Check back as other students post new listings.</p>
-            <RouterLink :to="{ name: 'marketplace' }" class="match-link">Browse Marketplace</RouterLink>
+            <RouterLink :to="{ name: 'marketplace' }" class="match-link">Explore Marketplace</RouterLink>
           </div>
 
           <MarketplaceMatchGroup

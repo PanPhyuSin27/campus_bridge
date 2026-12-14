@@ -96,7 +96,7 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         $this->getJson('/api/v1/notifications')
             ->assertOk()
             ->assertJsonFragment([
-                'action_url' => '/marketplace/my-listings/'.$listing->id.'/requests?request='.$retryId,
+                'action_url' => '/seller/requests?tab=requests&item='.$listing->id.'&request='.$retryId,
                 'message' => 'A student has requested your listing.',
             ]);
     }

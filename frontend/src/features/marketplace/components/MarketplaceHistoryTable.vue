@@ -2,40 +2,43 @@
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
 import MarketplaceHistoryStatus from "./MarketplaceHistoryStatus.vue";
-import type { MarketplaceHistoryRow } from "../types/marketplace";
+import type { MarketplaceHistoryRow, PaginationMeta } from "../types/marketplace";
 import type { TransactionBox } from "../types/marketplaceTransactions";
 import { formatTransactionDate, historyStatus, needsListingReview, transactionIntentLabels } from "../utils/marketplaceTransactionMessages";
 
 const props = defineProps<{
   rows: MarketplaceHistoryRow[];
+  pagination: Pick<PaginationMeta, "current_page" | "per_page"> | undefined;
   box: TransactionBox;
   browseRowPrefix: string;
+  showRelatedListing?: boolean;
 }>();
 
 defineSlots<{ actions(props: { request: MarketplaceHistoryRow }): unknown }>();
 
-const columns = ["ID", "Listing", "Student", "Message", "Type", "Price", "Status", "Date", "Actions"];
+const columns = ["No.", "Listing", "Student", "Message", "Type", "Price", "Status", "Date", "Actions"];
 const listingTypes = { sale: "Sale", donation: "Donation", wanted: "Wanted" };
 const priceFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const tableRows = computed(() => props.rows.map((request) => ({
-  request,
-  listing: supplyListing(request),
-  student: studentName(request),
-})));
+const rowOffset = computed(() => {
+  const { pagination } = props;
+  return pagination ? (pagination.current_page - 1) * pagination.per_page : 0;
+});
+const tableRows = computed(() => props.rows.map((request) => {
+  const browse = request.intent === "browse_request";
+  const target = browse ? request.listing : request.target_listing;
+  const source = browse ? null : request.source_listing;
+  const listing = request.intent === "matched_offer" ? source : target;
+  const related = props.showRelatedListing && !browse
+    ? (request.intent === "matched_offer" ? target : source)
+    : null;
+  const student = browse
+    ? (props.box === "incoming" ? request.requester?.name : request.listing?.user?.name)
+    : (props.box === "incoming" ? request.initiator.name : request.recipient.name);
 
-function supplyListing(request: MarketplaceHistoryRow) {
-  if (request.intent === "browse_request") return request.listing;
-  return request.intent === "matched_offer" ? request.source_listing : request.target_listing;
-}
+  return { request, listing, related, student };
+}));
 
-function studentName(request: MarketplaceHistoryRow) {
-  if (request.intent === "browse_request") {
-    return props.box === "incoming" ? request.requester?.name : request.listing?.user?.name;
-  }
-  return (props.box === "incoming" ? request.initiator : request.recipient).name;
-}
-
-function priceText(listing: ReturnType<typeof supplyListing>): string {
+function priceText(listing: (typeof tableRows.value)[number]["listing"]): string {
   if (listing?.listing_type === "donation") return "Free";
   if (listing?.listing_type !== "sale" || listing.price === null || String(listing.price).trim() === "") return "—";
 
@@ -49,50 +52,51 @@ function priceText(listing: ReturnType<typeof supplyListing>): string {
     <div class="app-table-scroll">
       <table class="app-table requests-table">
         <caption class="sr-only">Marketplace transaction history</caption>
-      <colgroup>
-        <col class="id-column" />
-        <col class="listing-column" />
-        <col class="student-column" />
-        <col class="message-column" />
-        <col class="type-column" />
-        <col class="price-column" />
-        <col class="status-column" />
-        <col class="date-column" />
-        <col class="actions-column" />
-      </colgroup>
+        <colgroup>
+          <col class="number-column" />
+          <col class="listing-column" />
+          <col class="student-column" />
+          <col class="message-column" />
+          <col class="type-column" />
+          <col class="price-column" />
+          <col class="status-column" />
+          <col class="date-column" />
+          <col class="actions-column" />
+        </colgroup>
         <thead>
           <tr>
-            <th
-              v-for="column in columns"
-              :key="column"
-              scope="col"
-              :class="{ 'actions-column': column === 'Actions' }"
-            >{{ column }}</th>
+            <th v-for="column in columns" :key="column" scope="col" :class="{ 'actions-column': column === 'Actions' }">
+              {{ column }}
+            </th>
           </tr>
         </thead>
         <tbody>
           <tr
-            v-for="{ request, listing, student } in tableRows"
+            v-for="({ request, listing, related, student }, index) in tableRows"
             :id="request.intent === 'browse_request' ? `${browseRowPrefix}-${request.id}` : `transaction-${request.id}`"
-            :key="request.id"
+            :key="request.intent + ':' + request.id"
             :class="{ 'review-row': needsListingReview(request, box) }"
           >
-        <td><span class="id-badge">{{ request.id }}</span></td>
-        <td>
-          <RouterLink v-if="listing" :to="`/marketplace/${listing.id}`" class="listing-title-link">{{ listing.title }}</RouterLink>
-          <span v-else>—</span>
-          <span class="request-origin">{{ transactionIntentLabels[request.intent] }}</span>
-        </td>
-        <td><span class="student-name">{{ student || "—" }}</span></td>
-        <td class="message-cell">{{ request.message || "—" }}</td>
-        <td>
-          <span v-if="listing" class="listing-type-badge" :data-type="listing.listing_type">{{ listingTypes[listing.listing_type] }}</span>
-          <span v-else>—</span>
-        </td>
-        <td class="price-cell">{{ priceText(listing) }}</td>
-        <td><MarketplaceHistoryStatus :status="historyStatus(request)" /></td>
-        <td class="date-cell"><time v-if="request.created_at" :datetime="request.created_at">{{ formatTransactionDate(request.created_at) }}</time><span v-else>—</span></td>
-        <td class="actions-column"><slot name="actions" :request="request" /></td>
+            <td><span class="row-number">{{ rowOffset + index + 1 }}</span></td>
+            <td>
+              <RouterLink v-if="listing" :to="`/marketplace/${listing.id}`" class="listing-title-link">{{ listing.title }}</RouterLink>
+              <span v-else>—</span>
+              <span class="request-origin">{{ transactionIntentLabels[request.intent] }}</span>
+              <span v-if="related && related.id !== listing?.id" class="request-origin">
+                {{ request.intent === "matched_offer" && box === "incoming" ? "My Item" : "Matched Item" }} ·
+                <RouterLink :to="`/marketplace/${related.id}`" class="listing-title-link">{{ related.title }}</RouterLink>
+              </span>
+            </td>
+            <td><span class="student-name">{{ student || "—" }}</span></td>
+            <td class="message-cell">{{ request.message || "—" }}</td>
+            <td>
+              <span v-if="listing" class="listing-type-badge" :data-type="listing.listing_type">{{ listingTypes[listing.listing_type] }}</span>
+              <span v-else>—</span>
+            </td>
+            <td class="price-cell">{{ priceText(listing) }}</td>
+            <td><MarketplaceHistoryStatus :status="historyStatus(request)" /></td>
+            <td class="date-cell"><time v-if="request.created_at" :datetime="request.created_at">{{ formatTransactionDate(request.created_at) }}</time><span v-else>—</span></td>
+            <td class="actions-column"><slot name="actions" :request="request" /></td>
           </tr>
         </tbody>
       </table>
@@ -122,7 +126,7 @@ function priceText(listing: ReturnType<typeof supplyListing>): string {
   vertical-align: middle;
 }
 
-.id-column { width: 5%; }
+.number-column { width: 5%; }
 .listing-column { width: 13%; }
 .student-column { width: 9%; }
 .message-column { width: 10%; }
@@ -164,7 +168,7 @@ tbody tr:hover {
   background: #fcfbff;
 }
 
-.id-badge,
+.row-number,
 .listing-type-badge {
   display: inline-block;
   padding: 4px 7px;
@@ -177,7 +181,7 @@ tbody tr:hover {
   white-space: nowrap;
 }
 
-.id-badge,
+.row-number,
 .price-cell {
   font-variant-numeric: tabular-nums;
 }

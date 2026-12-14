@@ -9,7 +9,7 @@ import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import ListingCard from "../components/ListingCard.vue";
@@ -112,7 +112,7 @@ function closeCreateModal() {
 <template>
   <main class="marketplace-page">
     <PageHero
-      title="Find what you need"
+      title="Explore Marketplace"
       title-id="marketplace-title"
       description="Buy, donate, or post a wanted listing with your campus community."
       :icon="Store"
@@ -182,7 +182,7 @@ function closeCreateModal() {
             @click="isCreateModalOpen = true"
           >
             <Plus :size="17" aria-hidden="true" />
-            Create Listing
+            Create Item
           </BaseButton>
         </div>
       </div>
@@ -245,7 +245,7 @@ function closeCreateModal() {
         label="Marketplace listings pagination"
         :current-page="currentPage"
         :last-page="lastPage"
-        :per-page="ITEMS_PER_PAGE"
+        :per-page="MARKETPLACE_ITEMS_PER_PAGE"
         :total="totalListings"
         item-label="listings"
         :busy="isFetching"
@@ -255,7 +255,7 @@ function closeCreateModal() {
 
     <BaseModal
       v-model="isCreateModalOpen"
-      eyebrow="CAMPUS MARKETPLACE"
+      eyebrow="Explore Marketplace"
       title="Create marketplace listing"
       subtitle="Share an item with your campus community."
     >

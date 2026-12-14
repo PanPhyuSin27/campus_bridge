@@ -11,10 +11,10 @@ import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
 import { authSession } from "@/modules/auth/authToken";
 import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
-import { useSavedListings } from "../composables/useMarketplace";
+import { useMarketplaceCategories, useSavedListings } from "../composables/useMarketplace";
 import type { MarketplaceListing } from "../types/marketplace";
 
 const selectedListing = ref<MarketplaceListing | null>(null);
@@ -44,6 +44,7 @@ watch([searchQuery, selectedCategory, selectedType], () => {
   page.value = 1;
 });
 
+const { data: categoryResponse } = useMarketplaceCategories();
 const { data, isLoading, isFetching, isError, refetch } = useSavedListings(true, filters);
 useInitialLoadingOverlay(isLoading);
 
@@ -56,17 +57,7 @@ watch(() => data.value?.meta.last_page, (last) => {
   if (typeof last === "number" && page.value > last) page.value = last;
 });
 
-const categories = computed(() => {
-  const uniqueCategories = new Map<number, string>();
-
-  for (const listing of savedListings.value) {
-    if (listing.category) {
-      uniqueCategories.set(listing.category.id, listing.category.name);
-    }
-  }
-
-  return [...uniqueCategories].map(([id, name]) => ({ id, name }));
-});
+const categories = computed(() => categoryResponse.value?.data ?? []);
 
 const hasActiveFilters = computed(() =>
   Boolean(searchQuery.value.trim() || selectedCategory.value || selectedType.value),
@@ -87,23 +78,23 @@ function openListingDetails(listing: MarketplaceListing) {
 <template>
   <main class="saved-listings-page">
     <PageHero
-      title="Wishlist"
+      title="Saved Posts"
       title-id="saved-listings-title"
-      description="Marketplace listings you have saved for later."
+      description="Marketplace posts you have saved for later."
       :icon="Heart"
     />
 
-    <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse saved listings">
-      <div class="wishlist-toolbar" role="search" aria-label="Search and filter saved listings">
+    <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse Saved Posts">
+      <div class="wishlist-toolbar" role="search" aria-label="Search and filter Saved Posts">
         <span class="saved-count">
-          <strong>{{ savedListings.length }}</strong>
-          {{ savedListings.length === 1 ? "saved item" : "saved items" }}
+          <strong>{{ totalListings }}</strong>
+          {{ totalListings === 1 ? "saved item" : "saved items" }}
         </span>
 
         <label class="wishlist-search">
           <Search :size="17" aria-hidden="true" />
-          <span class="sr-only">Search saved listings</span>
-          <input v-model="searchQuery" type="search" placeholder="Search saved listings..." />
+          <span class="sr-only">Search Saved Posts</span>
+          <input v-model="searchQuery" type="search" placeholder="Search saved posts..." />
         </label>
 
         <div class="wishlist-toolbar-actions">
@@ -144,14 +135,14 @@ function openListingDetails(listing: MarketplaceListing) {
           </div>
 
           <RouterLink :to="{ name: 'marketplace' }" custom v-slot="{ navigate }">
-            <BaseButton @click="navigate">Browse Marketplace</BaseButton>
+            <BaseButton @click="navigate">Explore Marketplace</BaseButton>
           </RouterLink>
         </div>
       </div>
 
       <BaseEmptyState
         v-if="isError"
-        title="Wishlist could not be loaded"
+        title="Saved Posts could not be loaded"
         description="Please try again in a moment."
       >
         <template #icon><Heart :size="34" /></template>
@@ -162,8 +153,8 @@ function openListingDetails(listing: MarketplaceListing) {
 
       <BaseEmptyState
         v-else-if="!isLoading && !savedListings.length && !hasActiveFilters"
-        title="Your wishlist is empty"
-        description="Save listings from Browse Marketplace and they’ll be collected here."
+        title="No saved posts yet"
+        description="Save posts from Explore Marketplace to find them here later."
       >
         <template #icon><Heart :size="34" /></template>
         <template #action>
@@ -175,8 +166,8 @@ function openListingDetails(listing: MarketplaceListing) {
 
       <BaseEmptyState
         v-else-if="!isLoading && !savedListings.length"
-        title="No saved listings found"
-        description="Try changing your search or filters, or clear them to see your saved listings."
+        title="No saved posts found"
+        description="Change or clear your filters to see your saved posts."
       >
         <template #icon><Search :size="34" /></template>
         <template #action>
@@ -198,10 +189,11 @@ function openListingDetails(listing: MarketplaceListing) {
       <BasePagination
         v-if="!isLoading && !isError && totalListings > 0"
         class="wishlist-pagination"
-        label="Wishlist pagination"
+        label="Saved Posts pagination"
         :current-page="currentPage"
         :last-page="lastPage"
-        :per-page="ITEMS_PER_PAGE"
+        :per-page="data?.meta.per_page ?? MARKETPLACE_ITEMS_PER_PAGE"
+        :visible-count="savedListings.length"
         :total="totalListings"
         item-label="saved items"
         :busy="isFetching"
@@ -239,7 +231,7 @@ function openListingDetails(listing: MarketplaceListing) {
   width: 100%;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .saved-count {
@@ -302,15 +294,15 @@ function openListingDetails(listing: MarketplaceListing) {
 }
 
 .wishlist-filters label {
-  min-width: 125px;
+  min-width: 112px;
 }
 
 .wishlist-filters select {
   width: 100%;
-  min-height: 36px;
-  padding: 6px 9px;
-  border: 1px solid #dcd8ef;
-  border-radius: 8px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid #e1dee8;
+  border-radius: 7px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -341,6 +333,10 @@ function openListingDetails(listing: MarketplaceListing) {
     flex-wrap: wrap;
     justify-content: flex-end;
     margin-left: 0;
+  }
+
+  .wishlist-filters {
+    flex: 1 1 auto;
   }
 
   .wishlist-filters label {

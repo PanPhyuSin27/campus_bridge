@@ -10,8 +10,11 @@ import { historyStatusFilterLabels, type HistoryStatusFilter } from "../utils/ma
 const props = defineProps<{
   title: string;
   description: string;
+  compact?: boolean;
   entry: "request" | "offer";
   count: number;
+  visibleCount: number;
+  scoped?: boolean;
   currentPage: number;
   lastPage: number;
   perPage: number;
@@ -23,24 +26,35 @@ const props = defineProps<{
 
 const search = defineModel<string>("search", { required: true });
 const status = defineModel<HistoryStatusFilter | "">("status", { required: true });
-const emit = defineEmits<{ retry: []; page: [number] }>();
+const emit = defineEmits<{ retry: []; page: [number]; clearScope: [] }>();
 
 function clearFilters() {
   search.value = "";
   status.value = "";
+  emit("clearScope");
 }
 </script>
 
 <template>
-  <section class="marketplace-history" aria-labelledby="marketplace-history-title">
-    <PageHero :title="title" title-id="marketplace-history-title" :description="description" :icon="ClipboardList" />
-    <slot name="navigation" />
+  <section class="marketplace-history" :class="{ 'marketplace-history--compact': compact }" aria-labelledby="marketplace-history-title">
+    <header v-if="compact" class="history-heading">
+      <div>
+        <h2 id="marketplace-history-title">{{ title }}</h2>
+        <p v-if="description">{{ description }}</p>
+      </div>
+      <slot name="navigation" />
+    </header>
+    <template v-else>
+      <PageHero :title="title" title-id="marketplace-history-title" :description="description" :icon="ClipboardList" />
+      <slot name="navigation" />
+    </template>
 
-    <BaseCard as="section" padded class="history-toolbar" aria-label="Filter transactions">
+    <BaseCard as="section" padded class="history-toolbar" :class="{ 'history-toolbar--with-items': $slots.filters }" aria-label="Filter transactions">
       <span class="history-count">
         <ClipboardList :size="18" aria-hidden="true" />
         {{ count }} {{ entry }}{{ count === 1 ? "" : "s" }}
       </span>
+      <div v-if="$slots.filters" class="history-item-filter"><slot name="filters" /></div>
       <label class="history-search">
         <Search :size="18" aria-hidden="true" />
         <input
@@ -55,7 +69,7 @@ function clearFilters() {
         <option value="">All statuses</option>
         <option v-for="(label, value) in historyStatusFilterLabels" :key="value" :value="value">{{ label }}</option>
       </select>
-      <BaseButton v-if="status || search.trim()" variant="outline" size="sm" @click="clearFilters">
+      <BaseButton v-if="status || search.trim() || scoped" variant="outline" size="sm" @click="clearFilters">
         Clear filters
       </BaseButton>
     </BaseCard>
@@ -86,6 +100,7 @@ function clearFilters() {
       :current-page="currentPage"
       :last-page="lastPage"
       :per-page="perPage"
+      :visible-count="visibleCount"
       :total="count"
       :item-label="entry + 's'"
       :busy="busy"
@@ -102,6 +117,22 @@ function clearFilters() {
   max-width: 1400px;
   min-width: 0;
   margin-inline: auto;
+}
+
+.marketplace-history.marketplace-history--compact { gap: 10px; }
+
+.history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.history-heading p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .marketplace-history .history-toolbar {
@@ -124,6 +155,9 @@ function clearFilters() {
   font-weight: 650;
   white-space: nowrap;
 }
+
+.marketplace-history .history-toolbar--with-items { overflow: visible; }
+.history-item-filter { flex: 0 1 260px; min-width: 0; }
 
 .marketplace-history .history-search,
 .marketplace-history .history-toolbar select {
@@ -213,5 +247,7 @@ function clearFilters() {
     flex-basis: 100%;
     max-width: none;
   }
+
+  .history-item-filter { flex-basis: 100%; }
 }
 </style>

@@ -44,13 +44,16 @@ return [
     | Expiration Minutes
     |--------------------------------------------------------------------------
     |
-    | This value controls the number of minutes until an issued token will be
-    | considered expired. This will override any values set in the token's
-    | "expires_at" attribute, but first-party sessions are not affected.
+    | Login tokens use the inactivity policy in LoginTokenActivity. Disable
+    | Sanctum's absolute age check and its automatic per-request writes so
+    | background requests cannot update the login activity timestamp.
     |
     */
 
-    'expiration' => 60*24*7, // 7 days
+    'expiration' => null,
+    'last_used_at' => false,
+    'login_inactivity' => 300,
+    'other_token_expiration' => 60 * 24 * 7,
 
     /*
     |--------------------------------------------------------------------------

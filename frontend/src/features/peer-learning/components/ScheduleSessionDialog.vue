@@ -56,47 +56,60 @@
             <p v-if="selectionError" class="field-error" role="alert">{{ selectionError }}</p>
           </div>
 
+          <div class="availability-summary">
+            <p class="availability-title">Post availability</p>
+            <p v-if="windows.length === 0" class="field-hint">
+              This post has no upcoming availability. Update the post's availability before scheduling.
+            </p>
+            <ul v-else class="availability-dates">
+              <li v-for="window in windows" :key="window.startDate + window.startTime">
+                {{ formatWindowRange(window) }}
+              </li>
+            </ul>
+            <p v-if="latestEndHint" class="field-hint">Latest end time for this start: {{ latestEndHint }}.</p>
+            <p v-else-if="dateRangeHint" class="field-hint">{{ dateRangeHint }}</p>
+          </div>
+
           <div class="form-grid">
-            <div class="form-field">
+            <div class="form-field form-field--wide">
               <label class="field-label" for="schedule-date">Date</label>
               <input
                 id="schedule-date"
                 :value="date"
                 type="date"
                 class="field-control"
-                :min="todayDate"
+                :min="dateMin"
+                :max="dateMax"
                 @change="onDateChange(($event.target as HTMLInputElement).value)"
               />
             </div>
             <div class="form-field">
-              <label class="field-label" for="schedule-time">Start time</label>
-              <select
-                id="schedule-time"
-                :value="startTime"
-                class="field-control"
-                :disabled="!timeOptions.length"
-                @change="startTime = ($event.target as HTMLSelectElement).value"
-              >
-                <option value="" disabled>
-                  {{ date ? 'Select a time' : 'Select a date first' }}
-                </option>
-                <option v-for="option in timeOptions" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </select>
-            </div>
-            <div class="form-field">
-              <label class="field-label" for="schedule-duration">Duration (minutes)</label>
+              <label class="field-label" for="schedule-start-time">Start Time</label>
               <input
-                id="schedule-duration"
-                v-model.number="duration"
-                type="number"
-                min="1"
-                max="480"
+                id="schedule-start-time"
+                :value="startTime"
+                type="time"
                 class="field-control"
+                :min="earliestStart ?? undefined"
+                :max="latestStart ?? undefined"
+                :disabled="!date"
+                @input="onStartTimeInput(($event.target as HTMLInputElement).value)"
               />
             </div>
             <div class="form-field">
+              <label class="field-label" for="schedule-end-time">End Time</label>
+              <input
+                id="schedule-end-time"
+                :value="endTime"
+                type="time"
+                class="field-control"
+                :min="startTime || undefined"
+                :max="latestEnd ?? undefined"
+                :disabled="!startTime"
+                @input="onEndTimeInput(($event.target as HTMLInputElement).value)"
+              />
+            </div>
+            <div class="form-field form-field--wide">
               <label class="field-label" for="schedule-mode">Mode</label>
               <select id="schedule-mode" v-model="mode" class="field-control">
                 <option v-for="option in modeOptions" :key="option.value" :value="option.value">
@@ -106,11 +119,40 @@
             </div>
           </div>
 
-          <p v-if="availabilityHint" class="field-hint">{{ availabilityHint }}</p>
+          <p v-if="noTimesMessage" class="field-error" role="alert">{{ noTimesMessage }}</p>
+          <p v-if="startTimeError" class="field-error" role="alert">{{ startTimeError }}</p>
+          <p v-if="endTimeError" class="field-error" role="alert">{{ endTimeError }}</p>
           <p v-if="validationError" class="field-error" role="alert">{{ validationError }}</p>
           <p v-if="propose.isError.value" class="error-message" role="alert">
             {{ proposeErrorMessage }}
           </p>
+
+          <section v-if="preview" class="session-preview" aria-label="Session preview" aria-live="polite">
+            <p class="preview-title">
+              Session preview
+              <span class="preview-kind">{{ selectedMatchIds.length > 1 ? 'Group session' : 'Individual session' }}</span>
+            </p>
+            <dl class="preview-grid">
+              <div><dt>Date</dt><dd>{{ preview.dateLabel }}</dd></div>
+              <div><dt>Start</dt><dd>{{ preview.startLabel }}</dd></div>
+              <div>
+                <dt>End</dt>
+                <dd>
+                  <template v-if="preview.endTime">
+                    {{ formatYangonTime(preview.endTime) }}<template v-if="preview.endsNextDay"> (next day)</template>
+                  </template>
+                  <template v-else>Not available</template>
+                  <span class="preview-zone"> · {{ TIME_ZONE_LABEL }}</span>
+                </dd>
+              </div>
+              <div><dt>Duration</dt><dd>{{ preview.durationLabel }}</dd></div>
+              <div><dt>Session type</dt><dd>{{ preview.modeLabel }}</dd></div>
+              <div><dt>Learners</dt><dd>{{ preview.learnerLabel }}</dd></div>
+            </dl>
+            <p v-if="!preview.fitsAvailability && preview.endTime" class="field-error" role="alert">
+              This session no longer fits inside the post's availability.
+            </p>
+          </section>
 
           <div class="dialog-actions">
             <BaseButton :disabled="!canSubmit" @click="submit">
@@ -130,8 +172,25 @@ import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import { useAvailableMatches, useProposeMentoringSession } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
+import {
+  MAX_DURATION_MINUTES,
+  MIN_DURATION_MINUTES,
+  TIME_ZONE_LABEL,
+  availableDateRange,
+  dateHasAvailability,
+  describeSession,
+  durationBetween,
+  formatWindowRange,
+  formatYangonTime,
+  latestEndTime,
+  noTimesReason,
+  startTimeBounds,
+  timeInputValue,
+  todayInYangon,
+  usableWindows,
+  yangonDateTimeToMs,
+} from '../utils/sessionAvailability'
 import type { BookingMode, AvailableMatch } from '../interfaces/mentoringBooking.interface'
-import { formatTime } from '@/features/mentor-discovery/utils/format'
 
 const props = defineProps<{
   mentorPostId: number | null
@@ -140,22 +199,19 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
-/** Asia/Yangon offset. Availability windows and the API are defined in this zone. */
-const YANGON_OFFSET_MS = 6.5 * 60 * 60 * 1000
-
 const dialog = ref<HTMLDialogElement | null>(null)
 const selectedMatchIds = ref<number[]>([])
 const date = ref('')
 const startTime = ref('')
-const duration = ref<number>(60)
+/** Picked with the same `<input type="time">` the Mentor Post uses for its end time. */
+const endTime = ref('')
 const mode = ref<BookingMode>('online')
 const selectionError = ref('')
 const validationError = ref('')
 
 /**
- * Ticking clock (ms) so start-time options and the selected value are
- * re-evaluated while the dialog stays open. A slot that becomes past is
- * dropped and any now-invalid selection is cleared.
+ * Ticking clock (ms) so the start-time bounds and the selected values are
+ * re-evaluated while the dialog stays open: a start that passes is cleared.
  */
 const NOW_REFRESH_MS = 1000
 const nowMs = ref(Date.now())
@@ -194,7 +250,10 @@ watch(
   },
   { immediate: true },
 )
-const availabilityWindows = computed(() => matchesQuery.data.value?.meta?.availability_slots ?? [])
+
+/** The post's still-usable windows, exactly as the API reports them. */
+const windows = computed(() =>
+  usableWindows(matchesQuery.data.value?.meta?.availability_slots ?? []))
 const matchesLoading = computed(() => matchesQuery.isPending.value)
 const matchesError = computed(() => matchesQuery.isError.value)
 const loadErrorMessage = computed(() =>
@@ -207,9 +266,24 @@ const proposeErrorMessage = computed(() =>
 )
 
 /** Today's date in Yangon — the smallest date a future session can use. */
-const todayDate = computed(() => {
-  const nowInYangon = new Date(Date.now() + YANGON_OFFSET_MS)
-  return nowInYangon.toISOString().slice(0, 10)
+const todayDate = computed(() => todayInYangon(nowMs.value))
+
+/**
+ * The date input is restricted to the post's own availability: it cannot go
+ * before today, nor outside the first/last day any window covers.
+ */
+const dateMin = computed(() => {
+  const range = availableDateRange(windows.value)
+  return range && range.min > todayDate.value ? range.min : todayDate.value
+})
+const dateMax = computed(() => availableDateRange(windows.value)?.max)
+
+/** Compact statement of the dates the pickers accept, in Myanmar Time. */
+const dateRangeHint = computed(() => {
+  const min = dateMin.value
+  const max = dateMax.value
+  if (!max) return ''
+  return min === max ? `Available date: ${min}` : `Available dates: ${min} – ${max} (${TIME_ZONE_LABEL})`
 })
 
 /** The modes this post actually supports, so the server never has to reject one. */
@@ -225,71 +299,109 @@ const modeOptions = computed<Array<{ value: BookingMode; label: string }>>(() =>
   return options
 })
 
-const timeOptions = computed<Array<{ value: string; label: string }>>(() => {
-  if (!date.value) return []
-  const windows = availabilityWindows.value
-  if (windows.length === 0) return []
+/**
+ * Duration is never typed: it is the picked end time minus the start time.
+ * The backend receives this derived number, so the payload shape is unchanged.
+ */
+const derivedDuration = computed(() => durationBetween(startTime.value, endTime.value))
 
-  const values = new Set<string>()
-  const [year, month, day] = date.value.split('-').map(Number)
-  for (const slot of windows) {
-    if (!slot.start_date || !slot.end_date || !slot.start_time || !slot.end_time) continue
-    if (date.value < slot.start_date || date.value > slot.end_date) continue
-    const [startHour, startMinute] = slot.start_time.split(':').map(Number)
-    const [endHour, endMinute] = slot.end_time.split(':').map(Number)
-    if ([startHour, startMinute, endHour, endMinute].some((v) => v === undefined || Number.isNaN(v))) continue
-    let cursor = (startHour as number) * 60 + (startMinute as number)
-    let end = (endHour as number) * 60 + (endMinute as number)
-    // Overnight window: the end time belongs to the next day.
-    if (end <= cursor) end += 24 * 60
-    while (cursor + duration.value <= end) {
-      const h = Math.floor((cursor % (24 * 60)) / 60)
-      const m = cursor % 60
-      // Exclude start times that are not strictly in the future, using the
-      // same Yangon wall-clock basis the submit payload is built from.
-      const candidateMs = Date.UTC(
-        year as number,
-        (month as number) - 1,
-        day as number,
-        h,
-        m,
-      ) - YANGON_OFFSET_MS
-      if (candidateMs > nowMs.value) {
-        values.add(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`)
-      }
-      cursor += 30
-    }
+/**
+ * Manual start-time picker bounds: first and last minute the availability
+ * windows allow on the chosen date. Empty when the date offers nothing.
+ */
+const startBounds = computed(() => startTimeBounds(windows.value, date.value))
+const earliestStart = computed(() => startBounds.value?.min ?? null)
+const latestStart = computed(() => startBounds.value?.max ?? null)
+
+/** Why the typed start time cannot be used (before the end time is considered). */
+const startTimeError = computed(() => {
+  if (!date.value) return null
+  if (!startTime.value) {
+    return dateHasAvailability(windows.value, date.value)
+      ? 'Choose a start time inside the availability windows listed above.'
+      : null
   }
-
-  return [...values].sort().map((value) => ({ value, label: formatTime(value) }))
+  if (latestEnd.value === null) {
+    return 'The start time is outside this post\'s availability on that date. Choose a time inside one of the windows.'
+  }
+  if (isPast(date.value, startTime.value)) {
+    return 'The start time must be in the future.'
+  }
+  return null
 })
 
-/** Availability windows exposed by the post summary, when the API provides them. */
+/** Start-side message; availability first, so "no availability" is never disguised. */
+const noTimesMessage = computed(() =>
+  dateHasAvailability(windows.value, date.value)
+    ? null
+    : noTimesReason(windows.value, date.value, derivedDuration.value))
 
-const selectedTimeValues = computed(() => timeOptions.value.map((option) => option.value))
+/** Latest end time the chosen start allows inside its own availability window. */
+const latestEnd = computed(() => latestEndTime(windows.value, date.value, startTime.value))
 
-const availabilityHint = computed(() => {
-  if (!availabilityWindows.value.length) {
-    return 'This post has no upcoming availability. Update the post\'s availability before scheduling.'
-  }
-  if (!date.value) return 'Pick a date inside one of the post\'s availability windows shown below.'
-  if (timeOptions.value.length === 0) {
-    return 'No available future time slots for this date and duration. Please select another date or adjust the duration.'
-  }
-  return 'Times are Asia/Yangon and fit inside the post\'s availability.'
+const latestEndHint = computed(() => {
+  if (!startTime.value || !latestEnd.value) return ''
+  return `${formatYangonTime(latestEnd.value)} (${TIME_ZONE_LABEL})`
 })
 
-const canSubmit = computed(() =>
-  matches.value.length > 0
-  && selectedMatchIds.value.length > 0
-  && Boolean(date.value)
-  && Boolean(startTime.value)
-  && selectedTimeValues.value.includes(startTime.value)
-  && Number.isInteger(duration.value)
-  && duration.value >= 1
-  && duration.value <= 480
-  && !propose.isPending.value,
-)
+/**
+ * The one reason the picked end time cannot be used, if any. Distinct cases get
+ * distinct advice, e.g. an end that crosses the window must be moved back.
+ */
+const endTimeError = computed(() => {
+  if (!startTime.value || startTimeError.value !== null) return null
+  if (!endTime.value) {
+    return `Choose an end time after ${formatYangonTime(startTime.value)}.`
+  }
+
+  const duration = derivedDuration.value
+  if (duration === null) {
+    return 'End time must be later than the start time.'
+  }
+  if (duration > MAX_DURATION_MINUTES) {
+    return `A session cannot last longer than ${MAX_DURATION_MINUTES} minutes. Choose an earlier end time.`
+  }
+
+  const limit = latestEnd.value
+  if (!limit) {
+    return 'The selected start time is outside this post\'s availability on that date.'
+  }
+
+  const endMinutes = endTime.value === '00:00' ? 24 * 60 : Number(endTime.value.slice(0, 2)) * 60 + Number(endTime.value.slice(3, 5))
+  const limitMinutes = Number(limit.slice(0, 2)) * 60 + Number(limit.slice(3, 5))
+
+  if (endMinutes > limitMinutes) {
+    return `This end time crosses unavailable time. The latest end for this start is ${formatYangonTime(limit)} (${TIME_ZONE_LABEL}); a session must stay inside one availability window.`
+  }
+
+  return null
+})
+
+const preview = computed(() => describeSession({
+  date: date.value,
+  startTime: startTime.value,
+  endTime: endTime.value,
+  mode: mode.value,
+  learnerCount: selectedMatchIds.value.length,
+  windows: windows.value,
+}))
+
+const canSubmit = computed(() => {
+  const duration = derivedDuration.value
+  return matches.value.length > 0
+    && selectedMatchIds.value.length > 0
+    && Boolean(date.value)
+    && dateHasAvailability(windows.value, date.value)
+    && Boolean(startTime.value)
+    && startTimeError.value === null
+    && Boolean(endTime.value)
+    && duration !== null
+    && duration >= MIN_DURATION_MINUTES
+    && duration <= MAX_DURATION_MINUTES
+    && endTimeError.value === null
+    && preview.value.fitsAvailability
+    && !propose.isPending.value
+})
 
 function toggleMatch(matchId: number, checked: boolean): void {
   selectionError.value = ''
@@ -298,20 +410,52 @@ function toggleMatch(matchId: number, checked: boolean): void {
     : selectedMatchIds.value.filter((id) => id !== matchId)
 }
 
+/**
+ * A date change can invalidate the chosen times: a start outside the new
+ * date's windows, or one that has already passed, is cleared here.
+ */
+function isPast(dateValue: string, timeValue: string): boolean {
+  const startMs = yangonDateTimeToMs(dateValue, timeValue)
+  return startMs === null || startMs <= nowMs.value
+}
+
+function clearIfNoLongerAvailable(): void {
+  if (startTime.value && (latestEndTime(windows.value, date.value, startTime.value) === null || isPast(date.value, startTime.value))) {
+    startTime.value = ''
+  }
+}
+
 function onDateChange(value: string): void {
   date.value = value
-  // The previously selected time may not exist on the new date.
-  if (!selectedTimeValues.value.includes(startTime.value)) startTime.value = ''
+  clearIfNoLongerAvailable()
+  endTime.value = ''
+  validationError.value = ''
 }
+
+/** Keep the picker's value normalised to `HH:mm`, as the Mentor Post's picker is. */
+function onStartTimeInput(value: string): void {
+  startTime.value = timeInputValue(value)
+  // An end left over from a different start is no longer meaningful.
+  endTime.value = ''
+  validationError.value = ''
+}
+
+/** Keep the picker's value normalised to `HH:mm`, as the Mentor Post's picker is. */
+function onEndTimeInput(value: string): void {
+  endTime.value = timeInputValue(value)
+  validationError.value = ''
+}
+
+/** Live expiry: a start that passes while the dialog stays open is cleared. */
+watch(nowMs, () => {
+  clearIfNoLongerAvailable()
+})
 
 /** Convert a Yangon wall-clock date/time into the ISO string the API validates. */
 function toIsoString(): string | null {
   if (!date.value || !startTime.value) return null
-  const [year, month, day] = date.value.split('-').map(Number)
-  const [hour, minute] = startTime.value.split(':').map(Number)
-  if ([year, month, day, hour, minute].some((v) => v === undefined || Number.isNaN(v))) return null
-  const utcMs = Date.UTC(year as number, (month as number) - 1, day as number, hour as number, minute as number) - YANGON_OFFSET_MS
-  return new Date(utcMs).toISOString()
+  const utcMs = yangonDateTimeToMs(date.value, startTime.value)
+  return utcMs === null ? null : new Date(utcMs).toISOString()
 }
 
 function submit(): void {
@@ -330,8 +474,17 @@ function submit(): void {
       return
     }
   }
-  if (!Number.isInteger(duration.value) || duration.value < 1 || duration.value > 480) {
-    validationError.value = 'Duration must be between 1 and 480 minutes.'
+  const duration = derivedDuration.value
+  if (duration === null || endTimeError.value !== null) {
+    validationError.value = endTimeError.value ?? 'Choose a start time and an end time after it.'
+    return
+  }
+  if (duration < MIN_DURATION_MINUTES || duration > MAX_DURATION_MINUTES) {
+    validationError.value = `A session must last between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes.`
+    return
+  }
+  if (!preview.value.fitsAvailability) {
+    validationError.value = 'This session no longer fits inside the post\'s availability.'
     return
   }
 
@@ -355,7 +508,7 @@ function submit(): void {
       payload: {
         match_ids: selectedMatchIds.value,
         scheduled_at: scheduledAt,
-        duration_minutes: duration.value,
+        duration_minutes: duration,
         mode: mode.value,
       },
     },
@@ -370,14 +523,6 @@ function close(): void {
 function handleNativeClose(): void {
   emit('close')
 }
-
-watch(timeOptions, (options) => {
-  // Clear a selection that is no longer offered (date, duration, availability
-  // or elapsed-time change).
-  if (startTime.value && !options.some((option) => option.value === startTime.value)) {
-    startTime.value = ''
-  }
-})
 
 onMounted(async () => {
   await nextTick()
@@ -493,10 +638,99 @@ onUnmounted(() => {
   font-size: 12px;
 }
 
+.availability-summary {
+  display: grid;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid #e7e0f5;
+  border-radius: 10px;
+  background: #f8f5ff;
+}
+
+.availability-title {
+  margin: 0;
+  color: #4b3677;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.availability-dates {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 12px;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+.form-field--wide {
+  grid-column: 1 / -1;
+}
+
+.session-preview {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #e2d7fb;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #faf7ff, #f4eeff);
+}
+
+.preview-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: #3d2a6b;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.preview-kind {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ece3ff;
+  color: #6541bb;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.preview-grid dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.preview-grid dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.preview-zone {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .field-error {
@@ -533,7 +767,8 @@ onUnmounted(() => {
 }
 
 @media (max-width: 560px) {
-  .form-grid {
+  .form-grid,
+  .preview-grid {
     grid-template-columns: 1fr;
   }
 }

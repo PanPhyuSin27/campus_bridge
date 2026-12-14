@@ -35,6 +35,10 @@ class MarketplaceListingRepository implements MarketplaceListingRepositoryInterf
             $query->where('status', $filters['status']);
         }
 
+        if (!empty($filters['exclude_closed'])) {
+            $query->where('status', '!=', 'closed');
+        }
+
         if (!empty($filters['search'])) {
             $search = trim($filters['search']);
 

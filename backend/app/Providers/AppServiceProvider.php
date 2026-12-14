@@ -82,9 +82,12 @@ use App\Repositories\Eloquent\PeerLearning\MentoringBookingRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningMatchRepository;
 use App\Repositories\Eloquent\PeerLearning\PeerLearningRequestRepository;
 use App\Repositories\Eloquent\StudyMaterial\StudyMaterialRepository;
+use App\Services\Auth\LoginTokenActivity;
 use App\Services\Matching\Strategies\MarketplaceMatchingStrategy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -210,8 +213,12 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Register application policies.
      */
-    public function boot(): void
+    public function boot(LoginTokenActivity $loginActivity): void
     {
+        Sanctum::authenticateAccessTokensUsing(
+            fn (PersonalAccessToken $token, bool $valid): bool => $valid && $loginActivity->allowsAuthentication($token)
+        );
+
         // Academic Policies
         Gate::policy(
             AcademicYear::class,

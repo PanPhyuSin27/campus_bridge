@@ -18,7 +18,7 @@ class AuthService
         if ($user->status !== 'active') {
             throw new AuthorizationException('Your Account is not active');
         }
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $token = $user->createToken(LoginTokenActivity::TOKEN_NAME)->plainTextToken;
 
         return [
             'user' => $user,

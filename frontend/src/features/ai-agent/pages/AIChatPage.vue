@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AIMessageContent from '../components/AIMessageContent.vue';
 import { nextTick, onMounted, ref } from "vue";
 import { AxiosError } from "axios";
 
@@ -187,10 +188,11 @@ async function confirmDeleteConversation() {
 async function sendMessage() {
   const message = inputMessage.value.trim();
 
-  if (!message || isLoading.value || isLoadingHistory.value) {
+  if (!message || isLoading.value || isLoadingHistory.value || isDeleting.value) {
     return;
   }
 
+  isLoading.value = true;
   errorMessage.value = "";
   inputMessage.value = "";
 
@@ -200,11 +202,8 @@ async function sendMessage() {
     content: message,
   });
 
-  await scrollToBottom();
-
-  isLoading.value = true;
-
   try {
+    await scrollToBottom();
     const response = await aiAgentApi.sendMessage({
       message,
       ...(conversationId.value
@@ -273,7 +272,7 @@ onMounted(() => {
         <div class="sidebar-header">
           <div class="sidebar-brand">
             <div class="brand-icon">AI</div>
-            <span>Campus_Bridge</span>
+            <span>CampusBridge</span>
           </div>
 
           <button
@@ -378,7 +377,7 @@ onMounted(() => {
         </div>
 
         <div class="sidebar-footer">
-          <span>Campus_Bridge AI Assistant</span>
+          <span>CampusBridge AI Assistant</span>
           <span>Learning Partner</span>
         </div>
       </aside>
@@ -399,7 +398,7 @@ onMounted(() => {
             <div class="ai-avatar">AI</div>
 
             <div>
-              <h1>Campus_Bridge AI Assistant</h1>
+              <h1>CampusBridge AI Assistant</h1>
               <p>သင့်ရဲ့ Learning Partner</p>
             </div>
           </div>
@@ -422,7 +421,7 @@ onMounted(() => {
             <h2>မင်္ဂလာပါ! 👋</h2>
 
             <p>
-              Campus_Bridge AI Assistant မှ ကြိုဆိုပါတယ်။ ဘာတွေ လေ့လာချင်လဲ၊
+              CampusBridge AI Assistant မှ ကြိုဆိုပါတယ်။ ဘာတွေ လေ့လာချင်လဲ၊
               ဘာအကူအညီလိုလဲ မေးမြန်းနိုင်ပါတယ်။
             </p>
 
@@ -450,7 +449,7 @@ onMounted(() => {
                 type="button"
                 @click="
                   inputMessage =
-                    'Campus_Bridge Marketplace ကို ဘယ်လိုအသုံးပြုရမလဲ?'
+                    'CampusBridge Marketplace ကို ဘယ်လိုအသုံးပြုရမလဲ?'
                 "
               >
                 🛍️ Marketplace အသုံးပြုနည်း သိချင်တယ်
@@ -477,10 +476,17 @@ onMounted(() => {
 
             <div class="message-content">
               <div class="message-name">
-                {{ message.role === "assistant" ? "Campus_Bridge AI" : "You" }}
+                {{ message.role === "assistant" ? "CampusBridge AI" : "You" }}
               </div>
 
-              <div class="message-bubble">
+              <div
+                v-if="message.role === 'assistant'"
+                class="message-bubble assistant-response"
+              >
+                <AIMessageContent :content="message.content" />
+              </div>
+
+              <div v-else class="message-bubble">
                 {{ message.content }}
               </div>
             </div>
@@ -490,7 +496,7 @@ onMounted(() => {
             <div class="message-avatar">AI</div>
 
             <div class="message-content">
-              <div class="message-name">Campus_Bridge AI</div>
+              <div class="message-name">CampusBridge AI</div>
 
               <div class="message-bubble typing">စဉ်းစားနေပါတယ်...</div>
             </div>
@@ -569,23 +575,22 @@ onMounted(() => {
 
 <style scoped>
 .ai-page {
-  min-height: calc(100vh - 80px);
-  padding: 24px;
-  background: #f5f7fb;
+  min-width: 0;
+  padding: 8px;
+  background: transparent;
 }
 
 .ai-layout {
   position: relative;
   display: flex;
-  max-width: 1250px;
-  height: calc(100vh - 130px);
-  min-height: 550px;
-  margin: 0 auto;
+  width: 100%;
+  height: calc(100dvh - 120px);
+  min-height: 0;
   overflow: hidden;
   background: white;
   border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  box-shadow: 0 4px 20px rgb(0 0 0 / 4%);
+  border-radius: 14px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 3%);
 }
 
 /* Sidebar */
@@ -593,8 +598,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 270px;
-  padding: 18px 14px;
+  width: 240px;
+  padding: 16px 12px;
   background: #fafbff;
   border-right: 1px solid #e5e7eb;
 }
@@ -839,8 +844,10 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 24px;
+  flex-shrink: 0;
+  min-height: 64px;
+  gap: 12px;
+  padding: 12px 20px;
   border-bottom: 1px solid #e5e7eb;
 }
 
@@ -904,19 +911,24 @@ onMounted(() => {
 }
 
 .chat-messages {
+  display: flex;
+  flex-direction: column;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 24px;
+  padding: 20px;
 }
 
 .welcome-section {
-  max-width: 540px;
-  margin: 45px auto;
+  width: 100%;
+  max-width: 640px;
+  margin: auto;
+  padding: 16px 0;
   text-align: center;
 }
 
 .welcome-icon {
-  font-size: 42px;
+  font-size: 36px;
 }
 
 .welcome-section h2 {
@@ -931,18 +943,24 @@ onMounted(() => {
 
 .suggestion-list {
   display: grid;
-  gap: 10px;
-  margin-top: 24px;
+  grid-template-columns: repeat(
+    auto-fit, minmax(min(100%, 220px), 1fr)
+  );
+  gap: 12px;
+  margin-top: 20px;
 }
 
 .suggestion-list button {
-  padding: 13px 16px;
+  min-height: 64px;
+  padding: 12px 16px;
   color: #374151;
   text-align: left;
-  background: #f9fafb;
+  background: #ffffff;
   border: 1px solid #e5e7eb;
-  border-radius: 10px;
+  border-radius: 12px;
   cursor: pointer;
+  line-height: 1.6;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .suggestion-list button:hover {
@@ -953,8 +971,11 @@ onMounted(() => {
 .message-row {
   display: flex;
   align-items: flex-start;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 800px;
   gap: 10px;
-  margin-bottom: 22px;
+  margin: 0 auto 20px;
 }
 
 .message-row.user {
@@ -1019,20 +1040,28 @@ onMounted(() => {
 .chat-input-area {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
-  padding: 16px 24px;
-  border-top: 1px solid #e5e7eb;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  max-width: 800px;
+  gap: 8px;
+  margin: 8px auto;
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 16px;
+  background: white;
 }
 
 .chat-input-area textarea {
   flex: 1;
+  min-width: 0;
   resize: vertical;
   min-height: 44px;
   max-height: 120px;
-  padding: 12px;
+  padding: 10px 12px;
   color: #111827;
-  border: 1px solid #d1d5db;
-  border-radius: 10px;
+  background: transparent;
+  border: 0;
   outline: none;
   font: inherit;
 }
@@ -1150,7 +1179,7 @@ onMounted(() => {
 }
 
 /* Responsive */
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .ai-page {
     padding: 8px;
   }
@@ -1223,9 +1252,98 @@ onMounted(() => {
   }
 }
 
-@media (min-width: 761px) {
+@media (min-width: 1101px) {
   .header-new-chat {
     display: none;
   }
 }
+
+.chat-input-area:focus-within {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgb(99 102 241 / 10%);
+}
+
+.ai-layout button:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+.chat-card {
+  min-height: 0;
+}
+
+.conversation-item:focus-within .delete-conversation-button {
+  opacity: 1;
+}
+
+@media (max-width: 1100px) {
+  .ai-layout {
+    height: calc(100dvh - 112px);
+    min-height: 0;
+  }
+
+  .conversation-sidebar {
+    max-width: 85%;
+    visibility: hidden;
+  }
+
+  .conversation-sidebar.sidebar-open {
+    visibility: visible;
+  }
+}
+
+@media (max-width: 480px) {
+  .ai-page {
+    padding: 0;
+  }
+
+  .suggestion-list {
+    grid-template-columns: 1fr;
+  }
+
+  .welcome-section {
+    padding: 8px 0;
+  }
+
+  .chat-input-area {
+    width: calc(100% - 16px);
+    padding: 6px;
+  }
+
+  .header-new-chat {
+    display: none;
+  }
+}
+
+
+/* Assistant response typography */
+.message-content {
+  min-width: 0;
+}
+
+.message-row.assistant .message-content {
+  flex: 1;
+  max-width: calc(100% - 44px);
+}
+
+.message-row.assistant .assistant-response {
+  padding: 4px 0 12px;
+  background: transparent;
+  border-radius: 0;
+  white-space: normal;
+}
+
+.message-row.user .message-bubble {
+  white-space: pre-wrap;
+}
+
+.message-name {
+  font-weight: 500;
+}
+
+.chat-messages {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}
+
 </style>

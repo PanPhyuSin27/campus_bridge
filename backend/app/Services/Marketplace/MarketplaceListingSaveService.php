@@ -4,17 +4,12 @@ namespace App\Services\Marketplace;
 
 use App\Models\MarketplaceListing;
 use App\Models\User;
-use App\Services\Notification\NotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class MarketplaceListingSaveService
 {
-    public function __construct(
-        protected NotificationService $notificationService
-    ) {}
-
     /**
-     * Save a marketplace listing for the authenticated user.
+     * Save a marketplace listing as a private bookmark for the authenticated user.
      */
     public function save(User $user, MarketplaceListing $listing): bool
     {
@@ -27,25 +22,6 @@ class MarketplaceListingSaveService
         }
 
         $user->savedMarketplaceListings()->attach($listing->id);
-
-        // Notify the listing owner when another user saves the listing.
-        if ((int) $user->id !== (int) $listing->user_id) {
-            $owner = $listing->user;
-
-            if ($owner) {
-                $this->notificationService->sendToUser(
-                    $owner,
-                    'New Listing Save',
-                    "{$user->name} saved your marketplace listing.",
-                    [
-                        'type' => 'marketplace_listing_saved',
-                        'listing_id' => $listing->id,
-                        'actor_id' => $user->id,
-                        'actor_name' => $user->name,
-                    ]
-                );
-            }
-        }
 
         return true;
     }

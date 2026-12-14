@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
+use App\Http\Controllers\Api\V1\Auth\SessionActivityController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/auth')->group(function () {
@@ -33,5 +34,6 @@ Route::prefix('v1/auth')->group(function () {
         Route::post('/logout', LogoutController::class);
 
         Route::get('/me', MeController::class);
+        Route::post('/activity', SessionActivityController::class);
     });
 });
