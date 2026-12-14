@@ -110,6 +110,95 @@ a {
   margin-left: var(--sidebar-width);
 }
 
+.shell--admin .content .search-input-wrapper {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 330px;
+  height: 38px;
+  min-height: 38px;
+  gap: 8px;
+  padding: 0 11px;
+  border-color: #e2dcf2;
+  border-radius: 9px;
+  color: #85809a;
+}
+
+.shell--admin .content .search-input-wrapper:focus-within {
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
+}
+
+.shell--admin .content .search-input-wrapper input {
+  font-size: 12px;
+}
+
+.shell--admin .content .filters-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shell--admin .content .filters-toolbar > .search-input-wrapper {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
+.shell--admin .content .filters-toolbar .filter-group {
+  flex: 0 1 145px;
+  width: auto;
+  min-width: 125px;
+  margin-left: auto;
+}
+
+.shell--admin .content .filters-toolbar .filter-group ~ .filter-group {
+  margin-left: 0;
+}
+
+.shell--admin .content .filters-toolbar > .clear-filters-button,
+.shell--admin .content .filters-toolbar > .clear-filter-button {
+  min-height: 36px;
+  height: 36px;
+}
+
+.shell--admin .content .admin-list-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.shell--admin .content .filter-input,
+.shell--admin .content .filter-group select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.shell--admin .content .filter-input:focus,
+.shell--admin .content .filter-group select:focus {
+  border-color: #9b79ed;
+  outline: none;
+  box-shadow: 0 0 0 3px #7435ec14;
+}
+
+.shell--admin .content .pagination-info {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (min-width: 761px) and (max-width: 1100px) and (hover: hover) {
   .shell {
     margin-left: 72px;

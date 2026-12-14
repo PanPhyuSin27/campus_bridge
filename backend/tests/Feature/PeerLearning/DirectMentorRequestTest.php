@@ -367,6 +367,21 @@ class DirectMentorRequestTest extends TestCase
         $this->assertSame('feed', $feed->json('data.0.source'));
     }
 
+    public function test_a_learner_does_not_see_their_own_learning_needs_in_the_feed(): void
+    {
+        [$viewer] = $this->mentor();
+        $ownNeed = $this->createFeedRequest($viewer, 'My own need');
+        $otherNeed = $this->createFeedRequest($this->student(), 'Another learner need');
+
+        $feed = $this->actingAs($viewer, 'sanctum')
+            ->getJson(self::FEED_ENDPOINT)
+            ->assertOk();
+
+        $ids = collect($feed->json('data'))->pluck('id')->all();
+        $this->assertNotContains($ownNeed->id, $ids);
+        $this->assertContains($otherNeed->id, $ids);
+    }
+
     public function test_learning_needs_feed_requires_authentication(): void
     {
         $this->getJson(self::FEED_ENDPOINT)->assertUnauthorized();

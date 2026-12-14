@@ -318,7 +318,6 @@ function sendRequest(): void {
           Your mentor will review it. You can follow the outcome under
           <RouterLink :to="{ name: 'matched-mentors' }">Matched Mentors</RouterLink>.
         </p>
-        <BaseButton variant="outline" size="sm" @click="emit('close')">Close</BaseButton>
       </div>
 
       <div v-else-if="canRequest" class="request-modal">
@@ -367,13 +366,6 @@ function sendRequest(): void {
 
           <footer class="request-modal__actions">
             <BaseButton
-              type="button"
-              variant="outline"
-              @click="emit('close')"
-            >
-              Cancel
-            </BaseButton>
-            <BaseButton
               type="submit"
               :disabled="isPostFull || sendRequestMutation.isPending.value"
             >
@@ -381,10 +373,6 @@ function sendRequest(): void {
             </BaseButton>
           </footer>
         </form>
-      </div>
-
-      <div v-else class="post-actions">
-        <BaseButton variant="outline" @click="emit('close')">Close</BaseButton>
       </div>
     </div>
   </section>

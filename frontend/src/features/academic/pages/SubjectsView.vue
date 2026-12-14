@@ -1026,6 +1026,10 @@ function handlePageChange(page: number) {
         </div>
       </div>
 
+      <div v-if="!loading" class="admin-list-summary" aria-live="polite">
+        {{ pagination.total }} {{ pagination.total === 1 ? 'subject' : 'subjects' }}
+      </div>
+
       <SubjectTable
         :subjects="subjects"
         :loading="loading"

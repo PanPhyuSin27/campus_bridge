@@ -393,6 +393,10 @@ watch(
         </div>
       </div>
 
+      <div v-if="!isLoading" class="admin-list-summary" aria-live="polite">
+        {{ filteredCategories.length }} {{ filteredCategories.length === 1 ? 'category' : 'categories' }}
+      </div>
+
       <!-- Table -->
       <MarketplaceCategoryTable
         :categories="paginatedCategories"

@@ -149,9 +149,6 @@ defineExpose({ open })
         <p v-if="formError" class="form-error" role="alert">{{ formError }}</p>
 
         <footer class="dialog-actions">
-          <BaseButton type="button" variant="outline" :disabled="isBusy" @click="close">
-            Cancel
-          </BaseButton>
           <BaseButton type="submit" :disabled="isBusy">
             {{ save.isPending.value ? 'Saving...' : profile ? 'Save Profile' : 'Create Profile' }}
           </BaseButton>

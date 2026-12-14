@@ -124,6 +124,7 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
+        :show-info="false"
         item-label="year levels"
         @page="emit('page', $event)"
       />

@@ -476,7 +476,7 @@ const createErrorMessage = computed(() => {
               <strong>
                 {{ Math.max(totalStudents - activeStudents - suspendedStudents, 0) }}
               </strong>
-              <span class="small">Inactive / pending</span>
+              <span class="small">Inactive students</span>
             </div>
           </BaseCard>
         </RouterLink>

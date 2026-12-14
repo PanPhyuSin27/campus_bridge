@@ -244,6 +244,11 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-dashboard',
     },
     {
+      icon: sidebarIcons.academicManagement,
+      label: 'Academic Management',
+      routeName: 'admin-academics',
+    },
+    {
       icon: sidebarIcons.studentManagement,
       label: 'Student Management',
       routeName: 'admin-students',
@@ -259,13 +264,8 @@ const adminGroup: NavigationGroup = {
       routeName: 'admin-marketplace-categories',
     },
     {
-      icon: sidebarIcons.academicManagement,
-      label: 'Academic Management',
-      routeName: 'admin-academics',
-    },
-    {
       icon: sidebarIcons.approvedLocations,
-      label: 'Approved Locations',
+      label: 'Campus Locations',
       routeName: 'admin-campus-locations',
     },
 

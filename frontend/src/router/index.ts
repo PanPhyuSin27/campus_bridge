@@ -451,6 +451,7 @@ const router = createRouter({
 
 export const protectedSessionVersion = ref<number>()
 
+<<<<<<< HEAD
 /**
  * Login query appended only for the inactivity timeout. Other 401s (bad
  * credentials, revoked tokens) keep the existing redirect without it, so the
@@ -477,19 +478,58 @@ function finishNavigationActivity(fullPath: string): void {
   finishActivity?.()
 
   if (activities?.length === 0) navigationActivities.delete(fullPath)
+=======
+type NavigationActivity = {
+  finish: () => void
+  paths: Set<string>
+>>>>>>> origin/develop
 }
 
-function finishRouteActivities(fullPath: string, redirectedFrom?: string): void {
-  finishNavigationActivity(fullPath)
-  if (redirectedFrom && redirectedFrom !== fullPath) {
-    finishNavigationActivity(redirectedFrom)
+const navigationActivities = new Map<string, NavigationActivity[]>()
+
+function addNavigationActivityPath(activity: NavigationActivity, fullPath: string): void {
+  const activities = navigationActivities.get(fullPath) ?? []
+  if (!activities.includes(activity)) activities.push(activity)
+  navigationActivities.set(fullPath, activities)
+  activity.paths.add(fullPath)
+}
+
+function finishNavigationActivity(activity: NavigationActivity): void {
+  activity.finish()
+
+  for (const fullPath of activity.paths) {
+    const activities = navigationActivities.get(fullPath)
+    if (!activities) continue
+
+    const activityIndex = activities.indexOf(activity)
+    if (activityIndex !== -1) activities.splice(activityIndex, 1)
+    if (activities.length === 0) navigationActivities.delete(fullPath)
   }
 }
 
+function finishRouteActivities(fullPath: string, redirectedFrom?: string): void {
+  const activity = navigationActivities.get(fullPath)?.at(-1)
+    ?? (redirectedFrom ? navigationActivities.get(redirectedFrom)?.at(-1) : undefined)
+  if (activity) finishNavigationActivity(activity)
+}
+
 router.beforeEach((to) => {
-  const activities = navigationActivities.get(to.fullPath) ?? []
-  activities.push(beginLoadingActivity())
-  navigationActivities.set(to.fullPath, activities)
+  const redirectedFrom = to.redirectedFrom?.fullPath
+  const existingActivity = redirectedFrom
+    ? navigationActivities.get(redirectedFrom)?.at(-1)
+    : undefined
+
+  if (existingActivity) {
+    addNavigationActivityPath(existingActivity, to.fullPath)
+    return
+  }
+
+  const activity: NavigationActivity = {
+    finish: beginLoadingActivity(),
+    paths: new Set(),
+  }
+  addNavigationActivityPath(activity, to.fullPath)
+  if (redirectedFrom) addNavigationActivityPath(activity, redirectedFrom)
 })
 
 router.afterEach((to, _from, failure) => {

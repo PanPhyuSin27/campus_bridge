@@ -121,25 +121,25 @@ watch(academicYearId, () => {
   majorId.value = null
   semesterId.value = null
   subjectOfferingId.value = null
-})
+}, { flush: 'sync' })
 
 watch(yearLevelId, () => {
   if (syncingAcademicFilters) return
   majorId.value = null
   semesterId.value = null
   subjectOfferingId.value = null
-})
+}, { flush: 'sync' })
 
 watch(majorId, () => {
   if (syncingAcademicFilters) return
   semesterId.value = null
   subjectOfferingId.value = null
-})
+}, { flush: 'sync' })
 
 watch(semesterId, () => {
   if (syncingAcademicFilters) return
   subjectOfferingId.value = null
-})
+}, { flush: 'sync' })
 
 watch(subjectOfferingPage, (page) => {
   const selectedOffering = page?.data.find(
@@ -644,14 +644,6 @@ function submitForm(): void {
     </section>
 
     <footer class="form-footer">
-      <BaseButton
-        type="button"
-        variant="outline"
-        :disabled="props.submitting"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
       <BaseButton
         type="submit"
         :disabled="props.submitting

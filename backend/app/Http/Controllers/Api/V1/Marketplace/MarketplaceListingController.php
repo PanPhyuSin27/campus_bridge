@@ -39,6 +39,9 @@ class MarketplaceListingController extends Controller
             $filters['status'] = 'pending';
         }
 
+        // Exclude the authenticated user's own listings from Browse Marketplace.
+        $filters['exclude_user_id'] = $request->user()->id;
+
         $listings = $this->listingService->getAll($filters);
 
         return MarketplaceListingResource::collection($listings);
@@ -95,9 +98,13 @@ class MarketplaceListingController extends Controller
         $filters['exclude_closed'] = $request->boolean('exclude_closed');
 
         $listings = $this->listingService->getAll($filters);
+
+        /** @var \Illuminate\Pagination\LengthAwarePaginator $listings */
         $listings->getCollection()
             ->where('listing_type', 'wanted')
-            ->loadExists(['listingRequests as has_legacy_requests' => fn ($requests) => $requests->browse()]);
+            ->loadExists([
+                'listingRequests as has_legacy_requests' => fn($requests) => $requests->browse(),
+            ]);
 
         return MarketplaceListingResource::collection($listings);
     }

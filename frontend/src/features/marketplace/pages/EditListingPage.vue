@@ -540,8 +540,13 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Actions -->
+<<<<<<< HEAD
       <div v-if="!embedded" class="form-actions">
         <BaseButton type="button" variant="outline" @click="cancelForm">
+=======
+      <div class="form-actions">
+        <BaseButton v-if="!embedded" type="button" variant="outline" @click="cancelForm">
+>>>>>>> origin/develop
           Cancel
         </BaseButton>
 

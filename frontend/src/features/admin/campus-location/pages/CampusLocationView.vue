@@ -481,6 +481,10 @@ async function handleDeactivate(location: CampusLocation) {
         </div>
       </div>
 
+      <div v-if="!loading" class="admin-list-summary" aria-live="polite">
+        {{ filteredLocations.length }} {{ filteredLocations.length === 1 ? 'location' : 'locations' }}
+      </div>
+
       <!-- Table -->
       <CampusLocationTable
         :locations="locations"

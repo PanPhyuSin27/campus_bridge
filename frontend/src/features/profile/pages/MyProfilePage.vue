@@ -546,9 +546,6 @@ onMounted(() => {
           <p v-if="errorMessage" class="editor-error" role="alert">{{ errorMessage }}</p>
 
           <footer class="editor-actions">
-            <BaseButton type="button" variant="outline" :disabled="isSavingBio" @click="closeProfileEditor">
-              Cancel
-            </BaseButton>
             <BaseButton type="submit" :disabled="isSavingBio">
               {{ isSavingBio ? 'Saving…' : 'Save changes' }}
             </BaseButton>

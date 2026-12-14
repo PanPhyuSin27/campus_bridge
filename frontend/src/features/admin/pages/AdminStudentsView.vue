@@ -148,9 +148,9 @@ const editStudentSchema = toTypedSchema(
       .string()
       .trim()
       .min(1, "Enter the student email.")
-      .email("Enter a valid university email address.")
-      .refine((value) => /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value), {
-        message: "Use a valid @ucspyay.edu.mm university email.",
+      .email("Enter a valid email address.")
+      .refine((value) => /^[A-Za-z0-9._%+-]+@gmail\.com$/i.test(value), {
+        message: "Use a valid @gmail.com email address.",
       }),
 
     status: z.enum(["active", "suspended", "inactive"]),
@@ -800,7 +800,6 @@ const statusOptions = [
       <div class="student-list-wrap" aria-label="Student list">
         <!-- LIST HEADER -->
         <div class="list-header">
-          <p>View and Manage all students.</p>
 
           <div class="list-header-actions">
             <BaseButton
@@ -863,7 +862,7 @@ const statusOptions = [
                 :value="option.value"
               >
                 {{
-                  option.label === "All statuses" ? "All Status" : option.label
+                  option.label === "All statuses" ? "All statuses" : option.label
                 }}
               </option>
             </select>
@@ -874,6 +873,10 @@ const statusOptions = [
             @clear="clearFilters"
           />
         </form>
+
+        <div class="admin-list-summary" aria-live="polite">
+          {{ filteredStudents.length }} {{ filteredStudents.length === 1 ? "student" : "students" }}
+        </div>
 
         <!-- EMPTY SEARCH RESULT -->
         <div v-if="!filteredStudents.length" class="empty-state-wrap">
@@ -990,6 +993,7 @@ const statusOptions = [
             :last-page="totalPages"
             :total="filteredStudents.length"
             :per-page="ITEMS_PER_PAGE"
+            :show-info="false"
             item-label="students"
             label="Student list pagination"
             @page="currentPage = $event"
@@ -1169,55 +1173,6 @@ const statusOptions = [
               updateMutation.isPending.value ? "Updating..." : "Update Student"
             }}
           </BaseButton>
-
-          <template v-if="selectedStudent.status === 'active'">
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'suspend')"
-            >
-              Suspend
-            </BaseButton>
-
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'mark-inactive')"
-            >
-              Mark Inactive
-            </BaseButton>
-          </template>
-
-          <template v-else>
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'reactivate')"
-            >
-              Reactivate
-            </BaseButton>
-          </template>
-
-          <BaseButton
-            type="button"
-            variant="danger"
-            :disabled="
-              deleteMutation.isPending.value || updateMutation.isPending.value
-            "
-            @click="openDeleteConfirmation(selectedStudent)"
-          >
-            <Trash2 :size="16" aria-hidden="true" />
-            Delete
-          </BaseButton>
         </div>
       </template>
     </BaseModal>
@@ -1311,8 +1266,10 @@ h1 {
 .list-header-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+  margin-left: auto;
 }
 
 /* DOWNLOAD TEMPLATE BUTTON */

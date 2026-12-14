@@ -386,14 +386,6 @@ function submitForm(): void {
 
     <footer class="form-footer">
       <BaseButton
-        type="button"
-        variant="outline"
-        :disabled="props.submitting"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </BaseButton>
-      <BaseButton
         type="submit"
         :disabled="props.submitting
           || (materialSource === 'official' && !subjectOfferingId)
