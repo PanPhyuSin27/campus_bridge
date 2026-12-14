@@ -11,7 +11,9 @@ use App\Models\YearLevel;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use Throwable;
 
 class SubjectOfferingBulkImportService
@@ -44,7 +46,199 @@ class SubjectOfferingBulkImportService
             'rows' => $rows,
         ];
     }
+    /**
+     * Generate an Excel Error Report for manual download.
+     */
+    public function generateErrorReportForDownload(
+        UploadedFile $file
+    ): string {
+        $rows = $this->analyze($file);
 
+        $invalidRows = array_values(array_filter(
+            $rows,
+            fn($row) => ! empty($row['errors'])
+        ));
+
+        if (count($invalidRows) === 0) {
+            throw ValidationException::withMessages([
+                'file' => 'No validation errors found. An error report is not available.',
+            ]);
+        }
+
+        return $this->generateErrorReport($file, $rows);
+    }
+
+    /**
+     * Add one validation error and its structured detail.
+     */
+    private function addRowError(
+        array &$errors,
+        array &$errorDetails,
+        string $column,
+        mixed $value,
+        string $message
+    ): void {
+        $errors[] = $message;
+
+        $errorDetails[] = [
+            'column' => $column,
+            'value' => (string) $value,
+            'message' => $message,
+        ];
+    }
+
+    /**
+     * Add an error affecting the complete subject offering combination.
+     */
+    private function addCombinationError(
+        array &$errors,
+        array &$errorDetails,
+        array $raw,
+        string $message
+    ): void {
+        foreach (
+            [
+                'subject_code',
+                'academic_year',
+                'year_level',
+                'major_code',
+                'semester',
+            ] as $column
+        ) {
+            $this->addRowError(
+                $errors,
+                $errorDetails,
+                $column,
+                $raw[$column],
+                $message
+            );
+        }
+    }
+
+    /**
+     * Generate an Excel file containing the original sheet and Error Report.
+     */
+    private function generateErrorReport(
+        UploadedFile $file,
+        array $rows
+    ): string {
+        $spreadsheet = IOFactory::load($file->getRealPath());
+
+        $sheet = $spreadsheet->getSheetByName('SubjectOfferings');
+
+        if (! $sheet) {
+            throw ValidationException::withMessages([
+                'file' => 'The Excel file must contain a SubjectOfferings sheet.',
+            ]);
+        }
+
+        // Read the original column headers.
+        $headerValues = $sheet->rangeToArray(
+            'A1:' . $sheet->getHighestColumn() . '1',
+            null,
+            true,
+            true,
+            false
+        );
+
+        $headers = array_map(
+            fn($value) => strtolower(trim((string) $value)),
+            $headerValues[0] ?? []
+        );
+
+        // Header indexes are zero-based.
+        $headerMap = array_flip($headers);
+
+        // Remove an old Error Report sheet if one exists.
+        $oldReport = $spreadsheet->getSheetByName('Error Report');
+
+        if ($oldReport) {
+            $spreadsheet->removeSheetByIndex(
+                $spreadsheet->getIndex($oldReport)
+            );
+        }
+
+        // Create the Error Report sheet.
+        $report = $spreadsheet->createSheet();
+        $report->setTitle('Error Report');
+
+        $report->fromArray([
+            ['Excel Row', 'Column', 'Invalid Data', 'Error Reason'],
+        ]);
+
+        $report->getStyle('A1:D1')->getFont()->setBold(true);
+
+        $report->getStyle('A1:D1')->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()
+            ->setARGB('FFD9EAF7');
+
+        $reportRow = 2;
+
+        foreach ($rows as $row) {
+            foreach ($row['error_details'] ?? [] as $detail) {
+                $columnName = $detail['column'];
+
+                if (! isset($headerMap[$columnName])) {
+                    continue;
+                }
+
+                // Convert the zero-based header index to Excel's 1-based index.
+                $columnIndex = $headerMap[$columnName] + 1;
+
+                $cellCoordinate = Coordinate::stringFromColumnIndex(
+                    $columnIndex
+                ) . $row['row_number'];
+
+                // Highlight the invalid cell in the original sheet.
+                $sheet->getStyle($cellCoordinate)->getFill()
+                    ->setFillType(Fill::FILL_SOLID)
+                    ->getStartColor()
+                    ->setARGB('FFFFC7CE');
+
+                // Add the error detail to the Error Report sheet.
+                $report->fromArray([
+                    [
+                        $row['row_number'],
+                        $columnName,
+                        $detail['value'],
+                        $detail['message'],
+                    ],
+                ], null, 'A' . $reportRow);
+
+                $reportRow++;
+            }
+        }
+
+        // Format the Error Report sheet.
+        $report->freezePane('A2');
+
+        $report->setAutoFilter(
+            'A1:D' . max(1, $report->getHighestRow())
+        );
+
+        foreach (range('A', 'D') as $column) {
+            $report->getColumnDimension($column)->setAutoSize(true);
+        }
+
+        // Save the report to a temporary file.
+        $path = sys_get_temp_dir()
+            . DIRECTORY_SEPARATOR
+            . 'subject_offering_error_report_'
+            . uniqid()
+            . '.xlsx';
+
+        $writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
+        $writer->save($path);
+
+        $spreadsheet->disconnectWorksheets();
+
+        return $path;
+    }
+
+    /**
+     * Import validated subject offering rows.
+     */
     public function import(UploadedFile $file): array
     {
         // Re-validate the Excel file before importing.
@@ -59,6 +253,7 @@ class SubjectOfferingBulkImportService
             $rows,
             fn($row) => ! empty($row['errors'])
         ));
+
         // If any row is invalid, cancel the entire import.
         if (count($invalidRows) > 0) {
             return [
@@ -141,6 +336,7 @@ class SubjectOfferingBulkImportService
                 'offerings_created' => $offeringsCreated,
             ];
         });
+
         return [
             'imported' => true,
             'total_rows' => count($rows),
@@ -236,6 +432,7 @@ class SubjectOfferingBulkImportService
         $seenOfferings = [];
 
         foreach (array_slice($data, 1, null, true) as $index => $values) {
+            // Excel row number: header is row 1, first data row is row 2.
             $rowNumber = $index + 1;
 
             $raw = [];
@@ -254,22 +451,47 @@ class SubjectOfferingBulkImportService
             }
 
             $errors = [];
+            $errorDetails = [];
 
             $subjectCode = $raw['subject_code'];
             $subjectName = $raw['subject_name'];
 
             // Subject code validation.
             if ($subjectCode === '') {
-                $errors[] = 'Subject code is required.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'subject_code',
+                    $subjectCode,
+                    'Subject code is required.'
+                );
             } elseif (mb_strlen($subjectCode) > 30) {
-                $errors[] = 'Subject code must not exceed 30 characters.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'subject_code',
+                    $subjectCode,
+                    'Subject code must not exceed 30 characters.'
+                );
             }
 
             // Subject name validation.
             if ($subjectName === '') {
-                $errors[] = 'Subject name is required.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'subject_name',
+                    $subjectName,
+                    'Subject name is required.'
+                );
             } elseif (mb_strlen($subjectName) > 150) {
-                $errors[] = 'Subject name must not exceed 150 characters.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'subject_name',
+                    $subjectName,
+                    'Subject name must not exceed 150 characters.'
+                );
             }
 
             $subjectKey = strtolower($subjectCode);
@@ -284,12 +506,24 @@ class SubjectOfferingBulkImportService
                     $existingSubject &&
                     $existingSubject->subject_name !== $subjectName
                 ) {
-                    $errors[] = 'This subject code already exists with a different subject name.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'subject_name',
+                        $subjectName,
+                        'This subject code already exists with a different subject name.'
+                    );
                 }
 
                 if (isset($seenSubjectNames[$subjectKey])) {
                     if ($seenSubjectNames[$subjectKey] !== $subjectName) {
-                        $errors[] = 'The same subject code has different subject names in the Excel file.';
+                        $this->addRowError(
+                            $errors,
+                            $errorDetails,
+                            'subject_name',
+                            $subjectName,
+                            'The same subject code has different subject names in the Excel file.'
+                        );
                     }
                 } else {
                     $seenSubjectNames[$subjectKey] = $subjectName;
@@ -300,28 +534,52 @@ class SubjectOfferingBulkImportService
             $academicYear = $academicYears->get($raw['academic_year']);
 
             if (! $academicYear) {
-                $errors[] = 'Invalid or inactive academic year.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'academic_year',
+                    $raw['academic_year'],
+                    'Invalid or inactive academic year.'
+                );
             }
 
             // Year level validation.
             $yearLevel = $yearLevels->get($raw['year_level']);
 
             if (! $yearLevel) {
-                $errors[] = 'Invalid year level.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'year_level',
+                    $raw['year_level'],
+                    'Invalid year level.'
+                );
             }
 
             // Major validation.
             $major = $majors->get($raw['major_code']);
 
             if (! $major) {
-                $errors[] = 'Invalid major code.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'major_code',
+                    $raw['major_code'],
+                    'Invalid major code.'
+                );
             }
 
             // Semester validation.
             $semester = $semesters->get($raw['semester']);
 
             if (! $semester) {
-                $errors[] = 'Invalid semester.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'semester',
+                    $raw['semester'],
+                    'Invalid semester.'
+                );
             }
 
             // Check existing offering and duplicate combinations in Excel.
@@ -342,7 +600,12 @@ class SubjectOfferingBulkImportService
                 ]);
 
                 if (isset($seenOfferings[$offeringKey])) {
-                    $errors[] = 'Duplicate subject offering combination found in the Excel file.';
+                    $this->addCombinationError(
+                        $errors,
+                        $errorDetails,
+                        $raw,
+                        'Duplicate subject offering combination found in the Excel file.'
+                    );
                 } else {
                     $seenOfferings[$offeringKey] = true;
                 }
@@ -356,7 +619,12 @@ class SubjectOfferingBulkImportService
                     ->exists();
 
                 if ($offeringExists) {
-                    $errors[] = 'This subject offering already exists.';
+                    $this->addCombinationError(
+                        $errors,
+                        $errorDetails,
+                        $raw,
+                        'This subject offering already exists.'
+                    );
                 }
             }
 
@@ -366,6 +634,8 @@ class SubjectOfferingBulkImportService
                 'data' => $raw,
 
                 'errors' => array_values(array_unique($errors)),
+
+                'error_details' => $errorDetails,
 
                 'resolved' => [
                     'subject_id' => $existingSubject?->id,

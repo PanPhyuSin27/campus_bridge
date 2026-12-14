@@ -2,7 +2,6 @@
 import { useRoute, useRouter } from "vue-router";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
@@ -191,7 +190,11 @@ async function deleteListing() {
 <template>
   <main class="detail-page">
     <!-- Back Button -->
-    <BaseBackButton to="/marketplace" />
+    <!-- Back Button -->
+    <RouterLink to="/marketplace" class="back-button">
+      <span aria-hidden="true">←</span>
+      Back to Marketplace
+    </RouterLink>
 
     <!-- Error -->
     <section v-if="isError" class="state-container">
@@ -280,9 +283,18 @@ async function deleteListing() {
             <BaseButton
               type="button"
               variant="outline"
+<<<<<<< HEAD
               :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
               :aria-description="managementRestriction || undefined"
               :title="managementRestriction || 'Edit listing'"
+=======
+              :disabled="listing.status === 'sold'"
+              :title="
+                listing.status === 'sold'
+                  ? 'Sold listings cannot be edited'
+                  : 'Edit listing'
+              "
+>>>>>>> 693770254e8756a86e60f6955a27bc8a8f0aab42
               @click="goToEdit"
             >
               Edit Listing

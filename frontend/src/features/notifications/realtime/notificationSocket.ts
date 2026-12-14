@@ -28,7 +28,9 @@ export function connectNotificationSocket(
 
   const scheme = import.meta.env.VITE_REVERB_SCHEME || 'http'
   const port = Number(import.meta.env.VITE_REVERB_PORT || 8080)
-  const authEndpoint = import.meta.env.VITE_BROADCAST_AUTH_ENDPOINT || '/api/broadcasting/auth'
+  const authEndpoint = `${(
+    import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:8000'
+  ).replace(/\/$/, '')}/api/broadcasting/auth`
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/json' }
   const authorization = new AbortController()
   const channelName = `App.Models.User.${userId}`

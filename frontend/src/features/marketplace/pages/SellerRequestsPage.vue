@@ -232,10 +232,6 @@ async function deleteListing(listing: MarketplaceListing) {
         role="search"
         aria-label="Search your listings"
       >
-        <span class="listing-count">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="listing-search">
           <Search :size="17" aria-hidden="true" />

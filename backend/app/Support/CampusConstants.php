@@ -16,5 +16,4 @@ final class CampusConstants
 
     /** Default password assigned to newly created students. */
     public const DEFAULT_STUDENT_PASSWORD = 'TEST@2026';
-    // public const DEFAULT_STUDENT_PASSWORD = 'student123';
 }
