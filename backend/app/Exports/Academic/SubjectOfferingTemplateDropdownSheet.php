@@ -133,10 +133,13 @@ class SubjectOfferingTemplateDropdownSheet implements
 
             $validation->setType(DataValidation::TYPE_LIST);
             $validation->setErrorStyle(DataValidation::STYLE_STOP);
+
             $validation->setAllowBlank(true);
             $validation->setShowInputMessage(true);
             $validation->setShowErrorMessage(true);
-            $validation->setShowDropDown(false);
+
+            // Automatically show the in-cell dropdown arrow.
+            $validation->setShowDropDown(true);
 
             $formula = sprintf(
                 'DropdownData!$%s$2:$%s$%d',
