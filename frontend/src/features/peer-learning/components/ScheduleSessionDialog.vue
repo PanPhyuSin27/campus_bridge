@@ -7,15 +7,14 @@
     @cancel.prevent
   >
     <section class="dialog-shell">
-      <header class="dialog-heading">
-        <div>
-          <p class="dialog-eyebrow">MENTOR CENTER · SESSION</p>
-          <h2 id="schedule-session-title">Schedule Session</h2>
-        </div>
-        <BaseButton variant="ghost" aria-label="Close schedule session" :disabled="propose.isPending.value" @click="close">
-          <X :size="20" aria-hidden="true" />
-        </BaseButton>
-      </header>
+      <FormDialogHeader
+        eyebrow="MENTOR CENTER · SESSION"
+        title="Schedule Session"
+        title-id="schedule-session-title"
+        close-label="Close schedule session"
+        :disabled="propose.isPending.value"
+        @close="close"
+      />
 
       <div class="dialog-content">
         <BaseEmptyState
@@ -127,8 +126,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import { useAvailableMatches, useProposeMentoringSession } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
@@ -423,36 +422,22 @@ onUnmounted(() => {
 
 .dialog-shell {
   display: grid;
-  gap: 16px;
-  padding: 20px;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 24px 70px #21134233;
-}
-
-.dialog-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dialog-heading h2 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.dialog-eyebrow {
-  margin: 0 0 4px;
-  color: #6a43cc;
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.12em;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #e7e0f5;
+  border-radius: 22px;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
+  box-shadow: 0 24px 80px #21134230;
 }
 
 .dialog-content {
   display: grid;
   gap: 14px;
+  padding: 20px;
+  overflow-y: auto;
+  background: #fff;
 }
 
 .form-field {

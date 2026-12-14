@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import BaseModal from "@/components/ui/BaseModal.vue";
@@ -10,7 +11,7 @@ import MarketplaceHistoryFrame from "../components/MarketplaceHistoryFrame.vue";
 import MarketplaceHistoryRowActions, { type HistoryRowAction } from "../components/MarketplaceHistoryRowActions.vue";
 import MarketplaceHistoryTable from "../components/MarketplaceHistoryTable.vue";
 import { authSession } from "@/modules/auth/authToken";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import {
   useMarketplaceRequestHistory,
@@ -67,6 +68,7 @@ const isLoading = computed(() => history.value.isLoading.value);
 const isFetching = computed(() => history.value.isFetching.value);
 const isError = computed(() => history.value.isError.value);
 const refetch = () => history.value.refetch();
+useInitialLoadingOverlay(isLoading);
 
 const cancelMutation = useCancelListingRequest();
 const confirmRequestMutation = useConfirmListingRequest();
@@ -324,7 +326,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
     :visible-count="requests.length"
     :current-page="requestsResponse?.meta.current_page ?? page"
     :last-page="lastPage"
-    :per-page="requestsResponse?.meta.per_page ?? ITEMS_PER_PAGE"
+    :per-page="requestsResponse?.meta.per_page ?? MARKETPLACE_ITEMS_PER_PAGE"
     :loading="isLoading"
     :busy="isFetching"
     :failed="isError"

@@ -11,7 +11,7 @@ import MarketplaceHistoryTable from "./MarketplaceHistoryTable.vue";
 import { useToast } from "@/composables/useToast";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 import MatchedRequestDialog from "./MatchedRequestDialog.vue";
 import {
   useActOnTransaction,
@@ -577,7 +577,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
     :visible-count="requestList.length"
     :current-page="currentHistory.data.value?.meta.current_page ?? page"
     :last-page="lastPage"
-    :per-page="currentHistory.data.value?.meta.per_page ?? ITEMS_PER_PAGE"
+    :per-page="currentHistory.data.value?.meta.per_page ?? MARKETPLACE_ITEMS_PER_PAGE"
     :loading="isLoading"
     :busy="currentHistory.isFetching.value"
     :failed="isError"

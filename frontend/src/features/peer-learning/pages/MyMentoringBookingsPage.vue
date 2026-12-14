@@ -73,13 +73,7 @@
         {{ bookings.length === 1 ? 'booking' : 'bookings' }}
       </div>
 
-      <BaseEmptyState
-        v-if="loading"
-        title="Loading bookings..."
-        description="Your mentoring bookings will appear here shortly."
-      />
-
-      <div v-else-if="error" class="error-state" role="alert">
+      <div v-if="error" class="error-state" role="alert">
         <strong>Mentoring bookings could not be loaded.</strong>
         <p>{{ loadErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetch">
@@ -89,7 +83,7 @@
       </div>
 
       <BaseEmptyState
-        v-else-if="!bookings.length"
+        v-else-if="!loading && !bookings.length"
         :title="hasActiveFilters ? 'No matching bookings' : 'No bookings yet'"
         :description="hasActiveFilters
           ? 'Try changing your search or filters.'
@@ -98,9 +92,9 @@
         <template #icon><CalendarDays :size="38" /></template>
       </BaseEmptyState>
 
-      <ul v-else class="booking-list">
+      <ul v-else-if="!loading" class="booking-list">
         <li
-          v-for="booking in bookings"
+          v-for="booking in visibleBookings"
           :id="`learner-booking-${booking.id}`"
           :key="booking.id"
           class="booking-card"
@@ -145,7 +139,7 @@
               </BaseButton>
               <BaseButton
                 size="sm"
-                variant="outline"
+                variant="danger"
                 :disabled="isPending"
                 @click="onReject(booking.id)"
               >
@@ -188,6 +182,18 @@
           </div>
         </li>
       </ul>
+
+      <BasePagination
+        v-if="!loading && !error && bookings.length > ITEMS_PER_PAGE"
+        label="My mentoring bookings pagination"
+        :current-page="currentPage"
+        :last-page="bookingsLastPage"
+        :total="bookings.length"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="bookings"
+        :busy="isPending"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <ConfirmDialog
@@ -206,6 +212,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { useRoute } from 'vue-router'
 import {
   CalendarDays,
@@ -218,8 +225,10 @@ import {
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import {
@@ -248,6 +257,7 @@ const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
 const dateFrom = ref('')
 const dateTo = ref('')
+const currentPage = ref(1)
 const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
@@ -259,6 +269,13 @@ const filters = computed<LearnerBookingFilters>(() => ({
   date_from: dateFrom.value || undefined,
   date_to: dateTo.value || undefined,
 }))
+watch(
+  [searchTerm, mentorPostId, modeFilter, statusFilter, dateFrom, dateTo],
+  () => {
+    currentPage.value = 1
+  },
+  { flush: 'sync' },
+)
 const hasActiveFilters = computed(() => Boolean(
   searchInput.value.trim() || searchTerm.value || mentorPostId.value !== null
   || modeFilter.value || statusFilter.value
@@ -312,14 +329,30 @@ const confirmDialogCancelLabel = computed(() => (
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
 )
+const bookingsLastPage = computed(() =>
+  Math.max(1, Math.ceil(bookings.value.length / ITEMS_PER_PAGE)),
+)
+const visibleBookings = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return bookings.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+watch(bookings, () => {
+  if (currentPage.value > bookingsLastPage.value) {
+    currentPage.value = bookingsLastPage.value
+  }
+})
+
 let lastScrolledBookingId: number | null = null
 
 watch(
   [focusedBookingId, bookings],
   async ([bookingId, currentBookings]) => {
     if (!bookingId || bookingId === lastScrolledBookingId) return
-    if (!currentBookings.some((booking) => booking.id === bookingId)) return
+    const bookingIndex = currentBookings.findIndex((booking) => booking.id === bookingId)
+    if (bookingIndex < 0) return
 
+    currentPage.value = Math.floor(bookingIndex / ITEMS_PER_PAGE) + 1
     await nextTick()
     document.getElementById(`learner-booking-${bookingId}`)?.scrollIntoView({
       behavior: 'smooth',
@@ -344,6 +377,7 @@ const postFilterOptions = computed(() => {
   return [...options].map(([id, label]) => ({ id, label }))
 })
 const loading = computed(() => query.isPending.value)
+useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
 

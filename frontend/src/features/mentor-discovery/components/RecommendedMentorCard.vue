@@ -43,9 +43,7 @@ const reasons = computed(() =>
 const postCount = computed(() => props.recommendation.compatible_posts_count)
 
 function capacityLabel(post: RecommendationPost): string {
-  return post.is_full
-    ? 'Full'
-    : `${post.remaining_capacity} of ${post.max_participants} spots open`
+  return `${post.occupied_participants_count} / ${post.max_participants} learners`
 }
 </script>
 
@@ -93,7 +91,11 @@ function capacityLabel(post: RecommendationPost): string {
     </ul>
 
     <footer class="rec-card__actions">
-      <BaseButton size="sm" @click="emit('view', recommendation.mentor.mentor_profile_id)">
+      <BaseButton
+        variant="ghost"
+        size="sm"
+        @click="emit('view', recommendation.mentor.mentor_profile_id)"
+      >
         <Eye :size="15" aria-hidden="true" />
         View Profile
       </BaseButton>

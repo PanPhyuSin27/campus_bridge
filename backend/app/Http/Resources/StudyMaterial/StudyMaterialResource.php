@@ -15,6 +15,23 @@ class StudyMaterialResource extends JsonResource
             'subject_offering' => $this->whenLoaded('subjectOffering', fn () => $this->subjectOffering
                 ? [
                     'id' => $this->subjectOffering->id,
+                    'academic_year' => [
+                        'id' => $this->subjectOffering->academicYear?->id,
+                        'name' => $this->subjectOffering->academicYear?->name,
+                    ],
+                    'year_level' => [
+                        'id' => $this->subjectOffering->yearLevel?->id,
+                        'name' => $this->subjectOffering->yearLevel?->name,
+                    ],
+                    'major' => [
+                        'id' => $this->subjectOffering->major?->id,
+                        'name' => $this->subjectOffering->major?->name,
+                        'code' => $this->subjectOffering->major?->code,
+                    ],
+                    'semester' => [
+                        'id' => $this->subjectOffering->semester?->id,
+                        'name' => $this->subjectOffering->semester?->name,
+                    ],
                     'subject' => [
                         'id' => $this->subjectOffering->subject?->id,
                         'subject_name' => $this->subjectOffering->subject?->subject_name,

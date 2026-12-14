@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Download, Eye } from '@lucide/vue'
+import { Eye } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import StudyMaterialCard from './StudyMaterialCard.vue'
+import StudyMaterialDownloadButton from './StudyMaterialDownloadButton.vue'
 import StudyMaterialBookmarkButton from './StudyMaterialBookmarkButton.vue'
 import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
 
 defineProps<{
   material: BookmarkedStudyMaterial
+  downloading?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,7 +24,7 @@ const emit = defineEmits<{
     <template #primary-action>
       <BaseButton
         size="sm"
-        variant="subtle"
+        variant="ghost"
         :aria-label="`Preview ${material.title}`"
         @click="emit('preview', material)"
       >
@@ -35,15 +37,11 @@ const emit = defineEmits<{
         :material-title="material.title"
         @toggle="emit('removeBookmark', material)"
       />
-      <BaseButton
-        size="sm"
-        variant="subtle"
-        title="Download material"
-        :aria-label="`Download ${material.title}`"
+      <StudyMaterialDownloadButton
+        :material-title="material.title"
+        :downloading="downloading"
         @click="emit('download', material)"
-      >
-        <Download :size="15" aria-hidden="true" />
-      </BaseButton>
+      />
     </template>
   </StudyMaterialCard>
 </template>

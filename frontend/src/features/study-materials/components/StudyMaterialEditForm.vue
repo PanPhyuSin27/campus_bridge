@@ -57,6 +57,11 @@ function clearFile(): void {
   if (fileInput.value) fileInput.value.value = ''
 }
 
+function formatFileSize(size: number): string {
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function submitForm(): void {
   if (props.submitting) return
 
@@ -92,6 +97,15 @@ function submitForm(): void {
       <textarea v-model="description" rows="4" maxlength="5000" :disabled="props.submitting" />
     </label>
 
+    <div class="current-file">
+      <FileText :size="18" aria-hidden="true" />
+      <div class="current-file-copy">
+        <span>Currently uploaded file</span>
+        <strong>{{ props.material.original_filename }}</strong>
+        <span>{{ formatFileSize(props.material.file_size) }}</span>
+      </div>
+    </div>
+
     <label class="edit-field">
       <span>Replace file <small>(optional)</small></span>
       <input
@@ -105,7 +119,7 @@ function submitForm(): void {
 
     <p v-if="fileError" class="edit-error" role="alert">{{ fileError }}</p>
     <div v-if="selectedFile" class="selected-file">
-      <span>{{ selectedFile.name }}</span>
+      <span>Replacement: {{ selectedFile.name }}</span>
       <button type="button" aria-label="Remove replacement file" @click="clearFile">
         <Trash2 :size="16" aria-hidden="true" />
       </button>
@@ -189,6 +203,36 @@ function submitForm(): void {
   margin: 0;
   color: #b32d43;
   font-size: 12px;
+}
+
+.current-file {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 11px;
+  border: 1px solid #e5def4;
+  border-radius: 9px;
+  background: #fcfbff;
+  color: #6335c5;
+}
+
+.current-file-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.current-file-copy strong {
+  overflow: hidden;
+  color: #292345;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.current-file-copy span {
+  color: #77718b;
 }
 
 .selected-file {

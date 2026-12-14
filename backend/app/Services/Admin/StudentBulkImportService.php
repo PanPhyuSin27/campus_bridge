@@ -7,13 +7,15 @@ use App\Models\Major;
 use App\Models\Semester;
 use App\Models\SubjectOffering;
 use App\Models\YearLevel;
-use App\Services\Admin\UserManagementService;
 use App\Support\CampusConstants;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Throwable;
 
 class StudentBulkImportService
@@ -34,12 +36,172 @@ class StudentBulkImportService
     ) {}
 
     /**
+     * Generate an Excel error report when requested by admin.
+     */
+    public function generateErrorReport(UploadedFile $file): string
+    {
+        $analysis = $this->analyze($file);
+        $rows = $analysis['rows'];
+
+        $hasErrors = collect($rows)->contains(
+            fn($row) => ! empty($row['errors'])
+        );
+
+        if (! $hasErrors) {
+            throw ValidationException::withMessages([
+                'file' => 'No validation errors found. Error report is not available.',
+            ]);
+        }
+
+        $spreadsheet = IOFactory::load($file->getRealPath());
+
+        try {
+            $sheet = $spreadsheet->getSheetByName('Students');
+
+            if (! $sheet) {
+                throw ValidationException::withMessages([
+                    'file' => 'Students sheet not found.',
+                ]);
+            }
+
+            $headers = $sheet->rangeToArray(
+                'A1:' . $sheet->getHighestColumn() . '1',
+                null,
+                true,
+                true,
+                false
+            )[0] ?? [];
+
+            $headerMap = [];
+
+            foreach ($headers as $index => $header) {
+                $normalizedHeader = strtolower(trim((string) $header));
+
+                if ($normalizedHeader !== '') {
+                    $headerMap[$normalizedHeader] = $index + 1;
+                }
+            }
+
+            $errorSheet = $spreadsheet->createSheet();
+            $errorSheet->setTitle('Error Report');
+
+            $errorSheet->fromArray([
+                ['Excel Row', 'Column', 'Invalid Data', 'Error Reason'],
+            ], null, 'A1');
+
+            $errorSheet->getStyle('A1:D1')->applyFromArray([
+                'font' => [
+                    'bold' => true,
+                    'color' => ['rgb' => 'FFFFFF'],
+                ],
+                'fill' => [
+                    'fillType' => Fill::FILL_SOLID,
+                    'startColor' => ['rgb' => 'C00000'],
+                ],
+            ]);
+
+            $reportRow = 2;
+
+            foreach ($rows as $row) {
+                foreach ($row['error_details'] ?? [] as $error) {
+                    $column = $error['column'];
+                    $columnIndex = $headerMap[$column] ?? null;
+
+                    if ($columnIndex !== null) {
+                        $cell = Coordinate::stringFromColumnIndex(
+                            $columnIndex
+                        ) . $row['row_number'];
+
+                        $sheet->getStyle($cell)->applyFromArray([
+                            'fill' => [
+                                'fillType' => Fill::FILL_SOLID,
+                                'startColor' => ['rgb' => 'FFC7CE'],
+                            ],
+                            'font' => [
+                                'color' => ['rgb' => '9C0006'],
+                                'bold' => true,
+                            ],
+                        ]);
+                    }
+
+                    $errorSheet->fromArray([
+                        [
+                            $row['row_number'],
+                            $column,
+                            $error['value'],
+                            $error['message'],
+                        ],
+                    ], null, 'A' . $reportRow);
+
+                    $reportRow++;
+                }
+            }
+
+            foreach (range('A', 'D') as $column) {
+                $errorSheet
+                    ->getColumnDimension($column)
+                    ->setAutoSize(true);
+            }
+
+            $errorSheet->freezePane('A2');
+
+            $errorSheet->setAutoFilter(
+                'A1:D' . max(1, $reportRow - 1)
+            );
+
+            $tempPath = tempnam(
+                sys_get_temp_dir(),
+                'student_import_error_'
+            );
+
+            if ($tempPath === false) {
+                throw new \RuntimeException(
+                    'Unable to create error report file.'
+                );
+            }
+
+            $outputPath = $tempPath . '.xlsx';
+            rename($tempPath, $outputPath);
+
+            $writer = new Xlsx($spreadsheet);
+            $writer->save($outputPath);
+
+            return $outputPath;
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unset($spreadsheet);
+        }
+    }
+
+
+
+    /**
+     * Add an error with its original Excel column and invalid value.
+     */
+    private function addRowError(
+        array &$errors,
+        array &$errorDetails,
+        string $column,
+        string $value,
+        string $message
+    ): void {
+        $errors[] = $message;
+
+        $errorDetails[] = [
+            'column' => $column,
+            'value' => $value,
+            'message' => $message,
+        ];
+    }
+
+    /**
      * Preview Excel data without saving students.
+     *
+     * Return validation errors as JSON data.
      */
     public function preview(UploadedFile $file): array
     {
         $analysis = $this->analyze($file);
-
         $rows = $analysis['rows'];
 
         $validCount = count(array_filter(
@@ -47,14 +209,16 @@ class StudentBulkImportService
             fn($row) => empty($row['errors'])
         ));
 
+        $invalidCount = count($rows) - $validCount;
+
         return [
             'total_rows' => count($rows),
             'valid_rows' => $validCount,
-            'invalid_rows' => count($rows) - $validCount,
+            'invalid_rows' => $invalidCount,
+            'has_errors' => $invalidCount > 0,
             'rows' => $rows,
         ];
     }
-
 
     /**
      * Revalidate Excel data and import all rows atomically.
@@ -137,10 +301,13 @@ class StudentBulkImportService
             ];
         } catch (Throwable $exception) {
             // DB::transaction automatically rolls back all inserted records.
-            Log::error('Student bulk import failed. Entire import rolled back.', [
-                'row_number' => $currentRow['row_number'] ?? null,
-                'exception' => $exception->getMessage(),
-            ]);
+            Log::error(
+                'Student bulk import failed. Entire import rolled back.',
+                [
+                    'row_number' => $currentRow['row_number'] ?? null,
+                    'exception' => $exception->getMessage(),
+                ]
+            );
 
             $errors = [];
 
@@ -153,7 +320,8 @@ class StudentBulkImportService
             }
 
             if (empty($errors)) {
-                $errors[] = 'Unable to import students. All changes have been rolled back.';
+                $errors[] =
+                    'Unable to import students. All changes have been rolled back.';
             }
 
             return [
@@ -172,7 +340,6 @@ class StudentBulkImportService
         }
     }
 
-
     /**
      * Read and validate all Excel rows.
      */
@@ -185,7 +352,7 @@ class StudentBulkImportService
 
             if (! $sheet) {
                 throw ValidationException::withMessages([
-                    'file' => 'The Excel file must contain a Students sheet.',
+                    'file' => 'Excel File မှားနေပါသည် ပထမဆုံးအနေနဲ့ Template File download လုပ်ပြီး Template ထဲမာ Dataတွေဖြည့်ပါခဗျာ',
                 ]);
             }
 
@@ -197,7 +364,8 @@ class StudentBulkImportService
             throw $exception;
         } catch (Throwable $exception) {
             throw ValidationException::withMessages([
-                'file' => 'Unable to read the Excel file. Please upload a valid .xlsx template.',
+                'file' =>
+                'Unable to read the Excel file. Please upload a valid .xlsx template.',
             ]);
         }
 
@@ -245,55 +413,130 @@ class StudentBulkImportService
             }
 
             $errors = [];
+            $errorDetails = [];
 
             $name = $raw['name'];
             $emailUsername = $raw['email_username'];
             $rollNumber = $raw['roll_number'];
 
-            $email = $emailUsername . CampusConstants::UNIVERSITY_EMAIL_DOMAIN;
+            $email = $emailUsername .
+                CampusConstants::UNIVERSITY_EMAIL_DOMAIN;
 
-            $studentNumber = CampusConstants::ROLL_NUMBER_PREFIX . $rollNumber;
+            $studentNumber = CampusConstants::ROLL_NUMBER_PREFIX .
+                $rollNumber;
 
             // Name validation.
             if ($name === '') {
-                $errors[] = 'Name is required.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'name',
+                    $name,
+                    'Name is required.'
+                );
             } elseif (mb_strlen($name) > 120) {
-                $errors[] = 'Name must not exceed 120 characters.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'name',
+                    $name,
+                    'Name must not exceed 120 characters.'
+                );
             }
 
             // Email validation.
             if ($emailUsername === '') {
-                $errors[] = 'Email username is required.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'email_username',
+                    $emailUsername,
+                    'Email username is required.'
+                );
             } elseif (str_contains($emailUsername, '@')) {
-                $errors[] = 'Enter only the email username without @gmail.com.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'email_username',
+                    $emailUsername,
+                    'Enter only the email username without @gmail.com.'
+                );
             } elseif (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'Invalid email username.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'email_username',
+                    $emailUsername,
+                    'Invalid email username.'
+                );
             } elseif (mb_strlen($email) > 255) {
-                $errors[] = 'Email must not exceed 255 characters.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'email_username',
+                    $emailUsername,
+                    'Email must not exceed 255 characters.'
+                );
             } else {
                 $emailKey = strtolower($email);
 
                 if (isset($seenEmails[$emailKey])) {
-                    $errors[] = 'Duplicate email found in the Excel file.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'email_username',
+                        $emailUsername,
+                        'Duplicate email found in the Excel file.'
+                    );
                 } else {
                     $seenEmails[$emailKey] = true;
                 }
 
                 if (DB::table('users')->where('email', $email)->exists()) {
-                    $errors[] = 'This email already exists.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'email_username',
+                        $emailUsername,
+                        'This email already exists.'
+                    );
                 }
             }
 
             // Roll number validation.
             if ($rollNumber === '') {
-                $errors[] = 'Roll number is required.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'roll_number',
+                    $rollNumber,
+                    'Roll number is required.'
+                );
             } elseif (! preg_match('/^\d+$/', $rollNumber)) {
-                $errors[] = 'Roll number must contain digits only.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'roll_number',
+                    $rollNumber,
+                    'Roll number must contain digits only.'
+                );
             } elseif (mb_strlen($studentNumber) > 50) {
-                $errors[] = 'Roll number is too long.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'roll_number',
+                    $rollNumber,
+                    'Roll number is too long.'
+                );
             } else {
                 if (isset($seenStudentNumbers[$studentNumber])) {
-                    $errors[] = 'Duplicate roll number found in the Excel file.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'roll_number',
+                        $rollNumber,
+                        'Duplicate roll number found in the Excel file.'
+                    );
                 } else {
                     $seenStudentNumbers[$studentNumber] = true;
                 }
@@ -303,7 +546,13 @@ class StudentBulkImportService
                     ->where('student_number', $studentNumber)
                     ->exists()
                 ) {
-                    $errors[] = 'This roll number already exists.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'roll_number',
+                        $rollNumber,
+                        'This roll number already exists.'
+                    );
                 }
             }
 
@@ -314,7 +563,13 @@ class StudentBulkImportService
                 ->first();
 
             if (! $academicYear) {
-                $errors[] = 'Invalid or inactive academic year.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'academic_year',
+                    $raw['academic_year'],
+                    'Invalid or inactive academic year.'
+                );
             }
 
             // Year level.
@@ -323,7 +578,13 @@ class StudentBulkImportService
                 ->first();
 
             if (! $yearLevel) {
-                $errors[] = 'Invalid year level.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'year_level',
+                    $raw['year_level'],
+                    'Invalid year level.'
+                );
             }
 
             // Major.
@@ -332,7 +593,13 @@ class StudentBulkImportService
                 ->first();
 
             if (! $major) {
-                $errors[] = 'Invalid major code.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'major_code',
+                    $raw['major_code'],
+                    'Invalid major code.'
+                );
             }
 
             // Semester.
@@ -341,7 +608,13 @@ class StudentBulkImportService
                 ->first();
 
             if (! $semester) {
-                $errors[] = 'Invalid semester.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'semester',
+                    $raw['semester'],
+                    'Invalid semester.'
+                );
             }
 
             // Enrollment status.
@@ -355,7 +628,13 @@ class StudentBulkImportService
             ];
 
             if (! in_array($status, $allowedStatuses, true)) {
-                $errors[] = 'Invalid status.';
+                $this->addRowError(
+                    $errors,
+                    $errorDetails,
+                    'status',
+                    $raw['status'],
+                    'Invalid status.'
+                );
             }
 
             // Subject offering combination.
@@ -373,7 +652,13 @@ class StudentBulkImportService
                     ->exists();
 
                 if (! $offeringExists) {
-                    $errors[] = 'No matching subject offering exists for this academic combination.';
+                    $this->addRowError(
+                        $errors,
+                        $errorDetails,
+                        'major_code',
+                        $raw['major_code'],
+                        'No matching subject offering exists for this academic combination.'
+                    );
                 }
             }
 
@@ -392,6 +677,7 @@ class StudentBulkImportService
                     'status' => $status,
                 ],
                 'errors' => array_values(array_unique($errors)),
+                'error_details' => $errorDetails,
                 'resolved' => [
                     'name' => $name,
                     'email' => $email,

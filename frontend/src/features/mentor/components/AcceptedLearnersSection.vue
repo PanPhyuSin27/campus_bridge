@@ -12,7 +12,7 @@
       </div>
     </div>
     <div v-if="matches.length" class="learners-summary" aria-live="polite">
-      {{ visibleMatches.length }} waiting
+      {{ filteredMatches.length }} waiting
     </div>
 
     <BaseEmptyState
@@ -39,55 +39,116 @@
     </BaseEmptyState>
 
     <template v-else>
-      <ul v-if="visibleMatches.length" class="learner-list">
-        <li v-for="match in visibleMatches" :key="match.id" class="learner-row">
-          <div class="learner-copy">
-            <strong>{{ match.peer_learning_request?.learner?.name ?? 'Learner' }}</strong>
-            <p>
-              For mentor post: {{ match.mentor_post?.title ?? 'Mentor post' }}
-              <span v-if="match.peer_learning_request?.topic_title">
-                &middot; {{ match.peer_learning_request.topic_title }}
-              </span>
-            </p>
-            <p v-if="match.message" class="learner-message">&ldquo;{{ match.message }}&rdquo;</p>
-            <p v-if="postStateNote(match)" class="post-state-note" :class="`post-state-note--${match.mentor_post?.status}`">
-              {{ postStateNote(match) }}
-            </p>
-          </div>
-          <div class="learner-actions">
-            <BaseButton
-              size="sm"
-              :disabled="!canAct(match)"
-              :title="actionFor(match).disabled ? actionFor(match).label : undefined"
-              @click="onAction(match)"
-            >
-              <CalendarPlus :size="15" aria-hidden="true" />
-              {{ actionFor(match).label }}
-            </BaseButton>
-          </div>
-        </li>
-      </ul>
+      <div v-if="visibleMatches.length" class="app-table-wrapper accepted-learners-table-wrapper">
+        <div class="app-table-scroll">
+          <BaseTable
+            class="app-table accepted-learners-table"
+            :columns="acceptedLearnerColumns"
+            caption="Accepted learners awaiting a mentoring session"
+          >
+            <template #colgroup>
+              <colgroup>
+                <col style="width: 23%" />
+                <col style="width: 15%" />
+                <col style="width: 17%" />
+                <col style="width: 27%" />
+                <col style="width: 18%" />
+              </colgroup>
+            </template>
+            <tbody>
+              <template v-for="match in visibleMatches" :key="match.id">
+                <tr :id="`accepted-learner-${match.id}`">
+                  <td class="accepted-topic-title">
+                    {{ match.peer_learning_request?.title ?? 'Learning request' }}
+                  </td>
+                  <td>{{ match.peer_learning_request?.topic_title ?? '—' }}</td>
+                  <td>{{ match.peer_learning_request?.learner?.name ?? 'Learner' }}</td>
+                  <td class="accepted-request-message">
+                    {{ match.message ? `“${match.message}”` : '—' }}
+                  </td>
+                  <td class="actions-column">
+                    <div class="action-buttons">
+                      <BaseButton
+                        size="sm"
+                        :variant="actionFor(match).kind === 'view'
+                          ? 'ghost'
+                          : actionFor(match).kind === 'reschedule'
+                            ? 'outline'
+                            : 'primary'"
+                        :disabled="!canAct(match)"
+                        :title="actionFor(match).disabled ? actionFor(match).label : undefined"
+                        @click="onAction(match)"
+                      >
+                        <Eye
+                          v-if="actionFor(match).kind === 'view'"
+                          :size="15"
+                          aria-hidden="true"
+                        />
+                        <CalendarPlus
+                          v-else-if="actionFor(match).kind === 'schedule' || actionFor(match).kind === 'reschedule'"
+                          :size="15"
+                          aria-hidden="true"
+                        />
+                        {{ actionFor(match).label }}
+                      </BaseButton>
+                    </div>
+                  </td>
+                </tr>
+                <tr
+                  v-if="postStateNote(match)"
+                  class="post-state-note-row"
+                >
+                  <td colspan="5">
+                    <span
+                      class="post-state-note"
+                      :class="`post-state-note--${match.mentor_post?.status}`"
+                    >
+                      {{ postStateNote(match) }}
+                    </span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </BaseTable>
+        </div>
+      </div>
       <BaseEmptyState
         v-else
         title="No learners for this post"
         description="Choose another mentor post to see learners waiting for a session."
       />
     </template>
+
+    <BasePagination
+      v-if="!loading && !error && filteredMatches.length > ITEMS_PER_PAGE"
+      label="Accepted learners pagination"
+      :current-page="currentPage"
+      :last-page="matchesLastPage"
+      :total="filteredMatches.length"
+      :per-page="ITEMS_PER_PAGE"
+      item-label="learners"
+      :busy="loading"
+      @page="currentPage = $event"
+    />
   </BaseCard>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   CalendarPlus,
   CalendarCheck,
+  Eye,
   RotateCcw,
   UserRoundCheck,
 } from '@lucide/vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import BaseTable from '@/components/ui/BaseTable.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useMentorAcceptedMatches, useMentorBookings } from '../../peer-learning/queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../../peer-learning/utils/apiErrorMessage'
 import type { AvailableMatch, MentoringBooking } from '../../peer-learning/interfaces/mentoringBooking.interface'
@@ -102,6 +163,14 @@ const router = useRouter()
 const query = useMentorAcceptedMatches()
 const bookingsQuery = useMentorBookings()
 const selectedPostId = ref('all')
+const currentPage = ref(1)
+const acceptedLearnerColumns = [
+  'Topic title',
+  'Topic name',
+  'Learner name',
+  'Request message',
+  'Actions',
+] as const
 
 const allBookings = computed<MentoringBooking[]>(() => bookingsQuery.data.value ?? [])
 
@@ -181,7 +250,7 @@ function scheduleLabel(match: AvailableMatch): string {
   // The legacy archived case is called out so the mentor can tell it apart from
   // ordinary scheduling and knows the post is not being revived.
   return match.mentor_post?.status === 'archived'
-    ? 'Schedule (legacy commitment)'
+    ? 'Continue Session'
     : 'Schedule Session'
 }
 
@@ -247,9 +316,26 @@ const postOptions = computed(() => {
 
   return [...counts.values()].sort((first, second) => first.title.localeCompare(second.title))
 })
-const visibleMatches = computed(() => selectedPostId.value === 'all'
+const filteredMatches = computed(() => selectedPostId.value === 'all'
   ? matches.value
   : matches.value.filter((match) => match.mentor_post_id === Number(selectedPostId.value)))
+const matchesLastPage = computed(() =>
+  Math.max(1, Math.ceil(filteredMatches.value.length / ITEMS_PER_PAGE)),
+)
+const visibleMatches = computed(() => {
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  return filteredMatches.value.slice(start, start + ITEMS_PER_PAGE)
+})
+
+watch(selectedPostId, () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
+
+watch(filteredMatches, () => {
+  if (currentPage.value > matchesLastPage.value) {
+    currentPage.value = matchesLastPage.value
+  }
+})
 const loading = computed(() => query.isPending.value)
 const error = computed(() => query.isError.value)
 
@@ -344,51 +430,41 @@ function refetch() {
   margin: 5px 0 10px;
 }
 
-.learner-list {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.accepted-learners-table {
+  min-width: 1050px;
 }
 
-.learner-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.panel :deep(.accepted-learners-table td) {
+  overflow-wrap: anywhere;
 }
 
-.learner-copy strong {
-  font-size: 14px;
-}
-
-.learner-copy p {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.learner-copy .learner-message {
-  color: var(--text);
-  font-style: italic;
-}
-
-.learner-copy .post-state-note {
-  color: #8a5a00;
+.panel :deep(.accepted-topic-title) {
+  color: #302744 !important;
   font-weight: 650;
 }
 
-.learner-copy .post-state-note--archived {
-  color: #6b6478;
+.panel :deep(.accepted-post-title) {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
 }
 
-.learner-actions {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+.panel :deep(.accepted-request-message) {
+  font-style: italic;
+}
+
+.panel :deep(.accepted-learners-table .post-state-note-row td) {
+  padding-top: 0;
+  border-bottom: 1px solid #f0edf4;
+  color: #8a5a00;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.panel :deep(.accepted-learners-table .post-state-note--archived) {
+  color: #6b6478;
 }
 
 @media (max-width: 640px) {
@@ -403,10 +479,6 @@ function refetch() {
     min-width: 125px;
   }
 
-  .learner-row,
-  .learner-actions {
-    flex-direction: column;
-  }
 }
 
 @media (max-width: 420px) {

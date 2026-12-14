@@ -2,6 +2,7 @@
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import {
   GraduationCap,
   Handshake,
@@ -90,6 +91,11 @@ const {
   error: recommendationsErrorValue,
   refetch: refetchRecommendations,
 } = useMentorRecommendations(recommendationRequestId)
+useInitialLoadingOverlay(computed(() =>
+  isPending.value
+  || filtersPending.value
+  || (isRecommendationMode.value && recommendationsPending.value),
+))
 
 const recommendationsErrorMessage = computed(() =>
   getMentorDiscoveryApiError(
@@ -246,15 +252,7 @@ function closeOnBackdrop(
         </BaseButton>
       </div>
 
-      <BaseEmptyState
-        v-if="recommendationsPending"
-        title="Finding mentors for you..."
-        description="We're ranking mentors who fit your learning request."
-      >
-        <template #icon><Sparkles :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="recommendationsError" class="mentor-error" role="alert">
+      <div v-if="recommendationsError" class="mentor-error" role="alert">
         <strong>Recommended mentors could not be loaded.</strong>
         <p>{{ recommendationsErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetchRecommendations()">
@@ -263,14 +261,14 @@ function closeOnBackdrop(
       </div>
 
       <BaseEmptyState
-        v-else-if="!recommendationResult?.data.length"
+        v-else-if="!recommendationsPending && !recommendationResult?.data.length"
         title="No mentors match this request yet"
         description="Try browsing all mentors, or check back later as more posts are published."
       >
         <template #icon><UsersRound :size="38" /></template>
       </BaseEmptyState>
 
-      <ul v-else class="mentor-list">
+      <ul v-else-if="recommendationResult" class="mentor-list">
         <li
           v-for="item in recommendationResult.data"
           :key="item.mentor.mentor_profile_id"
@@ -317,21 +315,13 @@ function closeOnBackdrop(
         </BaseButton>
       </div>
 
-      <BaseEmptyState
-        v-if="isPending"
-        title="Loading mentors..."
-        description="Mentor profiles will appear here shortly."
-      >
-        <template #icon><UsersRound :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="isError" class="mentor-error" role="alert">
+      <div v-if="isError" class="mentor-error" role="alert">
         <strong>Mentors could not be loaded.</strong>
         <p>{{ errorMessage }}</p>
       </div>
 
       <BaseEmptyState
-        v-else-if="mentorPage?.data.length === 0"
+        v-else-if="!isPending && mentorPage?.data.length === 0"
         :title="hasActiveFilters ? 'No mentors match these filters' : 'No mentors are available yet'"
         :description="hasActiveFilters
           ? 'Try a different topic, mode, or date, or clear the filters.'
@@ -521,7 +511,7 @@ function closeOnBackdrop(
   overflow: hidden;
   border: 1px solid #e7e0f5;
   border-radius: 19px;
-  background: #fff;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
   box-shadow: 0 24px 80px #21134230;
 }
 
@@ -531,6 +521,8 @@ function closeOnBackdrop(
 }
 
 .mentor-dialog__body {
+  --mentor-dialog-body-inset: 22px;
+  --mentor-dialog-body-inset-negative: -22px;
   flex: 1 1 auto;
   min-height: 0;
   max-height: calc(100dvh - 76px);
@@ -538,7 +530,28 @@ function closeOnBackdrop(
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 22px;
+  scrollbar-color: #9b9b9b #eeeeee;
+  background: #fff;
+  padding: 0 var(--mentor-dialog-body-inset) var(--mentor-dialog-body-inset);
+}
+
+.mentor-dialog__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background: #eeeeee;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb {
+  border: 2px solid #eeeeee;
+  border-radius: 8px;
+  background: #9b9b9b;
+}
+
+.mentor-dialog__body::-webkit-scrollbar-thumb:hover {
+  background: #7e7e7e;
 }
 
 .mentor-dialog__body:focus-visible {

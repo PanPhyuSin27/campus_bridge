@@ -23,6 +23,7 @@ export interface StudyMaterialFilters {
   academic_year_id?: number
   year_level_id?: number
   per_page?: number
+  page?: number
 }
 
 /** Mirrors the metadata returned by the Laravel StudyMaterial resource. */
@@ -31,6 +32,10 @@ export interface StudyMaterial {
   subject_offering_id: number | null
   subject_offering?: {
     id: number
+    academic_year: { id: number | null; name: string | null }
+    year_level: { id: number | null; name: string | null }
+    major: { id: number | null; name: string | null; code: string | null }
+    semester: { id: number | null; name: string | null }
     subject: {
       id: number | null
       subject_name: string | null

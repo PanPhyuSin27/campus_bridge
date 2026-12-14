@@ -10,7 +10,8 @@ import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
 import { authSession } from "@/modules/auth/authToken";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import { useMarketplaceCategories, useSavedListings } from "../composables/useMarketplace";
@@ -45,6 +46,7 @@ watch([searchQuery, selectedCategory, selectedType], () => {
 
 const { data: categoryResponse } = useMarketplaceCategories();
 const { data, isLoading, isFetching, isError, refetch } = useSavedListings(true, filters);
+useInitialLoadingOverlay(isLoading);
 
 const savedListings = computed(() => data.value?.data ?? []);
 const totalListings = computed(() => data.value?.meta.total ?? savedListings.value.length);
@@ -139,15 +141,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </div>
 
       <BaseEmptyState
-        v-if="isLoading"
-        title="Loading Saved Posts..."
-        description="Your saved Marketplace posts will appear here."
-      >
-        <template #icon><Heart :size="34" /></template>
-      </BaseEmptyState>
-
-      <BaseEmptyState
-        v-else-if="isError"
+        v-if="isError"
         title="Saved Posts could not be loaded"
         description="Please try again in a moment."
       >
@@ -158,7 +152,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!savedListings.length && !hasActiveFilters"
+        v-else-if="!isLoading && !savedListings.length && !hasActiveFilters"
         title="No saved posts yet"
         description="Save posts from Explore Marketplace to find them here later."
       >
@@ -171,7 +165,7 @@ function openListingDetails(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!savedListings.length"
+        v-else-if="!isLoading && !savedListings.length"
         title="No saved posts found"
         description="Change or clear your filters to see your saved posts."
       >
@@ -183,7 +177,7 @@ function openListingDetails(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="wishlist-grid marketplace-card-grid">
+      <div v-else-if="!isLoading" class="wishlist-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in savedListings"
           :key="listing.id"
@@ -198,7 +192,7 @@ function openListingDetails(listing: MarketplaceListing) {
         label="Saved Posts pagination"
         :current-page="currentPage"
         :last-page="lastPage"
-        :per-page="data?.meta.per_page ?? ITEMS_PER_PAGE"
+        :per-page="data?.meta.per_page ?? MARKETPLACE_ITEMS_PER_PAGE"
         :visible-count="savedListings.length"
         :total="totalListings"
         item-label="saved items"

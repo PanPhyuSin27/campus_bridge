@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Illuminate\Http\Client\Response;
 
 class GeminiService
 {
@@ -242,7 +243,7 @@ class GeminiService
     /**
      * Extract final text from Gemini response.
      */
-    private function extractText($response): string
+    private function extractText(Response $response): string
     {
         $text = collect(
             $response->json('candidates.0.content.parts', [])

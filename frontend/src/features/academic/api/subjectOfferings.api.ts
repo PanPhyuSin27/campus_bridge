@@ -141,16 +141,51 @@ export interface SubjectOfferingImportResult {
 
 export async function previewSubjectOfferingImport(
   file: File,
-): Promise<SubjectOfferingImportPreviewResponse> {
+): Promise<SubjectOfferingImportPreviewResponse | null> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await http.post<SubjectOfferingImportPreviewResponse>(
+  const response = await http.post<Blob>(
     `${ENDPOINT}/import-preview`,
     formData,
+    {
+      responseType: "blob",
+    },
   );
 
-  return response.data;
+  const contentType = String(
+    response.headers["content-type"] ?? "",
+  ).toLowerCase();
+
+  // Validation errors found: download Excel error report.
+  if (
+    contentType.includes(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+  ) {
+    const blob = new Blob([response.data], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "subject_offering_error_report.xlsx";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    window.URL.revokeObjectURL(url);
+
+    return null;
+  }
+
+  // No validation errors: parse normal JSON preview response.
+  const jsonText = await response.data.text();
+
+  return JSON.parse(jsonText) as SubjectOfferingImportPreviewResponse;
 }
 
 export async function confirmSubjectOfferingImport(
@@ -165,4 +200,34 @@ export async function confirmSubjectOfferingImport(
   );
 
   return response.data;
+}
+export async function downloadSubjectOfferingImportErrorReport(
+  file: File,
+): Promise<void> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await http.post<Blob>(
+    `${ENDPOINT}/import-error-report`,
+    formData,
+    {
+      responseType: "blob",
+    },
+  );
+
+  const blob = new Blob([response.data], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "subject_offering_error_report.xlsx";
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  window.URL.revokeObjectURL(url);
 }

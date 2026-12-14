@@ -455,17 +455,19 @@ class ArrangementReconfirmationTest extends TestCase
         );
     }
 
-    public function test_pending_learner_with_an_outdated_arrangement_is_discoverable_until_confirmed(): void
+    public function test_pending_learner_sees_reconfirmation_state_as_the_arrangement_changes(): void
     {
         [$mentor, $post] = $this->publishedPostWithSlot();
         $learner = $this->student();
         $pending = $this->pendingMatch($post, $learner);
 
-        // A current pending request is not a match yet and stays off this page.
         $this->actingAs($learner, 'sanctum')
             ->getJson('/api/v1/peer-learning/my-matches')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $pending->id)
+            ->assertJsonPath('data.0.status', 'pending')
+            ->assertJsonPath('data.0.requires_confirmation', false);
 
         $this->moveSlot($mentor, $post);
 
@@ -479,11 +481,13 @@ class ArrangementReconfirmationTest extends TestCase
 
         $this->confirm($learner, $pending, 2)->assertOk();
 
-        // Acknowledged and still pending: no longer an outdated arrangement.
         $this->actingAs($learner, 'sanctum')
             ->getJson('/api/v1/peer-learning/my-matches')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $pending->id)
+            ->assertJsonPath('data.0.status', 'pending')
+            ->assertJsonPath('data.0.requires_confirmation', false);
     }
 
     public function test_topic_cannot_change_while_commitments_exist(): void

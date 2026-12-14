@@ -4,6 +4,7 @@ import { computed, ref, useId, useTemplateRef, watch } from "vue";
 import { Handshake, Inbox, Package, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRoute, useRouter, type LocationQueryRaw } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
 
@@ -13,7 +14,7 @@ import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
@@ -97,6 +98,7 @@ const listingFilters = computed(() => ({
 
 const { data, isLoading, isFetching, isError, error, refetch } =
   useMyListings(listingFilters);
+useInitialLoadingOverlay(isLoading);
 
 const deleteListingMutation = useDeleteListing();
 
@@ -260,10 +262,6 @@ async function deleteListing(listing: MarketplaceListing) {
         role="search"
         aria-label="Search My Posts"
       >
-        <span class="listing-count">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="listing-search">
           <Search :size="17" aria-hidden="true" />
@@ -324,17 +322,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </div>
 
       <BaseEmptyState
-        v-if="isLoading"
-        title="Loading your posts..."
-        description="Your Marketplace posts will appear here."
-      >
-        <template #icon>
-          <Store :size="34" />
-        </template>
-      </BaseEmptyState>
-
-      <BaseEmptyState
-        v-else-if="isError"
+        v-if="isError"
         title="Your posts could not be loaded"
         :description="error?.message || 'Please try again in a moment.'"
       >
@@ -348,7 +336,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!listings.length && !hasActiveFilters"
+        v-else-if="!isLoading && !listings.length && !hasActiveFilters"
         title="No posts yet"
         description="Create a Marketplace post to receive requests from other students."
       >
@@ -365,7 +353,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!listings.length"
+        v-else-if="!isLoading && !listings.length"
         title="No matching posts"
         description="Change or clear your filters to see your posts."
       >
@@ -384,7 +372,7 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="listing-grid marketplace-card-grid">
+      <div v-else-if="!isLoading" class="listing-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in listings"
           :key="listing.id"
@@ -433,7 +421,7 @@ async function deleteListing(listing: MarketplaceListing) {
         label="My Posts pagination"
         :current-page="currentPage"
         :last-page="lastPage"
-        :per-page="data?.meta.per_page ?? ITEMS_PER_PAGE"
+        :per-page="data?.meta.per_page ?? MARKETPLACE_ITEMS_PER_PAGE"
         :visible-count="listings.length"
         :total="totalListings"
         item-label="listings"

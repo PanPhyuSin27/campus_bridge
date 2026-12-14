@@ -197,20 +197,7 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
                 'peerLearningRequest',
                 fn (Builder $query) => $query->where('learner_id', $learnerId)
             )
-            ->where(function (Builder $query): void {
-                $query->whereIn('status', ['accepted', 'completed'])
-                    ->orWhere(function (Builder $query): void {
-                        $query->where('status', 'pending')
-                            ->whereHas(
-                                'mentorPost',
-                                fn (Builder $post) => $post->whereColumn(
-                                    'mentor_posts.arrangement_version',
-                                    '>',
-                                    'peer_learning_matches.confirmed_arrangement_version'
-                                )
-                            );
-                    });
-            })
+            ->whereIn('status', ['pending', 'accepted', 'completed'])
             ->when(
                 $filters['status'] ?? null,
                 fn (Builder $query, string $status) => $query->where('status', $status)

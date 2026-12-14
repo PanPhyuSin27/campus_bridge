@@ -164,17 +164,17 @@ const studentGroups: NavigationGroup[] = [
     items: [
       {
         icon: sidebarIcons.browseMaterials,
-        label: 'Browse Materials',
+        label: 'Explore Materials',
         routeName: 'study-materials',
       },
       {
         icon: sidebarIcons.myUploads,
-        label: 'My Uploads',
+        label: 'My Materials',
         routeName: 'my-uploads',
       },
       {
         icon: sidebarIcons.bookmarkedMaterials,
-        label: 'Bookmarked Materials',
+        label: 'Saved Materials',
         routeName: 'bookmarked-materials',
       },
     ],
@@ -184,7 +184,7 @@ const studentGroups: NavigationGroup[] = [
     items: [
       {
         icon: sidebarIcons.learningNeedsFeed,
-        label: 'Learning Needs Feed',
+        label: 'Learner Feed',
         routeName: 'learning-needs-feed',
       },
       {
@@ -209,7 +209,7 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: sidebarIcons.matchedMentors,
-        label: 'Learning Requests',
+        label: 'Sent Learning Requests',
         routeName: 'matched-mentors',
       },
       {

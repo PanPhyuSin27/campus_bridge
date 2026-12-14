@@ -17,11 +17,11 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <StudyMaterialCard :material="material">
+  <StudyMaterialCard :material="material" uploader-label="">
     <template #primary-action>
       <BaseButton
         size="sm"
-        variant="subtle"
+        variant="ghost"
         :aria-label="`Preview ${material.title}`"
         @click="emit('preview', material)"
       >
@@ -31,12 +31,13 @@ const emit = defineEmits<{
     <template #actions>
       <BaseButton
         size="sm"
-        variant="subtle"
+        variant="ghost"
         :aria-label="`Edit or replace ${material.title}`"
         title="Edit or replace material"
         @click="emit('edit', material)"
       >
         <Pencil :size="15" aria-hidden="true" />
+        Edit
       </BaseButton>
       <BaseButton
         size="sm"
@@ -46,6 +47,7 @@ const emit = defineEmits<{
         @click="emit('delete', material)"
       >
         <Trash2 :size="15" aria-hidden="true" />
+        Delete
       </BaseButton>
     </template>
   </StudyMaterialCard>

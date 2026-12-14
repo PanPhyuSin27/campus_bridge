@@ -2,6 +2,7 @@
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { useQueryClient } from '@tanstack/vue-query'
 import axios from 'axios'
 import {
@@ -13,13 +14,14 @@ import {
   Search,
   UsersRound,
   Video,
-  X,
 } from '@lucide/vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
 import { mentorProfileQueryOptions, useMentorProfile } from '@/features/mentor/queries/useMentor'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
@@ -96,7 +98,7 @@ const filters = computed(() => ({
     ? yearLevelId.value
     : undefined,
   topic_type: topicType.value || undefined,
-  per_page: 10,
+  per_page: ITEMS_PER_PAGE,
   page: currentPage.value,
 }))
 const hasActiveFilters = computed(() =>
@@ -109,6 +111,7 @@ const {
   isError,
   error,
 } = useLearningNeedsFeed(filters, canViewFeed)
+useInitialLoadingOverlay(computed(() => profile.isPending.value || isPending.value))
 
 function leaveFeed(): void {
   if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return
@@ -194,7 +197,7 @@ function formatDate(value: string | null): string {
 <template>
   <section class="learning-feed" aria-labelledby="feed-title">
     <PageHero
-      title="Learning Demand"
+      title="Learning Needs"
       title-id="feed-title"
       description="Discover learners who need support and find opportunities to share your knowledge and skills."
       :icon="Search"
@@ -263,21 +266,13 @@ function formatDate(value: string | null): string {
         {{ feedPage.meta.total }} {{ feedPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
-      <BaseEmptyState
-        v-if="isPending"
-        title="Loading learning needs..."
-        description="Learning needs from other learners will appear here shortly."
-      >
-        <template #icon><Inbox :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="isError" class="feed-error" role="alert">
+      <div v-if="isError" class="feed-error" role="alert">
         <strong>The learning needs feed could not be loaded.</strong>
         <p>{{ errorMessage }}</p>
       </div>
 
       <BaseEmptyState
-        v-else-if="feedPage?.data.length === 0"
+        v-else-if="!isPending && feedPage?.data.length === 0"
         :title="search.trim() ? 'No matching learning needs' : 'No open learning needs yet'"
         :description="search.trim()
           ? 'Try another topic or search phrase.'
@@ -298,7 +293,6 @@ function formatDate(value: string | null): string {
 
         <BasePagination
           v-if="feedPage.meta.last_page > 1"
-          class="pagination"
           label="Feed pages"
           :current-page="currentPage"
           :last-page="feedPage.meta.last_page"
@@ -320,15 +314,14 @@ function formatDate(value: string | null): string {
       @close="selectedRequest = null"
     >
       <section v-if="selectedRequest" class="details-shell">
-        <header class="details-heading">
-          <div>
-            <p class="eyebrow">LEARNING NEED</p>
-            <h2 id="details-title">{{ selectedRequest.title || 'Request Details' }}</h2>
-          </div>
-          <BaseButton variant="ghost" aria-label="Close details" @click="closeDetails">
-            <X :size="19" aria-hidden="true" />
-          </BaseButton>
-        </header>
+        <FormDialogHeader
+          class="details-heading"
+          eyebrow="LEARNING NEED"
+          :title="selectedRequest.title || 'Request Details'"
+          title-id="details-title"
+          close-label="Close details"
+          @close="closeDetails"
+        />
 
         <div class="details-content">
           <section class="learner-profile" aria-label="Learner profile">
@@ -372,12 +365,6 @@ function formatDate(value: string | null): string {
             <h3>Description</h3>
             <p>{{ selectedRequest.description || 'No description provided.' }}</p>
           </section>
-
-          <section class="details-section">
-            <h3>Learning goal</h3>
-            <p>{{ selectedRequest.learning_goal || 'No learning goal provided.' }}</p>
-          </section>
-
           <section class="details-section">
             <h3>Topics</h3>
             <span class="topic-chip">
@@ -399,11 +386,11 @@ function formatDate(value: string | null): string {
                   :size="15"
                   aria-hidden="true"
                 />
-                {{ selectedRequest.preferred_mode === 'online'
+                <span class="details-mode-label">{{ selectedRequest.preferred_mode === 'online'
                   ? 'Online'
                   : selectedRequest.preferred_mode === 'in_person'
                     ? 'In person'
-                    : 'Either' }}
+                    : 'Either' }}</span>
               </dd>
             </div>
             <div>
@@ -567,7 +554,7 @@ function formatDate(value: string | null): string {
   display: flex;
   flex: 1 1 240px;
   width: 100%;
-  min-width: min(14rem, 100%);
+  min-width: 180px;
   max-width: 330px;
   min-height: 38px;
   align-items: center;
@@ -596,15 +583,15 @@ function formatDate(value: string | null): string {
 .feed-filters {
   display: flex;
   flex-wrap: wrap;
-  flex: 1 1 25rem;
-  min-width: 0;
-  align-items: center;
+  flex: none;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .filter-field {
-  flex: 1 1 8rem;
-  min-width: min(8rem, 100%);
+  display: grid;
+  min-width: 125px;
+  gap: 4px;
 }
 
 .filter-field label {
@@ -615,7 +602,6 @@ function formatDate(value: string | null): string {
 }
 
 .filter-field select {
-  width: 100%;
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid #dcd8ef;
@@ -652,16 +638,6 @@ function formatDate(value: string | null): string {
 
 .feed-error p {
   margin: 5px 0 0;
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding-top: 2px;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .details-dialog {
@@ -716,32 +692,8 @@ function formatDate(value: string | null): string {
   overflow: hidden;
   border: 1px solid #e7e0f5;
   border-radius: 19px;
-  background: #fff;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
   box-shadow: 0 24px 80px #21134230;
-}
-
-.details-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 17px 22px;
-  border-bottom: 1px solid #ebe5f5;
-  background: #fff;
-}
-
-.details-heading .eyebrow {
-  margin: 0 0 4px;
-  color: #6a43cc;
-  font-size: 11px;
-  font-weight: 850;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-
-.details-heading h2 {
-  margin: 0;
-  font-size: 21px;
 }
 
 .details-content {
@@ -750,6 +702,7 @@ function formatDate(value: string | null): string {
   min-height: 0;
   overflow: auto;
   padding: 22px;
+  background: #fff;
 }
 
 .details-section {
@@ -897,6 +850,7 @@ function formatDate(value: string | null): string {
 
 .details-facts {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
   margin: 0;
@@ -912,14 +866,23 @@ function formatDate(value: string | null): string {
 
 .details-facts dd {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   margin: 5px 0 0;
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
   text-transform: capitalize;
+}
+
+.details-mode-label {
+  display: inline-block;
+  min-width: max-content;
+  white-space: nowrap;
 }
 
 .details-availability {
@@ -993,15 +956,6 @@ function formatDate(value: string | null): string {
     width: 100%;
   }
 
-  .pagination {
-    gap: 8px;
-  }
-
-  .pagination span {
-    font-size: 12px;
-  }
-
-  .details-heading,
   .details-content {
     padding-right: 16px;
     padding-left: 16px;

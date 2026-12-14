@@ -8,9 +8,9 @@ import {
   Laptop,
   Sparkles,
   UserRound,
-  X,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import type { MentorAcademicSummary, PublicMentorPost } from '../interfaces/mentorDiscovery.interface'
 import { useMentorProfile, useMentorRecommendations } from '../queries/useMentorDiscovery'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
@@ -97,21 +97,14 @@ function academicDetails(
 </script>
 <template>
   <section class="profile-details" aria-live="polite">
-    <header class="profile-heading">
-      <div>
-        <p class="eyebrow">MENTOR PROFILE</p>
-        <h2 id="mentor-profile-details-title">
-          {{ mentor?.name || 'Mentor profile' }}
-        </h2>
-      </div>
-      <BaseButton
-        variant="ghost"
-        aria-label="Close mentor profile"
-        @click="emit('close')"
-      >
-        <X :size="19" aria-hidden="true" />
-      </BaseButton>
-    </header>
+    <FormDialogHeader
+      class="profile-heading"
+      eyebrow="MENTOR PROFILE"
+      :title="mentor?.name || 'Mentor profile'"
+      title-id="mentor-profile-details-title"
+      close-label="Close mentor profile"
+      @close="emit('close')"
+    />
 
     <div v-if="isPending" class="profile-state" role="status">
       Loading mentor profile...
@@ -215,7 +208,6 @@ function academicDetails(
           >
             <div class="profile-post-heading">
               <h4>{{ post.title }}</h4>
-              <span class="post-status">{{ post.status }}</span>
             </div>
             <p class="profile-post-description">{{ post.description }}</p>
 
@@ -237,9 +229,7 @@ function academicDetails(
               </span>
               <span>
                 <UserRound :size="14" aria-hidden="true" />
-                Up to {{ post.max_participants }} learner{{
-                  post.max_participants === 1 ? '' : 's'
-                }}
+                {{ post.occupied_participants_count }} / {{ post.max_participants }} learners
               </span>
               <span>
                 <CalendarDays :size="14" aria-hidden="true" />
@@ -249,7 +239,7 @@ function academicDetails(
 
             <div class="profile-post-actions">
               <BaseButton
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 @click="emit('viewPost', post.id)"
               >
@@ -265,9 +255,6 @@ function academicDetails(
         </p>
       </div>
 
-      <p v-if="mentor" class="profile-footer-note">
-        Meeting links remain private until a booking is confirmed.
-      </p>
     </div>
 
     <div v-else class="profile-state" role="status">
@@ -287,27 +274,7 @@ function academicDetails(
   position: sticky;
   top: 0;
   z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0 8px;
-  background: #fff;
-}
-
-.eyebrow {
-  margin: 0 0 5px;
-  color: #6a43cc;
-  font-size: 10px;
-  font-weight: 850;
-  letter-spacing: 0.12em;
-}
-
-.profile-heading h2 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  margin: 0 var(--mentor-dialog-body-inset-negative, -22px);
 }
 
 .profile-content {
@@ -476,7 +443,7 @@ function academicDetails(
 .profile-post-heading {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 9px;
 }
 
@@ -485,17 +452,6 @@ function academicDetails(
   font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-
-.post-status {
-  flex: none;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: #e8f7f2;
-  color: #12765a;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: capitalize;
 }
 
 .profile-post-description {

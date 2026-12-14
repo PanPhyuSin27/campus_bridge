@@ -1,6 +1,30 @@
 @import './base.css';
 @import './variables.css';
 
+:root {
+  --button-primary-background: linear-gradient(115deg, #8233f4, #5727ce);
+  --button-outline-border: #a68af9;
+  --button-outline-background: #fff;
+  --button-outline-color: #6427d4;
+  --button-focus-outline: #6c2dea;
+  --button-subtle-border: var(--line, #e7e0f5);
+  --button-subtle-background: #fff;
+  --button-subtle-color: var(--purple, #6c2dea);
+  --button-subtle-hover-border: #c9b8f3;
+  --button-subtle-hover-background: #f8f5ff;
+  --button-subtle-focus-outline: #a98af0;
+  --button-ghost-background: #f2eeff;
+  --button-ghost-color: #652ece;
+  --button-ghost-hover-border: #a68af9;
+  --button-ghost-hover-background: #f8f5ff;
+  --button-ghost-hover-color: #5727ce;
+  --button-danger-background: #ffe8ec;
+  --button-danger-color: #c92f49;
+  --button-danger-hover-border: #e98a99;
+  --button-danger-hover-background: #ffeded;
+  --button-green-background: #15966e;
+}
+
 body {
   margin: 0;
   background: var(--page-background);
@@ -321,7 +345,7 @@ body.modal-open {
 .app-table .action-buttons {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: left;
   flex-wrap: nowrap;
   gap: 6px;
 }

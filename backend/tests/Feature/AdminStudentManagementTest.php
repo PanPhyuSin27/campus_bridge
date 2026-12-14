@@ -188,7 +188,7 @@ class AdminStudentManagementTest extends TestCase
     {
         $admin = $this->makeUser('admin');
         $student = $this->makeUser('student');
-        $otherAdmin = $this->makeUser('admin', ['email' => 'other@ucspyay.edu.mm']);
+        $otherAdmin = $this->makeUser('admin', ['email' => 'other@gmail.mm']);
 
         $this->actingAs($admin)
             ->getJson('/api/v1/admin/students')
@@ -305,7 +305,7 @@ class AdminStudentManagementTest extends TestCase
     {
         return User::create(array_merge([
             'name' => ucfirst($role),
-            'email' => $role.'-'.uniqid().'@ucspyay.edu.mm',
+            'email' => $role . '-' . uniqid() . '@gmail.com',
             'password' => 'safe-password',
             'role' => $role,
             'status' => 'active',

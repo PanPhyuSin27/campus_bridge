@@ -58,7 +58,7 @@ function fixtureApi(req, res, next) {
   const page = (data) => json({ data, links: { next: null }, meta: { total: data.length, current_page: 1, last_page: 1, per_page: 20 } })
   if (path === '/auth/me') return json({ data: user })
   if (path === '/admin/students') {
-    return page(Array.from({ length: 12 }, (_, index) => ({
+    return page(Array.from({ length: 13 }, (_, index) => ({
       ...student, id: index + 10, name: 'Fixture Student ' + (index + 1),
       email: 'student' + (index + 1) + '@example.test',
       student_number: 'TEST' + (index + 1), created_at: created,
@@ -693,10 +693,10 @@ test('CampusBridge stays usable at phone, split-screen, tablet, and desktop widt
     await tab.resize(800, 800)
     await visit('/admin/students', '.student-table')
     const controls = '[aria-label="Student list pagination"]'
-    assert.equal(await evaluate("document.querySelector('.student-table caption').textContent"), 'Students')
+    assert.equal(await evaluate("document.querySelector('.student-table caption').textContent.trim()"), 'Students')
     assert.equal(await evaluate("document.querySelector('.base-pagination button[aria-label=\"Previous page\"]').disabled"), true)
     await clickButton('Next', controls)
-    await until(() => evaluate("document.querySelector('.student-table tbody')?.textContent.includes('Fixture Student 12')"), 'Next page did not display the remaining students')
+    await until(() => evaluate("document.querySelector('.student-table tbody')?.textContent.includes('Fixture Student 13')"), 'Next page did not display the remaining students')
     assert.equal(await evaluate("document.querySelector('.base-pagination button[aria-label=\"Next page\"]').disabled"), true)
     await clickButton('Previous', controls)
     await until(() => evaluate("document.querySelector('.base-pagination [aria-current=page]')?.textContent.trim() === '1'"), 'Previous page did not restore the first page')

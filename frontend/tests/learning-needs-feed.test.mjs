@@ -269,7 +269,7 @@ function fixtureApi(profiles, feed) {
 // Run with node --test tests/learning-needs-feed.test.mjs from frontend.
 test('Learning Needs navigation and displayed data follow mentor eligibility and the current session', { timeout: 90_000 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'campusbridge-learning-feed-'))
-  const cleanup = [() => rm(directory, { recursive: true, force: true })]
+  const cleanup = [() => rm(directory, { recursive: true, force: true, maxRetries: 3 })]
   t.after(async () => {
     for (const close of cleanup.reverse()) await close()
   })
@@ -288,6 +288,7 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     envDir: false,
     define: {
       'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
+      'import.meta.env.VITE_BACKEND_URL': JSON.stringify('/'),
       'import.meta.env.VITE_REVERB_APP_KEY': JSON.stringify('fixture-key'),
     },
     cacheDir: join(directory, 'vite'),
@@ -880,8 +881,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     await switchAccount('mentor')
     await navigateInApp(path)
     await until(() => hasText('.post-list', 'mentor published post 1'), 'Published page did not load for a student')
-    assert.equal(await hasText('.post-list', '2 of 3 spots open'), true)
-    await clickButton('View Details', '.post-list')
+    assert.equal(await hasText('.post-list', '1 / 3 learners'), true)
+    await clickButton('View', '.post-list')
     await until(() => hasText('dialog[open]', 'Published catalogue fixture'), 'Public detail did not open')
     await tab.evaluate("document.querySelector('dialog[open]').close()")
 

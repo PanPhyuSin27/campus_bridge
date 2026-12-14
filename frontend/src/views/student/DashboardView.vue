@@ -35,6 +35,8 @@ import {
   useUnreadNotificationCount,
 } from "../../features/notifications/queries/useNotifications";
 import { useLearnerMatches } from "../../features/peer-learning/queries/useMentoringBooking";
+import { useOpenNotification } from "../../features/notifications/mutations/useNotificationActions";
+import type { LearnerMatch } from "../../features/peer-learning/interfaces/mentoringBooking.interface";
 import NotificationBell from "@/features/notifications/components/NotificationBell.vue";
 
 const router = useRouter();
@@ -48,6 +50,7 @@ const {
 const { data: myUploads } = useMyStudyMaterials({ per_page: 1 });
 const { data: myLearningRequests } = usePeerLearningRequests({ per_page: 1 });
 const { data: unreadNotificationCount } = useUnreadNotificationCount();
+const openNotification = useOpenNotification();
 const {
   data: learnerMatchesData,
   isPending: isLearnerMatchesPending,
@@ -87,6 +90,20 @@ function formatNotificationDate(value: string): string {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+function learnerMatchDestination(match: LearnerMatch): RouteLocationRaw {
+  if (match.booking) {
+    return {
+      name: "peer-learning-bookings",
+      query: { booking: String(match.booking.id) },
+    };
+  }
+
+  return {
+    name: "matched-mentors",
+    query: { match: String(match.id) },
+  };
 }
 
 const statistics = computed(() => [
@@ -261,17 +278,19 @@ const quickActions: {
             </BaseEmptyState>
             <ul v-else class="dashboard-match-list">
               <li v-for="match in learnerMatches.slice(0, 3)" :key="match.id">
-                <span class="dashboard-match-icon" aria-hidden="true">
-                  <Calendar :size="16" />
-                </span>
-                <span class="dashboard-match-copy">
-                  <strong>{{ match.mentor?.name || 'Mentor' }}</strong>
-                  <small>
-                    {{ match.mentor_post?.title || 'Mentoring session' }}
-                    <template v-if="match.topic_title"> · {{ match.topic_title }}</template>
-                  </small>
-                </span>
-                <span class="dashboard-match-status">{{ match.status }}</span>
+                <RouterLink class="dashboard-match-link" :to="learnerMatchDestination(match)">
+                  <span class="dashboard-match-icon" aria-hidden="true">
+                    <Calendar :size="16" />
+                  </span>
+                  <span class="dashboard-match-copy">
+                    <strong>{{ match.mentor?.name || 'Mentor' }}</strong>
+                    <small>
+                      {{ match.mentor_post?.title || 'Mentoring session' }}
+                      <template v-if="match.topic_title"> · {{ match.topic_title }}</template>
+                    </small>
+                  </span>
+                  <span class="dashboard-match-status">{{ match.status }}</span>
+                </RouterLink>
               </li>
             </ul>
           </BaseCard>
@@ -368,19 +387,24 @@ const quickActions: {
               <li
                 v-for="notification in recentNotifications"
                 :key="notification.id"
-                class="dashboard-notification-item"
-                :class="{ 'dashboard-notification-item--unread': !notification.read_at }"
               >
-                <span class="dashboard-notification-icon" aria-hidden="true">
-                  <Bell :size="16" />
-                </span>
-                <span class="dashboard-notification-copy">
-                  <strong>{{ notification.data.title || 'CampusBridge update' }}</strong>
-                  <small>{{ notification.data.message || 'You have a new notification.' }}</small>
-                </span>
-                <time v-if="notification.created_at" :datetime="notification.created_at">
-                  {{ formatNotificationDate(notification.created_at) }}
-                </time>
+                <button
+                  type="button"
+                  class="dashboard-notification-item"
+                  :class="{ 'dashboard-notification-item--unread': !notification.read_at }"
+                  @click="openNotification(notification)"
+                >
+                  <span class="dashboard-notification-icon" aria-hidden="true">
+                    <Bell :size="16" />
+                  </span>
+                  <span class="dashboard-notification-copy">
+                    <strong>{{ notification.data.title || 'CampusBridge update' }}</strong>
+                    <small>{{ notification.data.message || 'You have a new notification.' }}</small>
+                  </span>
+                  <time v-if="notification.created_at" :datetime="notification.created_at">
+                    {{ formatNotificationDate(notification.created_at) }}
+                  </time>
+                </button>
               </li>
             </ul>
           </BaseCard>
@@ -407,10 +431,7 @@ const quickActions: {
               />
             </BaseButton>
           </div>
-          <p class="muted">
-            Marketplace pickups and in-person mentoring use approved locations
-            only.
-          </p>
+
           <BaseEmptyState
             v-if="isCampusLocationsPending"
             title="Loading approved locations..."
@@ -691,14 +712,17 @@ const quickActions: {
 .dashboard-matches-link:hover :deep(.base-card), .dashboard-notification-link:hover :deep(.base-card) { border-color: #c9b8f3; box-shadow: 0 8px 20px #2413440d; }
 .dashboard-notification-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .dashboard-match-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.dashboard-match-list li { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; }
+.dashboard-match-link { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; color: inherit; text-decoration: none; transition: background .15s ease, border-color .15s ease; }
+.dashboard-match-link:hover { border-color: #d7c9f3; background: #faf8ff; }
+.dashboard-match-link:focus-visible, .dashboard-notification-item:focus-visible { outline: 3px solid #a98af0; outline-offset: 2px; }
 .dashboard-match-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; background: #f2ebff; color: var(--purple); }
 .dashboard-match-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .dashboard-match-copy strong, .dashboard-match-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-match-copy strong { color: var(--text); font-size: 12px; }
 .dashboard-match-copy small { color: var(--muted); font-size: 11px; }
 .dashboard-match-status { flex: none; padding: 4px 8px; border-radius: 999px; background: #f2ebff; color: var(--purple); font-size: 10px; font-weight: 700; text-transform: capitalize; }
-.dashboard-notification-item { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; }
+.dashboard-notification-item { display: flex; width: 100%; min-width: 0; align-items: center; gap: 10px; padding: 10px; border: 1px solid #efebf7; border-radius: 12px; background: #fff; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.dashboard-notification-item:hover { border-color: #d7c9f3; background: #faf8ff; }
 .dashboard-notification-item--unread { background: #faf8ff; }
 .dashboard-notification-icon { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 9px; background: #f2ebff; color: var(--purple); }
 .dashboard-notification-item--unread .dashboard-notification-icon { background: #eae0ff; }

@@ -1,24 +1,23 @@
-
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { computed, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 
-import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseButton from "@/components/ui/BaseButton.vue";
 
-import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
+import type { AdminStudent } from "@/features/admin/api/adminStudents.api";
 
-import { useAcademicYears } from '../../queries/academicYear.queries'
-import { useYearLevels } from '../../queries/yearLevel.queries'
-import { useMajors } from '../../queries/major.queries'
-import { useSemesters } from '../../queries/semester.queries'
+import { useAcademicYears } from "../../queries/academicYear.queries";
+import { useYearLevels } from "../../queries/yearLevel.queries";
+import { useMajors } from "../../queries/major.queries";
+import { useSemesters } from "../../queries/semester.queries";
 
-import { subjectOfferingsApi } from '../../api/subjectOfferings.api'
+import { subjectOfferingsApi } from "../../api/subjectOfferings.api";
 
-import type { StudentEnrollmentFormData } from '../../interfaces/studentEnrollment.interface'
+import type { StudentEnrollmentFormData } from "../../interfaces/studentEnrollment.interface";
 import type {
   SubjectOffering,
   SubjectOfferingFilters,
-} from '../../interfaces/subjectOffering.interface'
+} from "../../interfaces/subjectOffering.interface";
 
 // ==========================================
 // FORM MODEL
@@ -26,53 +25,53 @@ import type {
 
 const formData = defineModel<StudentEnrollmentFormData>({
   required: true,
-})
+});
 
 // ==========================================
 // PROPS
 // ==========================================
 
 type EnrollmentStudent = {
-  id?: AdminStudent['id']
-  name: string
-  email: string
-}
+  id?: AdminStudent["id"];
+  name: string;
+  email: string;
+};
 
 const props = withDefaults(
   defineProps<{
-    loading?: boolean
-    submitLabel?: string
-    isEditing?: boolean
-    deferStudentCreation?: boolean
-    student?: EnrollmentStudent | null
+    loading?: boolean;
+    submitLabel?: string;
+    isEditing?: boolean;
+    deferStudentCreation?: boolean;
+    student?: EnrollmentStudent | null;
   }>(),
   {
     loading: false,
-    submitLabel: 'Create Enrollment',
+    submitLabel: "Create Enrollment",
     isEditing: false,
     deferStudentCreation: false,
     student: null,
   },
-)
+);
 
 // ==========================================
 // EMITS
 // ==========================================
 
 const emit = defineEmits<{
-  submit: []
-  cancel: []
-}>()
+  submit: [];
+  cancel: [];
+}>();
 
 // ==========================================
 // ACADEMIC YEAR
 // ==========================================
 
 type AcademicYearOption = {
-  id: number | string
-  name: string
-  is_active?: boolean | number | string
-}
+  id: number | string;
+  name: string;
+  is_active?: boolean | number | string;
+};
 
 const {
   data: academicYearsData,
@@ -80,7 +79,7 @@ const {
   isError: academicYearsError,
 } = useAcademicYears({
   per_page: 100,
-})
+});
 
 // Support different API response formats:
 // 1. { data: [...] }
@@ -88,64 +87,62 @@ const {
 // 3. [...]
 
 const academicYears = computed<AcademicYearOption[]>(() => {
-  const response = academicYearsData.value as unknown
+  const response = academicYearsData.value as unknown;
 
   if (Array.isArray(response)) {
-    return response as AcademicYearOption[]
+    return response as AcademicYearOption[];
   }
 
-  if (!response || typeof response !== 'object') {
-    return []
+  if (!response || typeof response !== "object") {
+    return [];
   }
 
-  const root = response as { data?: unknown }
+  const root = response as { data?: unknown };
 
   if (Array.isArray(root.data)) {
-    return root.data as AcademicYearOption[]
+    return root.data as AcademicYearOption[];
   }
 
-  if (root.data && typeof root.data === 'object') {
-    const nested = root.data as { data?: unknown }
+  if (root.data && typeof root.data === "object") {
+    const nested = root.data as { data?: unknown };
 
     if (Array.isArray(nested.data)) {
-      return nested.data as AcademicYearOption[]
+      return nested.data as AcademicYearOption[];
     }
   }
 
-  return []
-})
+  return [];
+});
 
 // Find active academic year.
 // Supports true, 1, "1", and "true".
 
 const activeAcademicYear = computed(() => {
   const activeYear = academicYears.value.find((year) => {
-    const activeValue = String(year.is_active).toLowerCase()
+    const activeValue = String(year.is_active).toLowerCase();
 
     return (
-      year.is_active === true ||
-      activeValue === '1' ||
-      activeValue === 'true'
-    )
-  })
+      year.is_active === true || activeValue === "1" || activeValue === "true"
+    );
+  });
 
   return (
     activeYear ??
     academicYears.value.find((year) => Number(year.id) === 1) ??
     null
-  )
-})
+  );
+});
 
 // Create: use active academic year.
 // Edit: use existing enrollment academic year.
 
 const effectiveAcademicYearId = computed(() => {
   if (props.isEditing) {
-    return Number(formData.value.academic_year_id) || 0
+    return Number(formData.value.academic_year_id) || 0;
   }
 
-  return Number(activeAcademicYear.value?.id) || 0
-})
+  return Number(activeAcademicYear.value?.id) || 0;
+});
 
 // Automatically assign active academic year when creating.
 
@@ -153,93 +150,74 @@ watch(
   activeAcademicYear,
   (year) => {
     if (!props.isEditing && year) {
-      formData.value.academic_year_id = Number(year.id)
+      formData.value.academic_year_id = Number(year.id);
 
-      console.log('Active Academic Year assigned:', {
+      console.log("Active Academic Year assigned:", {
         id: year.id,
         name: year.name,
-      })
+      });
     }
   },
   { immediate: true },
-)
+);
 
 // Find selected academic year.
 
 const selectedAcademicYear = computed(() => {
-  const id = effectiveAcademicYearId.value
+  const id = effectiveAcademicYearId.value;
 
-  if (!id) return null
+  if (!id) return null;
 
-  return (
-    academicYears.value.find(
-      (year) => Number(year.id) === id,
-    ) ?? null
-  )
-})
+  return academicYears.value.find((year) => Number(year.id) === id) ?? null;
+});
 
 // Display academic year.
 
 const academicYearToDisplay = computed(() => {
-  return selectedAcademicYear.value
-})
+  return selectedAcademicYear.value;
+});
 
 const academicYearName = computed(() => {
   if (academicYearsLoading.value) {
-    return 'Loading academic year...'
+    return "Loading academic year...";
   }
 
   if (academicYearsError.value) {
-    return 'Failed to load academic year'
+    return "Failed to load academic year";
   }
 
-  return academicYearToDisplay.value?.name ?? 'No academic year found'
-})
+  return academicYearToDisplay.value?.name ?? "No academic year found";
+});
 
 // ==========================================
 // YEAR LEVEL
 // ==========================================
 
-const {
-  data: yearLevelsData,
-  isPending: yearLevelsLoading,
-} = useYearLevels({
+const { data: yearLevelsData, isPending: yearLevelsLoading } = useYearLevels({
   per_page: 100,
-})
+});
 
-const yearLevels = computed(
-  () => yearLevelsData.value?.data ?? [],
-)
+const yearLevels = computed(() => yearLevelsData.value?.data ?? []);
 
 // ==========================================
 // MAJOR
 // ==========================================
 
-const {
-  data: majorsData,
-  isPending: majorsLoading,
-} = useMajors({
+const { data: majorsData, isPending: majorsLoading } = useMajors({
   per_page: 100,
-})
+});
 
-const majors = computed(
-  () => majorsData.value?.data ?? [],
-)
+const majors = computed(() => majorsData.value?.data ?? []);
 
 // ==========================================
 // SEMESTER
 // ==========================================
 
-const {
-  data: semestersData,
-  isPending: semestersLoading,
-} = useSemesters({
+const { data: semestersData, isPending: semestersLoading } = useSemesters({
   per_page: 100,
-})
+});
 
-const semesters = computed(
-  () => semestersData.value?.data ?? [],
-)
+const semesters = computed(() => semestersData.value?.data ?? []);
 
 // ==========================================
 // ACADEMIC SETUP VALIDATION
@@ -251,8 +229,8 @@ const academicSetupReady = computed(() => {
     yearLevels.value.length > 0 &&
     majors.value.length > 0 &&
     semesters.value.length > 0
-  )
-})
+  );
+});
 
 // ==========================================
 // SUBJECT OFFERINGS
@@ -266,7 +244,7 @@ const subjectOfferingFilters = computed<SubjectOfferingFilters>(() => ({
   major_id: Number(formData.value.major_id) || undefined,
   semester_id: Number(formData.value.semester_id) || undefined,
   per_page: 100,
-}))
+}));
 
 // Load subjects only when all required IDs are available.
 
@@ -276,8 +254,8 @@ const canLoadSubjects = computed(() => {
     Number(formData.value.year_level_id) > 0 &&
     Number(formData.value.major_id) > 0 &&
     Number(formData.value.semester_id) > 0
-  )
-})
+  );
+});
 
 // Fetch subject offerings.
 
@@ -289,18 +267,17 @@ const {
   error: subjectsErrorMessage,
 } = useQuery({
   queryKey: computed(() => [
-    'subject-offerings',
+    "subject-offerings",
     subjectOfferingFilters.value.academic_year_id,
     subjectOfferingFilters.value.year_level_id,
     subjectOfferingFilters.value.major_id,
     subjectOfferingFilters.value.semester_id,
   ]),
 
-  queryFn: () =>
-    subjectOfferingsApi.getAll(subjectOfferingFilters.value),
+  queryFn: () => subjectOfferingsApi.getAll(subjectOfferingFilters.value),
 
   enabled: canLoadSubjects,
-})
+});
 
 // Extract subject offerings.
 // Supports different API response formats:
@@ -309,64 +286,58 @@ const {
 // 3. { data: { data: [...] } }
 
 const subjectOfferings = computed<SubjectOffering[]>(() => {
-  const response = subjectOfferingsData.value as unknown
+  const response = subjectOfferingsData.value as unknown;
 
   if (Array.isArray(response)) {
-    return response as SubjectOffering[]
+    return response as SubjectOffering[];
   }
 
-  if (!response || typeof response !== 'object') {
-    return []
+  if (!response || typeof response !== "object") {
+    return [];
   }
 
-  const root = response as { data?: unknown }
+  const root = response as { data?: unknown };
 
   if (Array.isArray(root.data)) {
-    return root.data as SubjectOffering[]
+    return root.data as SubjectOffering[];
   }
 
-  if (root.data && typeof root.data === 'object') {
-    const nested = root.data as { data?: unknown }
+  if (root.data && typeof root.data === "object") {
+    const nested = root.data as { data?: unknown };
 
     if (Array.isArray(nested.data)) {
-      return nested.data as SubjectOffering[]
+      return nested.data as SubjectOffering[];
     }
   }
 
-  return []
-})
+  return [];
+});
 
 // Extract unique subjects.
 
 const subjects = computed(() => {
-  const uniqueSubjects = new Map<
-    number,
-    SubjectOffering['subject']
-  >()
+  const uniqueSubjects = new Map<number, SubjectOffering["subject"]>();
 
   subjectOfferings.value.forEach((offering) => {
     if (offering.subject?.id) {
-      uniqueSubjects.set(
-        Number(offering.subject.id),
-        offering.subject,
-      )
+      uniqueSubjects.set(Number(offering.subject.id), offering.subject);
     }
-  })
+  });
 
-  return Array.from(uniqueSubjects.values())
-})
+  return Array.from(uniqueSubjects.values());
+});
 
 // Subject API error message.
 
 const subjectErrorText = computed(() => {
-  const error = subjectsErrorMessage.value
+  const error = subjectsErrorMessage.value;
 
   if (error instanceof Error) {
-    return error.message
+    return error.message;
   }
 
-  return 'Unable to load subjects. Please try again.'
-})
+  return "Unable to load subjects. Please try again.";
+});
 
 // ==========================================
 // LOADING
@@ -378,11 +349,9 @@ const optionsLoading = computed(
     yearLevelsLoading.value ||
     majorsLoading.value ||
     semestersLoading.value,
-)
+);
 
-const subjectLoading = computed(
-  () => subjectsFetching.value,
-)
+const subjectLoading = computed(() => subjectsFetching.value);
 
 // ==========================================
 // SUBMIT VALIDATION
@@ -394,7 +363,7 @@ const canSubmit = computed(() => {
     !optionsLoading.value &&
     !subjectLoading.value &&
     !subjectsLoading.value &&
-    !academicSetupReady.value === false &&
+    academicSetupReady.value &&
     !!academicYearToDisplay.value &&
     !!props.student?.name &&
     !!props.student?.email &&
@@ -406,9 +375,8 @@ const canSubmit = computed(() => {
     canLoadSubjects.value &&
     !subjectsError.value &&
     subjects.value.length > 0
-  )
-})
-
+  );
+});
 watch(
   () => ({
     canSubmit: canSubmit.value,
@@ -430,10 +398,10 @@ watch(
     apiResponse: subjectOfferingsData.value,
   }),
   (debug) => {
-    console.log('ENROLLMENT BUTTON DEBUG:', debug)
+    console.log("ENROLLMENT BUTTON DEBUG:", debug);
   },
   { immediate: true, deep: true },
-)
+);
 
 // ==========================================
 // SUBMIT
@@ -443,22 +411,22 @@ function handleSubmit() {
   // Student name and email are required.
 
   if (!props.student?.name || !props.student?.email) {
-    console.error('Student information is missing:', props.student)
-    return
+    console.error("Student information is missing:", props.student);
+    return;
   }
 
   // Academic setup must be complete.
 
   if (!academicSetupReady.value) {
-    console.error('Academic management setup is incomplete.')
-    return
+    console.error("Academic management setup is incomplete.");
+    return;
   }
 
   // Active academic year is required.
 
   if (!effectiveAcademicYearId.value) {
-    console.error('Active Academic Year is missing.')
-    return
+    console.error("Active Academic Year is missing.");
+    return;
   }
 
   // All enrollment selections are required.
@@ -468,8 +436,8 @@ function handleSubmit() {
     !formData.value.major_id ||
     !formData.value.semester_id
   ) {
-    console.error('Enrollment fields are incomplete.')
-    return
+    console.error("Enrollment fields are incomplete.");
+    return;
   }
 
   // Subject offerings must have loaded successfully.
@@ -481,59 +449,48 @@ function handleSubmit() {
     subjectsError.value ||
     subjects.value.length === 0
   ) {
-    console.error(
-      'Enrollment cannot be created without available subjects.',
-      {
-        canLoadSubjects: canLoadSubjects.value,
-        subjectsLoading: subjectsLoading.value,
-        subjectsFetching: subjectsFetching.value,
-        subjectsError: subjectsError.value,
-        subjectsCount: subjects.value.length,
-        subjectOfferings: subjectOfferings.value,
-      },
-    )
-    return
+    console.error("Enrollment cannot be created without available subjects.", {
+      canLoadSubjects: canLoadSubjects.value,
+      subjectsLoading: subjectsLoading.value,
+      subjectsFetching: subjectsFetching.value,
+      subjectsError: subjectsError.value,
+      subjectsCount: subjects.value.length,
+      subjectOfferings: subjectOfferings.value,
+    });
+    return;
   }
 
   // Student ID is required in the normal enrollment workflow.
 
   if (!props.deferStudentCreation && !props.student?.id) {
-    console.error('Student ID is missing:', props.student)
-    return
+    console.error("Student ID is missing:", props.student);
+    return;
   }
 
   // Assign academic year.
 
-  formData.value.academic_year_id =
-    effectiveAcademicYearId.value
+  formData.value.academic_year_id = effectiveAcademicYearId.value;
 
   // Assign student ID.
 
-  formData.value.user_id = props.student?.id
-    ? Number(props.student.id)
-    : 0
+  formData.value.user_id = props.student?.id ? Number(props.student.id) : 0;
 
   // Default status for new enrollment.
 
   if (!props.isEditing) {
-    formData.value.status = 'active'
+    formData.value.status = "active";
   }
 
-  emit('submit')
+  emit("submit");
 }
 </script>
 
 <template>
-  <form
-    class="student-enrollment-form"
-    @submit.prevent="handleSubmit"
-  >
+  <form class="student-enrollment-form" @submit.prevent="handleSubmit">
     <!-- STUDENT NAME -->
 
     <div class="form-group">
-      <label for="enrollment-student-name">
-        Student Name
-      </label>
+      <label for="enrollment-student-name"> Student Name </label>
 
       <input
         id="enrollment-student-name"
@@ -547,9 +504,7 @@ function handleSubmit() {
     <!-- STUDENT EMAIL -->
 
     <div class="form-group">
-      <label for="enrollment-student-email">
-        Student Email
-      </label>
+      <label for="enrollment-student-email"> Student Email </label>
 
       <input
         id="enrollment-student-email"
@@ -566,9 +521,9 @@ function handleSubmit() {
       v-if="!optionsLoading && !academicSetupReady"
       class="subject-message error-message"
     >
-      Academic Management setup is incomplete.
-      Please configure the Academic Year, Year Levels,
-      Majors and Semesters before creating student enrollment.
+      Academic Management setup is incomplete. Please configure the Academic
+      Year, Year Levels, Majors and Semesters before creating student
+      enrollment.
     </div>
 
     <!-- ACADEMIC YEAR -->
@@ -609,9 +564,7 @@ function handleSubmit() {
         required
         :disabled="optionsLoading || props.loading"
       >
-        <option :value="0" disabled>
-          Select Year Level
-        </option>
+        <option :value="0" disabled>Select Year Level</option>
 
         <option
           v-for="yearLevel in yearLevels"
@@ -637,15 +590,9 @@ function handleSubmit() {
         required
         :disabled="optionsLoading || props.loading"
       >
-        <option :value="0" disabled>
-          Select Major
-        </option>
+        <option :value="0" disabled>Select Major</option>
 
-        <option
-          v-for="major in majors"
-          :key="major.id"
-          :value="major.id"
-        >
+        <option v-for="major in majors" :key="major.id" :value="major.id">
           {{ major.code }} - {{ major.name }}
         </option>
       </select>
@@ -665,9 +612,7 @@ function handleSubmit() {
         required
         :disabled="optionsLoading || props.loading"
       >
-        <option :value="0" disabled>
-          Select Semester
-        </option>
+        <option :value="0" disabled>Select Semester</option>
 
         <option
           v-for="semester in semesters"
@@ -691,10 +636,7 @@ function handleSubmit() {
         No active academic year found.
       </div>
 
-      <div
-        v-else-if="!canLoadSubjects"
-        class="subject-message"
-      >
+      <div v-else-if="!canLoadSubjects" class="subject-message">
         Please select Year Level, Major and Semester to view available subjects.
       </div>
 
@@ -706,22 +648,12 @@ function handleSubmit() {
         Loading available subjects...
       </div>
 
-      <div
-        v-else-if="subjectsError"
-        class="subject-message error-message"
-      >
+      <div v-else-if="subjectsError" class="subject-message error-message">
         {{ subjectErrorText }}
       </div>
 
-      <div
-        v-else-if="subjects.length > 0"
-        class="subject-list"
-      >
-        <div
-          v-for="subject in subjects"
-          :key="subject.id"
-          class="subject-item"
-        >
+      <div v-else-if="subjects.length > 0" class="subject-list">
+        <div v-for="subject in subjects" :key="subject.id" class="subject-item">
           <div class="subject-info">
             <span class="subject-code">
               {{ subject.subject_code }}
@@ -732,20 +664,14 @@ function handleSubmit() {
             </span>
           </div>
 
-          <span class="subject-indicator">
-            Available
-          </span>
+          <span class="subject-indicator"> Available </span>
         </div>
       </div>
 
-      <div
-        v-else
-        class="subject-message empty-subjects"
-      >
-        Enrollment cannot be created because no subject offerings
-        are available for the selected academic year, year level,
-        major and semester. Please set up Subject Offerings
-        before enrolling this student.
+      <div v-else class="subject-message empty-subjects">
+        Enrollment cannot be created because no subject offerings are available
+        for the selected academic year, year level, major and semester. Please
+        set up Subject Offerings before enrolling this student.
       </div>
     </div>
 
@@ -772,10 +698,7 @@ function handleSubmit() {
 
     <!-- LOADING OPTIONS -->
 
-    <div
-      v-if="optionsLoading"
-      class="loading-message"
-    >
+    <div v-if="optionsLoading" class="loading-message">
       <span class="loading-spinner"></span>
       Loading enrollment options...
     </div>
@@ -783,12 +706,8 @@ function handleSubmit() {
     <!-- ACTIONS -->
 
     <div class="form-actions">
-      <BaseButton
-        variant="primary"
-        type="submit"
-        :disabled="!canSubmit"
-      >
-        {{ props.loading ? 'Saving...' : props.submitLabel }}
+      <BaseButton variant="primary" type="submit" :disabled="!canSubmit">
+        {{ props.loading ? "Saving..." : props.submitLabel }}
       </BaseButton>
     </div>
   </form>
@@ -868,7 +787,9 @@ function handleSubmit() {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a849b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .form-input:hover:not(:disabled) {

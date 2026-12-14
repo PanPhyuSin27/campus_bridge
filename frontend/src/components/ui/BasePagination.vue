@@ -29,16 +29,22 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ page: [number]; more: [] }>()
 
+const activePage = computed(() => Math.min(
+  Math.max(1, props.currentPage),
+  Math.max(1, props.lastPage),
+))
+
 const range = computed(() => {
-  if (props.visibleCount === undefined) return `${props.currentPage}–${props.lastPage}`
-  if (!props.visibleCount) return '0'
-  const offset = (props.currentPage - 1) * props.perPage
-  return `${offset + 1}–${Math.min(offset + props.visibleCount, props.total ?? Infinity)}`
+  if (props.visibleCount === 0) return '0'
+  if (!props.total) return '0–0'
+  const offset = (activePage.value - 1) * props.perPage
+  const end = Math.min(offset + (props.visibleCount ?? props.perPage), props.total)
+  return `${offset + 1}–${end}`
 })
 
 const pages = computed(() => {
   const totalPages = Math.max(1, props.lastPage)
-  const current = Math.min(Math.max(1, props.currentPage), totalPages)
+  const current = activePage.value
   let start = Math.max(1, current - 2)
   let end = start + 4
   if (end > totalPages) {

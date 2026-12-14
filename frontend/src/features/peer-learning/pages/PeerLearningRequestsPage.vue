@@ -3,8 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
+  ClipboardList,
   Clock3,
-  Eye,
   FileText,
   Handshake,
   Inbox,
@@ -13,14 +13,19 @@ import {
   Search,
   Sparkles,
   Trash2,
-  X,
+  UsersRound,
+  Video,
 } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import PeerLearningRequestForm from '../components/PeerLearningRequestForm.vue'
@@ -44,6 +49,7 @@ const router = useRouter()
 const yearLevelId = ref<number | null>(null)
 const topicType = ref<'custom' | 'official' | ''>('')
 const status = ref<PeerLearningRequest['status'] | ''>('')
+const currentPage = ref(1)
 
 /**
  * Permission predicates mirror the backend so the UI never offers an action the
@@ -119,7 +125,8 @@ const requestFilters = computed(() => ({
     ? yearLevelId.value
     : undefined,
   topic_type: topicType.value || undefined,
-  per_page: 10,
+  per_page: ITEMS_PER_PAGE,
+  page: currentPage.value,
 }))
 const hasActiveFilters = computed(() =>
   Boolean(
@@ -137,6 +144,19 @@ const {
   isError: isRequestsError,
   error: requestsError,
 } = usePeerLearningRequests(requestFilters)
+useInitialLoadingOverlay(isRequestsPending)
+
+watch(
+  [searchTerm, status, topicType, academicYearId, yearLevelId],
+  () => {
+    currentPage.value = 1
+  },
+  { flush: 'sync' },
+)
+
+watch(() => requestPage.value?.meta.last_page, (pages) => {
+  if (pages && currentPage.value > pages) currentPage.value = pages
+})
 
 const {
   mutate: createRequest,
@@ -215,6 +235,7 @@ watch(academicYearId, () => {
 watch(isCreateSuccess, (success) => {
   if (!success) return
 
+  currentPage.value = 1
   toast.success('Learning need created.')
   closeCreateDialog()
 })
@@ -403,21 +424,13 @@ function formatDate(value: string | null): string {
         {{ requestPage.meta.total }} {{ requestPage.meta.total === 1 ? 'learning need' : 'learning needs' }}
       </div>
 
-      <BaseEmptyState
-        v-if="isRequestsPending"
-        title="Loading learning needs..."
-        description="Your learning needs will appear here shortly."
-      >
-        <template #icon><Inbox :size="38" /></template>
-      </BaseEmptyState>
-
-      <div v-else-if="isRequestsError" class="error-state" role="alert">
+      <div v-if="isRequestsError" class="error-state" role="alert">
         <strong>Learning needs could not be loaded.</strong>
         <p>{{ requestsErrorMessage }}</p>
       </div>
 
       <BaseEmptyState
-        v-else-if="requestPage?.data.length === 0"
+        v-else-if="!isRequestsPending && requestPage?.data.length === 0"
         title="No learning needs yet"
         description="Create a learning need to share what you want to study."
       >
@@ -429,7 +442,7 @@ function formatDate(value: string | null): string {
         </template>
       </BaseEmptyState>
 
-      <ul v-else class="request-list">
+      <ul v-else-if="requestPage" class="request-list">
         <LearningNeedFeedCard
           v-for="request in requestPage?.data ?? []"
           :key="request.id"
@@ -438,13 +451,13 @@ function formatDate(value: string | null): string {
         >
           <template #actions>
             <BaseButton
-              variant="outline"
+              variant="ghost"
               size="sm"
               :aria-label="`View details for ${request.title}`"
               @click="openDetails(request)"
             >
-              <Eye :size="15" aria-hidden="true" />
-              View Details
+              <ClipboardList :size="15" aria-hidden="true" />
+              View
             </BaseButton>
             <BaseButton
               v-if="canRecommend(request)"
@@ -454,10 +467,10 @@ function formatDate(value: string | null): string {
               @click="viewRecommendations(request)"
             >
               <Sparkles :size="15" aria-hidden="true" />
-              Recommended Mentors
+              For you
             </BaseButton>
             <BaseButton
-              variant="outline"
+              variant="ghost"
               size="sm"
               :disabled="!canEdit(request)"
               :title="canEdit(request)
@@ -469,6 +482,7 @@ function formatDate(value: string | null): string {
               @click="openEdit(request)"
             >
               <Pencil :size="15" aria-hidden="true" />
+              Edit
             </BaseButton>
             <BaseButton
               variant="danger"
@@ -483,10 +497,23 @@ function formatDate(value: string | null): string {
               @click="handleDelete(request)"
             >
               <Trash2 :size="15" aria-hidden="true" />
+              Delete
             </BaseButton>
           </template>
         </LearningNeedFeedCard>
       </ul>
+
+      <BasePagination
+        v-if="requestPage && requestPage.meta.last_page > 1"
+        label="My learning needs pages"
+        :current-page="currentPage"
+        :last-page="requestPage.meta.last_page"
+        :total="requestPage.meta.total"
+        :per-page="requestPage.meta.per_page"
+        item-label="learning needs"
+        :busy="isRequestsPending"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <dialog
@@ -502,23 +529,19 @@ function formatDate(value: string | null): string {
         :class="{ 'dialog-shell--details': dialogMode === 'details' }"
         aria-labelledby="request-dialog-title"
       >
-        <header class="dialog-heading" :class="{ 'dialog-heading--details': dialogMode === 'details' }">
-          <div>
-            <p class="dialog-eyebrow">
-              {{ dialogMode === 'details' ? (activeRequest?.source === 'direct' ? 'LEARNING REQUEST' : 'LEARNING NEED') : 'PEER LEARNING · LEARNER' }}
-            </p>
-            <h2 id="request-dialog-title">
-              {{ dialogMode === 'details' && activeRequest ? (activeRequest.title || dialogTitle) : dialogTitle }}
-            </h2>
-          </div>
-          <BaseButton
-            variant="ghost"
-            aria-label="Close form"
-            @click="closeCreateDialog"
-          >
-            <X :size="20" aria-hidden="true" />
-          </BaseButton>
-        </header>
+        <FormDialogHeader
+          class="dialog-heading"
+          :class="{ 'dialog-heading--details': dialogMode === 'details' }"
+          :eyebrow="dialogMode === 'details'
+            ? (activeRequest?.source === 'direct' ? 'LEARNING REQUEST' : 'LEARNING NEED')
+            : 'PEER LEARNING · LEARNER'"
+          :title="dialogMode === 'details' && activeRequest
+            ? (activeRequest.title || dialogTitle)
+            : dialogTitle"
+          title-id="request-dialog-title"
+          close-label="Close form"
+          @close="closeCreateDialog"
+        />
 
         <div class="dialog-content" :class="{ 'dialog-content--details': dialogMode === 'details' }">
           <p v-if="dialogErrorMessage" class="error-message" role="alert">
@@ -534,12 +557,6 @@ function formatDate(value: string | null): string {
               <h3>Description</h3>
               <p>{{ activeRequest.description || 'No description provided.' }}</p>
             </section>
-
-            <section class="details-section">
-              <h3>Learning goal</h3>
-              <p>{{ activeRequest.learning_goal || 'No learning goal provided.' }}</p>
-            </section>
-
             <section class="details-section">
               <h3>Topics</h3>
               <span class="topic-chip">
@@ -587,11 +604,11 @@ function formatDate(value: string | null): string {
                 <dd>
                   <Video v-if="activeRequest.preferred_mode !== 'in_person'" :size="15" aria-hidden="true" />
                   <UsersRound v-if="activeRequest.preferred_mode !== 'online'" :size="15" aria-hidden="true" />
-                  {{ activeRequest.preferred_mode === 'online'
+                  <span class="details-mode-label">{{ activeRequest.preferred_mode === 'online'
                     ? 'Online'
                     : activeRequest.preferred_mode === 'in_person'
                       ? 'In person'
-                      : 'Either' }}
+                      : 'Either' }}</span>
                 </dd>
               </div>
               <div>
@@ -659,6 +676,7 @@ function formatDate(value: string | null): string {
             <div class="details-actions">
               <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
+                variant="ghost"
                 :disabled="!canEdit(activeRequest)"
                 :title="canEdit(activeRequest)
                   ? 'Edit Learning Need'
@@ -698,8 +716,7 @@ function formatDate(value: string | null): string {
   min-width: 0;
 }
 
-.panel-heading,
-.dialog-heading {
+.panel-heading {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -719,7 +736,7 @@ function formatDate(value: string | null): string {
   flex: 1 1 240px;
   align-items: center;
   gap: 8px;
-  min-width: min(180px, 100%);
+  min-width: 180px;
   max-width: 330px;
   min-height: 38px;
   padding: 0 11px;
@@ -770,8 +787,7 @@ function formatDate(value: string | null): string {
   flex: none;
 }
 
-.panel-heading h2,
-.dialog-heading h2 {
+.panel-heading h2 {
   margin: 0;
   font-size: 18px;
 }
@@ -791,8 +807,7 @@ function formatDate(value: string | null): string {
   vertical-align: 2px;
 }
 
-.panel-heading p,
-.dialog-heading p {
+.panel-heading p {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 12px;
@@ -927,13 +942,18 @@ function formatDate(value: string | null): string {
   overflow: hidden;
   border: 1px solid #e7e0f5;
   border-radius: 22px;
-  background: #fff;
+  background: linear-gradient(105deg, #f3edff, #e6ddff);
   box-shadow: 0 24px 80px #21134230;
 }
 
 .dialog-shell--details {
+  display: flex;
+  width: 100%;
+  min-height: 0;
   height: auto;
-  grid-template-rows: auto auto;
+  max-height: calc(100dvh - 24px);
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 .dialog-content {
@@ -941,11 +961,17 @@ function formatDate(value: string | null): string {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 18px 26px 20px;
+  background: #fff;
 }
 
 .dialog-content--details {
+  width: 100%;
+  min-height: 0;
   max-height: calc(100dvh - 150px);
+  flex: 0 1 auto;
+  overflow-y: auto;
   padding: 22px;
+  box-sizing: border-box;
 }
 
 .dialog-content,
@@ -970,41 +996,14 @@ function formatDate(value: string | null): string {
   background: #9b9b9b;
 }
 
-.dialog-heading {
-  min-height: 100px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0;
-  padding: 20px 26px;
-  background: linear-gradient(105deg, #f3edff, #e6ddff);
-}
-
-.dialog-eyebrow {
-  margin: 0 0 5px !important;
-  color: #6939d2 !important;
-  font-size: 11px !important;
-  font-weight: 850;
-  letter-spacing: 0.13em;
-}
-
-.dialog-heading h2 {
-  font-size: 23px;
-}
-
 .dialog-heading--details {
-  min-height: auto;
-  padding: 17px 22px;
-  border-bottom: 1px solid #ebe5f5;
-  background: #fff;
-}
-
-.dialog-heading--details h2 {
-  font-size: 21px;
-  overflow-wrap: anywhere;
-}
-
-.dialog-heading > div {
-  min-width: 0;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 21px 21px 0 0;
 }
 
 .error-message {
@@ -1058,6 +1057,7 @@ function formatDate(value: string | null): string {
 
 .details-facts {
   display: grid;
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
   margin: 0;
@@ -1065,14 +1065,23 @@ function formatDate(value: string | null): string {
 
 .details-facts dd {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   margin: 5px 0 0;
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
   text-transform: capitalize;
+}
+
+.details-mode-label {
+  display: inline-block;
+  min-width: max-content;
+  white-space: nowrap;
 }
 
 .details-availability {
@@ -1168,15 +1177,6 @@ function formatDate(value: string | null): string {
 
   .dialog-content--details {
     padding: 18px 16px 16px;
-  }
-
-  .dialog-heading {
-    min-height: 84px;
-    padding: 16px;
-  }
-
-  .dialog-heading h2 {
-    font-size: 20px;
   }
 
   .details-facts {

@@ -5,7 +5,7 @@ import {
   type MarketplaceMatchDetails,
   type MarketplaceMatchResponse,
 } from "../types/marketplaceMatches";
-import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import type {
   MarketplaceListing,
@@ -65,7 +65,7 @@ export const marketplaceApi = {
   ): Promise<MarketplaceListingsResponse> {
     const params = {
       page: filters.page ?? 1,
-      per_page: ITEMS_PER_PAGE,
+      per_page: MARKETPLACE_ITEMS_PER_PAGE,
       ...(filters.search?.trim()
         ? { search: filters.search.trim() }
         : {}),
@@ -217,7 +217,7 @@ export const marketplaceApi = {
         search: filters.search?.trim() || undefined,
         request_id: filters.requestId ?? undefined,
         page,
-        per_page: ITEMS_PER_PAGE,
+        per_page: MARKETPLACE_ITEMS_PER_PAGE,
       },
       signal,
     });
@@ -228,7 +228,7 @@ export const marketplaceApi = {
   async getMyListings(
     filters: MarketplaceListingFilters = {},
     signal?: AbortSignal,
-    perPage = ITEMS_PER_PAGE,
+    perPage = MARKETPLACE_ITEMS_PER_PAGE,
   ): Promise<MarketplaceListingsResponse> {
     const params = {
       page: filters.page ?? 1,
@@ -351,7 +351,7 @@ export const marketplaceApi = {
     ): Promise<MarketplaceListingsResponse> {
       const params = {
         page: filters.page ?? 1,
-        per_page: ITEMS_PER_PAGE,
+        per_page: MARKETPLACE_ITEMS_PER_PAGE,
         ...(filters.search?.trim()
           ? { search: filters.search.trim() }
           : {}),

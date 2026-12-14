@@ -3,11 +3,14 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { Bookmark, Inbox, Search, X } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import PageHero from '@/components/layout/PageHero.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import BookmarkedMaterialCard from '../components/BookmarkedMaterialCard.vue'
 import StudyMaterialPreviewDialog from '../components/StudyMaterialPreviewDialog.vue'
 import type { BookmarkedStudyMaterial } from '../interfaces/bookmarkedMaterial.interface'
@@ -21,7 +24,9 @@ const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const materialType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
+const currentPage = ref(1)
 const notice = ref('')
+const downloadingMaterialIds = ref(new Set<number>())
 const selectedMaterial = ref<BookmarkedStudyMaterial | null>(null)
 const detailsDialog = ref<HTMLDialogElement | null>(null)
 const previewDialog = ref<InstanceType<typeof StudyMaterialPreviewDialog> | null>(null)
@@ -56,13 +61,15 @@ const filters = computed(() => ({
   material_type: materialType.value || undefined,
   academic_year_id: academicYearId.value ?? undefined,
   year_level_id: yearLevelId.value ?? undefined,
-  per_page: 20,
+  per_page: ITEMS_PER_PAGE,
+  page: currentPage.value,
 }))
 const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
 )
 const { data: bookmarkPage, isPending: isBookmarksPending } =
   useBookmarkedStudyMaterials(filters)
+useInitialLoadingOverlay(isBookmarksPending)
 const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
 const toast = useToast()
 
@@ -75,6 +82,14 @@ watch(materialType, (type) => {
 
 watch(academicYearId, () => {
   yearLevelId.value = null
+})
+
+watch([searchTerm, materialType, academicYearId, yearLevelId], () => {
+  currentPage.value = 1
+}, { flush: 'sync' })
+
+watch(() => bookmarkPage.value?.meta.last_page, (pages) => {
+  if (pages && currentPage.value > pages) currentPage.value = pages
 })
 
 function clearFilters(): void {
@@ -108,6 +123,9 @@ function removeBookmark(material: BookmarkedStudyMaterial): void {
 }
 
 async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void> {
+  if (downloadingMaterialIds.value.has(material.id)) return
+
+  downloadingMaterialIds.value.add(material.id)
   try {
     const blob = await downloadStudyMaterial(material.id)
     const url = URL.createObjectURL(blob)
@@ -118,6 +136,8 @@ async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void
     URL.revokeObjectURL(url)
   } catch {
     notice.value = 'Material could not be downloaded. Please try again.'
+  } finally {
+    downloadingMaterialIds.value.delete(material.id)
   }
 }
 
@@ -135,62 +155,55 @@ function formatFileSize(size: number): string {
 <template>
   <section class="bookmarked-page" aria-labelledby="bookmarked-title">
     <PageHero
-      title="Bookmarked Materials"
+      title="Favorite Materials"
       title-id="bookmarked-title"
       description="Keep useful class notes and resources close at hand."
       :icon="Bookmark"
     />
 
-    <p class="preview-notice" role="status">
-      Your saved study materials appear here.
-    </p>
 
     <BaseCard as="section" padded class="bookmarks-panel" aria-label="Browse bookmarked study materials">
       <div class="bookmarks-toolbar">
-        <span class="result-count">
-          <strong>{{ bookmarkPage?.meta.total ?? 0 }}</strong>
-          {{ bookmarkPage?.meta.total === 1 ? 'bookmark' : 'bookmarks' }}
-        </span>
         <label class="search-field">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search bookmarked materials</span>
           <input v-model="searchInput" type="search" placeholder="Search titles or filenames..." />
         </label>
         <div class="bookmarks-toolbar-actions">
-          <div class="material-filters">
-          <label class="filter-field">
-            <span class="sr-only">Material type</span>
-            <select v-model="materialType">
-              <option value="">All materials</option>
-              <option value="official">Official subjects</option>
-              <option value="custom">Custom materials</option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Academic year</span>
-            <select
-              v-model="academicYearId"
-              :disabled="materialType === 'custom' || !academicYearOptions.length"
-            >
-              <option :value="null">All years</option>
-              <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <label class="filter-field">
-            <span class="sr-only">Year level</span>
-            <select
-              v-model="yearLevelId"
-              :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
-            >
-              <option :value="null">All levels</option>
-              <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
-          <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
+          <div class="material-filters" aria-label="Filter bookmarked materials">
+            <label class="filter-field">
+              <span class="sr-only">Material type</span>
+              <select v-model="materialType">
+                <option value="">All materials</option>
+                <option value="official">Official subjects</option>
+                <option value="custom">Custom materials</option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Academic year</span>
+              <select
+                v-model="academicYearId"
+                :disabled="materialType === 'custom' || !academicYearOptions.length"
+              >
+                <option :value="null">All years</option>
+                <option v-for="option in academicYearOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span class="sr-only">Year level</span>
+              <select
+                v-model="yearLevelId"
+                :disabled="materialType === 'custom' || !academicYearId || !yearLevelOptions.length"
+              >
+                <option :value="null">All levels</option>
+                <option v-for="option in yearLevelOptions" :key="option.id" :value="option.id">
+                  {{ option.name }}
+                </option>
+              </select>
+            </label>
+            <ClearFiltersButton v-if="hasActiveFilters" @clear="clearFilters" />
           </div>
           <RouterLink :to="{ name: 'study-materials' }" custom v-slot="{ navigate }">
             <BaseButton @click="navigate">Browse Materials</BaseButton>
@@ -198,19 +211,24 @@ function formatFileSize(size: number): string {
         </div>
       </div>
 
+      <div v-if="bookmarkPage" class="bookmarks-summary" aria-live="polite">
+        {{ bookmarkPage.meta.total }}
+        {{ bookmarkPage.meta.total === 1 ? 'bookmark' : 'bookmarks' }}
+      </div>
+
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="isBookmarksPending || !bookmarkPage?.data.length"
-        :title="isBookmarksPending ? 'Loading bookmarks...' : hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
+        v-if="!isBookmarksPending && !bookmarkPage?.data.length"
+        :title="hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
         :description="hasActiveFilters
           ? 'Try different filters or clear them to see all your bookmarks.'
           : 'Bookmark an active resource from Browse Materials to save it here.'"
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
-          <RouterLink class="empty-browse-link" :to="{ name: 'study-materials' }">
-            Browse Materials
+          <RouterLink :to="{ name: 'study-materials' }" custom v-slot="{ navigate }">
+            <BaseButton @click="navigate">Browse Materials</BaseButton>
           </RouterLink>
         </template>
       </BaseEmptyState>
@@ -220,12 +238,24 @@ function formatFileSize(size: number): string {
           v-for="material in bookmarkPage?.data ?? []"
           :key="material.id"
           :material="material"
+          :downloading="downloadingMaterialIds.has(material.id)"
           @view="showDetails"
           @preview="openPreview"
           @remove-bookmark="removeBookmark"
           @download="downloadMaterial"
         />
       </div>
+      <BasePagination
+        v-if="!isBookmarksPending && (bookmarkPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        label="Bookmarked materials pagination"
+        :current-page="currentPage"
+        :last-page="bookmarkPage?.meta.last_page ?? 1"
+        :total="bookmarkPage?.meta.total ?? 0"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="bookmarks"
+        :busy="isBookmarksPending"
+        @page="currentPage = $event"
+      />
     </BaseCard>
 
     <dialog
@@ -240,9 +270,15 @@ function formatFileSize(size: number): string {
             <p class="eyebrow">BOOKMARKED RESOURCE</p>
             <h2 id="bookmark-details-title">{{ selectedMaterial.title }}</h2>
           </div>
-          <button class="close-button" type="button" aria-label="Close details" @click="closeDetails">
+          <BaseButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="Close details"
+            @click="closeDetails"
+          >
             <X :size="19" aria-hidden="true" />
-          </button>
+          </BaseButton>
         </header>
         <div class="details-content">
           <p class="details-description">
@@ -293,59 +329,31 @@ function formatFileSize(size: number): string {
   gap: 20px;
 }
 
-.empty-browse-link {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  margin: 15px auto 0;
-  padding: 0 14px;
-  border: 1px solid #a68af9;
-  border-radius: 10px;
-  background: #fff;
-  color: #6427d4;
-  font-size: 12px;
-  font-weight: 750;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.empty-browse-link:hover {
-  background: #f8f5ff;
-}
-
-.empty-browse-link:focus-visible,
-.close-button:focus-visible {
-  outline: 2px solid #6c2dea;
-  outline-offset: 2px;
-}
-
 .bookmarks-toolbar {
   display: flex;
   width: 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.result-count {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 5px;
+.bookmarks-summary {
+  display: flex;
+  width: 100%;
+  justify-content: flex-end;
+  margin: 0 0 6px;
   color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.result-count strong {
-  color: var(--text);
-  font-size: 17px;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .bookmarks-toolbar-actions {
   display: flex;
   min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -354,9 +362,8 @@ function formatFileSize(size: number): string {
 
 .material-filters {
   display: flex;
-  flex-wrap: nowrap;
-  flex: none;
-  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -390,22 +397,23 @@ function formatFileSize(size: number): string {
 
 .search-field {
   display: flex;
-  width: min(225px, 21vw);
-  min-width: 150px;
-  flex: 0 1 225px;
+  flex: 1 1 240px;
+  width: 100%;
+  min-width: 180px;
+  max-width: 330px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
-  color: #817998;
+  color: #85809a;
 }
 
 .search-field:focus-within {
-  border-color: #966cf0;
-  box-shadow: 0 0 0 3px #966cf01a;
+  border-color: #9b79ed;
+  box-shadow: 0 0 0 3px #7435ec14;
 }
 
 .search-field input {
@@ -416,14 +424,14 @@ function formatFileSize(size: number): string {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .bookmarks-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  align-items: stretch;
-  gap: 15px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
 }
 
 .sr-only {
@@ -478,19 +486,6 @@ function formatFileSize(size: number): string {
   overflow-wrap: anywhere;
 }
 
-.close-button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: #fff;
-  color: #6335c5;
-  cursor: pointer;
-}
-
 .details-content {
   padding: 22px;
 }
@@ -530,13 +525,11 @@ function formatFileSize(size: number): string {
 }
 
 @media (max-width: 1000px) {
-  .bookmarks-toolbar {
-    flex-wrap: wrap;
+  .bookmarks-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
   .search-field {
-    width: min(280px, calc(100% - 100px));
-    flex: 1 1 220px;
+    max-width: none;
   }
 
   .bookmarks-toolbar-actions {
@@ -553,6 +546,10 @@ function formatFileSize(size: number): string {
 }
 
 @media (max-width: 480px) {
+  .bookmarks-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .bookmarks-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;
