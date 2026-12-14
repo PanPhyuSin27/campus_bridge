@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/vue-query";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
-import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import {
   useMarketplaceListing,
@@ -62,9 +61,6 @@ const {
   isLoading: isRequestsLoading,
   isError: isRequestsError,
 } = useMyRequests();
-useInitialLoadingOverlay(computed(() =>
-  isLoading.value || isUserLoading.value || isRequestsLoading.value,
-));
 
 // ============================================
 // Computed Properties
@@ -196,8 +192,14 @@ async function deleteListing() {
       Back to Marketplace
     </RouterLink>
 
+    <!-- Loading -->
+    <section v-if="isLoading" class="state-container">
+      <div class="spinner"></div>
+      <h3>Loading listing details...</h3>
+    </section>
+
     <!-- Error -->
-    <section v-if="isError" class="state-container">
+    <section v-else-if="isError" class="state-container">
       <h3>Unable to load listing</h3>
       <p>{{ errorMessage }}</p>
 
@@ -205,7 +207,7 @@ async function deleteListing() {
     </section>
 
     <!-- Listing Detail -->
-    <template v-else-if="!isLoading && listing">
+    <template v-else-if="listing">
       <div class="detail-layout">
         <!-- Image Gallery -->
         <section class="gallery-section">
@@ -283,18 +285,17 @@ async function deleteListing() {
             <BaseButton
               type="button"
               variant="outline"
-<<<<<<< HEAD
-              :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
+              :disabled="
+                Boolean(managementRestriction) ||
+                closeListingMutation.isPending.value ||
+                listing.status === 'sold'
+              "
               :aria-description="managementRestriction || undefined"
-              :title="managementRestriction || 'Edit listing'"
-=======
-              :disabled="listing.status === 'sold'"
               :title="
                 listing.status === 'sold'
                   ? 'Sold listings cannot be edited'
-                  : 'Edit listing'
+                  : managementRestriction || 'Edit listing'
               "
->>>>>>> 693770254e8756a86e60f6955a27bc8a8f0aab42
               @click="goToEdit"
             >
               Edit Listing
@@ -316,10 +317,15 @@ async function deleteListing() {
           <!-- STUDENT REQUEST SECTION -->
           <!-- ================================= -->
 
-          <template v-else-if="!isUserLoading && !isRequestsLoading">
+          <template v-else>
+            <!-- Checking current user -->
+            <div v-if="isUserLoading" class="unavailable-message">
+              Checking user information...
+            </div>
+
             <!-- Wanted Listing -->
             <div
-              v-if="isWantedListing"
+              v-else-if="isWantedListing"
               class="unavailable-message wanted-message"
             >
               <strong>Wanted Post</strong>
@@ -336,6 +342,11 @@ async function deleteListing() {
               class="already-requested-message"
             >
               <strong>You already have an active request for this item.</strong>
+            </div>
+
+            <!-- Checking Request -->
+            <div v-else-if="isRequestsLoading" class="unavailable-message">
+              Checking your request...
             </div>
 
             <!-- Failed to Load Requests -->
