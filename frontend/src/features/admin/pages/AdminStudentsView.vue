@@ -148,9 +148,9 @@ const editStudentSchema = toTypedSchema(
       .string()
       .trim()
       .min(1, "Enter the student email.")
-      .email("Enter a valid university email address.")
-      .refine((value) => /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value), {
-        message: "Use a valid @ucspyay.edu.mm university email.",
+      .email("Enter a valid email address.")
+      .refine((value) => /^[A-Za-z0-9._%+-]+@gmail\.com$/i.test(value), {
+        message: "Use a valid @gmail.com email address.",
       }),
 
     status: z.enum(["active", "suspended", "inactive"]),
@@ -1172,55 +1172,6 @@ const statusOptions = [
             {{
               updateMutation.isPending.value ? "Updating..." : "Update Student"
             }}
-          </BaseButton>
-
-          <template v-if="selectedStudent.status === 'active'">
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'suspend')"
-            >
-              Suspend
-            </BaseButton>
-
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'mark-inactive')"
-            >
-              Mark Inactive
-            </BaseButton>
-          </template>
-
-          <template v-else>
-            <BaseButton
-              type="button"
-              variant="outline"
-              :disabled="
-                updateMutation.isPending.value || deleteMutation.isPending.value
-              "
-              @click="openStatusConfirmation(selectedStudent, 'reactivate')"
-            >
-              Reactivate
-            </BaseButton>
-          </template>
-
-          <BaseButton
-            type="button"
-            variant="danger"
-            :disabled="
-              deleteMutation.isPending.value || updateMutation.isPending.value
-            "
-            @click="openDeleteConfirmation(selectedStudent)"
-          >
-            <Trash2 :size="16" aria-hidden="true" />
-            Delete
           </BaseButton>
         </div>
       </template>
