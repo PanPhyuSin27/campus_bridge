@@ -58,6 +58,7 @@ import type {
 } from '../interfaces/mentor.interface'
 import { useMentorPostValidation } from '../composables/useMentorPostValidation'
 import { buildDefaultAvailabilitySlot } from '../utils/availabilityDefaults'
+import { addMinutesToTime } from '@/utils/time'
 import {
   getMentorApiError,
   getMentorValidationErrors,
@@ -601,6 +602,11 @@ function removeSlot(index: number): void {
   if (isAvailabilityChangeLocked.value) return
   availabilitySlots.value.splice(index, 1)
   markPostFieldTouched('availability_slots')
+}
+
+function setSlotEndTime(slot: MentorAvailabilitySlot): void {
+  const endTime = addMinutesToTime(slot.start_time, 30)
+  if (endTime) slot.end_time = endTime
 }
 
 function announceValidationFailure(errorCount: number): void {
@@ -1784,6 +1790,7 @@ function profileErrorMessage(): string {
                     class="field-control"
                     type="time"
                     :disabled="isBusy || isAvailabilityChangeLocked"
+                    @change="setSlotEndTime(slot)"
                     :aria-invalid="Boolean(slotFieldError(index, 'start_time'))"
                     :aria-describedby="slotFieldError(index, 'start_time')
                       ? `slot-${index}-start-time-error`

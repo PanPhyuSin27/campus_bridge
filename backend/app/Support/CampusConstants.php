@@ -12,6 +12,7 @@ final class CampusConstants
     // public const UNIVERSITY_EMAIL_DOMAIN = '@ucspyay.edu.mm';
 
     /** Prefix automatically prepended to every student roll number. */
+    // public const ROLL_NUMBER_PREFIX = 'YKPT';
     public const ROLL_NUMBER_PREFIX = 'TEST';
 
     /** Default password assigned to newly created students. */

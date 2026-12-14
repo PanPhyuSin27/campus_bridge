@@ -1,3 +1,5 @@
+import { addMinutesToTime } from '@/utils/time'
+
 export interface LocalAvailabilityDefaults {
   start_date: string
   end_date: string
@@ -21,30 +23,24 @@ function localTime(minutes: number): string {
 }
 
 /**
- * Builds a one-hour availability window from the browser-local clock.
+ * Builds a 30-minute availability window from the browser-local clock.
  *
  * The approved availability model stores one date range per slot and requires
- * start_time < end_time, so a window that would cross midnight is clamped to
- * 23:59 on the start date instead of producing an invalid range. The final
- * minute of the day keeps a valid one-minute window.
+ * start_time < end_time, so a window that would cross midnight starts at the
+ * latest time that still allows a complete 30-minute window that day.
  */
 export function buildDefaultAvailabilitySlot(now: Date = new Date()): LocalAvailabilityDefaults {
-  const startMinutes = now.getHours() * 60 + now.getMinutes()
+  const startMinutes = Math.min(
+    now.getHours() * 60 + now.getMinutes(),
+    LAST_MINUTE_OF_DAY - 30,
+  )
   const startDay = localDate(now)
-
-  if (startMinutes + 60 <= LAST_MINUTE_OF_DAY) {
-    return {
-      start_date: startDay,
-      end_date: startDay,
-      start_time: localTime(startMinutes),
-      end_time: localTime(startMinutes + 60),
-    }
-  }
+  const startTime = localTime(startMinutes)
 
   return {
     start_date: startDay,
     end_date: startDay,
-    start_time: localTime(Math.min(startMinutes, LAST_MINUTE_OF_DAY - 1)),
-    end_time: localTime(LAST_MINUTE_OF_DAY),
+    start_time: startTime,
+    end_time: addMinutesToTime(startTime, 30) ?? startTime,
   }
 }

@@ -178,10 +178,13 @@ function suggestTopic(): void {
           size="sm"
           :variant="props.modelValue === topic.id ? 'primary' : topic.is_mine ? 'subtle' : 'outline'"
           class="topic-chip"
-          :class="{ 'topic-chip--pending': deletingTopicId === topic.id }"
+          :class="{
+            'topic-chip--pending': deletingTopicId === topic.id,
+            'topic-chip--owned': topic.is_mine,
+          }"
           type="button"
           :aria-pressed="props.modelValue === topic.id"
-          :disabled="props.disabled"
+          :disabled="props.disabled || deletingTopicId === topic.id"
           @click="selectTopic(topic)"
         >
           <span>{{ topic.title }}</span>
@@ -189,7 +192,7 @@ function suggestTopic(): void {
         <BaseButton
           v-if="topic.is_mine"
           size="sm"
-          variant="danger"
+          variant="ghost"
           class="topic-chip-remove"
           type="button"
           :aria-label="`Delete your topic ${topic.title}`"
@@ -336,16 +339,44 @@ function suggestTopic(): void {
 }
 
 .topic-chip-group {
+  position: relative;
   display: inline-flex;
   align-items: stretch;
-  gap: 4px;
 }
 
 .topic-chip {
   min-height: 42px;
 }
 
-.topic-chip-remove,
+.topic-chip.topic-chip--owned {
+  padding-right: 36px;
+}
+
+.topic-chip-remove.base-button--ghost {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #dc3545;
+}
+
+.topic-chip-remove.base-button--ghost:hover:not(:disabled) {
+  background: #dc35451f;
+  color: #dc3545;
+  filter: none;
+}
+
+.topic-chip-remove:focus-visible {
+  outline-offset: 0;
+}
+
 .selected-topic-remove {
   width: 24px;
   height: 24px;
