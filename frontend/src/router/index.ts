@@ -451,7 +451,6 @@ const router = createRouter({
 
 export const protectedSessionVersion = ref<number>()
 
-<<<<<<< HEAD
 /**
  * Login query appended only for the inactivity timeout. Other 401s (bad
  * credentials, revoked tokens) keep the existing redirect without it, so the
@@ -470,19 +469,9 @@ function expiredLoginLocation(fullPath: string) {
 /** One redirect per expiry, even if several requests fail together. */
 let redirectingAfterExpiry = false
 
-const navigationActivities = new Map<string, Array<() => void>>()
-
-function finishNavigationActivity(fullPath: string): void {
-  const activities = navigationActivities.get(fullPath)
-  const finishActivity = activities?.pop()
-  finishActivity?.()
-
-  if (activities?.length === 0) navigationActivities.delete(fullPath)
-=======
 type NavigationActivity = {
   finish: () => void
   paths: Set<string>
->>>>>>> origin/develop
 }
 
 const navigationActivities = new Map<string, NavigationActivity[]>()

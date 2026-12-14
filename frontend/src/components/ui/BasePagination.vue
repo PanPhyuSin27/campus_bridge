@@ -87,13 +87,8 @@ const goToPage = (page: number) => {
     </template>
 
     <template v-else-if="total !== undefined">
-<<<<<<< HEAD
-      <p class="pagination-info">
-        Showing {{ range }} of {{ total }} {{ itemLabel }}
-=======
       <p v-if="showInfo" class="pagination-info">
-        Showing {{ itemRange.start }}–{{ itemRange.end }} of {{ total }} {{ itemLabel }}
->>>>>>> origin/develop
+        Showing {{ range }} of {{ total }} {{ itemLabel }}
       </p>
 
       <div class="pagination-buttons">
