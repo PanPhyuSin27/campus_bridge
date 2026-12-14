@@ -49,63 +49,65 @@ function clearFilters() {
       <slot name="navigation" />
     </template>
 
-    <BaseCard as="section" padded class="history-toolbar" :class="{ 'history-toolbar--with-items': $slots.filters }" aria-label="Filter transactions">
-      <span class="history-count">
-        <ClipboardList :size="18" aria-hidden="true" />
+    <BaseCard as="section" padded class="history-panel" aria-label="Filter and browse transactions">
+      <div class="history-toolbar-row">
+        <label class="history-search">
+          <Search :size="17" aria-hidden="true" />
+          <input
+            v-model="search"
+            type="search"
+            maxlength="255"
+            :aria-label="'Search ' + entry + 's'"
+            :placeholder="'Search ' + entry + 's…'"
+          />
+        </label>
+        <div class="history-toolbar-actions">
+          <div v-if="$slots.filters" class="history-item-filter"><slot name="filters" /></div>
+          <select v-model="status" aria-label="Status">
+            <option value="">All statuses</option>
+            <option v-for="(label, value) in historyStatusFilterLabels" :key="value" :value="value">{{ label }}</option>
+          </select>
+          <BaseButton v-if="status || search.trim() || scoped" variant="outline" size="sm" @click="clearFilters">
+            Clear filters
+          </BaseButton>
+        </div>
+      </div>
+      <div class="history-summary" aria-live="polite">
         {{ count }} {{ entry }}{{ count === 1 ? "" : "s" }}
-      </span>
-      <div v-if="$slots.filters" class="history-item-filter"><slot name="filters" /></div>
-      <label class="history-search">
-        <Search :size="18" aria-hidden="true" />
-        <input
-          v-model="search"
-          type="search"
-          maxlength="255"
-          :aria-label="'Search ' + entry + 's'"
-          :placeholder="'Search ' + entry + 's…'"
-        />
-      </label>
-      <select v-model="status" aria-label="Status">
-        <option value="">All statuses</option>
-        <option v-for="(label, value) in historyStatusFilterLabels" :key="value" :value="value">{{ label }}</option>
-      </select>
-      <BaseButton v-if="status || search.trim() || scoped" variant="outline" size="sm" @click="clearFilters">
-        Clear filters
-      </BaseButton>
+      </div>
+      <BaseEmptyState v-if="loading" role="status" :title="'Loading ' + entry + 's…'" description="">
+        <template #icon><ClipboardList :size="30" /></template>
+      </BaseEmptyState>
+      <BaseEmptyState v-else-if="failed" role="alert" :title="'Could not load ' + entry + 's'" description="Check your connection or try again.">
+        <template #icon><ClipboardList :size="30" /></template>
+        <template #action><BaseButton size="sm" @click="emit('retry')">Try again</BaseButton></template>
+      </BaseEmptyState>
+      <BaseEmptyState
+        v-else-if="!count"
+        :title="status || search.trim() ? 'No matching ' + entry + 's' : 'No ' + entry + 's yet'"
+        :description="status || search.trim() ? 'Try a different search or status.' : props.emptyDescription"
+      >
+        <template #icon><ClipboardList :size="30" /></template>
+        <template v-if="!status && !search.trim() && $slots.emptyAction" #action><slot name="emptyAction" /></template>
+      </BaseEmptyState>
+      <div v-else class="history-scroll" tabindex="0" role="region" :aria-label="title + ' table'">
+        <slot />
+      </div>
+
+      <BasePagination
+        v-if="!loading && !failed && count > 0"
+        class="history-pagination"
+        :label="title + ' pagination'"
+        :current-page="currentPage"
+        :last-page="lastPage"
+        :per-page="perPage"
+        :visible-count="visibleCount"
+        :total="count"
+        :item-label="entry + 's'"
+        :busy="busy"
+        @page="emit('page', $event)"
+      />
     </BaseCard>
-
-    <BaseEmptyState v-if="loading" role="status" :title="'Loading ' + entry + 's…'" description="">
-      <template #icon><ClipboardList :size="30" /></template>
-    </BaseEmptyState>
-    <BaseEmptyState v-else-if="failed" role="alert" :title="'Could not load ' + entry + 's'" description="Check your connection or try again.">
-      <template #icon><ClipboardList :size="30" /></template>
-      <template #action><BaseButton size="sm" @click="emit('retry')">Try again</BaseButton></template>
-    </BaseEmptyState>
-    <BaseEmptyState
-      v-else-if="!count"
-      :title="status || search.trim() ? 'No matching ' + entry + 's' : 'No ' + entry + 's yet'"
-      :description="status || search.trim() ? 'Try a different search or status.' : props.emptyDescription"
-    >
-      <template #icon><ClipboardList :size="30" /></template>
-      <template v-if="!status && !search.trim() && $slots.emptyAction" #action><slot name="emptyAction" /></template>
-    </BaseEmptyState>
-    <div v-else class="history-scroll" tabindex="0" role="region" :aria-label="title + ' table'">
-      <slot />
-    </div>
-
-    <BasePagination
-      v-if="!loading && !failed && count > 0"
-      class="history-pagination"
-      :label="title + ' pagination'"
-      :current-page="currentPage"
-      :last-page="lastPage"
-      :per-page="perPage"
-      :visible-count="visibleCount"
-      :total="count"
-      :item-label="entry + 's'"
-      :busy="busy"
-      @page="emit('page', $event)"
-    />
   </section>
 </template>
 
@@ -135,59 +137,62 @@ function clearFilters() {
   font-size: 13px;
 }
 
-.marketplace-history .history-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+.marketplace-history .history-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.history-toolbar-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 330px) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
 
-.marketplace-history .history-count {
-  display: inline-flex;
+.history-toolbar-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
-  padding: 9px 13px;
-  border: 1px solid #e8e7f0;
-  border-radius: 10px;
-  background: #f6f6fd;
-  color: #6427d4;
-  font-size: 13px;
-  font-weight: 650;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: end;
 }
-
-.marketplace-history .history-toolbar--with-items { overflow: visible; }
-.history-item-filter { flex: 0 1 260px; min-width: 0; }
+.history-item-filter { flex: 0 1 220px; min-width: 0; }
 
 .marketplace-history .history-search,
-.marketplace-history .history-toolbar select {
-  min-height: 38px;
-  border: 1px solid #ded7f2;
+.marketplace-history .history-panel select {
+  min-height: 36px;
+  border: 1px solid #dcd8ef;
   border-radius: 8px;
   background: #fff;
   color: #172244;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .marketplace-history .history-search {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 190px;
+  width: 100%;
   min-width: 0;
-  max-width: 360px;
-  padding: 0 12px;
+  max-width: 330px;
+  flex: 1 1 240px;
+  padding: 0 11px;
 }
 
 .marketplace-history .history-search svg {
   flex: none;
-  color: #77718f;
+  color: #85809a;
 }
 
 .marketplace-history .history-search input {
   width: 100%;
   min-width: 0;
+  padding: 0;
   border: 0;
   outline: none;
   background: transparent;
@@ -195,15 +200,33 @@ function clearFilters() {
   font: inherit;
 }
 
-.marketplace-history .history-toolbar select {
+.history-item-filter select {
+  min-width: 125px;
+  min-height: 36px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.marketplace-history .history-panel select {
   width: auto;
-  margin-inline-start: auto;
-  padding: 7px 12px;
+  min-width: 140px;
+  padding: 6px 9px;
   font-weight: 600;
 }
 
+.history-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
+}
+
 .marketplace-history .history-search:focus-within,
-.marketplace-history .history-toolbar select:focus-visible,
+.marketplace-history .history-panel select:focus-visible,
 .marketplace-history .history-scroll:focus-visible {
   outline: 2px solid #6c2dea;
   outline-offset: 2px;
@@ -237,17 +260,29 @@ function clearFilters() {
   width: 100%;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 900px) {
   .marketplace-history {
     gap: 16px;
   }
 
+  .history-toolbar-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .marketplace-history .history-search {
-    order: 1;
-    flex-basis: 100%;
+    width: 100%;
     max-width: none;
   }
 
-  .history-item-filter { flex-basis: 100%; }
+  .history-toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    justify-self: stretch;
+  }
+
+  .history-item-filter {
+    flex: 0 1 220px;
+  }
 }
 </style>

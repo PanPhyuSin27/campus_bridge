@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import BaseButton from "@/components/ui/BaseButton.vue";
-import MarketplaceHistoryItemPicker from "./MarketplaceHistoryItemPicker.vue";
 import MarketplaceListingHistory from "./MarketplaceListingHistory.vue";
 import { useOwnedItemsForHistory } from "../composables/useMarketplace";
 import type { MarketplaceListing } from "../types/marketplace";
@@ -84,17 +83,6 @@ function changeDirection(next: HistoryView) {
           {{ option.label }}
         </BaseButton>
       </div>
-    </template>
-    <template #filters>
-      <MarketplaceHistoryItemPicker
-        :items="eligibleItems"
-        :selected-id="itemId"
-        :loading="catalog.isLoading.value"
-        :failed="catalog.isError.value"
-        :unavailable="itemUnavailable"
-        @select="changeScope(view.direction, $event)"
-        @retry="catalog.refetch()"
-      />
     </template>
   </MarketplaceListingHistory>
 </template>
