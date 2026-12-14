@@ -1,99 +1,91 @@
-<script
-  setup
-  lang="ts"
-  generic="TResult extends ImportResultBase"
->
-import { computed, ref } from 'vue'
+<script setup lang="ts" generic="TResult extends ImportResultBase">
+import { computed, ref } from "vue";
 
-import BaseButton from '@/components/ui/BaseButton.vue'
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import { useToast } from '@/composables/useToast'
+import BaseButton from "@/components/ui/BaseButton.vue";
+import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+import { useToast } from "@/composables/useToast";
 
-import type {
-  ImportPreview,
-  ImportResultBase,
-} from './bulkImport.types'
+import type { ImportPreview, ImportResultBase } from "./bulkImport.types";
 
 const props = defineProps<{
-  title: string
-  description: string
-  previewImport: (file: File) => Promise<ImportPreview>
-  confirmImport: (file: File) => Promise<TResult>
-  downloadErrorReport: (file: File) => Promise<void>
-  getSuccessMessage: (result: TResult) => string
-  getFailureMessage: (result: TResult) => string
-  getErrorMessage: (error: unknown, fallback: string) => string
-  onImported?: (result: TResult) => void | Promise<void>
-}>()
+  title: string;
+  description: string;
+  previewImport: (file: File) => Promise<ImportPreview>;
+  confirmImport: (file: File) => Promise<TResult>;
+  downloadErrorReport: (file: File) => Promise<void>;
+  getSuccessMessage: (result: TResult) => string;
+  getFailureMessage: (result: TResult) => string;
+  getErrorMessage: (error: unknown, fallback: string) => string;
+  onImported?: (result: TResult) => void | Promise<void>;
+}>();
 
 // CLOSE EVENT
 const emit = defineEmits<{
-  close: []
-}>()
+  close: [];
+}>();
 
-const toast = useToast()
+const toast = useToast();
 
-const selectedFile = ref<File | null>(null)
-const preview = ref<ImportPreview | null>(null)
+const selectedFile = ref<File | null>(null);
+const preview = ref<ImportPreview | null>(null);
 
-const isPreviewing = ref(false)
-const isConfirming = ref(false)
-const isDownloadingErrorReport = ref(false)
-const showValidationDialog = ref(false)
+const isPreviewing = ref(false);
+const isConfirming = ref(false);
+const isDownloadingErrorReport = ref(false);
+const showValidationDialog = ref(false);
 
-const canConfirmImport = computed(() =>
-  !!selectedFile.value &&
-  !!preview.value &&
-  preview.value.total_rows > 0 &&
-  preview.value.valid_rows === preview.value.total_rows &&
-  preview.value.invalid_rows === 0 &&
-  !isPreviewing.value &&
-  !isConfirming.value,
-)
+const canConfirmImport = computed(
+  () =>
+    !!selectedFile.value &&
+    !!preview.value &&
+    preview.value.total_rows > 0 &&
+    preview.value.valid_rows === preview.value.total_rows &&
+    preview.value.invalid_rows === 0 &&
+    !isPreviewing.value &&
+    !isConfirming.value,
+);
 
 function handleFileChange(event: Event) {
-  const target = event.target as HTMLInputElement
-  const file = target.files?.[0] ?? null
+  const target = event.target as HTMLInputElement;
+  const file = target.files?.[0] ?? null;
 
-  preview.value = null
-  selectedFile.value = null
-  showValidationDialog.value = false
+  preview.value = null;
+  selectedFile.value = null;
+  showValidationDialog.value = false;
 
-  if (!file) return
+  if (!file) return;
 
-  if (!file.name.toLowerCase().endsWith('.xlsx')) {
-    toast.warning('Please select an Excel file (.xlsx).')
-    target.value = ''
-    return
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    toast.warning("Please select an Excel file (.xlsx).");
+    target.value = "";
+    return;
   }
 
-  const maxSize = 5 * 1024 * 1024
+  const maxSize = 5 * 1024 * 1024;
 
   if (file.size > maxSize) {
-    toast.warning('File size must not exceed 5 MB.')
-    target.value = ''
-    return
+    toast.warning("File size must not exceed 5 MB.");
+    target.value = "";
+    return;
   }
 
-  selectedFile.value = file
+  selectedFile.value = file;
 }
 
 async function handleImport() {
   if (!selectedFile.value || isPreviewing.value || isConfirming.value) {
-    return
+    return;
   }
 
   try {
-    isPreviewing.value = true
-    showValidationDialog.value = false
-    preview.value = null
+    isPreviewing.value = true;
+    showValidationDialog.value = false;
+    preview.value = null;
 
     // Step 1: Preview and validate
-    const previewResult = await props.previewImport(
-      selectedFile.value,
-    )
+    const previewResult = await props.previewImport(selectedFile.value);
 
-    preview.value = previewResult
+    preview.value = previewResult;
 
     // Stop if validation fails
     if (
@@ -101,50 +93,48 @@ async function handleImport() {
       previewResult.total_rows === 0 ||
       previewResult.valid_rows !== previewResult.total_rows
     ) {
-      showValidationDialog.value = previewResult.invalid_rows > 0
+      showValidationDialog.value = previewResult.invalid_rows > 0;
 
       if (previewResult.invalid_rows === 0) {
-        toast.warning('No valid rows found to import.')
+        toast.warning(
+          "Empty Data ဖြစ်နေပါတယ်ခဗျာ Excel File တွင် Data ထည့်ရန်လိုအပ်ပါတယ်ခဗျာ",
+        );
       }
 
-      return
+      return;
     }
 
     // Step 2: Automatically confirm import
-    isPreviewing.value = false
-    isConfirming.value = true
+    isPreviewing.value = false;
+    isConfirming.value = true;
 
-    const result = await props.confirmImport(selectedFile.value)
+    const result = await props.confirmImport(selectedFile.value);
 
     if (!result.imported) {
-      toast.error(props.getFailureMessage(result))
-      return
+      toast.error(props.getFailureMessage(result));
+      return;
     }
 
-    toast.success(props.getSuccessMessage(result))
+    toast.success(props.getSuccessMessage(result));
 
-    await props.onImported?.(result)
+    await props.onImported?.(result);
 
-    selectedFile.value = null
-    preview.value = null
-    showValidationDialog.value = false
+    selectedFile.value = null;
+    preview.value = null;
+    showValidationDialog.value = false;
 
     const input = document.getElementById(
-      'bulk-import-file',
-    ) as HTMLInputElement | null
+      "bulk-import-file",
+    ) as HTMLInputElement | null;
 
-    if (input) input.value = ''
-
+    if (input) input.value = "";
   } catch (error: unknown) {
     toast.error(
-      props.getErrorMessage(
-        error,
-        'Unable to import the Excel file.',
-      ),
-    )
+      props.getErrorMessage(error, "Unable to import the Excel file."),
+    );
   } finally {
-    isPreviewing.value = false
-    isConfirming.value = false
+    isPreviewing.value = false;
+    isConfirming.value = false;
   }
 }
 
@@ -156,95 +146,83 @@ async function handleDownloadErrorReport() {
     preview.value.invalid_rows <= 0 ||
     isDownloadingErrorReport.value
   ) {
-    return
+    return;
   }
 
   try {
-    isDownloadingErrorReport.value = true
+    isDownloadingErrorReport.value = true;
 
-    await props.downloadErrorReport(selectedFile.value)
+    await props.downloadErrorReport(selectedFile.value);
 
-    showValidationDialog.value = false
+    showValidationDialog.value = false;
 
-    toast.success('Error report downloaded successfully.')
+    toast.success("Error report downloaded successfully.");
 
     // Close the parent Bulk Import modal
-    emit('close')
-
+    emit("close");
   } catch (error: unknown) {
     toast.error(
-      props.getErrorMessage(
-        error,
-        'Unable to download the error report.',
-      ),
-    )
+      props.getErrorMessage(error, "Unable to download the error report."),
+    );
   } finally {
-    isDownloadingErrorReport.value = false
+    isDownloadingErrorReport.value = false;
   }
 }
 
 async function handleConfirmImport() {
   if (!canConfirmImport.value || !selectedFile.value) {
-    return
+    return;
   }
 
   try {
-    isConfirming.value = true
+    isConfirming.value = true;
 
-    const result = await props.confirmImport(selectedFile.value)
+    const result = await props.confirmImport(selectedFile.value);
 
     if (!result.imported) {
-      toast.error(props.getFailureMessage(result))
-      return
+      toast.error(props.getFailureMessage(result));
+      return;
     }
 
-    toast.success(props.getSuccessMessage(result))
+    toast.success(props.getSuccessMessage(result));
 
-    await props.onImported?.(result)
+    await props.onImported?.(result);
 
-    selectedFile.value = null
-    preview.value = null
-    showValidationDialog.value = false
+    selectedFile.value = null;
+    preview.value = null;
+    showValidationDialog.value = false;
 
     const input = document.getElementById(
-      'bulk-import-file',
-    ) as HTMLInputElement | null
+      "bulk-import-file",
+    ) as HTMLInputElement | null;
 
-    if (input) input.value = ''
-
+    if (input) input.value = "";
   } catch (error: unknown) {
     toast.error(
-      props.getErrorMessage(
-        error,
-        'Unable to import the Excel file.',
-      ),
-    )
+      props.getErrorMessage(error, "Unable to import the Excel file."),
+    );
   } finally {
-    isConfirming.value = false
+    isConfirming.value = false;
   }
 }
 
 // CANCEL VALIDATION AND CLOSE MODAL
 function handleCloseValidationDialog() {
-  if (isDownloadingErrorReport.value) return
+  if (isDownloadingErrorReport.value) return;
 
-  showValidationDialog.value = false
+  showValidationDialog.value = false;
 
   // Close the parent Bulk Import modal
-  emit('close')
+  emit("close");
 }
 </script>
 
 <template>
   <section class="bulk-import-card">
-
     <!-- File Upload -->
     <div class="bulk-import-body">
       <div class="bulk-import-file">
-        <label
-          for="bulk-import-file"
-          class="bulk-import-file-label"
-        >
+        <label for="bulk-import-file" class="bulk-import-file-label">
           <span>Select Excel File</span>
           <span class="bulk-import-required">*</span>
         </label>
@@ -277,16 +255,24 @@ function handleCloseValidationDialog() {
 
           <div class="bulk-import-upload-text">
             <strong>
-              {{ selectedFile ? 'File selected successfully' : 'Import an Excel file to upload' }}
+              {{
+                selectedFile
+                  ? "File selected successfully"
+                  : "Import an Excel file to upload"
+              }}
             </strong>
 
             <span>
-              {{ selectedFile ? selectedFile.name : 'Click here to browse your files (.xlsx)' }}
+              {{
+                selectedFile
+                  ? selectedFile.name
+                  : "Click here to browse your files (.xlsx)"
+              }}
             </span>
           </div>
 
           <span class="bulk-import-browse">
-            {{ selectedFile ? 'Change File' : 'Browse Files' }}
+            {{ selectedFile ? "Change File" : "Browse Files" }}
           </span>
         </label>
 
@@ -322,19 +308,15 @@ function handleCloseValidationDialog() {
       <div class="bulk-import-actions">
         <BaseButton
           type="button"
-          :disabled="
-            !selectedFile ||
-            isPreviewing ||
-            isConfirming
-          "
+          :disabled="!selectedFile || isPreviewing || isConfirming"
           @click="handleImport"
         >
           {{
             isPreviewing
-              ? 'Validating...'
+              ? "Validating..."
               : isConfirming
-                ? 'Importing...'
-                : 'Import Excel'
+                ? "Importing..."
+                : "Import Excel"
           }}
         </BaseButton>
       </div>

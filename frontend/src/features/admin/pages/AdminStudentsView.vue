@@ -1040,11 +1040,11 @@ const statusOptions = [
         />
       </div>
 
-      <!-- STEP 2: STUDENT ENROLLMENT FORM -->
       <div v-else-if="showEnrollmentForm">
         <StudentEnrollmentForm
           v-model="enrollmentFormData"
           :student="enrollmentStudent"
+          :defer-student-creation="true"
           :loading="createStudentWithEnrollmentMutation.isPending.value"
           @submit="handleCreateEnrollment"
           @cancel="cancelEnrollment"
