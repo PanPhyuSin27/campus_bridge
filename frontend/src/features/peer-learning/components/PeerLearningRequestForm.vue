@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { Plus, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { addMinutesToTime } from '@/utils/time'
 import CustomTopicPicker from './CustomTopicPicker.vue'
 import type {
   CreatePeerLearningRequestPayload,
@@ -51,7 +53,7 @@ const preferredEndDate = ref(initialRequest?.preferred_end_date ?? '')
 const startDefault = initialRequest?.preferred_start_time ?? getCurrentTimeString()
 const preferredStartTime = ref(startDefault)
 const preferredEndTime = ref(
-  initialRequest?.preferred_end_time ?? addOneHourToTimeString(startDefault),
+  initialRequest?.preferred_end_time ?? addMinutesToTime(startDefault, 30) ?? startDefault,
 )
 const additionalNotes = ref(initialRequest?.preferred_availability ?? '')
 
@@ -144,11 +146,6 @@ watch(subjectOfferingPage, (page) => {
     (offering) => offering.id === initialRequest?.subject_offering_id,
   )
 
-  watch(preferredStartTime, (newStartTime) => {
-  if (!newStartTime) return
-  preferredEndTime.value = addOneHourToTimeString(newStartTime)
-  })
-
   if (!selectedOffering) return
 
   syncingAcademicFilters = true
@@ -158,6 +155,11 @@ watch(subjectOfferingPage, (page) => {
   semesterId.value = selectedOffering.semester.id
   syncingAcademicFilters = false
 }, { immediate: true })
+
+watch(preferredStartTime, (newStartTime) => {
+  const endTime = addMinutesToTime(newStartTime, 30)
+  if (endTime) preferredEndTime.value = endTime
+})
 
 function selectTopicSource(source: 'subject_offering' | 'custom_topic'): void {
   topicSource.value = source
@@ -179,24 +181,30 @@ function setDefaultTimes(): void {
   if (preferredStartTime.value && preferredStartTime.value >= getCurrentTimeString()) return
 
   preferredStartTime.value = getCurrentTimeString()
-  preferredEndTime.value = addOneHourToTimeString(preferredStartTime.value)
+  preferredEndTime.value = addMinutesToTime(preferredStartTime.value, 30)
+    ?? preferredStartTime.value
 }
 
 watch(preferredStartDate, () => setDefaultTimes())
 
-function toggleSchedule(): void {
-  if (includeSchedule.value) {
-    if (!preferredStartDate.value) preferredStartDate.value = getTodayDateString()
-    if (!preferredEndDate.value) preferredEndDate.value = getTodayDateString()
-    if (!preferredStartTime.value) preferredStartTime.value = getCurrentTimeString()
-    if (!preferredEndTime.value) preferredEndTime.value = getCurrentTimeString()
-    return
+function addScheduleSlot(): void {
+  includeSchedule.value = true
+  if (!preferredStartDate.value) preferredStartDate.value = getTodayDateString()
+  if (!preferredEndDate.value) preferredEndDate.value = getTodayDateString()
+  if (!preferredStartTime.value) preferredStartTime.value = getCurrentTimeString()
+  if (!preferredEndTime.value) {
+    preferredEndTime.value = addMinutesToTime(preferredStartTime.value, 30)
+      ?? preferredStartTime.value
   }
+}
 
+function removeScheduleSlot(): void {
+  includeSchedule.value = false
   preferredStartDate.value = getTodayDateString()
   preferredEndDate.value = ''
   preferredStartTime.value = getCurrentTimeString()
-  preferredEndTime.value = getCurrentTimeString()
+  preferredEndTime.value = addMinutesToTime(preferredStartTime.value, 30)
+    ?? preferredStartTime.value
 }
 
 const todayStr = computed(() => getTodayDateString())
@@ -298,24 +306,6 @@ function getCurrentTimeString(): string {
   const hours = String(now.getHours()).padStart(2, '0')
   const minutes = String(now.getMinutes()).padStart(2, '0')
   return `${hours}:${minutes}`
-}
-
-function addOneHourToTimeString(timeStr: string): string {
-  const [hoursStr, minutesStr] = timeStr.split(':')
-  const hours = Number(hoursStr)
-  const minutes = Number(minutesStr)
-
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) {
-    return timeStr
-  }
-
-  if (hours >= 23) {
-    return '23:59'
-  }
-
-  const nextHours = String(hours + 1).padStart(2, '0')
-  const nextMinutes = String(minutes).padStart(2, '0')
-  return `${nextHours}:${nextMinutes}`
 }
 
 function submitForm(): void {
@@ -547,99 +537,94 @@ function submitForm(): void {
 
     </section>
 
-    <section class="form-section availability-section" aria-labelledby="availability-section-title">
+    <section class="form-section" aria-labelledby="availability-section-title">
       <div class="section-heading">
         <span class="step-number">2</span>
         <h3 id="availability-section-title">Preferred Availability <span>— optional</span></h3>
       </div>
 
-      <label class="schedule-toggle">
-        <input
-          v-model="includeSchedule"
-          type="checkbox"
-          :disabled="props.submitting"
-          @change="toggleSchedule"
-        />
-        <span>
-          <strong>Specify preferred date and time</strong>
-          <small>Leave unchecked to share without date or time constraints.</small>
-        </span>
-      </label>
-
-      <div v-if="includeSchedule" class="schedule-fields">
-        <div class="date-range-group">
-          <div class="date-range-heading">
-            <strong>Preferred date</strong>
-            <span>Choose one day or a date range.</span>
+      <div v-if="includeSchedule" class="slot-list">
+        <div class="slot-row">
+          <div class="form-field">
+            <label class="field-label" for="preferred-start-date">Start date</label>
+            <input
+              id="preferred-start-date"
+              v-model="preferredStartDate"
+              class="field-control"
+              type="date"
+              :min="todayStr"
+              required
+              :disabled="props.submitting"
+            />
+            <small v-if="startDateWarning" class="field-message field-message--warning" role="alert">
+              {{ startDateWarning }}
+            </small>
           </div>
-          <div class="date-range-inputs">
-            <div class="form-field">
-              <label class="field-label" for="preferred-start-date">Start date *</label>
-              <input
-                id="preferred-start-date"
-                v-model="preferredStartDate"
-                class="field-control"
-                type="date" 
-                :min="todayStr"
-                required
-                :disabled="props.submitting"
-              />
-              <small v-if="startDateWarning" class="field-message field-message--warning" role="alert">
-                {{ startDateWarning }}
-              </small>
-            </div>
-            <span class="date-range-connector" aria-hidden="true">to</span>
-            <div class="form-field">
-              <label class="field-label optional-date-label" for="preferred-end-date">
-                End date <span>Optional</span>
-              </label>
-              <input
-                id="preferred-end-date"
-                v-model="preferredEndDate"
-                class="field-control"
-                type="date"
-                :min="preferredStartDate || todayStr"
-                :disabled="props.submitting"
-              />
-              <small v-if="endDateWarning" class="field-message field-message--warning" role="alert">
-                {{ endDateWarning }}
-              </small>
-            </div>
+          <div class="form-field">
+            <label class="field-label" for="preferred-end-date">End date</label>
+            <input
+              id="preferred-end-date"
+              v-model="preferredEndDate"
+              class="field-control"
+              type="date"
+              :min="preferredStartDate || todayStr"
+              :disabled="props.submitting"
+            />
+            <small v-if="endDateWarning" class="field-message field-message--warning" role="alert">
+              {{ endDateWarning }}
+            </small>
           </div>
-          <small class="field-hint">Leave the end date blank if you only want to choose one day.</small>
-        </div>
-        <div class="form-field">
-          <label class="field-label" for="preferred-start-time">From *</label>
-          <input
-            id="preferred-start-time"
-            v-model="preferredStartTime"
-            class="field-control"
-            type="time"
-            :min="preferredStartDate === todayStr ? nowTimeStr : undefined"
-            required
+          <div class="form-field">
+            <label class="field-label" for="preferred-start-time">Start time</label>
+            <input
+              id="preferred-start-time"
+              v-model="preferredStartTime"
+              class="field-control"
+              type="time"
+              :min="preferredStartDate === todayStr ? nowTimeStr : undefined"
+              required
+              :disabled="props.submitting"
+            />
+            <small v-if="startTimeWarning" class="field-message field-message--warning" role="alert">
+              {{ startTimeWarning }}
+            </small>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="preferred-end-time">End time</label>
+            <input
+              id="preferred-end-time"
+              v-model="preferredEndTime"
+              class="field-control"
+              type="time"
+              :min="preferredStartTime || undefined"
+              required
+              :disabled="props.submitting"
+            />
+            <small v-if="endTimeWarning" class="field-message field-message--warning" role="alert">
+              {{ endTimeWarning }}
+            </small>
+          </div>
+          <BaseButton
+            variant="danger"
+            size="sm"
             :disabled="props.submitting"
-            @change="preferredEndTime = addOneHourToTimeString(preferredStartTime)"
-          />
-          <small v-if="startTimeWarning" class="field-message field-message--warning" role="alert">
-            {{ startTimeWarning }}
-          </small>
-        </div>
-        <div class="form-field">
-          <label class="field-label" for="preferred-end-time">To *</label>
-          <input
-            id="preferred-end-time"
-            v-model="preferredEndTime"
-            class="field-control"
-            type="time"
-            :min="preferredStartTime || undefined"
-            required
-            :disabled="props.submitting"
-          />
-          <small v-if="endTimeWarning" class="field-message field-message--warning" role="alert">
-            {{ endTimeWarning }}
-          </small>
+            aria-label="Remove preferred availability"
+            @click="removeScheduleSlot"
+          >
+            <X :size="15" aria-hidden="true" />
+          </BaseButton>
         </div>
       </div>
+      <p v-else class="field-hint">Add a time slot if you have a preferred date and time.</p>
+      <BaseButton
+        v-if="!includeSchedule"
+        variant="outline"
+        :disabled="props.submitting"
+        @click="addScheduleSlot"
+      >
+        <Plus :size="15" aria-hidden="true" />
+        Add Time Slot
+      </BaseButton>
 
       <div class="form-field">
         <label class="field-label" for="additional-notes">Additional Notes (Optional)</label>
@@ -653,7 +638,7 @@ function submitForm(): void {
         />
       </div>
 
-      <p class="availability-note">
+      <p v-if="!includeSchedule" class="availability-note">
         Without a preferred date and time, matching can focus on your topic and learning mode.
       </p>
     </section>
@@ -687,24 +672,18 @@ function submitForm(): void {
 <style scoped>
 .request-form {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
-  gap: 14px 22px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
 }
 
 .form-section {
   display: grid;
-  gap: 9px;
-}
-
-.request-form > .availability-section {
-  padding-top: 0;
-  padding-left: 24px;
-  border-top: 0;
-  border-left: 1px solid #e7e0f4;
-}
-
-.request-form > .form-footer {
-  grid-column: 1 / -1;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 18px;
+  border: 1px solid #ece7f6;
+  border-radius: 15px;
+  background: #fdfcff;
 }
 
 .topic-source-toggle {
@@ -746,40 +725,35 @@ function submitForm(): void {
 
 .academic-filter-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .section-heading {
   display: flex;
-  min-height: 42px;
   align-items: center;
-  gap: 10px;
-  padding: 9px 13px;
-  border-radius: 17px;
-  background: #f4edff;
-  color: #6231cc;
+  gap: 9px;
 }
 
 .section-heading h3 {
   margin: 0;
   font-size: 15px;
-  font-weight: 800;
 }
 
 .section-heading h3 span {
-  font-weight: 650;
+  color: var(--muted);
+  font-weight: 500;
 }
 
 .step-number {
   display: grid;
-  flex: none;
-  width: 30px;
-  height: 30px;
+  width: 29px;
+  height: 29px;
   place-items: center;
   border-radius: 50%;
-  background: #7138df;
-  color: #fff;
+  background: #eee7ff;
+  color: #6335c5;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -792,6 +766,12 @@ function submitForm(): void {
   color: var(--text);
   font-size: 12px;
   font-weight: 750;
+}
+
+.field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .required-mark {
@@ -837,110 +817,24 @@ textarea.field-control {
   min-height: 50px;
 }
 
-.availability-section {
-  padding-top: 0;
-  border-top: 1px solid #e7e0f4;
-}
-
-.schedule-toggle {
-  display: flex;
-  align-items: flex-start;
+.slot-list {
+  display: grid;
   gap: 10px;
-  padding: 9px;
-  border: 1px solid #e2dafa;
-  border-radius: 13px;
-  background: #fbfaff;
-  cursor: pointer;
 }
 
-.schedule-toggle input {
-  flex: none;
-  width: 19px;
-  height: 19px;
-  margin: 1px 0 0;
-  accent-color: #7138df;
-}
-
-.schedule-toggle span {
+.slot-row {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(4, minmax(110px, 1fr)) auto;
+  align-items: start;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid #ece7f6;
+  border-radius: 12px;
+  background: #fff;
 }
 
-.schedule-toggle strong {
-  color: var(--text);
-  font-size: 14px;
-}
-
-.schedule-toggle small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.schedule-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.date-range-group {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid #e2dafa;
-  border-radius: 13px;
-  background: #fcfbff;
-}
-
-.date-range-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 5px 10px;
-}
-
-.date-range-heading strong {
-  color: var(--text);
-  font-size: 13px;
-}
-
-.date-range-heading > span,
-.field-hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.date-range-inputs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: end;
-  gap: 10px;
-  min-width: 0;
-}
-
-.date-range-connector {
-  display: grid;
-  width: 30px;
-  height: 48px;
-  place-items: center;
-  color: #8a829f;
-  font-size: 12px;
-}
-
-.optional-date-label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.optional-date-label span {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: #f1eaff;
-  color: #7043c4;
-  font-size: 10px;
-  font-weight: 700;
+.slot-row > :last-child {
+  align-self: end;
 }
 
 .field-message--warning {
@@ -976,37 +870,8 @@ textarea.field-control {
     grid-template-columns: 1fr;
   }
 
-  .request-form > .availability-section {
-    padding-top: 18px;
-    padding-left: 0;
-    border-top: 1px solid #e7e0f4;
-    border-left: 0;
-  }
-
-  .request-form > .form-footer {
-    grid-column: auto;
-  }
-
-  .academic-filter-grid {
+  .slot-row {
     grid-template-columns: 1fr;
-  }
-
-  .schedule-fields {
-    grid-template-columns: 1fr;
-  }
-
-  .date-range-group {
-    grid-column: auto;
-    padding: 13px;
-  }
-
-  .date-range-inputs {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 11px;
-  }
-
-  .date-range-connector {
-    display: none;
   }
 
   .form-footer {

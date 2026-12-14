@@ -11,6 +11,7 @@ final class CampusConstants
     public const UNIVERSITY_EMAIL_DOMAIN = '@gmail.com';
 
     /** Prefix automatically prepended to every student roll number. */
+    // public const ROLL_NUMBER_PREFIX = 'YKPT';
     public const ROLL_NUMBER_PREFIX = 'TEST';
 
     /** Default password assigned to newly created students. */

@@ -412,6 +412,11 @@ async function deleteListing() {
               Checking your request...
             </div>
 
+            <!-- Checking Request -->
+            <div v-else-if="isRequestsLoading" class="unavailable-message">
+              Checking your request...
+            </div>
+
             <!-- Failed to Load Requests -->
             <div
               v-else-if="isRequestsError"

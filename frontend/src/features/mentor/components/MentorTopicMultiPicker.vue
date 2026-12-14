@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Plus, Trash2, X } from '@lucide/vue'
+import { Plus, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import type { CustomTopic } from '@/features/peer-learning/interfaces/customTopic.interface'
@@ -226,10 +226,6 @@ function suggestTopic(): void {
         v-for="topic in visibleTopics"
         :key="topic.id"
         class="topic-chip-group"
-        :class="{
-          'topic-chip-group--owned': topic.is_mine,
-          'topic-chip-group--selected': isSelected(topic.id),
-        }"
       >
         <BaseButton
           size="sm"
@@ -237,18 +233,19 @@ function suggestTopic(): void {
           class="topic-chip"
           :class="{
             'topic-chip--pending': deletingTopicId === topic.id,
+            'topic-chip--owned': topic.is_mine,
           }"
           type="button"
           :aria-pressed="isSelected(topic.id)"
           :disabled="props.disabled || deletingTopicId === topic.id"
           @click="toggleTopic(topic)"
         >
-          {{ topic.title }}
+          <span>{{ topic.title }}</span>
         </BaseButton>
         <BaseButton
           v-if="topic.is_mine"
           size="sm"
-          variant="danger"
+          variant="ghost"
           class="topic-chip-remove"
           type="button"
           :aria-label="`Delete your topic ${topic.title}`"
@@ -256,7 +253,7 @@ function suggestTopic(): void {
           :disabled="props.disabled || isDeletingTopic"
           @click="deleteCustomTopic(topic, $event)"
         >
-          <Trash2 :size="13" aria-hidden="true" />
+          <X :size="13" aria-hidden="true" />
         </BaseButton>
       </div>
     </div>
@@ -413,29 +410,46 @@ function suggestTopic(): void {
 }
 
 .topic-chip-group {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  align-items: stretch;
 }
 
 .topic-chip {
   min-height: 42px;
 }
 
-.topic-chip-group--owned {
-  gap: 4px;
+.topic-chip.topic-chip--owned {
+  padding-right: 36px;
 }
 
-.topic-chip-remove {
+.topic-chip-remove.base-button--ghost {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  z-index: 1;
   width: 24px;
   height: 24px;
   min-height: 24px;
   padding: 0;
   border-radius: 50%;
+  background: transparent;
+  color: #dc3545;
+}
+
+.topic-chip-remove.base-button--ghost:hover:not(:disabled) {
+  background: #dc35451f;
+  color: #dc3545;
+  filter: none;
+}
+
+.topic-chip-remove:focus-visible {
+  outline-offset: 0;
 }
 
 .topic-chip--pending {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .selected-topics {

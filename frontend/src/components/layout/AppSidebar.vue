@@ -184,7 +184,7 @@ const studentGroups: NavigationGroup[] = [
     items: [
       {
         icon: sidebarIcons.learningNeedsFeed,
-        label: 'Learning Needs Feed',
+        label: 'Learner Feed',
         routeName: 'learning-needs-feed',
       },
       {
@@ -209,7 +209,7 @@ const studentGroups: NavigationGroup[] = [
       },
       {
         icon: sidebarIcons.matchedMentors,
-        label: 'Learning Requests',
+        label: 'Sent Learning Requests',
         routeName: 'matched-mentors',
       },
       {

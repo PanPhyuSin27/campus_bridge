@@ -114,7 +114,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/MatchedMentorsPage.vue"),
           meta: {
-            title: "Learning Requests",
+            title: "Sent Learning Requests",
           },
         },
         {
@@ -123,7 +123,7 @@ const router = createRouter({
           component: () =>
             import("../features/peer-learning/pages/LearningNeedsFeedPage.vue"),
           meta: {
-            title: 'Learning Demand',
+            title: 'Learner Feed',
             requiresActiveMentorProfile: true,
           },
         },
