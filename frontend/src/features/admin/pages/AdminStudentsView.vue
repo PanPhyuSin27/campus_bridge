@@ -1,119 +1,116 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
+  Download,
   Pencil,
   Plus,
   Search,
   ShieldX,
   Trash2,
   UserCog,
-} from '@lucide/vue'
-import { useForm } from 'vee-validate'
-import { toTypedSchema } from '@vee-validate/zod'
-import { z } from 'zod'
+  Upload,
+} from "@lucide/vue";
+import { useForm } from "vee-validate";
+import { toTypedSchema } from "@vee-validate/zod";
+import { z } from "zod";
 
-import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseCard from '@/components/ui/BaseCard.vue'
-import BaseModal from '@/components/ui/BaseModal.vue'
-import BasePagination from '@/components/ui/BasePagination.vue'
-import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
-import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
-import BaseClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import BaseButton from "@/components/ui/BaseButton.vue";
+import BaseCard from "@/components/ui/BaseCard.vue";
+import BaseModal from "@/components/ui/BaseModal.vue";
+import BasePagination from "@/components/ui/BasePagination.vue";
+import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
+import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+import BaseClearFiltersButton from "@/components/ui/ClearFiltersButton.vue";
+import BulkImport from "@/components/common/BulkImport.vue";
 
-import { useToast } from '@/composables/useToast'
-import { ITEMS_PER_PAGE } from '@/constants/pagination'
+import { useToast } from "@/composables/useToast";
+import { ITEMS_PER_PAGE } from "@/constants/pagination";
 
 import {
   createStudentWithEnrollment,
   deleteStudent,
   downloadStudentImportTemplate,
+  downloadStudentImportErrorReport,
   fetchAllStudents,
   updateStudent,
   previewStudentImport,
   confirmStudentImport,
-} from '@/features/admin/api/adminStudents.api'
+} from "@/features/admin/api/adminStudents.api";
 
 import type {
   AdminStudent,
   CreateStudentPayload,
   CreateStudentWithEnrollmentPayload,
   StudentUpdatePayload,
-  StudentImportPreviewResponse,
   StudentImportResult,
-} from '@/features/admin/api/adminStudents.api'
+} from "@/features/admin/api/adminStudents.api";
 
-import { studentEnrollmentApi } from '@/features/academic/api/studentEnrollment.api'
+import { studentEnrollmentApi } from "@/features/academic/api/studentEnrollment.api";
 
-import CreateStudentForm from '../components/CreateStudentForm.vue'
-import StudentEnrollmentForm from '@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue'
+import CreateStudentForm from "../components/CreateStudentForm.vue";
+import StudentEnrollmentForm from "@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue";
 
-import type { StudentEnrollmentFormData } from '@/features/academic/interfaces/studentEnrollment.interface'
+import type { StudentEnrollmentFormData } from "@/features/academic/interfaces/studentEnrollment.interface";
 
 // INITIALIZATION
-const route = useRoute()
-const queryClient = useQueryClient()
-const toast = useToast()
+const route = useRoute();
+const queryClient = useQueryClient();
+const toast = useToast();
 
 // PAGE STATE
-const searchQuery = ref('')
-const statusFilter = ref('all')
-const currentPage = ref(1)
+const searchQuery = ref("");
+const statusFilter = ref("all");
+const currentPage = ref(1);
 
-const allowedStatusFilters = ['all', 'active', 'suspended', 'inactive']
+// BULK IMPORT MODAL STATE
+const showBulkImportModal = ref(false);
+
+const allowedStatusFilters = ["all", "active", "suspended", "inactive"];
 
 function isAllowedStatus(value: unknown): value is string {
-  return typeof value === 'string' && allowedStatusFilters.includes(value)
+  return typeof value === "string" && allowedStatusFilters.includes(value);
 }
 
 if (isAllowedStatus(route.query.status)) {
-  statusFilter.value = route.query.status
+  statusFilter.value = route.query.status;
 }
 
 watch(
   () => route.query.status,
   (value) => {
     if (isAllowedStatus(value)) {
-      statusFilter.value = value
+      statusFilter.value = value;
     }
   },
-)
+);
 
-const selectedStudentId = ref<number | null>(null)
+const selectedStudentId = ref<number | null>(null);
 
 // STUDENT BULK IMPORT STATE
-const studentImportFile = ref<File | null>(null)
+type StudentBulkImportResult = Omit<
+  StudentImportResult["data"],
+  "imported"
+> & {
+  imported: boolean;
+  invalid_rows: number;
+};
 
-const studentImportPreview = ref<
-  StudentImportPreviewResponse['data'] | null
->(null)
-
-const isPreviewingStudentImport = ref(false)
-const isConfirmingStudentImport = ref(false)
-
-const canConfirmStudentImport = computed(
-  () =>
-    !!studentImportFile.value &&
-    !!studentImportPreview.value &&
-    studentImportPreview.value.total_rows > 0 &&
-    studentImportPreview.value.valid_rows > 0 &&
-    studentImportPreview.value.invalid_rows === 0 &&
-    !isPreviewingStudentImport.value &&
-    !isConfirmingStudentImport.value,
-)
+// DOWNLOAD STUDENT TEMPLATE STATE
+const isDownloadingTemplate = ref(false);
 
 // CREATE STUDENT + ENROLLMENT STATE
-const showCreateStudentModal = ref(false)
-const pendingStudentPayload = ref<CreateStudentPayload | null>(null)
+const showCreateStudentModal = ref(false);
+const pendingStudentPayload = ref<CreateStudentPayload | null>(null);
 
 const enrollmentStudent = ref<{
-  name: string
-  email: string
-} | null>(null)
+  name: string;
+  email: string;
+} | null>(null);
 
-const showCreateStudentForm = ref(false)
-const showEnrollmentForm = ref(false)
+const showCreateStudentForm = ref(false);
+const showEnrollmentForm = ref(false);
 
 const emptyEnrollmentForm = (): StudentEnrollmentFormData => ({
   user_id: 0,
@@ -121,25 +118,25 @@ const emptyEnrollmentForm = (): StudentEnrollmentFormData => ({
   year_level_id: 0,
   major_id: 0,
   semester_id: 0,
-  status: 'active',
-})
+  status: "active",
+});
 
 const enrollmentFormData = ref<StudentEnrollmentFormData>(
   emptyEnrollmentForm(),
-)
+);
 
 // CREATE ENROLLMENT FOR EXISTING STUDENT STATE
-const showCreateEnrollmentModal = ref(false)
-const selectedEnrollmentStudent = ref<AdminStudent | null>(null)
+const showCreateEnrollmentModal = ref(false);
+const selectedEnrollmentStudent = ref<AdminStudent | null>(null);
 
 // EDIT MODAL STATE
-const showEditModal = ref(false)
-const deleteConfirmOpen = ref(false)
-const statusConfirmOpen = ref(false)
+const showEditModal = ref(false);
+const deleteConfirmOpen = ref(false);
+const statusConfirmOpen = ref(false);
 
-const statusAction = ref<
-  'suspend' | 'reactivate' | 'mark-inactive' | null
->(null)
+const statusAction = ref<"suspend" | "reactivate" | "mark-inactive" | null>(
+  null,
+);
 
 // EDIT FORM VALIDATION
 const editStudentSchema = toTypedSchema(
@@ -147,279 +144,195 @@ const editStudentSchema = toTypedSchema(
     name: z
       .string()
       .trim()
-      .min(1, 'Enter the student name.')
-      .max(120, 'Name is too long.'),
+      .min(1, "Enter the student name.")
+      .max(120, "Name is too long."),
 
     email: z
       .string()
       .trim()
-      .min(1, 'Enter the student email.')
-      .email('Enter a valid university email address.')
-      .refine(
-        (value) => /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value),
-        {
-          message: 'Use a valid @ucspyay.edu.mm university email.',
-        },
-      ),
+      .min(1, "Enter the student email.")
+      .email("Enter a valid university email address.")
+      .refine((value) => /^[A-Za-z0-9._%+-]+@ucspyay\.edu\.mm$/i.test(value), {
+        message: "Use a valid @ucspyay.edu.mm university email.",
+      }),
 
-    status: z.enum(['active', 'suspended', 'inactive']),
+    status: z.enum(["active", "suspended", "inactive"]),
   }),
-)
+);
 
 const { errors, resetForm, defineField, handleSubmit } = useForm({
   validationSchema: editStudentSchema,
   initialValues: {
-    name: '',
-    email: '',
-    status: 'active' as 'active' | 'suspended' | 'inactive',
+    name: "",
+    email: "",
+    status: "active" as "active" | "suspended" | "inactive",
   },
-})
+});
 
-const [name, nameAttrs] = defineField('name')
-const [email, emailAttrs] = defineField('email')
-const [status, statusAttrs] = defineField('status')
+const [name, nameAttrs] = defineField("name");
+const [email, emailAttrs] = defineField("email");
+const [status, statusAttrs] = defineField("status");
 
 // FETCH STUDENTS
 const { data, isLoading, isError } = useQuery({
-  queryKey: ['admin-students'],
+  queryKey: ["admin-students"],
   queryFn: fetchAllStudents,
-})
+});
 
-const students = computed(() => data.value ?? [])
+const students = computed(() => data.value ?? []);
 
-const totalStudents = computed(() => students.value.length)
+const totalStudents = computed(() => students.value.length);
 
 const filteredStudents = computed(() => {
-  const query = searchQuery.value.trim().toLowerCase()
+  const query = searchQuery.value.trim().toLowerCase();
 
   return students.value.filter((student) => {
     const matchesSearch =
       !query ||
       student.name.toLowerCase().includes(query) ||
       student.email.toLowerCase().includes(query) ||
-      (student.student_number ?? '').toLowerCase().includes(query)
+      (student.student_number ?? "").toLowerCase().includes(query);
 
     const matchesStatus =
-      statusFilter.value === 'all' ||
-      student.status === statusFilter.value
+      statusFilter.value === "all" || student.status === statusFilter.value;
 
-    return matchesSearch && matchesStatus
-  })
-})
+    return matchesSearch && matchesStatus;
+  });
+});
 
 const totalPages = computed(() =>
-  Math.max(
-    1,
-    Math.ceil(filteredStudents.value.length / ITEMS_PER_PAGE),
-  ),
-)
+  Math.max(1, Math.ceil(filteredStudents.value.length / ITEMS_PER_PAGE)),
+);
 
 const paginatedStudents = computed(() => {
-  const start = (currentPage.value - 1) * ITEMS_PER_PAGE
+  const start = (currentPage.value - 1) * ITEMS_PER_PAGE;
 
-  return filteredStudents.value.slice(
-    start,
-    start + ITEMS_PER_PAGE,
-  )
-})
+  return filteredStudents.value.slice(start, start + ITEMS_PER_PAGE);
+});
 
 watch([searchQuery, statusFilter], () => {
-  currentPage.value = 1
-})
+  currentPage.value = 1;
+});
 
 watch(totalPages, (pageCount) => {
   if (currentPage.value > pageCount) {
-    currentPage.value = pageCount
+    currentPage.value = pageCount;
   }
-})
+});
 
 const selectedStudent = computed(
   () =>
-    students.value.find(
-      (student) => student.id === selectedStudentId.value,
-    ) ?? null,
-)
+    students.value.find((student) => student.id === selectedStudentId.value) ??
+    null,
+);
 
 // DOWNLOAD STUDENT IMPORT TEMPLATE
 async function handleDownloadStudentTemplate() {
+  if (isDownloadingTemplate.value) return;
+
+  isDownloadingTemplate.value = true;
+
   try {
-    await downloadStudentImportTemplate()
-    toast.success('Student import template downloaded successfully.')
+    await downloadStudentImportTemplate();
+    toast.success("Student import template downloaded successfully.");
   } catch (error) {
     toast.error(
       getErrorMessage(
         error,
-        'Unable to download the student import template. Please try again.',
+        "Unable to download the student import template. Please try again.",
       ),
-    )
+    );
+  } finally {
+    isDownloadingTemplate.value = false;
   }
 }
 
 // STUDENT BULK IMPORT
-function handleStudentImportFileChange(event: Event) {
-  const target = event.target as HTMLInputElement
-  const file = target.files?.[0] ?? null
+async function previewStudents(file: File) {
+  const response = await previewStudentImport(file);
 
-  studentImportFile.value = file
-  studentImportPreview.value = null
-
-  if (!file) return
-
-  if (!file.name.toLowerCase().endsWith('.xlsx')) {
-    studentImportFile.value = null
-    target.value = ''
-    toast.error('Please select a valid .xlsx Excel file.')
-    return
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    studentImportFile.value = null
-    target.value = ''
-    toast.error('The Excel file must not exceed 5 MB.')
-  }
+  return response.data;
 }
 
-async function handlePreviewStudentImport() {
-  const file = studentImportFile.value
+async function confirmStudents(
+  file: File,
+): Promise<StudentBulkImportResult> {
+  const response: StudentImportResult = await confirmStudentImport(file);
+  const result = response.data;
 
-  if (!file) {
-    toast.error('Please select an Excel file first.')
-    return
-  }
-
-  isPreviewingStudentImport.value = true
-  studentImportPreview.value = null
-
-  try {
-    const response = await previewStudentImport(file)
-
-    studentImportPreview.value = response.data
-
-    if (response.data.total_rows === 0) {
-      toast.error('No student data found in the Excel file.')
-    } else if (response.data.invalid_rows > 0) {
-      toast.error(
-        `${response.data.invalid_rows} invalid row(s) found. Please fix them before importing.`,
-      )
-    } else {
-      toast.success(
-        `${response.data.valid_rows} valid student row(s) ready to import.`,
-      )
-    }
-  } catch (error) {
-    toast.error(
-      getErrorMessage(
-        error,
-        'Unable to preview the Excel file. Please check the template and try again.',
-      ),
-    )
-  } finally {
-    isPreviewingStudentImport.value = false
-  }
+  return {
+    ...result,
+    imported: result.failed_count === 0 && result.imported_count > 0,
+    invalid_rows: result.failed_count,
+  };
 }
 
-async function handleConfirmStudentImport() {
-  const file = studentImportFile.value
-  const preview = studentImportPreview.value
+async function handleStudentImportCompleted() {
+  await refreshStudentQueries();
+}
 
-  if (!file || !preview || !canConfirmStudentImport.value) {
-    toast.error('Please preview a valid Excel file before importing.')
-    return
-  }
+function getStudentImportSuccessMessage(
+  result: StudentBulkImportResult,
+) {
+  return `${result.imported_count} student(s) imported successfully.`;
+}
 
-  isConfirmingStudentImport.value = true
-
-  try {
-    const response: StudentImportResult = await confirmStudentImport(file)
-    const result = response.data
-
-    if (result.failed_count > 0 || result.imported_count === 0) {
-      toast.error(
-        `${result.failed_count} row(s) failed. No students were imported.`,
-      )
-      studentImportPreview.value = null
-      return
-    }
-
-    await refreshStudentQueries()
-
-    toast.success(
-      `${result.imported_count} student(s) imported successfully.`,
-    )
-
-    studentImportFile.value = null
-    studentImportPreview.value = null
-  } catch (error) {
-    toast.error(
-      getErrorMessage(
-        error,
-        'Student import failed. Please check the Excel file and try again.',
-      ),
-    )
-  } finally {
-    isConfirmingStudentImport.value = false
-  }
+function getStudentImportFailureMessage(
+  result: StudentBulkImportResult,
+) {
+  return `Import failed. ${result.failed_count} row(s) could not be imported.`;
 }
 
 // ERROR HANDLING
 function isSafeErrorMessage(message: unknown): message is string {
   return (
-    typeof message === 'string' &&
+    typeof message === "string" &&
     message.length <= 240 &&
-    !/(?:stack trace|sqlstate|vendor\/|#\d+\s| in \S+\.php:\d+)/i.test(
-      message,
-    )
-  )
+    !/(?:stack trace|sqlstate|vendor\/|#\d+\s| in \S+\.php:\d+)/i.test(message)
+  );
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error !== 'object' ||
-    error === null ||
-    !('response' in error)
-  ) {
-    return fallback
+  if (typeof error !== "object" || error === null || !("response" in error)) {
+    return fallback;
   }
 
   const response = (
     error as {
       response?: {
-        status?: number
-        data?: Record<string, unknown>
-      }
+        status?: number;
+        data?: Record<string, unknown>;
+      };
     }
-  ).response
+  ).response;
 
   if (!response || response.status === undefined) {
-    return fallback
+    return fallback;
   }
 
   if (response.status >= 500) {
-    return fallback
+    return fallback;
   }
 
   if (isSafeErrorMessage(response.data?.message)) {
-    return response.data.message
+    return response.data.message;
   }
 
-  const validationErrors = response.data?.errors
+  const validationErrors = response.data?.errors;
 
-  if (
-    typeof validationErrors === 'object' &&
-    validationErrors !== null
-  ) {
-    const firstError = Object.values(validationErrors)[0]
+  if (typeof validationErrors === "object" && validationErrors !== null) {
+    const firstError = Object.values(validationErrors)[0];
 
     if (
       Array.isArray(firstError) &&
       firstError.length > 0 &&
       isSafeErrorMessage(firstError[0])
     ) {
-      return firstError[0]
+      return firstError[0];
     }
   }
 
-  return fallback
+  return fallback;
 }
 
 // EDIT MODAL
@@ -432,168 +345,164 @@ function resetEditForm(student?: AdminStudent) {
           status: student.status,
         }
       : {
-          name: '',
-          email: '',
-          status: 'active',
+          name: "",
+          email: "",
+          status: "active",
         },
-  })
+  });
 }
 
 function clearConfirmationState() {
-  deleteConfirmOpen.value = false
-  statusConfirmOpen.value = false
-  statusAction.value = null
+  deleteConfirmOpen.value = false;
+  statusConfirmOpen.value = false;
+  statusAction.value = null;
 }
 
 function openEditModal(student: AdminStudent) {
-  selectedStudentId.value = student.id
-  resetEditForm(student)
-  clearConfirmationState()
-  showEditModal.value = true
+  selectedStudentId.value = student.id;
+  resetEditForm(student);
+  clearConfirmationState();
+  showEditModal.value = true;
 }
 
 function closeEditModal() {
-  showEditModal.value = false
+  showEditModal.value = false;
 }
 
 function handleEditModalClose() {
-  selectedStudentId.value = null
-  resetEditForm()
-  clearConfirmationState()
+  selectedStudentId.value = null;
+  resetEditForm();
+  clearConfirmationState();
 }
 
 function clearFilters() {
-  searchQuery.value = ''
-  statusFilter.value = 'all'
-  currentPage.value = 1
+  searchQuery.value = "";
+  statusFilter.value = "all";
+  currentPage.value = 1;
 }
 
 // MUTATIONS
 const createStudentWithEnrollmentMutation = useMutation({
   mutationFn: (payload: CreateStudentWithEnrollmentPayload) =>
     createStudentWithEnrollment(payload),
-})
+});
 
 const createEnrollmentMutation = useMutation({
   mutationFn: (payload: StudentEnrollmentFormData) =>
     studentEnrollmentApi.create(payload),
-})
+});
 
 const updateMutation = useMutation({
   mutationFn: ({
     studentId,
     payload,
   }: {
-    studentId: number
-    payload: StudentUpdatePayload
+    studentId: number;
+    payload: StudentUpdatePayload;
   }) => updateStudent(studentId, payload),
-})
+});
 
 const deleteMutation = useMutation({
   mutationFn: (studentId: number) => deleteStudent(studentId),
-})
+});
 
 // REFRESH QUERIES
 async function refreshStudentQueries() {
   await Promise.all([
     queryClient.invalidateQueries({
-      queryKey: ['admin-students'],
+      queryKey: ["admin-students"],
     }),
     queryClient.invalidateQueries({
-      queryKey: ['admin-dashboard-students'],
+      queryKey: ["admin-dashboard-students"],
     }),
     queryClient.invalidateQueries({
-      queryKey: ['student-enrollments'],
+      queryKey: ["student-enrollments"],
     }),
-  ])
+  ]);
 }
 
 // RESET ENROLLMENT DATA
 function resetEnrollmentData() {
-  pendingStudentPayload.value = null
-  enrollmentStudent.value = null
-  enrollmentFormData.value = emptyEnrollmentForm()
+  pendingStudentPayload.value = null;
+  enrollmentStudent.value = null;
+  enrollmentFormData.value = emptyEnrollmentForm();
 }
 
 // GLOBAL CREATE MODAL HEADER
 const modalEyebrow = computed(() =>
-  showEnrollmentForm.value
-    ? 'STUDENT REGISTRATION'
-    : 'NEW STUDENT',
-)
+  showEnrollmentForm.value ? "STUDENT REGISTRATION" : "NEW STUDENT",
+);
 
 const modalTitle = computed(() =>
-  showEnrollmentForm.value
-    ? 'Student Enrollment'
-    : 'Create Student',
-)
+  showEnrollmentForm.value ? "Student Enrollment" : "Create Student",
+);
 
 const modalSubtitle = computed(() =>
   showEnrollmentForm.value
-    ? `Complete the academic information for ${enrollmentStudent.value?.name ?? 'the new student'}.`
+    ? `Complete the academic information for ${enrollmentStudent.value?.name ?? "the new student"}.`
     : "Enter the new student's account information.",
-)
+);
 
 // GLOBAL EDIT MODAL HEADER
-const editModalEyebrow = computed(() => 'STUDENT MANAGEMENT')
+const editModalEyebrow = computed(() => "STUDENT MANAGEMENT");
 
 const editModalTitle = computed(
-  () => selectedStudent.value?.name ?? 'Edit Student',
-)
+  () => selectedStudent.value?.name ?? "Edit Student",
+);
 
 const editModalSubtitle = computed(() =>
   selectedStudent.value
     ? `Update account information for ${selectedStudent.value.email}.`
-    : 'Update student account information.',
-)
+    : "Update student account information.",
+);
 
 // CREATE STUDENT MODAL
 function openCreateStudentForm() {
-  resetEnrollmentData()
+  resetEnrollmentData();
 
-  showEnrollmentForm.value = false
-  showCreateStudentForm.value = true
-  showCreateStudentModal.value = true
+  showEnrollmentForm.value = false;
+  showCreateStudentForm.value = true;
+  showCreateStudentModal.value = true;
 }
 
 function closeCreateDialog() {
-  if (createStudentWithEnrollmentMutation.isPending.value) return
+  if (createStudentWithEnrollmentMutation.isPending.value) return;
 
-  showCreateStudentModal.value = false
+  showCreateStudentModal.value = false;
 }
 
 function handleCreateDialogClose() {
-  showCreateStudentForm.value = false
-  showEnrollmentForm.value = false
-  resetEnrollmentData()
+  showCreateStudentForm.value = false;
+  showEnrollmentForm.value = false;
+  resetEnrollmentData();
 }
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
-  pendingStudentPayload.value = payload
+  pendingStudentPayload.value = payload;
 
   enrollmentStudent.value = {
     name: payload.name,
     email: payload.email,
-  }
+  };
 
-  enrollmentFormData.value = emptyEnrollmentForm()
+  enrollmentFormData.value = emptyEnrollmentForm();
 
-  showCreateStudentForm.value = false
-  showEnrollmentForm.value = true
+  showCreateStudentForm.value = false;
+  showEnrollmentForm.value = true;
 }
 
 // CREATE STUDENT + ENROLLMENT - STEP 2
 async function handleCreateEnrollment() {
-  const studentPayload = pendingStudentPayload.value
+  const studentPayload = pendingStudentPayload.value;
 
   if (!studentPayload || !enrollmentStudent.value) {
-    toast.error('Student information is missing. Please try again.')
-    return
+    toast.error("Student information is missing. Please try again.");
+    return;
   }
 
   if (createStudentWithEnrollmentMutation.isPending.value) {
-    return
+    return;
   }
 
   const payload: CreateStudentWithEnrollmentPayload = {
@@ -603,98 +512,98 @@ async function handleCreateEnrollment() {
     major_id: enrollmentFormData.value.major_id,
     semester_id: enrollmentFormData.value.semester_id,
     status: enrollmentFormData.value.status,
-  }
+  };
 
   try {
     const response =
-      await createStudentWithEnrollmentMutation.mutateAsync(payload)
+      await createStudentWithEnrollmentMutation.mutateAsync(payload);
 
-    showCreateStudentModal.value = false
+    showCreateStudentModal.value = false;
 
-    await refreshStudentQueries()
+    await refreshStudentQueries();
 
-    toast.success(response.message)
+    toast.success(response.message);
   } catch (error) {
     toast.error(
       getErrorMessage(
         error,
-        'The student and enrollment could not be created. Please try again.',
+        "The student and enrollment could not be created. Please try again.",
       ),
-    )
+    );
   }
 }
 
 // CANCEL CREATE / ENROLLMENT
 function cancelEnrollment() {
-  closeCreateDialog()
+  closeCreateDialog();
 }
 
 function cancelCreateStudent() {
-  closeCreateDialog()
+  closeCreateDialog();
 }
 
 // CREATE ENROLLMENT FOR EXISTING STUDENT
 function openCreateEnrollmentModal(student: AdminStudent) {
-  selectedEnrollmentStudent.value = student
+  selectedEnrollmentStudent.value = student;
 
   enrollmentFormData.value = {
     ...emptyEnrollmentForm(),
     user_id: student.id,
-  }
+  };
 
-  showCreateEnrollmentModal.value = true
+  showCreateEnrollmentModal.value = true;
 }
 
 function closeCreateEnrollmentModal() {
-  if (createEnrollmentMutation.isPending.value) return
+  if (createEnrollmentMutation.isPending.value) return;
 
-  showCreateEnrollmentModal.value = false
+  showCreateEnrollmentModal.value = false;
 }
 
 function handleCreateEnrollmentModalClose() {
-  selectedEnrollmentStudent.value = null
-  enrollmentFormData.value = emptyEnrollmentForm()
+  selectedEnrollmentStudent.value = null;
+  enrollmentFormData.value = emptyEnrollmentForm();
 }
 
 async function handleCreateEnrollmentForStudent() {
-  const student = selectedEnrollmentStudent.value
+  const student = selectedEnrollmentStudent.value;
 
   if (!student || createEnrollmentMutation.isPending.value) {
-    return
+    return;
   }
 
   const payload: StudentEnrollmentFormData = {
     ...enrollmentFormData.value,
     user_id: student.id,
-  }
+  };
 
   try {
-    await createEnrollmentMutation.mutateAsync(payload)
+    await createEnrollmentMutation.mutateAsync(payload);
 
-    showCreateEnrollmentModal.value = false
+    showCreateEnrollmentModal.value = false;
 
-    await refreshStudentQueries()
+    await refreshStudentQueries();
 
-    toast.success('Student enrollment created successfully.')
+    toast.success("Student enrollment created successfully.");
   } catch (error) {
     toast.error(
       getErrorMessage(
         error,
-        'The student enrollment could not be created. Please try again.',
+        "The student enrollment could not be created. Please try again.",
       ),
-    )
+    );
   }
 }
 
 function cancelCreateEnrollment() {
-  closeCreateEnrollmentModal()
+  closeCreateEnrollmentModal();
 }
 
 // UPDATE STUDENT
 const saveStudentChanges = handleSubmit(async (values) => {
-  const student = selectedStudent.value
+  const student = selectedStudent.value;
 
-  if (!student || updateMutation.isPending.value) return
+  if (!student || updateMutation.isPending.value) return;
 
   try {
     await updateMutation.mutateAsync({
@@ -704,36 +613,36 @@ const saveStudentChanges = handleSubmit(async (values) => {
         email: values.email.trim(),
         status: values.status,
       },
-    })
+    });
 
-    closeEditModal()
-    await refreshStudentQueries()
+    closeEditModal();
+    await refreshStudentQueries();
 
-    toast.success('Student information updated successfully.')
+    toast.success("Student information updated successfully.");
   } catch (error) {
     toast.error(
       getErrorMessage(
         error,
-        'The student could not be updated. Please try again.',
+        "The student could not be updated. Please try again.",
       ),
-    )
+    );
   }
-})
+});
 
 // STUDENT STATUS
 function getStatusActionTarget(
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
+  action: "suspend" | "reactivate" | "mark-inactive",
 ) {
-  if (action === 'suspend') return 'suspended'
-  if (action === 'mark-inactive') return 'inactive'
-  return 'active'
+  if (action === "suspend") return "suspended";
+  if (action === "mark-inactive") return "inactive";
+  return "active";
 }
 
 async function updateStudentStatus(
   student: AdminStudent,
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
+  action: "suspend" | "reactivate" | "mark-inactive",
 ) {
-  const nextStatus = getStatusActionTarget(action)
+  const nextStatus = getStatusActionTarget(action);
 
   try {
     await updateMutation.mutateAsync({
@@ -741,126 +650,125 @@ async function updateStudentStatus(
       payload: {
         status: nextStatus,
       },
-    })
+    });
 
     const successMessage =
-      nextStatus === 'suspended'
+      nextStatus === "suspended"
         ? `${student.email} has been suspended successfully.`
-        : nextStatus === 'inactive'
+        : nextStatus === "inactive"
           ? `${student.email} has been marked as inactive successfully.`
-          : `${student.email} has been reactivated successfully.`
+          : `${student.email} has been reactivated successfully.`;
 
-    closeEditModal()
-    await refreshStudentQueries()
+    closeEditModal();
+    await refreshStudentQueries();
 
-    toast.success(successMessage)
+    toast.success(successMessage);
   } catch (error) {
     const fallback =
-      nextStatus === 'suspended'
-        ? 'The student could not be suspended. Please try again.'
-        : nextStatus === 'inactive'
-          ? 'The student could not be marked inactive. Please try again.'
-          : 'The student could not be reactivated. Please try again.'
+      nextStatus === "suspended"
+        ? "The student could not be suspended. Please try again."
+        : nextStatus === "inactive"
+          ? "The student could not be marked inactive. Please try again."
+          : "The student could not be reactivated. Please try again.";
 
-    toast.error(getErrorMessage(error, fallback))
+    toast.error(getErrorMessage(error, fallback));
   }
 }
 
 const statusConfirmationTitle = computed(() => {
-  if (statusAction.value === 'suspend') return 'Suspend student'
-  if (statusAction.value === 'mark-inactive') return 'Mark student inactive'
-  return 'Reactivate student'
-})
+  if (statusAction.value === "suspend") return "Suspend student";
+  if (statusAction.value === "mark-inactive") return "Mark student inactive";
+  return "Reactivate student";
+});
 
 const statusConfirmationMessage = computed(() => {
-  const student = selectedStudent.value
+  const student = selectedStudent.value;
 
-  if (!student) return 'Are you sure you want to update this student status?'
+  if (!student) return "Are you sure you want to update this student status?";
 
-  if (statusAction.value === 'suspend') {
-    return `Are you sure you want to suspend ${student.email}?`
+  if (statusAction.value === "suspend") {
+    return `Are you sure you want to suspend ${student.email}?`;
   }
 
-  if (statusAction.value === 'mark-inactive') {
-    return `Are you sure you want to mark ${student.email} as inactive? This student will no longer be able to log in.`
+  if (statusAction.value === "mark-inactive") {
+    return `Are you sure you want to mark ${student.email} as inactive? This student will no longer be able to log in.`;
   }
 
-  return `Are you sure you want to reactivate ${student.email}?`
-})
+  return `Are you sure you want to reactivate ${student.email}?`;
+});
 
 const statusConfirmationLabel = computed(() => {
-  if (statusAction.value === 'suspend') return 'Suspend'
-  if (statusAction.value === 'mark-inactive') return 'Mark Inactive'
-  return 'Reactivate'
-})
+  if (statusAction.value === "suspend") return "Suspend";
+  if (statusAction.value === "mark-inactive") return "Mark Inactive";
+  return "Reactivate";
+});
 
 function openStatusConfirmation(
   student: AdminStudent,
-  action: 'suspend' | 'reactivate' | 'mark-inactive',
+  action: "suspend" | "reactivate" | "mark-inactive",
 ) {
-  selectedStudentId.value = student.id
-  statusAction.value = action
-  statusConfirmOpen.value = true
+  selectedStudentId.value = student.id;
+  statusAction.value = action;
+  statusConfirmOpen.value = true;
 }
 
 async function confirmStatusAction() {
-  const student = selectedStudent.value
-  const action = statusAction.value
+  const student = selectedStudent.value;
+  const action = statusAction.value;
 
-  if (!student || !action || updateMutation.isPending.value) return
+  if (!student || !action || updateMutation.isPending.value) return;
 
-  statusConfirmOpen.value = false
+  statusConfirmOpen.value = false;
 
-  await updateStudentStatus(student, action)
+  await updateStudentStatus(student, action);
 
-  statusAction.value = null
+  statusAction.value = null;
 }
 
 // DELETE STUDENT
 function openDeleteConfirmation(student: AdminStudent) {
-  selectedStudentId.value = student.id
-  deleteConfirmOpen.value = true
+  selectedStudentId.value = student.id;
+  deleteConfirmOpen.value = true;
 }
 
 async function handleDelete() {
-  const student = selectedStudent.value
+  const student = selectedStudent.value;
 
-  if (!student || deleteMutation.isPending.value) return
+  if (!student || deleteMutation.isPending.value) return;
 
   try {
-    await deleteMutation.mutateAsync(student.id)
+    await deleteMutation.mutateAsync(student.id);
 
-    deleteConfirmOpen.value = false
-    showEditModal.value = false
-    selectedStudentId.value = null
+    deleteConfirmOpen.value = false;
+    showEditModal.value = false;
+    selectedStudentId.value = null;
 
-    await refreshStudentQueries()
+    await refreshStudentQueries();
 
-    toast.success(`${student.email} has been deleted successfully.`)
+    toast.success(`${student.email} has been deleted successfully.`);
   } catch (error) {
     toast.error(
       getErrorMessage(
         error,
-        'The student could not be deleted. Please try again.',
+        "The student could not be deleted. Please try again.",
       ),
-    )
+    );
   }
 }
 
 function cancelDeleteConfirmation() {
-  deleteConfirmOpen.value = false
-  selectedStudentId.value = null
+  deleteConfirmOpen.value = false;
+  selectedStudentId.value = null;
 }
 
 // STATUS FILTER OPTIONS
 const statusOptions = [
-  { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active' },
-  { value: 'suspended', label: 'Suspended' },
-  { value: 'inactive', label: 'Inactive' },
-]
+  { value: "all", label: "All statuses" },
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
+  { value: "inactive", label: "Inactive" },
+];
 </script>
-
 
 <template>
   <section class="students-page" aria-labelledby="admin-students-title">
@@ -870,153 +778,7 @@ const statusOptions = [
         <p class="eyebrow">ADMINISTRATION</p>
         <h1 id="admin-students-title">Student Management</h1>
       </div>
-
-      <BaseButton
-        type="button"
-        variant="outline"
-        @click="handleDownloadStudentTemplate"
-      >
-        Download Excel Template
-      </BaseButton>
     </header>
-
-    <!-- STUDENT BULK IMPORT -->
-    <section class="bulk-import-section">
-      <div class="bulk-import-header">
-        <div>
-          <h2>Bulk Import Students</h2>
-          <p>
-            Upload an Excel file, preview the student records, and import all
-            valid rows.
-          </p>
-        </div>
-      </div>
-
-      <div class="bulk-import-controls">
-        <label class="bulk-import-file">
-          <span>Select Excel File (.xlsx)</span>
-          <input
-            type="file"
-            accept=".xlsx"
-            @change="handleStudentImportFileChange"
-          />
-        </label>
-
-        <span v-if="studentImportFile" class="selected-file">
-          {{ studentImportFile.name }}
-        </span>
-
-        <div class="bulk-import-actions">
-          <BaseButton
-            type="button"
-            variant="outline"
-            :disabled="
-              !studentImportFile ||
-              isPreviewingStudentImport ||
-              isConfirmingStudentImport
-            "
-            @click="handlePreviewStudentImport"
-          >
-            {{ isPreviewingStudentImport ? 'Previewing...' : 'Preview Excel' }}
-          </BaseButton>
-
-          <BaseButton
-            type="button"
-            :disabled="!canConfirmStudentImport"
-            @click="handleConfirmStudentImport"
-          >
-            {{ isConfirmingStudentImport ? 'Importing...' : 'Confirm Import' }}
-          </BaseButton>
-        </div>
-      </div>
-
-      <!-- PREVIEW SUMMARY -->
-      <div v-if="studentImportPreview" class="import-preview">
-        <h3>Import Preview</h3>
-
-        <div class="import-summary">
-          <div>
-            <span>Total Rows</span>
-            <strong>{{ studentImportPreview.total_rows }}</strong>
-          </div>
-
-          <div>
-            <span>Valid Rows</span>
-            <strong class="valid-count">
-              {{ studentImportPreview.valid_rows }}
-            </strong>
-          </div>
-
-          <div>
-            <span>Invalid Rows</span>
-            <strong class="invalid-count">
-              {{ studentImportPreview.invalid_rows }}
-            </strong>
-          </div>
-        </div>
-
-        <p
-          v-if="studentImportPreview.invalid_rows > 0"
-          class="import-warning"
-        >
-          Import is disabled because some rows contain errors. Please fix the
-          Excel file and preview it again.
-        </p>
-
-        <p
-          v-else-if="studentImportPreview.total_rows > 0"
-          class="import-success"
-        >
-          All rows are valid. You can confirm the import.
-        </p>
-
-        <!-- PREVIEW TABLE -->
-        <div class="import-table-wrap">
-          <table class="import-table">
-            <thead>
-              <tr>
-                <th>Excel Row</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Roll No</th>
-                <th>Academic Year</th>
-                <th>Status</th>
-                <th>Validation</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              <tr
-                v-for="row in studentImportPreview.rows"
-                :key="row.row_number"
-              >
-                <td>{{ row.row_number }}</td>
-                <td>{{ row.data.name || '—' }}</td>
-                <td>{{ row.data.email || '—' }}</td>
-                <td>{{ row.data.student_number || '—' }}</td>
-                <td>{{ row.data.academic_year || '—' }}</td>
-                <td>{{ row.data.status || '—' }}</td>
-
-                <td>
-                  <span v-if="row.errors.length === 0" class="import-valid">
-                    Valid
-                  </span>
-
-                  <ul v-else class="import-errors">
-                    <li
-                      v-for="(error, index) in row.errors"
-                      :key="index"
-                    >
-                      {{ error }}
-                    </li>
-                  </ul>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
 
     <!-- LOADING -->
     <div v-if="isLoading" class="empty-state-wrap">
@@ -1045,18 +807,41 @@ const statusOptions = [
     <!-- STUDENT TABLE -->
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
-
         <!-- LIST HEADER -->
         <div class="list-header">
           <p>View and Manage all students.</p>
 
-          <BaseButton
-            type="button"
-            @click="openCreateStudentForm"
-          >
-            <Plus :size="16" aria-hidden="true" />
-            Create Student
-          </BaseButton>
+          <div class="list-header-actions">
+            <BaseButton
+              type="button"
+              variant="outline"
+              class="download-template-button"
+              :disabled="isDownloadingTemplate"
+              @click="handleDownloadStudentTemplate"
+            >
+              <Download :size="18" aria-hidden="true" />
+              {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
+            </BaseButton>
+
+            <!-- BULK IMPORT BUTTON -->
+            <BaseButton
+              type="button"
+              variant="outline"
+              class="bulk-import-button"
+              @click="showBulkImportModal = true"
+            >
+              <Upload :size="18" aria-hidden="true" />
+              Bulk Import
+            </BaseButton>
+
+            <BaseButton
+              type="button"
+              @click="openCreateStudentForm"
+            >
+              <Plus :size="16" aria-hidden="true" />
+              Create Student
+            </BaseButton>
+          </div>
         </div>
 
         <!-- SEARCH AND FILTER -->
@@ -1087,7 +872,9 @@ const statusOptions = [
                 :key="option.value"
                 :value="option.value"
               >
-                {{ option.label === 'All statuses' ? 'All Status' : option.label }}
+                {{
+                  option.label === "All statuses" ? "All Status" : option.label
+                }}
               </option>
             </select>
           </div>
@@ -1137,7 +924,7 @@ const statusOptions = [
 
                   <td>
                     <span class="roll-number">
-                      {{ student.student_number ?? '—' }}
+                      {{ student.student_number ?? "—" }}
                     </span>
                   </td>
 
@@ -1218,6 +1005,29 @@ const statusOptions = [
         </template>
       </div>
     </BaseCard>
+
+    <!-- BULK IMPORT GLOBAL MODAL -->
+    <BaseModal
+      v-model="showBulkImportModal"
+      eyebrow="STUDENT MANAGEMENT"
+      title="Bulk Import Students"
+      subtitle="Upload an Excel file, preview the student records, and import all valid rows."
+      :manage-focus="true"
+      :dismissible="true"
+    >
+      <BulkImport
+        title="Bulk Import Students"
+        description="Upload an Excel file, preview the student records, and import all valid rows."
+        :preview-import="previewStudents"
+        :confirm-import="confirmStudents"
+        :download-error-report="downloadStudentImportErrorReport"
+        :get-error-message="getErrorMessage"
+        :get-success-message="getStudentImportSuccessMessage"
+        :get-failure-message="getStudentImportFailureMessage"
+        :on-imported="handleStudentImportCompleted"
+        @close="showBulkImportModal = false"
+      />
+    </BaseModal>
 
     <!-- CREATE STUDENT / ENROLLMENT GLOBAL MODAL -->
     <BaseModal
@@ -1359,12 +1169,13 @@ const statusOptions = [
           <BaseButton
             type="button"
             :disabled="
-              updateMutation.isPending.value ||
-              deleteMutation.isPending.value
+              updateMutation.isPending.value || deleteMutation.isPending.value
             "
             @click="saveStudentChanges"
           >
-            {{ updateMutation.isPending.value ? 'Updating...' : 'Update Student' }}
+            {{
+              updateMutation.isPending.value ? "Updating..." : "Update Student"
+            }}
           </BaseButton>
 
           <template v-if="selectedStudent.status === 'active'">
@@ -1372,8 +1183,7 @@ const statusOptions = [
               type="button"
               variant="outline"
               :disabled="
-                updateMutation.isPending.value ||
-                deleteMutation.isPending.value
+                updateMutation.isPending.value || deleteMutation.isPending.value
               "
               @click="openStatusConfirmation(selectedStudent, 'suspend')"
             >
@@ -1384,12 +1194,9 @@ const statusOptions = [
               type="button"
               variant="outline"
               :disabled="
-                updateMutation.isPending.value ||
-                deleteMutation.isPending.value
+                updateMutation.isPending.value || deleteMutation.isPending.value
               "
-              @click="
-                openStatusConfirmation(selectedStudent, 'mark-inactive')
-              "
+              @click="openStatusConfirmation(selectedStudent, 'mark-inactive')"
             >
               Mark Inactive
             </BaseButton>
@@ -1400,8 +1207,7 @@ const statusOptions = [
               type="button"
               variant="outline"
               :disabled="
-                updateMutation.isPending.value ||
-                deleteMutation.isPending.value
+                updateMutation.isPending.value || deleteMutation.isPending.value
               "
               @click="openStatusConfirmation(selectedStudent, 'reactivate')"
             >
@@ -1413,8 +1219,7 @@ const statusOptions = [
             type="button"
             variant="danger"
             :disabled="
-              deleteMutation.isPending.value ||
-              updateMutation.isPending.value
+              deleteMutation.isPending.value || updateMutation.isPending.value
             "
             @click="openDeleteConfirmation(selectedStudent)"
           >
@@ -1511,6 +1316,43 @@ h1 {
   font-size: 12px;
 }
 
+.list-header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* DOWNLOAD TEMPLATE BUTTON */
+.download-template-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.download-template-button:hover:not(:disabled) {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.download-template-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
 .list-heading {
   min-width: 0;
 }
@@ -1548,7 +1390,9 @@ h1 {
   border-radius: 9px;
   background: #fff;
   color: #9b93ac;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .search-input-wrapper:focus-within {
@@ -1586,7 +1430,9 @@ h1 {
   font-family: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .filter-input:hover {
@@ -1768,6 +1614,10 @@ h1 {
   background: #f7f5ff;
 }
 
+.edit-status-select {
+  cursor: pointer;
+}
+
 .detail-meta {
   display: grid;
   gap: 8px;
@@ -1818,6 +1668,11 @@ h1 {
     flex-direction: column;
   }
 
+  .list-header-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
   .filters-toolbar {
     grid-template-columns: minmax(0, 1fr) 100px;
   }
@@ -1838,209 +1693,6 @@ h1 {
   }
 }
 
-/* ==========================================
-   STUDENT BULK IMPORT
-========================================== */
-
-.bulk-import-section {
-  margin-bottom: 24px;
-  padding: 22px;
-  border: 1px solid #e5e0fb;
-  border-radius: 16px;
-  background: #fff;
-}
-
-.bulk-import-header {
-  margin-bottom: 18px;
-}
-
-.bulk-import-header h2 {
-  color: var(--text);
-  font-size: 19px;
-  font-weight: 750;
-}
-
-.bulk-import-header p {
-  margin: 7px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.bulk-import-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 14px;
-}
-
-.bulk-import-file {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 220px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.bulk-import-file input {
-  width: 100%;
-  min-height: 42px;
-  padding: 8px;
-  border: 1px solid #e2ddef;
-  border-radius: 10px;
-  background: #faf9ff;
-  color: var(--text);
-  font-size: 12px;
-}
-
-.selected-file {
-  max-width: 260px;
-  overflow: hidden;
-  color: #6a43cc;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bulk-import-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.import-preview {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid #eee9f8;
-}
-
-.import-preview h3 {
-  margin: 0 0 14px;
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 750;
-}
-
-.import-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.import-summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 15px;
-  border: 1px solid #eee9f8;
-  border-radius: 12px;
-  background: #faf9ff;
-}
-
-.import-summary span {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.import-summary strong {
-  color: var(--text);
-  font-size: 23px;
-}
-
-.valid-count {
-  color: #16834b !important;
-}
-
-.invalid-count {
-  color: #dc3545 !important;
-}
-
-.import-warning,
-.import-success {
-  margin: 0 0 16px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.import-warning {
-  border: 1px solid #f4d69b;
-  background: #fff9eb;
-  color: #95600b;
-}
-
-.import-success {
-  border: 1px solid #b9e5cc;
-  background: #f0fbf4;
-  color: #16834b;
-}
-
-.import-table-wrap {
-  overflow-x: auto;
-  border: 1px solid #e5e0fb;
-  border-radius: 12px;
-}
-
-.import-table {
-  width: 100%;
-  min-width: 900px;
-  border-collapse: collapse;
-  color: var(--text);
-}
-
-.import-table th,
-.import-table td {
-  padding: 13px 12px;
-  border-bottom: 1px solid #f0ebff;
-  text-align: left;
-  vertical-align: top;
-  font-size: 12px;
-}
-
-.import-table th {
-  background: #faf8ff;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.import-valid {
-  color: #16834b;
-  font-weight: 750;
-}
-
-.import-errors {
-  margin: 0;
-  padding-left: 17px;
-  color: #dc3545;
-  line-height: 1.6;
-}
-
-@media (max-width: 640px) {
-  .bulk-import-section {
-    padding: 16px;
-  }
-
-  .bulk-import-controls {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .bulk-import-actions {
-    width: 100%;
-  }
-
-  .import-summary {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 640px) {
   .students-page > .page-header {
     flex-direction: column;
@@ -2054,6 +1706,35 @@ h1 {
     min-width: 0;
     white-space: normal;
   }
+}
+
+.bulk-import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.bulk-import-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.bulk-import-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
 }
 
 </style>

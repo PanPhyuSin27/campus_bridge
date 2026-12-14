@@ -129,10 +129,6 @@ function closeCreateModal() {
         role="search"
         aria-label="Filter marketplace listings"
       >
-        <span class="result-summary">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />

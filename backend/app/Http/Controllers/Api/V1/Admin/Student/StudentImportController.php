@@ -55,4 +55,18 @@ class StudentImportController extends Controller
             'data' => $result,
         ]);
     }
+    public function errorReport(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:xlsx', 'max:5120'],
+        ]);
+
+        $path = $this->importService->generateErrorReport(
+            $request->file('file')
+        );
+
+        return response()
+            ->download($path, 'student_import_error_report.xlsx')
+            ->deleteFileAfterSend(true);
+    }
 }
