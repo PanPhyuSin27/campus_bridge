@@ -61,7 +61,6 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
     }
 
     public function paginateOpenForFeed(
-        int $learnerId,
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
@@ -69,12 +68,11 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
 
         return $this->model
             ->newQuery()
-            ->where('learner_id', '!=', $learnerId)
             ->where('status', 'open')
             // Only public learning needs are discoverable. A direct request is
             // created by, and only meaningful to, its own learner, so the feed
-            // must filter on the explicit server-controlled source instead of
-            // relying on learner_id, which merely excludes one's own rows.
+            // filters on the explicit server-controlled source. Public requests
+            // remain visible to their author so they can verify the published post.
             ->where('source', PeerLearningRequest::SOURCE_FEED)
             ->whereHas('learner', function ($query) {
                 $query->where('role', 'student')

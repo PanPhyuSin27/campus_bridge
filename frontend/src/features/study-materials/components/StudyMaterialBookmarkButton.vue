@@ -25,7 +25,7 @@ const actionLabel = computed(() =>
 
 <template>
   <BaseButton
-    variant="subtle"
+    variant="ghost"
     size="sm"
     class="bookmark-button"
     :class="{ 'bookmark-button--saved': saved }"
@@ -37,6 +37,7 @@ const actionLabel = computed(() =>
   >
     <BookmarkCheck v-if="saved" :size="15" aria-hidden="true" />
     <Bookmark v-else :size="15" aria-hidden="true" />
+    {{ saved ? 'Unsave' : 'Save' }}
   </BaseButton>
 </template>
 

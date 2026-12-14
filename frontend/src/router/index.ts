@@ -12,6 +12,7 @@ import { mentorProfileQueryOptions } from '../features/mentor/queries/useMentor'
 import { isMentorFeedDenied } from '../features/peer-learning/utils/mentorFeedAccess'
 import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
 import { queryClient } from '../services/queryClient'
+import { beginLoadingActivity } from '../composables/loadingOverlay'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -152,7 +153,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/StudyMaterialsPage.vue"),
           meta: {
-            title: "Study Materials",
+            title: "Explore Materials",
           },
         },
         {
@@ -161,7 +162,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/MyUploadsPage.vue"),
           meta: {
-            title: "My Uploads",
+            title: "My Materials",
           },
         },
         {
@@ -170,7 +171,7 @@ const router = createRouter({
           component: () =>
             import("../features/study-materials/pages/BookmarkedMaterialsPage.vue"),
           meta: {
-            title: "Bookmarked Materials",
+            title: "Saved Materials",
           },
         },
         {
@@ -449,10 +450,39 @@ const router = createRouter({
 
 export const protectedSessionVersion = ref<number>()
 
+const navigationActivities = new Map<string, Array<() => void>>()
+
+function finishNavigationActivity(fullPath: string): void {
+  const activities = navigationActivities.get(fullPath)
+  const finishActivity = activities?.pop()
+  finishActivity?.()
+
+  if (activities?.length === 0) navigationActivities.delete(fullPath)
+}
+
+function finishRouteActivities(fullPath: string, redirectedFrom?: string): void {
+  finishNavigationActivity(fullPath)
+  if (redirectedFrom && redirectedFrom !== fullPath) {
+    finishNavigationActivity(redirectedFrom)
+  }
+}
+
+router.beforeEach((to) => {
+  const activities = navigationActivities.get(to.fullPath) ?? []
+  activities.push(beginLoadingActivity())
+  navigationActivities.set(to.fullPath, activities)
+})
+
 router.afterEach((to, _from, failure) => {
+  finishRouteActivities(to.fullPath, to.redirectedFrom?.fullPath)
+
   if (!failure && to.meta.authorizedSession === authSession.value.version) {
     protectedSessionVersion.value = authSession.value.version
   }
+})
+
+router.onError((_error, to) => {
+  finishRouteActivities(to.fullPath, to.redirectedFrom?.fullPath)
 })
 
 watch(authSession, (session) => {

@@ -191,6 +191,20 @@ class StudentTemplateDropdownSheet implements
                 $column . $row,
                 $validation
             );
+            $validation->setType(
+                DataValidation::TYPE_LIST
+            );
+
+            $validation->setErrorStyle(
+                DataValidation::STYLE_STOP
+            );
+
+            $validation->setAllowBlank(true);
+            $validation->setShowInputMessage(true);
+            $validation->setShowErrorMessage(true);
+
+            // Show the in-cell dropdown arrow.
+            $validation->setShowDropDown(false);
         }
     }
 }

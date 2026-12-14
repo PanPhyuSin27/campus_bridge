@@ -21,8 +21,11 @@ import {
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
+import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useToast } from '@/composables/useToast'
 import { useMentorProfileStatusAction } from '../composables/useMentorProfileStatusAction'
 import MentorTopicMultiPicker from '../components/MentorTopicMultiPicker.vue'
@@ -89,6 +92,7 @@ const postStatus = ref<MentorPost['status'] | ''>('')
 const postTopicType = ref<'official' | 'custom' | ''>('')
 const postAcademicYearId = ref<number | null>(null)
 const postYearLevelId = ref<number | null>(null)
+const currentPostsPage = ref(1)
 const { data: subjectOfferingPage } = useSubjectOfferings()
 let postSearchTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -136,6 +140,13 @@ const postFilters = computed<MentorPostFilters>(() => ({
   academic_year_id: postAcademicYearId.value ?? undefined,
   year_level_id: postYearLevelId.value ?? undefined,
 }))
+watch(
+  [postSearchTerm, postTeachingMode, postStatus, postTopicType, postAcademicYearId, postYearLevelId],
+  () => {
+    currentPostsPage.value = 1
+  },
+  { flush: 'sync' },
+)
 const hasActivePostFilters = computed(() => Boolean(
   postSearchInput.value.trim()
   || postSearchTerm.value
@@ -403,6 +414,18 @@ function slotFieldError(
 
 const campusLocations = computed(() => locationsQuery.data.value ?? [])
 const posts = computed(() => postsQuery.data.value ?? [])
+const visiblePosts = computed(() => {
+  const start = (currentPostsPage.value - 1) * ITEMS_PER_PAGE
+  return posts.value.slice(start, start + ITEMS_PER_PAGE)
+})
+const postsLastPage = computed(() =>
+  Math.max(1, Math.ceil(posts.value.length / ITEMS_PER_PAGE)),
+)
+watch(posts, () => {
+  if (currentPostsPage.value > postsLastPage.value) {
+    currentPostsPage.value = postsLastPage.value
+  }
+})
 const postDetails = computed(() => {
   const post = postDetailsQuery.data.value
   return post?.id === viewingPostId.value ? post : null
@@ -956,7 +979,7 @@ function profileErrorMessage(): string {
 
       <div class="mentor-profile-actions">
         <BaseButton
-          variant="outline"
+          :variant="profile ? 'ghost' : 'primary'"
           :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatus.busy.value"
           @click="openMentorProfileManagement"
         >
@@ -977,19 +1000,21 @@ function profileErrorMessage(): string {
     </BaseCard>
 
     <nav class="mentor-section-tabs" aria-label="Mentor Center sections">
-      <button
+      <BaseButton
         id="mentor-tab-posts"
-        type="button"
+        size="sm"
+        :variant="activeSection === 'posts' ? 'primary' : 'ghost'"
         :aria-pressed="activeSection === 'posts'"
         aria-controls="mentor-panel-posts"
         @click="activeSection = 'posts'"
       >
         <GraduationCap :size="16" aria-hidden="true" />
         My Mentor Posts
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         id="mentor-tab-incoming"
-        type="button"
+        size="sm"
+        :variant="activeSection === 'incoming' ? 'primary' : 'ghost'"
         :aria-pressed="activeSection === 'incoming'"
         aria-controls="mentor-panel-incoming"
         @click="activeSection = 'incoming'"
@@ -997,10 +1022,11 @@ function profileErrorMessage(): string {
         <Inbox :size="16" aria-hidden="true" />
         Incoming Requests
         <span v-if="incomingRequestCount" class="tab-count">{{ incomingRequestCount }}</span>
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         id="mentor-tab-learners"
-        type="button"
+        size="sm"
+        :variant="activeSection === 'learners' ? 'primary' : 'ghost'"
         :aria-pressed="activeSection === 'learners'"
         aria-controls="mentor-panel-learners"
         @click="activeSection = 'learners'"
@@ -1008,17 +1034,18 @@ function profileErrorMessage(): string {
         <UsersRound :size="16" aria-hidden="true" />
         Accepted Learners
         <span v-if="acceptedMatches.length" class="tab-count">{{ acceptedMatches.length }}</span>
-      </button>
-      <button
+      </BaseButton>
+      <BaseButton
         id="mentor-tab-bookings"
-        type="button"
+        size="sm"
+        :variant="activeSection === 'bookings' ? 'primary' : 'ghost'"
         :aria-pressed="activeSection === 'bookings'"
         aria-controls="mentor-panel-bookings"
         @click="activeSection = 'bookings'"
       >
         <Calendar :size="16" aria-hidden="true" />
         Mentor Bookings
-      </button>
+      </BaseButton>
     </nav>
 
     <p v-if="scheduleNotice" class="schedule-notice" role="status">{{ scheduleNotice }}</p>
@@ -1114,7 +1141,10 @@ function profileErrorMessage(): string {
       >
         <template #icon><GraduationCap :size="38" /></template>
         <template #action>
-          <BaseButton @click="openMentorProfileManagement">Manage Mentor Profile</BaseButton>
+          <BaseButton @click="openMentorProfileManagement">
+            <Pencil :size="15" aria-hidden="true" />
+            Manage Mentor Profile
+          </BaseButton>
         </template>
       </BaseEmptyState>
       <template v-else>
@@ -1219,7 +1249,7 @@ function profileErrorMessage(): string {
       </BaseEmptyState>
 
       <ul v-else class="post-list">
-        <li v-for="post in posts" :key="post.id">
+        <li v-for="post in visiblePosts" :key="post.id">
           <div class="post-card-top">
             <div class="post-topic-chips">
               <template v-if="topicChipsFor(post).length">
@@ -1316,13 +1346,14 @@ function profileErrorMessage(): string {
               <span>learners</span>
             </span>
             <div class="post-actions-group">
-              <BaseButton variant="outline" size="sm" @click="openPostDetails(post)">
+              <BaseButton variant="ghost" size="sm" @click="openPostDetails(post)">
                 <Eye :size="15" aria-hidden="true" />
                 View
               </BaseButton>
               <!-- Paused posts can still schedule; archived posts are read-only. -->
               <BaseButton
                 v-if="post.status !== 'archived'"
+                variant="ghost"
                 size="sm"
                 :disabled="isBusy || !hasEligibleLearner(post)"
                 :title="hasEligibleLearner(post) ? 'Schedule a session for this post' : scheduleUnavailableReason(post)"
@@ -1331,7 +1362,7 @@ function profileErrorMessage(): string {
                 Schedule Session
               </BaseButton>
               <template v-if="post.status !== 'archived'">
-                <BaseButton variant="outline" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
+                <BaseButton variant="ghost" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
                   <Pencil :size="15" aria-hidden="true" />
                   {{ post.availability_expired ? 'Edit Availability' : 'Edit' }}
                 </BaseButton>
@@ -1345,7 +1376,7 @@ function profileErrorMessage(): string {
                 </BaseButton>
                 <BaseButton
                   v-if="post.status === 'published'"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   :disabled="isBusy"
                   @click="transitionPost(post, 'pause')"
@@ -1375,6 +1406,18 @@ function profileErrorMessage(): string {
           </div>
         </li>
       </ul>
+
+      <BasePagination
+        v-if="!postsLoading && !postsHasError && posts.length > ITEMS_PER_PAGE"
+        label="My mentor posts pagination"
+        :current-page="currentPostsPage"
+        :last-page="postsLastPage"
+        :total="posts.length"
+        :per-page="ITEMS_PER_PAGE"
+        item-label="posts"
+        :busy="isBusy || postsLoading"
+        @page="currentPostsPage = $event"
+      />
       </template>
     </BaseCard>
 
@@ -1387,17 +1430,15 @@ function profileErrorMessage(): string {
       @cancel.prevent
     >
       <section class="dialog-shell" aria-labelledby="mentor-post-dialog-title">
-        <header class="dialog-heading">
-          <div>
-            <p class="dialog-eyebrow">MENTOR CENTER · POST</p>
-            <h2 id="mentor-post-dialog-title">
-              {{ postDialogMode === 'edit' ? 'Edit Mentor Post' : 'Create Mentor Post' }}
-            </h2>
-          </div>
-          <BaseButton variant="ghost" aria-label="Close form" :disabled="isBusy" @click="closePostDialog">
-            <X :size="20" aria-hidden="true" />
-          </BaseButton>
-        </header>
+        <FormDialogHeader
+          class="dialog-heading"
+          eyebrow="MENTOR CENTER · POST"
+          :title="postDialogMode === 'edit' ? 'Edit Mentor Post' : 'Create Mentor Post'"
+          title-id="mentor-post-dialog-title"
+          close-label="Close form"
+          :disabled="isBusy"
+          @close="closePostDialog"
+        />
         <form class="dialog-content" novalidate @submit.prevent="savePost">
           <p v-if="formError || postErrors._form" class="error-message" role="alert">
             {{ formError || postErrors._form }}
@@ -1426,24 +1467,24 @@ function profileErrorMessage(): string {
             </p>
 
             <div class="topic-source-toggle" role="group" aria-label="Topic source">
-              <button
-                type="button"
-                :class="{ active: topicSource === 'subject_offering' }"
+              <BaseButton
+                size="sm"
+                :variant="topicSource === 'subject_offering' ? 'primary' : 'outline'"
                 :aria-pressed="topicSource === 'subject_offering'"
                 :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('subject_offering')"
               >
                 Official Subject
-              </button>
-              <button
-                type="button"
-                :class="{ active: topicSource === 'custom_topic' }"
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                :variant="topicSource === 'custom_topic' ? 'primary' : 'outline'"
                 :aria-pressed="topicSource === 'custom_topic'"
                 :disabled="isBusy || isTopicChangeLocked"
                 @click="selectTopicSource('custom_topic')"
               >
                 Custom Topic
-              </button>
+              </BaseButton>
             </div>
 
             <KeepAlive>
@@ -1535,7 +1576,7 @@ function profileErrorMessage(): string {
                 </p>
               </div>
               <div class="form-field form-field--wide">
-                <label class="field-label" for="max-participants">Maximum Participants <span class="required-mark">*</span></label>
+                <label class="field-label" for="max-participants">Total Participants <span class="required-mark">*</span></label>
                 <input
                   id="max-participants"
                   :value="maxParticipantsInput"
@@ -1548,7 +1589,12 @@ function profileErrorMessage(): string {
                   @blur="handleMaximumParticipantsBlur"
                   :disabled="isBusy"
                 />
-                <small id="max-participants-hint" class="field-hint">Between 1 and 30 students per post.</small>
+                <small id="max-participants-hint" class="field-hint">
+                  Capacity (booked / total):
+                  {{ activePost?.occupied_participants_count ?? 0 }} /
+                  {{ maxParticipantsInput || '—' }} learners.
+                  Total must be between 1 and 30.
+                </small>
                 <p
                   v-if="postErrors.max_participants"
                   id="post-max-participants-error"
@@ -1816,22 +1862,15 @@ function profileErrorMessage(): string {
       @close="handlePostDetailsClose"
     >
       <section class="dialog-shell" aria-labelledby="mentor-post-details-title">
-        <header class="dialog-heading">
-          <div>
-            <p class="dialog-eyebrow">MENTOR CENTER · POST DETAILS</p>
-            <h2 id="mentor-post-details-title">
-              {{ postDetails?.title ?? 'Mentor Post Details' }}
-            </h2>
-          </div>
-          <BaseButton
-            variant="ghost"
-            aria-label="Close mentor post details"
-            autofocus
-            @click="closePostDetails"
-          >
-            <X :size="20" aria-hidden="true" />
-          </BaseButton>
-        </header>
+        <FormDialogHeader
+          class="dialog-heading"
+          eyebrow="MENTOR CENTER · POST DETAILS"
+          :title="postDetails?.title ?? 'Mentor Post Details'"
+          title-id="mentor-post-details-title"
+          close-label="Close mentor post details"
+          autofocus
+          @close="closePostDetails"
+        />
         <div class="dialog-content post-detail-content" aria-live="polite">
           <div v-if="postDetailsQuery.isPending.value" class="detail-state" role="status">
             Loading mentor post details...
@@ -1893,8 +1932,11 @@ function profileErrorMessage(): string {
                 <dd>{{ formatCampusLocation(postDetails) }}</dd>
               </div>
               <div class="post-detail-field">
-                <dt>Maximum Participants</dt>
-                <dd>{{ postDetails.max_participants }}</dd>
+                <dt>Capacity (booked / total)</dt>
+                <dd>
+                  {{ postDetails.occupied_participants_count ?? 0 }} /
+                  {{ postDetails.max_participants }} learners
+                </dd>
               </div>
               <div class="post-detail-field post-detail-field--wide">
                 <dt>Availability Slots</dt>
@@ -1924,6 +1966,7 @@ function profileErrorMessage(): string {
             <BaseButton variant="outline" @click="closePostDetails">Close</BaseButton>
             <BaseButton
               v-if="postDetails && postDetails.status !== 'archived'"
+              variant="ghost"
               @click="editViewedPost"
             >
               <Pencil :size="15" aria-hidden="true" />
@@ -2058,37 +2101,9 @@ function profileErrorMessage(): string {
           box-shadow: 0 8px 18px rgb(30 24 65 / 8%);
         }
 
-        .mentor-section-tabs button[aria-pressed] {
-          display: inline-flex;
+        .mentor-section-tabs .base-button {
           min-height: 38px;
-          align-items: center;
-          justify-content: center;
           gap: 7px;
-          padding: 7px 11px;
-          border: 1px solid transparent;
-          border-radius: 8px;
-          background: transparent;
-          color: var(--muted);
-          font: inherit;
-          font-size: 12px;
-          font-weight: 700;
-          cursor: pointer;
-        }
-
-        .mentor-section-tabs button[aria-pressed]:hover {
-          background: #f8f5ff;
-          color: var(--purple);
-        }
-
-        .mentor-section-tabs button[aria-pressed="true"] {
-          border-color: #e5dcf8;
-          background: #f3edff;
-          color: #6034bd;
-        }
-
-        .mentor-section-tabs button[aria-pressed]:focus-visible {
-          outline: 2px solid var(--purple);
-          outline-offset: 2px;
         }
 
         .tab-count {
@@ -2099,6 +2114,7 @@ function profileErrorMessage(): string {
           padding: 0 5px;
           border-radius: 999px;
           background: #fff;
+          color: var(--purple);
           font-size: 10px;
         }
 
@@ -2342,8 +2358,10 @@ function profileErrorMessage(): string {
         }
 
         .post-list {
-          column-count: 2;
-          column-gap: 15px;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: stretch;
+          gap: 15px;
           margin: 0;
           padding: 0;
           list-style: none;
@@ -2353,10 +2371,8 @@ function profileErrorMessage(): string {
           display: flex;
           flex-direction: column;
           gap: 13px;
-          break-inside: avoid;
           min-width: 0;
-          width: 100%;
-          margin: 0 0 15px;
+          margin: 0;
           padding: 18px;
           box-sizing: border-box;
           border: 1px solid #e9e3f7;
@@ -2566,7 +2582,7 @@ function profileErrorMessage(): string {
 
         .post-card-actions {
           flex-wrap: wrap;
-          margin-top: 0;
+          margin-top: auto;
           padding-top: 11px;
           border-top: 1px solid #f0ecfa;
         }
@@ -2631,31 +2647,8 @@ function profileErrorMessage(): string {
           overflow: hidden;
           border: 1px solid #e7e0f5;
           border-radius: 22px;
-          background: #fff;
-          box-shadow: 0 24px 80px #21134230;
-        }
-
-        .dialog-heading {
-          display: flex;
-          min-height: 100px;
-          align-items: center;
-          justify-content: space-between;
-          margin: 0;
-          padding: 20px 26px;
           background: linear-gradient(105deg, #f3edff, #e6ddff);
-        }
-
-        .dialog-heading h2 {
-          margin: 0;
-          font-size: 23px;
-        }
-
-        .dialog-eyebrow {
-          margin: 0 0 5px;
-          color: #6939d2;
-          font-size: 11px;
-          font-weight: 850;
-          letter-spacing: 0.13em;
+          box-shadow: 0 24px 80px #21134230;
         }
 
         .dialog-content {
@@ -2663,6 +2656,7 @@ function profileErrorMessage(): string {
           overflow-y: auto;
           overscroll-behavior: contain;
           padding: 18px 26px 20px;
+          background: #fff;
         }
 
         .dialog-actions {
@@ -2905,42 +2899,15 @@ function profileErrorMessage(): string {
           background: #f5f3fa;
         }
 
-        .topic-source-toggle button {
-          display: flex;
-          align-items: center;
-          justify-content: center;
+        .topic-source-toggle .base-button {
           min-width: 0;
           min-height: 42px;
           padding: 10px 12px;
-          border: 1px solid transparent;
-          border-radius: 10px;
-          background: transparent;
-          color: #64748b;
-          font: inherit;
           font-size: 13px;
-          font-weight: 700;
           line-height: 1.25;
           text-align: center;
           overflow-wrap: anywhere;
-          cursor: pointer;
-          transition: all 0.2s ease;
-        }
-
-        .topic-source-toggle button:hover:not(.active):not(:disabled) {
-          background: #ebe7f5;
-          color: var(--purple);
-        }
-
-        .topic-source-toggle button.active {
-          border-color: #e7defd;
-          background: #fff;
-          color: var(--purple);
-          box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
-        }
-
-        .topic-source-toggle button:focus-visible {
-          outline: 2px solid var(--purple);
-          outline-offset: 2px;
+          white-space: normal;
         }
 
         .slot-list {
@@ -2974,7 +2941,7 @@ function profileErrorMessage(): string {
             margin-left: 56px;
           }
 
-          .mentor-section-tabs button[aria-pressed] {
+          .mentor-section-tabs .base-button {
             flex: 1 1 calc(50% - 8px);
           }
 
@@ -2997,16 +2964,7 @@ function profileErrorMessage(): string {
           }
 
           .post-list {
-            column-count: 1;
-          }
-
-          .dialog-heading {
-            min-height: 84px;
-            padding: 16px;
-          }
-
-          .dialog-heading h2 {
-            font-size: 20px;
+            grid-template-columns: minmax(0, 1fr);
           }
 
           .dialog-content {
@@ -3040,7 +2998,7 @@ function profileErrorMessage(): string {
             padding: 4px;
           }
 
-          .topic-source-toggle button {
+          .topic-source-toggle .base-button {
             min-height: 40px;
             padding: 8px 6px;
             font-size: 12px;

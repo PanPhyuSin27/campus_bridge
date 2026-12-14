@@ -612,6 +612,7 @@ final class MarketplaceTransactionService
         return [(int) $request->requester_id, (int) $request->listing->user_id];
     }
 
+    
     private function notify(ListingRequest $request, string $event, array $recipients, ?string $message = null): void
     {
         $active = User::query()
@@ -621,17 +622,22 @@ final class MarketplaceTransactionService
 
         foreach ($active as $recipient) {
             $recipientId = (int) $recipient->id;
+
             $key = "campusbridge:marketplace:{$request->id}:{$request->state_version}:{$event}:{$recipientId}";
+
             $notificationId = Uuid::uuid5(Uuid::NAMESPACE_URL, $key)->toString();
+
             $data = [
                 'transaction_id' => $request->id,
                 'intent' => $request->intent,
                 'event' => $event,
                 'reason' => $request->rejection_reason,
             ];
+
             if (! $request->isMatched()) {
                 $data['listing_id'] = (int) $request->listing_id;
             }
+
             if ($message !== null) {
                 $data['message'] = $message;
             }

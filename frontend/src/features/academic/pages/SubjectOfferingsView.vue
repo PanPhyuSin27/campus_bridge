@@ -3,12 +3,19 @@ import { computed, ref, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQueryClient } from "@tanstack/vue-query";
 
-import { Search, RotateCcw, BookOpen, Download } from "@lucide/vue";
+import {
+  Search,
+  RotateCcw,
+  BookOpen,
+  Download,
+  Upload,
+} from "@lucide/vue";
 
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseConfirmDialog from "@/components/ui/ConfirmDialog.vue";
+import BulkImport from "@/components/common/BulkImport.vue";
 
 import { useToast } from "@/composables/useToast";
 
@@ -31,7 +38,7 @@ import {
   useUpdateSubjectOffering,
   useDeleteSubjectOffering,
 } from "../mutations/subjectOffering.mutations";
-import { downloadSubjectOfferingImportErrorReport } from "../api/subjectOfferings.api";
+
 import type {
   SubjectDraft,
   SubjectOffering,
@@ -52,41 +59,30 @@ import {
   downloadSubjectOfferingImportTemplate,
   previewSubjectOfferingImport,
   confirmSubjectOfferingImport,
+  downloadSubjectOfferingImportErrorReport,
 } from "../api/subjectOfferings.api";
 
 import type {
-  SubjectOfferingImportPreviewResponse,
   SubjectOfferingImportResult,
 } from "../api/subjectOfferings.api";
-const isDownloadingErrorReport = ref(false);
+
+// ==========================================
+// QUERY CLIENT
+// ==========================================
 
 const queryClient = useQueryClient();
+
+// ==========================================
+// DOWNLOAD TEMPLATE STATE
+// ==========================================
 
 const isDownloadingTemplate = ref(false);
 
 // ==========================================
-// SUBJECT OFFERING BULK IMPORT STATE
+// BULK IMPORT MODAL STATE
 // ==========================================
 
-const subjectOfferingImportFile = ref<File | null>(null);
-
-const subjectOfferingImportPreview = ref<
-  SubjectOfferingImportPreviewResponse["data"] | null
->(null);
-
-const isPreviewingImport = ref(false);
-const isConfirmingImport = ref(false);
-
-const canConfirmImport = computed(
-  () =>
-    !!subjectOfferingImportFile.value &&
-    !!subjectOfferingImportPreview.value &&
-    subjectOfferingImportPreview.value.total_rows > 0 &&
-    subjectOfferingImportPreview.value.invalid_rows === 0 &&
-    subjectOfferingImportPreview.value.valid_rows > 0 &&
-    !isPreviewingImport.value &&
-    !isConfirmingImport.value,
-);
+const showBulkImportModal = ref(false);
 
 // ==========================================
 // TYPES
@@ -218,155 +214,35 @@ async function downloadTemplate() {
 }
 
 // ==========================================
-// HANDLE IMPORT FILE CHANGE
+// COMMON BULK IMPORT CALLBACKS
 // ==========================================
 
-function handleSubjectOfferingImportFileChange(event: Event) {
-  const target = event.target as HTMLInputElement;
-  const file = target.files?.[0] ?? null;
+async function previewSubjectOfferings(file: File) {
+  const response = await previewSubjectOfferingImport(file);
 
-  subjectOfferingImportPreview.value = null;
-
-  if (!file) {
-    subjectOfferingImportFile.value = null;
-    return;
+  if (!response?.data) {
+    throw new Error("Preview returned no data. Please try again.");
   }
 
-  if (!file.name.toLowerCase().endsWith(".xlsx")) {
-    toast.error("Please select an Excel (.xlsx) file.");
-    target.value = "";
-    subjectOfferingImportFile.value = null;
-    return;
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    toast.error("File size must not exceed 5 MB.");
-    target.value = "";
-    subjectOfferingImportFile.value = null;
-    return;
-  }
-
-  subjectOfferingImportFile.value = file;
-}
-// ==========================================
-// PREVIEW SUBJECT OFFERING IMPORT
-// ==========================================
-
-async function handlePreviewSubjectOfferingImport() {
-  if (
-    !subjectOfferingImportFile.value ||
-    isPreviewingImport.value ||
-    isConfirmingImport.value
-  ) {
-    return;
-  }
-
-  isPreviewingImport.value = true;
-  subjectOfferingImportPreview.value = null;
-
-  try {
-    const response = await previewSubjectOfferingImport(
-      subjectOfferingImportFile.value,
-    );
-
-    if (response === null) {
-      toast.error("Preview returned no data. Please try again.");
-      return;
-    }
-
-    subjectOfferingImportPreview.value = response.data;
-
-    if (response.data.invalid_rows > 0) {
-      toast.warning(
-        `${response.data.invalid_rows} invalid row(s) found. Please download the error report.`,
-      );
-    } else {
-      toast.success("Preview completed. All rows are valid.");
-    }
-  } catch (error) {
-    toast.error(
-      getApiErrorMessage(error, "Unable to preview Subject Offering import."),
-    );
-  } finally {
-    isPreviewingImport.value = false;
-  }
+  return response.data;
 }
 
-// ==========================================
-// DOWNLOAD SUBJECT OFFERING ERROR REPORT
-// ==========================================
+async function confirmSubjectOfferings(file: File) {
+  const response: SubjectOfferingImportResult =
+    await confirmSubjectOfferingImport(file);
 
-async function handleDownloadSubjectOfferingErrorReport() {
-  if (
-    !subjectOfferingImportFile.value ||
-    !subjectOfferingImportPreview.value ||
-    subjectOfferingImportPreview.value.invalid_rows <= 0 ||
-    isDownloadingErrorReport.value
-  ) {
-    return;
-  }
-
-  isDownloadingErrorReport.value = true;
-
-  try {
-    await downloadSubjectOfferingImportErrorReport(
-      subjectOfferingImportFile.value,
-    );
-
-    toast.success("Subject Offering error report downloaded successfully.");
-  } catch (error) {
-    toast.error(
-      getApiErrorMessage(
-        error,
-        "Unable to download Subject Offering error report.",
-      ),
-    );
-  } finally {
-    isDownloadingErrorReport.value = false;
-  }
+  return response.data;
 }
-// ==========================================
-// CONFIRM SUBJECT OFFERING IMPORT
-// ==========================================
 
-async function handleConfirmSubjectOfferingImport() {
-  if (!canConfirmImport.value || !subjectOfferingImportFile.value) return;
-
-  isConfirmingImport.value = true;
-
-  try {
-    const response: SubjectOfferingImportResult =
-      await confirmSubjectOfferingImport(subjectOfferingImportFile.value);
-
-    if (!response.data.imported) {
-      toast.error(
-        `Import failed. ${response.data.invalid_rows} invalid row(s) found.`,
-      );
-      return;
-    }
-
-    toast.success(
-      `Import successful: ${response.data.subjects_created} subject(s) and ${response.data.offerings_created} offering(s) created.`,
-    );
-
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: subjectOfferingKeys.all,
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ["subjects"],
-      }),
-    ]);
-
-    subjectOfferingImportFile.value = null;
-    subjectOfferingImportPreview.value = null;
-  } catch (error) {
-    toast.error(
-      getApiErrorMessage(error, "Unable to import Subject Offerings."),
-    );
-  } finally {
-    isConfirmingImport.value = false;
-  }
+async function handleSubjectOfferingImportCompleted() {
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: subjectOfferingKeys.all,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ["subjects"],
+    }),
+  ]);
 }
 
 // ==========================================
@@ -1013,113 +889,6 @@ function handlePageChange(page: number) {
       </div>
     </header>
 
-    <!-- SUBJECT OFFERING BULK IMPORT -->
-    <section class="subject-import-card">
-      <div class="subject-import-header">
-        <div>
-          <p class="subject-import-eyebrow">BULK IMPORT</p>
-          <h2>Import Subject Offerings</h2>
-          <p>
-            Upload an Excel template to create multiple subjects and offerings
-            at once.
-          </p>
-        </div>
-      </div>
-
-      <div class="subject-import-controls">
-        <div class="subject-import-file">
-          <label for="subject-offering-import-file">
-            Select Excel File (.xlsx)
-          </label>
-
-          <input
-            id="subject-offering-import-file"
-            type="file"
-            accept=".xlsx"
-            @change="handleSubjectOfferingImportFileChange"
-          />
-
-          <span v-if="subjectOfferingImportFile">
-            {{ subjectOfferingImportFile.name }}
-          </span>
-        </div>
-        <div class="subject-import-actions">
-          <BaseButton
-            type="button"
-            :disabled="
-              !subjectOfferingImportFile ||
-              isPreviewingImport ||
-              isConfirmingImport
-            "
-            @click="handlePreviewSubjectOfferingImport"
-          >
-            {{ isPreviewingImport ? "Previewing..." : "Preview Import" }}
-          </BaseButton>
-
-          <BaseButton
-            v-if="(subjectOfferingImportPreview?.invalid_rows ?? 0) > 0"
-            type="button"
-            variant="outline"
-            :disabled="isDownloadingErrorReport || isPreviewingImport"
-            @click="handleDownloadSubjectOfferingErrorReport"
-          >
-            {{
-              isDownloadingErrorReport
-                ? "Downloading..."
-                : "Download Error Report"
-            }}
-          </BaseButton>
-
-          <BaseButton
-            type="button"
-            :disabled="!canConfirmImport"
-            @click="handleConfirmSubjectOfferingImport"
-          >
-            {{ isConfirmingImport ? "Importing..." : "Confirm Import" }}
-          </BaseButton>
-        </div>
-      </div>
-
-      <div v-if="subjectOfferingImportPreview" class="subject-import-preview">
-        <div class="subject-import-summary">
-          <div>
-            <span>Total Rows</span>
-            <strong>{{ subjectOfferingImportPreview.total_rows }}</strong>
-          </div>
-
-          <div>
-            <span>Valid Rows</span>
-            <strong class="subject-import-valid">
-              {{ subjectOfferingImportPreview.valid_rows }}
-            </strong>
-          </div>
-
-          <div>
-            <span>Invalid Rows</span>
-            <strong class="subject-import-invalid">
-              {{ subjectOfferingImportPreview.invalid_rows }}
-            </strong>
-          </div>
-        </div>
-
-        <p
-          v-if="subjectOfferingImportPreview.invalid_rows > 0"
-          class="subject-import-warning"
-        >
-          Validation errors were found. Please check the downloaded Excel error
-          report, fix the highlighted cells, and upload the corrected file
-          again.
-        </p>
-
-        <p
-          v-else-if="subjectOfferingImportPreview.total_rows > 0"
-          class="subject-import-success"
-        >
-          All rows are valid. You can confirm the import.
-        </p>
-      </div>
-    </section>
-
     <!-- SUBJECT OFFERING LIST -->
     <BaseCard padded class="academic-list-card">
       <!-- SECTION HEADER -->
@@ -1133,11 +902,23 @@ function handlePageChange(page: number) {
           <BaseButton
             type="button"
             variant="outline"
+            class="subjects-navigation-button"
             :disabled="isDownloadingTemplate"
             @click="downloadTemplate"
           >
             <Download :size="18" />
             {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
+          </BaseButton>
+
+          <!-- BULK IMPORT -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            class="bulk-import-button"
+            @click="showBulkImportModal = true"
+          >
+            <Upload :size="18" aria-hidden="true" />
+            Bulk Import
           </BaseButton>
 
           <!-- NAVIGATE TO SUBJECTS PAGE -->
@@ -1152,10 +933,6 @@ function handlePageChange(page: number) {
           </BaseButton>
 
           <!-- TOTAL OFFERINGS -->
-          <div class="total-count">
-            <span>Total Offerings</span>
-            <strong>{{ totalSubjectOfferings }}</strong>
-          </div>
         </div>
       </div>
 
@@ -1252,6 +1029,35 @@ function handlePageChange(page: number) {
         @page="handlePageChange"
       />
     </BaseCard>
+
+    <!-- BULK IMPORT MODAL -->
+    <BaseModal
+      v-model="showBulkImportModal"
+      eyebrow="ACADEMIC MANAGEMENT"
+      title="Bulk Import Subject Offerings"
+      subtitle="Upload an Excel file, preview the subject offering records, and import all valid rows."
+      :manage-focus="true"
+      :dismissible="true"
+    >
+      <BulkImport
+        title="Bulk Import Subject Offerings"
+        description="Upload an Excel file, preview the subject offering records, and import all valid rows."
+        :preview-import="previewSubjectOfferings"
+        :confirm-import="confirmSubjectOfferings"
+        :download-error-report="downloadSubjectOfferingImportErrorReport"
+        :get-error-message="getApiErrorMessage"
+        :get-success-message="
+          (result: SubjectOfferingImportResult['data']) =>
+            `Import successful: ${result.subjects_created} subject(s) and ${result.offerings_created} offering(s) created.`
+        "
+        :get-failure-message="
+          (result: SubjectOfferingImportResult['data']) =>
+            `Import failed. ${result.invalid_rows} invalid row(s) found.`
+        "
+        :on-imported="handleSubjectOfferingImportCompleted"
+        @close="showBulkImportModal = false"
+      />
+    </BaseModal>
 
     <!-- CREATE / EDIT MODAL -->
     <BaseModal
@@ -1394,6 +1200,43 @@ function handlePageChange(page: number) {
 }
 
 .subjects-navigation-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
+/* BULK IMPORT BUTTON */
+
+.bulk-import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  height: 40px;
+  padding: 0 16px;
+
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  flex-shrink: 0;
+
+  transition: all 0.2s ease;
+}
+
+.bulk-import-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.bulk-import-button:focus {
   outline: none;
   box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
 }
@@ -1617,6 +1460,10 @@ function handlePageChange(page: number) {
     flex: 1;
   }
 
+  .bulk-import-button {
+    flex: 1;
+  }
+
   .add-academic-button {
     flex: 1;
   }
@@ -1648,148 +1495,5 @@ function handlePageChange(page: number) {
 .academic-management-link:hover {
   color: #8f50f8;
   text-decoration: none;
-}
-
-/* ==========================================
-   SUBJECT OFFERING BULK IMPORT
-========================================== */
-
-.subject-import-card {
-  width: 100%;
-  margin: 18px 0;
-  padding: 22px;
-  border: 1px solid #e8ddff;
-  border-radius: 14px;
-  background: #ffffff;
-  box-shadow: 0 3px 12px rgba(48, 39, 68, 0.04);
-}
-
-.subject-import-header h2 {
-  margin: 0;
-  color: #302744;
-  font-size: 18px;
-  font-weight: 750;
-}
-
-.subject-import-header p:not(.subject-import-eyebrow) {
-  margin: 6px 0 0;
-  color: #8a849b;
-  font-size: 12px;
-}
-
-.subject-import-eyebrow {
-  margin: 0 0 7px;
-  color: #7138e5;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.13em;
-}
-
-.subject-import-controls {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 20px;
-}
-
-.subject-import-file {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 220px;
-}
-
-.subject-import-file label {
-  color: #49415d;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.subject-import-file input {
-  max-width: 100%;
-  color: #49415d;
-  font-size: 12px;
-}
-
-.subject-import-file span {
-  color: #7138e5;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.subject-import-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.subject-import-preview {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid #eee9f7;
-}
-
-.subject-import-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(100px, 1fr));
-  gap: 12px;
-}
-
-.subject-import-summary > div {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 13px;
-  border: 1px solid #eee9f7;
-  border-radius: 10px;
-  background: #faf9fc;
-}
-
-.subject-import-summary span {
-  color: #8a849b;
-  font-size: 11px;
-}
-
-.subject-import-summary strong {
-  color: #302744;
-  font-size: 21px;
-}
-
-.subject-import-summary .subject-import-valid {
-  color: #16834a;
-}
-
-.subject-import-summary .subject-import-invalid {
-  color: #d04444;
-}
-
-.subject-import-warning,
-.subject-import-success {
-  margin: 14px 0;
-  font-size: 12px;
-}
-
-.subject-import-warning {
-  color: #c04444;
-}
-
-.subject-import-success {
-  color: #16834a;
-}
-
-@media (max-width: 640px) {
-  .subject-import-card {
-    padding: 16px;
-  }
-
-  .subject-import-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .subject-import-actions {
-    width: 100%;
-  }
 }
 </style>

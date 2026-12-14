@@ -10,6 +10,7 @@ import BaseCard from "@/components/ui/BaseCard.vue";
 import BaseEmptyState from "@/components/ui/BaseEmptyState.vue";
 import BasePagination from "@/components/ui/BasePagination.vue";
 import { ITEMS_PER_PAGE } from "@/constants/pagination";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 
 import ListingCard from "../components/ListingCard.vue";
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
@@ -66,6 +67,7 @@ const {
   error,
   refetch,
 } = useMarketplaceListings(listingFilters);
+useInitialLoadingOverlay(isLoading);
 
 const { data: categoryResponse } = useMarketplaceCategories();
 
@@ -127,10 +129,6 @@ function closeCreateModal() {
         role="search"
         aria-label="Filter marketplace listings"
       >
-        <span class="result-summary">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />
@@ -190,17 +188,7 @@ function closeCreateModal() {
       </div>
 
       <BaseEmptyState
-        v-if="isLoading"
-        title="Loading marketplace..."
-        description="Please wait while we fetch the listings."
-      >
-        <template #icon>
-          <span class="spinner" aria-hidden="true" />
-        </template>
-      </BaseEmptyState>
-
-      <BaseEmptyState
-        v-else-if="isError"
+        v-if="isError"
         title="Unable to load listings"
         :description="errorMessage"
       >
@@ -219,7 +207,7 @@ function closeCreateModal() {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="listings.length === 0"
+        v-else-if="!isLoading && listings.length === 0"
         title="No listings found"
         :description="
           hasActiveFilters
@@ -242,7 +230,7 @@ function closeCreateModal() {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="listing-grid marketplace-card-grid">
+      <div v-else-if="!isLoading" class="listing-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in listings"
           :key="listing.id"

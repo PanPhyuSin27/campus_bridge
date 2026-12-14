@@ -2,6 +2,7 @@
 import { useRoute, useRouter } from "vue-router";
 import { computed, ref } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+
 import BaseButton from "@/components/ui/BaseButton.vue";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
@@ -16,6 +17,7 @@ import { authApi } from "../../../modules/auth/api/authApi";
 import { authSession } from "../../../modules/auth/authToken";
 
 import ListingRequestForm from "../components/ListingRequestForm.vue";
+
 import {
   listingManagementRestriction,
   transactionError,
@@ -27,6 +29,7 @@ import {
 
 const route = useRoute();
 const router = useRouter();
+
 const toast = useToast();
 const closeListingMutation = useDeleteListing();
 
@@ -75,9 +78,13 @@ const isOwner = computed(() => {
     currentUser.value && listing.value?.user?.id === currentUser.value.id,
   );
 });
-const managementRestriction = computed(() =>
-  listing.value ? listingManagementRestriction(listing.value.status) : "",
-);
+
+// Listing management restriction
+const managementRestriction = computed(() => {
+  return listing.value
+    ? listingManagementRestriction(listing.value.status)
+    : "";
+});
 
 // Check wanted listing
 const isWantedListing = computed(() => {
@@ -161,8 +168,9 @@ function goToEdit() {
     !isOwner.value ||
     managementRestriction.value ||
     closeListingMutation.isPending.value
-  )
+  ) {
     return;
+  }
 
   router.push({
     name: "marketplace-edit",
@@ -172,14 +180,18 @@ function goToEdit() {
 
 async function deleteListing() {
   const listingToClose = listing.value;
+
   if (
     !listingToClose ||
     !isOwner.value ||
     managementRestriction.value ||
     closeListingMutation.isPending.value
-  )
+  ) {
     return;
+  }
+
   const session = authSession.value.version;
+
   const confirmed = await requestConfirmation({
     title: "Close marketplace listing?",
     message: `Close "${listingToClose.title}"? Existing request history will be kept.`,
@@ -191,23 +203,34 @@ async function deleteListing() {
     session !== authSession.value.version ||
     listingId.value !== listingToClose.id ||
     closeListingMutation.isPending.value
-  )
+  ) {
     return;
+  }
+
   closeListingMutation.mutate(listingToClose.id, {
     onSuccess: () => {
-      if (session === authSession.value.version)
+      if (session === authSession.value.version) {
         toast.success("Marketplace listing closed.");
+      }
     },
+
     onError: (error) => {
-      if (session !== authSession.value.version) return;
+      if (session !== authSession.value.version) {
+        return;
+      }
+
       const feedback = transactionError(
         error,
         false,
         undefined,
         "Unable to close the listing. Please try again.",
       );
+
       toast.error(feedback.text);
-      if (feedback.refresh) void refetch();
+
+      if (feedback.refresh) {
+        void refetch();
+      }
     },
   });
 }
@@ -215,7 +238,6 @@ async function deleteListing() {
 
 <template>
   <main class="detail-page">
-    <!-- Back Button -->
     <!-- Back Button -->
     <RouterLink to="/marketplace" class="back-button">
       <span aria-hidden="true">←</span>
@@ -254,6 +276,8 @@ async function deleteListing() {
               :key="image.id"
               type="button"
               :class="['thumbnail-button', { active: selectedImage === index }]"
+              :aria-label="`View image ${index + 1}`"
+              :aria-pressed="selectedImage === index"
               @click="selectedImage = index"
             >
               <img :src="image.url" :alt="`Image ${index + 1}`" />
@@ -317,10 +341,15 @@ async function deleteListing() {
               variant="outline"
               :disabled="
                 Boolean(managementRestriction) ||
-                closeListingMutation.isPending.value
+                closeListingMutation.isPending.value ||
+                listing.status === 'sold'
               "
               :aria-description="managementRestriction || undefined"
-              :title="managementRestriction || 'Edit listing'"
+              :title="
+                listing.status === 'sold'
+                  ? 'Sold listings cannot be edited'
+                  : managementRestriction || 'Edit listing'
+              "
               @click="goToEdit"
             >
               Edit Listing
@@ -373,7 +402,9 @@ async function deleteListing() {
               v-else-if="isAlreadyRequested"
               class="already-requested-message"
             >
-              <strong>You already have an active request for this item.</strong>
+              <strong>
+                You already have an active request for this item.
+              </strong>
             </div>
 
             <!-- Checking Request -->
@@ -423,6 +454,9 @@ async function deleteListing() {
 /* Back Button */
 
 .back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 25px;
   padding: 10px 15px;
   border: 1px solid var(--line);
@@ -430,6 +464,7 @@ async function deleteListing() {
   background: #ffffff;
   color: #475569;
   font-size: 13px;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -625,28 +660,9 @@ async function deleteListing() {
   margin-top: 20px;
 }
 
-.owner-actions button {
+.owner-actions > * {
   flex: 1;
-  padding: 12px;
-  border: none;
-  border-radius: 8px;
-  color: #ffffff;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.edit-button {
-  background: var(--purple);
-}
-
-.delete-button {
-  background: #dc2626;
-}
-
-.delete-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  min-width: 0;
 }
 
 /* Request Section */
@@ -766,6 +782,16 @@ async function deleteListing() {
 
   .information-section h1 {
     font-size: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .owner-actions {
+    flex-direction: column;
+  }
+
+  .main-image {
+    height: 260px;
   }
 }
 </style>

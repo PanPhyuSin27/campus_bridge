@@ -91,7 +91,6 @@ function formatAvailabilityDate(value: string | null | undefined): string {
       <div class="mentor-meta__item">
         <span class="mentor-meta__mode-icons" aria-hidden="true">
           <Video v-if="mentor.teaching_modes.includes('online')" :size="16" />
-          <UsersRound v-if="mentor.teaching_modes.includes('in_person')" :size="16" />
         </span>
         <strong>{{ modesLabel }}</strong>
       </div>
@@ -140,7 +139,7 @@ function formatAvailabilityDate(value: string | null | undefined): string {
         <BookOpen :size="15" aria-hidden="true" />
         {{ postCountLabel }}
       </span>
-      <BaseButton size="sm" @click="emit('view', mentor)">
+      <BaseButton variant="ghost" size="sm" @click="emit('view', mentor)">
         <Eye :size="15" aria-hidden="true" />
         View Profile
       </BaseButton>

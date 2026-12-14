@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import { ChevronDown, Pencil, Plus, Search, Store, Trash2 } from "@lucide/vue";
 import { useRouter } from "vue-router";
 import { useToast } from "@/composables/useToast";
+import { useInitialLoadingOverlay } from "@/composables/loadingOverlay";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
 
@@ -42,6 +43,7 @@ const listingFilters = computed(() => ({
 
 const { data, isLoading, isFetching, isError, error, refetch } =
   useMyListings(listingFilters);
+useInitialLoadingOverlay(isLoading);
 
 const deleteListingMutation = useDeleteListing();
 
@@ -230,10 +232,6 @@ async function deleteListing(listing: MarketplaceListing) {
         role="search"
         aria-label="Search your listings"
       >
-        <span class="listing-count">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "listing" : "listings" }}
-        </span>
 
         <label class="listing-search">
           <Search :size="17" aria-hidden="true" />
@@ -294,17 +292,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </div>
 
       <BaseEmptyState
-        v-if="isLoading"
-        title="Loading your listings..."
-        description="Your marketplace listings will appear here."
-      >
-        <template #icon>
-          <Store :size="34" />
-        </template>
-      </BaseEmptyState>
-
-      <BaseEmptyState
-        v-else-if="isError"
+        v-if="isError"
         title="Your listings could not be loaded"
         :description="error?.message || 'Please try again in a moment.'"
       >
@@ -318,7 +306,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length && !hasActiveFilters"
+        v-else-if="!isLoading && !filteredListings.length && !hasActiveFilters"
         title="No listings yet"
         description="Create a marketplace listing to receive requests from other students."
       >
@@ -335,7 +323,7 @@ async function deleteListing(listing: MarketplaceListing) {
       </BaseEmptyState>
 
       <BaseEmptyState
-        v-else-if="!filteredListings.length"
+        v-else-if="!isLoading && !filteredListings.length"
         title="No matching listings"
         description="Try changing your search or filters, or clear them to see all your listings."
       >
@@ -354,7 +342,7 @@ async function deleteListing(listing: MarketplaceListing) {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="listing-grid marketplace-card-grid">
+      <div v-else-if="!isLoading" class="listing-grid marketplace-card-grid">
         <ListingCard
           v-for="listing in filteredListings"
           :key="listing.id"
@@ -379,7 +367,7 @@ async function deleteListing(listing: MarketplaceListing) {
                   type="button"
                   @click.stop="showListingDetailsFromMenu($event, listing)"
                 >
-                  View Details
+                  View
                 </button>
 
                 <button

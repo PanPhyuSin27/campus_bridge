@@ -9,6 +9,7 @@ import type { SubjectOffering } from '../../peer-learning/interfaces/subjectOffe
 const props = withDefaults(
   defineProps<{
     submitting?: boolean
+    uploadErrorMessage?: string
   }>(),
   { submitting: false },
 )
@@ -313,7 +314,7 @@ function submitForm(): void {
 
       <div class="form-field">
         <label class="field-label" for="material-description">
-          Description <span class="optional-label">Optional</span>
+          Description <span class="optional-label">(Optional)</span>
         </label>
         <textarea
           id="material-description"
@@ -354,6 +355,10 @@ function submitForm(): void {
           @change="handleFileChange"
         />
       </div>
+
+      <p v-if="props.uploadErrorMessage" class="upload-error" role="alert">
+        {{ props.uploadErrorMessage }}
+      </p>
 
       <p v-if="fileError" class="file-error" role="alert">
         {{ fileError }}
@@ -578,6 +583,13 @@ function submitForm(): void {
   margin: -7px 0 0;
   color: #c92f49;
   font-size: 12px;
+}
+
+.upload-error {
+  margin: -7px 0 0;
+  color: #b4233a;
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .selected-file {

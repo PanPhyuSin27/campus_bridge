@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Plus, X } from '@lucide/vue'
+import { Plus, Trash2, X } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import type { CustomTopic } from '@/features/peer-learning/interfaces/customTopic.interface'
@@ -231,11 +231,11 @@ function suggestTopic(): void {
           'topic-chip-group--selected': isSelected(topic.id),
         }"
       >
-        <button
+        <BaseButton
+          size="sm"
+          :variant="isSelected(topic.id) ? 'primary' : topic.is_mine ? 'subtle' : 'outline'"
           class="topic-chip"
           :class="{
-            'topic-chip--selected': isSelected(topic.id),
-            'topic-chip--mine': topic.is_mine,
             'topic-chip--pending': deletingTopicId === topic.id,
           }"
           type="button"
@@ -244,9 +244,11 @@ function suggestTopic(): void {
           @click="toggleTopic(topic)"
         >
           {{ topic.title }}
-        </button>
-        <button
+        </BaseButton>
+        <BaseButton
           v-if="topic.is_mine"
+          size="sm"
+          variant="danger"
           class="topic-chip-remove"
           type="button"
           :aria-label="`Delete your topic ${topic.title}`"
@@ -254,8 +256,8 @@ function suggestTopic(): void {
           :disabled="props.disabled || isDeletingTopic"
           @click="deleteCustomTopic(topic, $event)"
         >
-          <X :size="13" aria-hidden="true" />
-        </button>
+          <Trash2 :size="13" aria-hidden="true" />
+        </BaseButton>
       </div>
     </div>
     <p v-else-if="isTopicsPending" class="field-hint" role="status">
@@ -282,14 +284,17 @@ function suggestTopic(): void {
           class="selected-topic-chip"
         >
           {{ topic.title }}
-          <button
+          <BaseButton
+            size="sm"
+            variant="ghost"
+            class="selected-topic-remove"
             type="button"
             :aria-label="`Remove ${topic.title}`"
             :disabled="props.disabled"
             @click="removeTopic(topic.id)"
           >
             <X :size="13" aria-hidden="true" />
-          </button>
+          </BaseButton>
         </span>
       </div>
       <p v-else class="field-hint">Select at least one topic for this mentor post.</p>
@@ -414,108 +419,23 @@ function suggestTopic(): void {
 }
 
 .topic-chip {
-  display: inline-flex;
-  align-items: center;
   min-height: 42px;
-  padding: 8px 14px;
-  border: 1px solid #ded6fa;
-  border-radius: 12px;
-  background: #fff;
-  color: #51447b;
-  font: inherit;
-  cursor: pointer;
-}
-
-.topic-chip--mine:not(.topic-chip--selected) {
-  border-color: #ded6fa;
-  background: #f1ddf8;
-  color: #5727ce;
-}
-
-.topic-chip:hover:not(:disabled) {
-  border-color: #8c5bea;
-  background: #f8f4ff;
-}
-
-.topic-chip--selected {
-  border-color: #6d35df;
-  background: #6d35df;
-  color: #fff;
 }
 
 .topic-chip-group--owned {
-  min-height: 42px;
   gap: 4px;
-  padding: 0 7px 0 0;
-  border: 1px solid #ded6fa;
-  border-radius: 12px;
-  background: #f1ddf8;
-  color: #5727ce;
-}
-
-.topic-chip-group--owned:hover:not(:has(.topic-chip:disabled)) {
-  border-color: #8c5bea;
-  background: #f8f4ff;
-}
-
-.topic-chip-group--owned .topic-chip {
-  min-height: 40px;
-  padding: 8px 6px 8px 14px;
-  border: 0;
-  border-radius: 11px;
-  background: transparent;
-  color: inherit;
-}
-
-.topic-chip-group--owned .topic-chip--selected {
-  border: 0;
-  background: transparent;
-  color: #fff;
-}
-
-.topic-chip-group--owned.topic-chip-group--selected {
-  border-color: #6d35df;
-  background: #6d35df;
-  color: #fff;
 }
 
 .topic-chip-remove {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 0;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
   border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  transition: background 0.2s;
-  cursor: pointer;
-}
-
-.topic-chip-remove:hover:not(:disabled) {
-  background: rgba(87, 39, 206, 0.12);
-  color: #c22d48;
-}
-
-.topic-chip-remove:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.topic-chip-remove:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 2px solid #6c2dea;
-  outline-offset: 2px;
 }
 
 .topic-chip--pending {
   opacity: 0.5;
-}
-
-.topic-chip:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .selected-topics {
@@ -541,20 +461,13 @@ function suggestTopic(): void {
   font-weight: 750;
 }
 
-.selected-topic-chip button {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 0;
+.selected-topic-remove {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
   border-radius: 50%;
-  background: transparent;
   color: inherit;
-  cursor: pointer;
-}
-
-.selected-topic-chip button:hover:not(:disabled) {
-  background: #dcd0ff;
 }
 
 .suggest-topic-button {
