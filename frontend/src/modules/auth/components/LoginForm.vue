@@ -11,6 +11,9 @@ import BaseButton from '../../../components/ui/BaseButton.vue'
 import { loginSchema } from '../schemas/loginSchema'
 import { useLogin } from '../composables/useLogin'
 import { authSession } from '../authToken'
+import { SESSION_INACTIVE_REASON } from '../api/authApi'
+
+const INACTIVITY_MESSAGE = 'Your session ended after 5 hours of inactivity. Sign in again to continue.'
 
 // Vue Router
 const router = useRouter()
@@ -20,7 +23,8 @@ const route = useRoute()
 const showPassword = ref(false)
 
 // Login Status Message
-const authStatus = ref(authSession.value.expired ? 'Your session expired. Sign in again to continue.' : '')
+const inactivityExpired = authSession.value.expired || route.query.reason === SESSION_INACTIVE_REASON
+const authStatus = ref(inactivityExpired ? INACTIVITY_MESSAGE : '')
 
 // TanStack Query Login Mutation
 const login = useLogin()
@@ -54,7 +58,8 @@ const onSubmit = handleSubmit(async (values) => {
 
     authStatus.value = 'Login successful! Redirecting...'
 
-    // Redirect to the requested page if valid
+    // Redirect to the requested page if valid. The one-time reason flag is
+    // dropped so an earlier expiry is not reported again after this login.
     const redirect = route.query.redirect
 
     const destination =

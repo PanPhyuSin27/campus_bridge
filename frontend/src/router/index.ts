@@ -5,7 +5,7 @@ import { ref, watch } from 'vue'
 import AppLayout from '../layouts/AppLayout.vue'
 import AdminLayout from '../layouts/AdminLayout.vue'
 
-import { authApi } from '../modules/auth/api/authApi'
+import { authApi, SESSION_INACTIVE_REASON } from '../modules/auth/api/authApi'
 import { authSession, getToken, clearToken, isAuthSessionCurrent } from '../modules/auth/authToken'
 import { useToast } from '../composables/useToast'
 import { mentorProfileQueryOptions } from '../features/mentor/queries/useMentor'
@@ -449,6 +449,24 @@ const router = createRouter({
 
 export const protectedSessionVersion = ref<number>()
 
+/**
+ * Login query appended only for the inactivity timeout. Other 401s (bad
+ * credentials, revoked tokens) keep the existing redirect without it, so the
+ * login page never claims an inactivity expiry that did not happen.
+ */
+const inactiveLoginQuery = { reason: SESSION_INACTIVE_REASON }
+
+function expiredLoginLocation(fullPath: string) {
+  return {
+    name: 'login',
+    query: { ...inactiveLoginQuery, redirect: fullPath },
+    replace: true,
+  }
+}
+
+/** One redirect per expiry, even if several requests fail together. */
+let redirectingAfterExpiry = false
+
 router.afterEach((to, _from, failure) => {
   if (!failure && to.meta.authorizedSession === authSession.value.version) {
     protectedSessionVersion.value = authSession.value.version
@@ -460,11 +478,12 @@ watch(authSession, (session) => {
   if (!route.meta.requiresAuth) return
 
   if (session.authenticated) {
+    redirectingAfterExpiry = false
     void router.replace({ path: route.path, query: route.query, hash: route.hash, force: true })
   } else {
-    void router.replace({
+    void router.replace(session.expired ? expiredLoginLocation(route.fullPath) : {
       name: 'login',
-      query: session.expired ? { redirect: route.fullPath } : undefined,
+      replace: true,
     })
   }
 })
@@ -569,19 +588,21 @@ router.beforeEach(async (to) => {
     to.meta.authorizedSession = sessionVersion
     return true
   } catch (error: unknown) {
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined
     if (!isAuthSessionCurrent(sessionVersion)) {
-      if (authSession.value.version === sessionVersion + 1 && authSession.value.expired
-        && axios.isAxiosError(error) && error.response?.status === 401) {
-        return isLoginPage ? true : { name: 'login', query: { redirect: to.fullPath }, replace: true }
+      if (authSession.value.version === sessionVersion + 1 && authSession.value.expired && status === 401) {
+        return isLoginPage ? true : expiredLoginLocation(to.fullPath)
       }
       return false
     }
-    if (
-      axios.isAxiosError(error) &&
-      [401, 403].includes(error.response?.status ?? 0)
-    ) {
-      clearToken();
+    if (status === 401 && !isLoginPage && !redirectingAfterExpiry) {
+      // A 401 from the API means the token is dead, most often through the
+      // 5-hour inactivity timeout. Keep the destination so login returns there.
+      redirectingAfterExpiry = true
+      clearToken(true)
+      return expiredLoginLocation(to.fullPath)
     }
+    if (status === 403) clearToken()
 
     if (isLoginPage) {
       return true;
