@@ -27,7 +27,7 @@ class GeminiService
             'contents' => $contents,
             'generationConfig' => [
                 'temperature' => 0.7,
-                'maxOutputTokens' => 2048,
+                'maxOutputTokens' => 8192,
             ],
         ]);
 
@@ -64,7 +64,7 @@ class GeminiService
                 'tools' => $tools,
                 'generationConfig' => [
                     'temperature' => 0.7,
-                    'maxOutputTokens' => 2048,
+                    'maxOutputTokens' => 8192,
                 ],
             ]);
 
