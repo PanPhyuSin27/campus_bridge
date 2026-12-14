@@ -86,13 +86,14 @@ export function useLearnerBookings(
 
 export function useMentorBookings(
   filters: MaybeRefOrGetter<MentorBookingFilters> = {},
-  options: { live?: boolean } = {},
+  options: { live?: boolean; enabled?: MaybeRefOrGetter<boolean> } = {},
 ) {
   const currentFilters = computed(() => ({ ...toValue(filters) }))
 
   return useQuery({
     queryKey: computed(() => mentoringBookingQueryKeys.mentor(currentFilters.value)),
     queryFn: () => fetchMentorBookings(currentFilters.value),
+    enabled: computed(() => toValue(options.enabled ?? true)),
     ...liveRefreshOptions(options.live ?? true),
   })
 }

@@ -1,6 +1,5 @@
 <template>
   <BaseCard as="section" padded class="panel" aria-labelledby="mentor-bookings-heading">
-
     <div class="booking-filter-toolbar" role="group" aria-label="Search and filter mentor bookings">
       <label class="booking-search-field">
         <Search :size="16" aria-hidden="true" />
@@ -98,105 +97,129 @@
       <template #icon><CalendarCheck :size="38" /></template>
     </BaseEmptyState>
 
-    <ul v-else class="booking-list" ref="listElement">
+    <ul v-else class="booking-list booking-list--current" ref="listElement">
       <li
-        v-for="booking in visibleBookings"
-        :key="booking.id"
+        v-for="card in visibleCards"
+        :key="card.key"
         class="booking-card"
-        :class="{ 'booking-card--focused': booking.id === focusedBookingId }"
-        :data-booking-id="booking.id"
-        :tabindex="booking.id === focusedBookingId ? -1 : undefined"
+        :class="{ 'booking-card--focused': cardContains(card, focusedBookingId) }"
+        :data-booking-id="card.kind === 'individual' ? card.booking.id : undefined"
+        :tabindex="card.kind === 'individual' && card.booking.id === focusedBookingId ? -1 : undefined"
       >
-        <div class="booking-card-top">
+        <div v-if="card.kind === 'group'" class="booking-card-top">
           <div class="booking-topic">
-            <span class="booking-topic-title">{{ booking.learner?.name ?? 'Learner' }}</span>
-            <span class="booking-mentor">{{ booking.mentor_post?.title ?? 'Mentoring session' }}</span>
+            <span class="booking-topic-title">{{ card.booking.mentor_post?.title ?? 'Mentoring session' }}</span>
             <span class="booking-post-topics">
-              {{ booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+              {{ card.booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+            </span>
+            <span class="booking-mentor">
+              {{ card.learnerCount }} {{ card.learnerCount === 1 ? 'learner' : 'learners' }} shown
             </span>
           </div>
-          <span class="status-badge" :class="`status-badge--${booking.status}`">
-            {{ booking.status }}
+          <span class="status-badge">Group Session</span>
+        </div>
+
+        <div v-else class="booking-card-top">
+          <div class="booking-topic">
+            <span class="booking-topic-title">{{ card.booking.learner?.name ?? 'Learner' }}</span>
+            <span class="booking-mentor">{{ card.booking.mentor_post?.title ?? 'Mentoring session' }}</span>
+            <span class="booking-post-topics">
+              {{ card.booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+            </span>
+          </div>
+          <span class="status-badge" :class="`status-badge--${card.booking.status}`">
+            {{ card.booking.status }}
           </span>
         </div>
 
         <dl class="booking-meta">
           <div class="booking-meta-item">
             <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
-            <dd>{{ formatDateTime(booking.scheduled_at) }}</dd>
+            <dd>{{ formatDateTime(card.booking.scheduled_at) }}</dd>
           </div>
           <div class="booking-meta-item">
             <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
-            <dd>{{ booking.duration_minutes }} minutes</dd>
+            <dd>{{ card.booking.duration_minutes }} minutes</dd>
           </div>
           <div class="booking-meta-item">
             <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
-            <dd>{{ formatMode(booking.mode) }}</dd>
+            <dd>{{ formatMode(card.booking.mode) }}</dd>
           </div>
         </dl>
 
-        <div class="booking-card-actions">
-          <BaseButton
-            v-if="booking.status === 'pending' || booking.status === 'confirmed'"
-            size="sm"
-            variant="danger"
-            :disabled="isPending"
-            @click="onCancel(booking)"
-          >
-            Cancel Booking
-          </BaseButton>
-          <BaseButton
-            v-if="booking.status === 'confirmed'"
-            size="sm"
-            :disabled="isPending || !canComplete(booking)"
-            :title="completeTitle(booking)"
-            @click="onComplete(booking)"
-          >
-            Complete
-          </BaseButton>
-          <BaseButton
-            v-if="canReschedule(booking)"
-            size="sm"
-            variant="outline"
-            :disabled="isPending"
-            @click="onReschedule(booking)"
-          >
-            <CalendarPlus :size="15" aria-hidden="true" />
-            Reschedule
-          </BaseButton>
+        <BaseButton
+          v-if="card.kind === 'group'"
+          class="view-participants"
+          variant="outline"
+          size="sm"
+          @click="openParticipants(card)"
+        >
+          <Users :size="15" aria-hidden="true" />
+          View Participants
+        </BaseButton>
 
-          <a
-            v-if="booking.status === 'confirmed' && booking.mode === 'online' && booking.location_or_link"
-            class="join-link"
-            :href="booking.location_or_link"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Video :size="15" aria-hidden="true" />
-            Meeting Link
-          </a>
-          <span
-            v-if="booking.status === 'confirmed' && booking.mode === 'in_person' && booking.location_or_link"
-            class="location-chip"
-          >
-            <MapPin :size="15" aria-hidden="true" />
-            {{ booking.location_or_link }}
-          </span>
-        </div>
-
-        <p v-if="booking.status === 'confirmed'" class="completion-hint">
-          <Clock3 :size="13" aria-hidden="true" />
-          {{ completionHint(booking) }}
-        </p>
+        <MentorBookingActions
+          v-else
+          :booking="card.booking"
+          :busy="isPending"
+          :can-complete="canComplete(card.booking)"
+          :completion-hint="completionHint(card.booking)"
+          @cancel="onCancel(card.booking)"
+          @complete="onComplete(card.booking)"
+          @reschedule="onReschedule(card.booking)"
+        />
       </li>
     </ul>
 
+    <section v-if="!loading && !error && visibleHistoryCards.length" class="booking-history" aria-labelledby="booking-history-heading">
+      <h3 id="booking-history-heading" class="history-heading">
+        Superseded attempts
+        <span class="history-hint">Replaced by a newer proposal for the same learner and session</span>
+      </h3>
+      <ul class="booking-list booking-list--history">
+        <li
+          v-for="card in visibleHistoryCards"
+          :key="card.key"
+          class="booking-card booking-card--history"
+          :data-booking-id="card.kind === 'individual' ? card.booking.id : undefined"
+        >
+          <div class="booking-card-top">
+            <div class="booking-topic">
+              <span class="booking-topic-title">{{ card.booking.learner?.name ?? 'Learner' }}</span>
+              <span class="booking-mentor">{{ card.booking.mentor_post?.title ?? 'Mentoring session' }}</span>
+              <span class="booking-post-topics">
+                {{ card.booking.mentor_post?.topic_titles?.join(', ') || 'No post topic specified' }}
+              </span>
+            </div>
+            <span class="status-badge" :class="`status-badge--${card.booking.status}`">
+              {{ card.booking.status }}
+            </span>
+          </div>
+
+          <dl class="booking-meta">
+            <div class="booking-meta-item">
+              <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
+              <dd>{{ formatDateTime(card.booking.scheduled_at) }}</dd>
+            </div>
+            <div class="booking-meta-item">
+              <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
+              <dd>{{ card.booking.duration_minutes }} minutes</dd>
+            </div>
+            <div class="booking-meta-item">
+              <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
+              <dd>{{ formatMode(card.booking.mode) }}</dd>
+            </div>
+          </dl>
+        </li>
+      </ul>
+    </section>
+
     <BasePagination
-      v-if="!loading && !error && bookings.length > ITEMS_PER_PAGE"
+      v-if="!loading && !error && currentCards.length > ITEMS_PER_PAGE"
       label="Mentor bookings pagination"
       :current-page="currentPage"
       :last-page="bookingsLastPage"
-      :total="bookings.length"
+      :total="currentCards.length"
       :per-page="ITEMS_PER_PAGE"
       item-label="bookings"
       :busy="loading || isPending"
@@ -214,29 +237,65 @@
       @confirm="onConfirmCancel"
       @cancel="onDismissCancel"
     />
+
+    <BaseModal
+      :model-value="activeGroup !== null"
+      :title="activeGroup?.booking.mentor_post?.title ?? 'Group Session'"
+      eyebrow="MENTOR CENTER · GROUP SESSION"
+      :subtitle="activeGroupSubtitle"
+      manage-focus
+      @update:model-value="(open) => { if (!open) closeParticipants() }"
+    >
+      <ul v-if="activeGroup" class="group-participants" aria-label="Group session learners">
+        <li
+          v-for="booking in activeGroup.participants"
+          :key="booking.id"
+          class="group-participant"
+          :data-booking-id="booking.id"
+        >
+          <div class="booking-card-top">
+            <span class="booking-topic-title">{{ booking.learner?.name ?? 'Learner' }}</span>
+            <span class="status-badge" :class="`status-badge--${booking.status}`">
+              {{ booking.status }}
+            </span>
+          </div>
+          <MentorBookingActions
+            :booking="booking"
+            :busy="isPending"
+            :can-complete="canComplete(booking)"
+            :completion-hint="completionHint(booking)"
+            @cancel="onCancel(booking)"
+            @complete="onComplete(booking)"
+            @reschedule="onReschedule(booking)"
+          />
+        </li>
+      </ul>
+    </BaseModal>
   </BaseCard>
 </template>
 
 <script setup lang="ts">
+import '../styles/groupParticipants.css'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   CalendarCheck,
   CalendarDays,
-  CalendarPlus,
   Clock3,
   MapPin,
   RotateCcw,
   Search,
-  Video,
+  Users,
 } from '@lucide/vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseModal from '@/components/ui/BaseModal.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import ClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import MentorBookingActions from './MentorBookingActions.vue'
 import {
   useMentorBookings,
   useCancelBooking,
@@ -245,6 +304,8 @@ import {
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { sortBookingsByLatestActivity } from '../utils/sortBookingsByLatestActivity'
+import { groupMentorBookings, getSupersededBookingIds } from '../utils/groupMentorBookings'
+import type { MentorBookingCard } from '../utils/groupMentorBookings'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
 import type {
   BookingMode,
@@ -264,6 +325,32 @@ const props = withDefaults(
 )
 
 const listElement = ref<HTMLElement | null>(null)
+
+/**
+ * The group whose participants are open in the modal. Only its KEY is stored, so
+ * the modal always reads the live card: participant statuses update in place
+ * after a cancel/complete without reopening it.
+ */
+const activeGroupKey = ref<string | null>(null)
+const activeGroup = computed(() => {
+  if (activeGroupKey.value === null) return null
+  const card = bookingCards.value.find((candidate) => candidate.key === activeGroupKey.value)
+  return card?.kind === 'group' ? card : null
+})
+const activeGroupSubtitle = computed(() => {
+  const group = activeGroup.value
+  if (group === null) return ''
+  return `${group.learnerCount} ${group.learnerCount === 1 ? 'learner' : 'learners'} · ${formatDateTime(group.booking.scheduled_at)}`
+})
+
+function openParticipants(card: MentorBookingCard) {
+  if (card.kind !== 'group') return
+  activeGroupKey.value = card.key
+}
+
+function closeParticipants() {
+  activeGroupKey.value = null
+}
 
 /**
  * The booking currently highlighted. Only ever set to a booking that exists in
@@ -353,6 +440,9 @@ function formatStatus(status: BookingStatus): string {
 }
 
 const query = useMentorBookings(filters)
+const hasAppliedFilters = computed(() => Object.values(filters.value).some((value) => value !== undefined))
+// Keep groups identifiable when a search or status filter shows just one learner.
+const unfilteredQuery = useMentorBookings({}, { enabled: hasAppliedFilters })
 const cancel = useCancelBooking()
 const complete = useCompleteBooking()
 
@@ -362,15 +452,6 @@ const complete = useCompleteBooking()
  * as soon as the completion succeeds.
  */
 useMentorAcceptedMatches()
-
-/**
- * Only a *declined* proposal is reschedulable. Cancelling ended the match, so
- * that participant needs a new mentoring request instead of a new time.
- */
-function canReschedule(booking: MentoringBooking): boolean {
-  return booking.status === 'rejected'
-    && booking.mentor_post !== null
-}
 
 function onReschedule(booking: MentoringBooking) {
   if (booking.mentor_post === null) return
@@ -384,26 +465,57 @@ const cancelDialogOpen = computed(() => confirmCancelId.value !== null)
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
 )
-const bookingsLastPage = computed(() =>
-  Math.max(1, Math.ceil(bookings.value.length / ITEMS_PER_PAGE)),
+const bookingCards = computed(() =>
+  groupMentorBookings(bookings.value, hasAppliedFilters.value ? unfilteredQuery.data.value : undefined),
 )
-const visibleBookings = computed(() => {
+const allBookings = computed<MentoringBooking[]>(() => [
+  ...(query.data.value ?? []),
+  ...(hasAppliedFilters.value ? unfilteredQuery.data.value ?? [] : []),
+])
+// Closed attempts that a newer row for the same learner on the same session
+// replaced. They remain in the list as history and never count in a group head.
+const supersededIds = computed(() => getSupersededBookingIds(allBookings.value))
+const currentCards = computed(() =>
+  bookingCards.value.filter((card) => card.kind === 'group'
+    || !supersededIds.value.has(card.booking.id)))
+const historyCards = computed(() =>
+  bookingCards.value.filter((card) => card.kind === 'individual' && supersededIds.value.has(card.booking.id)))
+const bookingsLastPage = computed(() =>
+  Math.max(1, Math.ceil(currentCards.value.length / ITEMS_PER_PAGE)),
+)
+const visibleCards = computed(() => {
   const start = (currentPage.value - 1) * ITEMS_PER_PAGE
-  return bookings.value.slice(start, start + ITEMS_PER_PAGE)
+  return currentCards.value.slice(start, start + ITEMS_PER_PAGE)
 })
+// History is not paginated with the current list: it is a separate, collapsed
+// section, so a superseded attempt stays reachable regardless of the page.
+const visibleHistoryCards = computed(() => historyCards.value)
 
-watch(bookings, () => {
+watch(bookingsLastPage, () => {
   if (currentPage.value > bookingsLastPage.value) {
     currentPage.value = bookingsLastPage.value
   }
 })
-const loading = computed(() => query.isPending.value)
+const loading = computed(() =>
+  query.isPending.value || (hasAppliedFilters.value && unfilteredQuery.isPending.value),
+)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
 
 const loadErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(query.error.value, 'load your mentor bookings'),
 )
+
+function cardContains(card: (typeof bookingCards.value)[number], id: number | null | undefined): boolean {
+  return card.kind === 'group'
+    ? card.participants.some((booking) => booking.id === id)
+    : card.booking.id === id
+}
+
+const linkedCardIndex = computed(() =>
+  bookingCards.value.findIndex((card) => cardContains(card, props.focusBookingId)),
+)
+const linkedCardKey = computed(() => bookingCards.value[linkedCardIndex.value]?.key)
 
 /**
  * Focus the requested booking once it is present in the loaded list.
@@ -413,23 +525,24 @@ const loadErrorMessage = computed(() =>
  * is never found and is silently ignored.
  */
 watch(
-  [() => props.focusBookingId, bookings, loading],
-  async ([id, list, isPending]) => {
-    if (id === null || id === undefined || isPending) return
-    const bookingIndex = list.findIndex((booking) => booking.id === id)
-    if (bookingIndex < 0) {
+  [() => props.focusBookingId, linkedCardIndex, linkedCardKey, loading],
+  async ([id, index, key, isLoading]) => {
+    if (isLoading) return
+    if (id == null || index < 0 || key === undefined) {
       focusedBookingId.value = null
       return
     }
 
     focusedBookingId.value = id
-    currentPage.value = Math.floor(bookingIndex / ITEMS_PER_PAGE) + 1
+    currentPage.value = Math.floor(index / ITEMS_PER_PAGE) + 1
+    const card = bookingCards.value[index]
+    if (card?.kind === 'group') activeGroupKey.value = card.key
 
     await nextTick()
 
-    const target = listElement.value?.querySelector<HTMLElement>(
-      `[data-booking-id="${id}"]`,
-    )
+    const target = card?.kind === 'group'
+      ? document.querySelector<HTMLElement>(`dialog[open] [data-booking-id="${id}"]`)
+      : listElement.value?.querySelector<HTMLElement>(`[data-booking-id="${id}"]`)
 
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     target?.focus({ preventScroll: true })
@@ -511,12 +624,6 @@ function completionHint(booking: MentoringBooking): string {
   if (canComplete(booking)) return 'The session has ended. You can mark it as completed.'
 
   return `Completion opens after the session ends at ${formatDateTime(end.toISOString())} (Asia/Yangon).`
-}
-
-function completeTitle(booking: MentoringBooking): string {
-  return canComplete(booking)
-    ? 'Mark this session as completed'
-    : completionHint(booking)
 }
 
 function runMutation(
@@ -709,6 +816,9 @@ function onComplete(booking: MentoringBooking) {
 .booking-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Cards keep their own content height: the group modal must not stretch
+     the individual card beside it. */
+  align-items: start;
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -725,6 +835,36 @@ function onComplete(booking: MentoringBooking) {
   border-radius: 15px;
   background: linear-gradient(160deg, #fff, #fcfaff);
   box-shadow: 0 7px 20px #2617480a;
+}
+
+.booking-card--history {
+  background: #fbfafc;
+  box-shadow: none;
+}
+
+.booking-history {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px dashed #e9e3f7;
+}
+
+.history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.history-hint {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .booking-card:hover {
@@ -755,6 +895,28 @@ function onComplete(booking: MentoringBooking) {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+}
+
+/* Row styles for the teleported modal live in styles/groupParticipants.css. */
+.group-participant:focus-visible,
+.view-participants:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+/* The group card stays compact: one row plus a single action. */
+.view-participants {
+  align-self: flex-start;
+}
+
+.group-participant {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e9e3f7;
+  border-radius: 9px;
+  background: #fff;
 }
 
 .booking-topic {
@@ -835,51 +997,6 @@ function onComplete(booking: MentoringBooking) {
 
 .booking-meta-item dd {
   margin: 5px 0 0;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.booking-card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 11px;
-  border-top: 1px solid #f0ecfa;
-}
-
-.completion-hint {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.join-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 12px;
-  border-radius: 9px;
-  background: #197b5d;
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.location-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 12px;
-  border: 1px solid #e9e3f7;
-  border-radius: 9px;
-  background: #fff;
-  color: var(--text);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
