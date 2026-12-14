@@ -285,18 +285,17 @@ async function deleteListing() {
             <BaseButton
               type="button"
               variant="outline"
-<<<<<<< HEAD
-              :disabled="Boolean(managementRestriction) || closeListingMutation.isPending.value"
+              :disabled="
+                Boolean(managementRestriction) ||
+                closeListingMutation.isPending.value ||
+                listing.status === 'sold'
+              "
               :aria-description="managementRestriction || undefined"
-              :title="managementRestriction || 'Edit listing'"
-=======
-              :disabled="listing.status === 'sold'"
               :title="
                 listing.status === 'sold'
                   ? 'Sold listings cannot be edited'
-                  : 'Edit listing'
+                  : managementRestriction || 'Edit listing'
               "
->>>>>>> 693770254e8756a86e60f6955a27bc8a8f0aab42
               @click="goToEdit"
             >
               Edit Listing
