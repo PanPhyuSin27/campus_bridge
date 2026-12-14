@@ -140,6 +140,7 @@ const emit = defineEmits<{
         :current-page="currentPage"
         :last-page="lastPage"
         :total="total"
+        :show-info="false"
         item-label="categories"
         @page="emit('page', $event)"
       />

@@ -192,6 +192,7 @@ function confirmDelete() {
         :current-page="currentPage"
         :last-page="lastPage"
         :total="total"
+        :show-info="false"
         item-label="locations"
         @page="emit('page', $event)"
       />

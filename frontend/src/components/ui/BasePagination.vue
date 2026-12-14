@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   total?: number
   perPage?: number
   itemLabel?: string
+  showInfo?: boolean
   label?: string
   busy?: boolean
   buttonClass?: string
@@ -22,6 +23,7 @@ const props = withDefaults(defineProps<{
   lastPage: 1,
   perPage: ITEMS_PER_PAGE,
   itemLabel: 'items',
+  showInfo: true,
   label: 'Pagination',
   buttonSize: 'sm',
 })
@@ -66,7 +68,11 @@ const goToPage = (page: number) => {
 <template>
   <nav
     class="base-pagination"
-    :class="{ 'base-pagination--pages': mode === 'pages', 'pagination': mode === 'pages' && total !== undefined }"
+    :class="{
+      'base-pagination--pages': mode === 'pages',
+      'pagination': mode === 'pages' && total !== undefined,
+      'pagination--without-info': mode === 'pages' && total !== undefined && !showInfo,
+    }"
     :aria-label="label"
   >
     <template v-if="mode === 'load-more'">
@@ -83,7 +89,7 @@ const goToPage = (page: number) => {
     </template>
 
     <template v-else-if="total !== undefined">
-      <p class="pagination-info">
+      <p v-if="showInfo" class="pagination-info">
         Showing {{ itemRange.start }}–{{ itemRange.end }} of {{ total }} {{ itemLabel }}
       </p>
 
@@ -160,6 +166,10 @@ const goToPage = (page: number) => {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #f0edf6;
+}
+
+.pagination--without-info {
+  justify-content: flex-end;
 }
 
 .pagination-info {

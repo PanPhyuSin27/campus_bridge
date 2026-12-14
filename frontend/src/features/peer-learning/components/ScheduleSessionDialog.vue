@@ -113,7 +113,6 @@
           </p>
 
           <div class="dialog-actions">
-            <BaseButton variant="outline" :disabled="propose.isPending.value" @click="close">Cancel</BaseButton>
             <BaseButton :disabled="!canSubmit" @click="submit">
               {{ propose.isPending.value ? 'Proposing...' : 'Propose Session' }}
             </BaseButton>

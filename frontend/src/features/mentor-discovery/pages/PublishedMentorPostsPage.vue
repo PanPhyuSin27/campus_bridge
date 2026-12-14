@@ -271,7 +271,7 @@ function closeOnBackdrop(event: MouseEvent): void {
               v-model="academicYearFilter"
               :disabled="topicTypeFilter === 'custom'"
             >
-              <option value="">All Academic Years</option>
+              <option value="">All Years</option>
               <option
                 v-for="year in academicYearOptions"
                 :key="year.id"
@@ -292,7 +292,7 @@ function closeOnBackdrop(event: MouseEvent): void {
                 topicTypeFilter === 'custom'
               "
             >
-              <option value="">All Year Levels</option>
+              <option value="">All Levels</option>
               <option
                 v-for="level in yearLevelOptions"
                 :key="level.id"
@@ -754,18 +754,17 @@ function closeOnBackdrop(event: MouseEvent): void {
 
 .post-meta-item strong {
   max-width: 100%;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: #37304c;
   font-size: 11px;
   font-weight: 750;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .post-meta-values {
   display: grid;
-  grid-template-rows: repeat(2, 1.4em);
+  grid-auto-rows: minmax(1.4em, auto);
   justify-items: center;
   gap: 3px;
   min-width: 0;
@@ -927,7 +926,13 @@ function closeOnBackdrop(event: MouseEvent): void {
   overflow: hidden;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
+  .post-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 850px) {
   .posts-toolbar {
     align-items: flex-start;
   }

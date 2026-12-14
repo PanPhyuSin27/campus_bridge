@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
     :aria-hidden="sidebarInert"
     @navigate="closeSidebar"
   />
-  <div class="shell">
+  <div class="shell" :class="{ 'shell--admin': variant === 'admin' }">
     <AppNavbar
       ref="navbarRef"
       :sidebar-open="sidebarOpen"

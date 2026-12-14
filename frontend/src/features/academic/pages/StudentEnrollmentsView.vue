@@ -623,10 +623,6 @@ function handlePageChange(page: number) {
     <BaseCard padded class="academic-list-card">
       <!-- LIST HEADER -->
       <div class="list-header">
-        <div class="list-heading">
-          <h2>Student Enrollment List</h2>
-          <p>View and manage all student academic enrollments.</p>
-        </div>
 
         <div class="list-header-actions">
           <button
@@ -661,7 +657,7 @@ function handlePageChange(page: number) {
             aria-label="Filter by status"
             @change="handleFilterChange"
           >
-            <option value="">All Status</option>
+            <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="completed">Completed</option>
             <option value="withdrawn">Withdrawn</option>
@@ -677,7 +673,7 @@ function handlePageChange(page: number) {
             aria-label="Filter by year level"
             @change="handleFilterChange"
           >
-            <option value="">All Year Levels</option>
+            <option value="">All levels</option>
 
             <option
               v-for="yearLevel in yearLevels"
@@ -697,7 +693,7 @@ function handlePageChange(page: number) {
             aria-label="Filter by major"
             @change="handleFilterChange"
           >
-            <option value="">All Majors</option>
+            <option value="">All majors</option>
 
             <option
               v-for="major in majors"
@@ -717,7 +713,7 @@ function handlePageChange(page: number) {
             aria-label="Filter by semester"
             @change="handleFilterChange"
           >
-            <option value="">All Semesters</option>
+            <option value="">All semesters</option>
 
             <option
               v-for="semester in semesters"
@@ -734,6 +730,10 @@ function handlePageChange(page: number) {
           v-if="isFilterActive"
           @clear="clearFilters"
         />
+      </div>
+
+      <div class="admin-list-summary" aria-live="polite">
+        {{ pagination.total }} {{ pagination.total === 1 ? 'student enrollment' : 'student enrollments' }}
       </div>
 
       <!-- TABLE -->

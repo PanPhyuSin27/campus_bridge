@@ -170,6 +170,7 @@ function getStatusClass(status: string) {
           :last-page="pagination.last_page"
           :total="pagination.total"
           :per-page="pagination.per_page"
+          :show-info="false"
           item-label="students"
           @page="emit('page', $event)"
         />

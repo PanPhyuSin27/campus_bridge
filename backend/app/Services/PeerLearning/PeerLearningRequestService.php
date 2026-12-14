@@ -26,10 +26,12 @@ class PeerLearningRequestService
     }
 
     public function getOpenRequestsForFeed(
+        int $viewerId,
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
         return $this->repository->paginateOpenForFeed(
+            $viewerId,
             $filters,
             $perPage
         );

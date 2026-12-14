@@ -650,15 +650,6 @@ async function actOnSchedule(request: MarketplaceHistoryRow, action: ScheduleAct
       <!-- MODAL ACTIONS -->
       <div class="modal-actions">
         <MarketplaceHistoryAction
-          type="button"
-          variant="outline"
-          :disabled="acceptMutation.isPending.value"
-          @click="closeScheduleModal"
-        >
-          Cancel
-        </MarketplaceHistoryAction>
-
-        <MarketplaceHistoryAction
           type="submit"
           variant="primary"
           :disabled="

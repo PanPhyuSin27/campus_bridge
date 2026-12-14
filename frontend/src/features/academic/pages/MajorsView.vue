@@ -454,6 +454,10 @@ function handlePageChange(page: number) {
 
       </div>
 
+      <div v-if="!loading" class="admin-list-summary" aria-live="polite">
+        {{ pagination.total }} {{ pagination.total === 1 ? 'major' : 'majors' }}
+      </div>
+
       <!-- TABLE -->
       <MajorTable
         :majors="majors"

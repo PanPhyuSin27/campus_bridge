@@ -376,6 +376,10 @@ function handlePageChange(page: number) {
         </div>
       </div>
 
+      <div v-if="!loading" class="admin-list-summary" aria-live="polite">
+        {{ pagination.total }} {{ pagination.total === 1 ? 'academic year' : 'academic years' }}
+      </div>
+
       <!-- TABLE -->
       <AcademicYearTable
         :academic-years="academicYears"

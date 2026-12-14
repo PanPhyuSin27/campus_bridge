@@ -47,7 +47,6 @@ defineEmits<{ close: []; submit: []; reload: [] }>()
 
       <p v-if="error" class="transaction-error" role="alert">{{ error }}</p>
       <div class="transaction-buttons">
-        <BaseButton variant="outline" :disabled="saving" @click="$emit('close')">{{ uncertain ? 'Close' : 'Cancel' }}</BaseButton>
         <BaseButton v-if="reviewAgain" :disabled="loading" @click="$emit('reload')">Review latest listings</BaseButton>
         <BaseButton v-else-if="pair" type="submit" :disabled="loading || saving">
           {{ saving ? 'Sending…' : uncertain ? 'Retry same submission' : intent === 'matched_request' ? 'Confirm request' : 'Confirm offer' }}

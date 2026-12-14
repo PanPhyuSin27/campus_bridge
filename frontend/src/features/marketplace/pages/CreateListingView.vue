@@ -428,7 +428,7 @@ onBeforeUnmount(() => {
 
       <!-- Submit -->
       <div class="form-actions">
-        <BaseButton type="button" variant="outline" @click="cancelForm">
+        <BaseButton v-if="!embedded" type="button" variant="outline" @click="cancelForm">
           Cancel
         </BaseButton>
 

@@ -800,7 +800,6 @@ const statusOptions = [
       <div class="student-list-wrap" aria-label="Student list">
         <!-- LIST HEADER -->
         <div class="list-header">
-          <p>View and Manage all students.</p>
 
           <div class="list-header-actions">
             <BaseButton
@@ -863,7 +862,7 @@ const statusOptions = [
                 :value="option.value"
               >
                 {{
-                  option.label === "All statuses" ? "All Status" : option.label
+                  option.label === "All statuses" ? "All statuses" : option.label
                 }}
               </option>
             </select>
@@ -874,6 +873,10 @@ const statusOptions = [
             @clear="clearFilters"
           />
         </form>
+
+        <div class="admin-list-summary" aria-live="polite">
+          {{ filteredStudents.length }} {{ filteredStudents.length === 1 ? "student" : "students" }}
+        </div>
 
         <!-- EMPTY SEARCH RESULT -->
         <div v-if="!filteredStudents.length" class="empty-state-wrap">
@@ -990,6 +993,7 @@ const statusOptions = [
             :last-page="totalPages"
             :total="filteredStudents.length"
             :per-page="ITEMS_PER_PAGE"
+            :show-info="false"
             item-label="students"
             label="Student list pagination"
             @page="currentPage = $event"
@@ -1311,8 +1315,10 @@ h1 {
 .list-header-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
+  margin-left: auto;
 }
 
 /* DOWNLOAD TEMPLATE BUTTON */

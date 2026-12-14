@@ -1853,7 +1853,6 @@ function profileErrorMessage(): string {
   </section>
 
           <div class="dialog-actions">
-            <BaseButton variant="outline" :disabled="isBusy" @click="closePostDialog">Cancel</BaseButton>
             <BaseButton type="submit" :disabled="isBusy">
               {{ isBusy ? 'Saving...' : postDialogMode === 'edit' ? 'Save Changes' : 'Create Draft' }}
             </BaseButton>
@@ -1970,7 +1969,6 @@ function profileErrorMessage(): string {
             Select a mentor post to view its details.
           </div>
           <div class="dialog-actions">
-            <BaseButton variant="outline" @click="closePostDetails">Close</BaseButton>
             <BaseButton
               v-if="postDetails && postDetails.status !== 'archived'"
               variant="ghost"

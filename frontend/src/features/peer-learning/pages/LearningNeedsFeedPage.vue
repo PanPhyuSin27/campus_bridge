@@ -485,10 +485,6 @@ function formatDate(value: string | null): string {
             <h3>Additional notes</h3>
             <p>{{ selectedRequest.preferred_availability || 'No additional availability notes.' }}</p>
           </section>
-
-          <div class="details-actions">
-            <BaseButton variant="outline" @click="closeDetails">Close</BaseButton>
-          </div>
         </div>
       </section>
     </dialog>

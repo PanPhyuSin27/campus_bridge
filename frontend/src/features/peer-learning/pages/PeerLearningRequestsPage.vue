@@ -674,7 +674,6 @@ function formatDate(value: string | null): string {
             </section>
 
             <div class="details-actions">
-              <BaseButton variant="outline" @click="closeCreateDialog">Close</BaseButton>
               <BaseButton
                 variant="ghost"
                 :disabled="!canEdit(activeRequest)"

@@ -14,6 +14,7 @@ interface PeerLearningRequestRepositoryInterface
     ): LengthAwarePaginator;
 
     public function paginateOpenForFeed(
+        int $viewerId,
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator;

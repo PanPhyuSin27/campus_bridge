@@ -957,7 +957,7 @@ function handlePageChange(page: number) {
             class="filter-input"
             :disabled="filterOptionsLoading"
           >
-            <option value="">All Year Levels</option>
+            <option value="">All levels</option>
 
             <option
               v-for="yearLevel in yearLevels"
@@ -1017,6 +1017,10 @@ function handlePageChange(page: number) {
           <RotateCcw :size="15" />
           Clear
         </BaseButton>
+      </div>
+
+      <div v-if="!loading" class="admin-list-summary" aria-live="polite">
+        {{ pagination.total }} {{ pagination.total === 1 ? 'subject offering' : 'subject offerings' }}
       </div>
 
       <!-- TABLE -->
