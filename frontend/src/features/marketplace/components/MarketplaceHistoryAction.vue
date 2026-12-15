@@ -1,40 +1,34 @@
 <script setup lang="ts">
 import BaseButton from "@/components/ui/BaseButton.vue";
+import { FileText } from "@lucide/vue";
 
 withDefaults(defineProps<{
-  variant?: "outline" | "primary" | "danger" | "green" | "warning";
+  variant?: "outline" | "primary" | "danger" | "green" | "warning" | "ghost";
   view?: boolean;
+  details?: boolean;
 }>(), { variant: "outline" });
 </script>
 
 <template>
   <BaseButton
-    :variant="variant === 'warning' ? 'outline' : variant"
+    :variant="variant === 'warning' ? 'outline' : view ? 'ghost' : variant"
     size="sm"
     class="history-action"
-    :class="{ 'history-action--warning': variant === 'warning', 'history-action--view': view }"
+    :class="{ 'history-action--warning': variant === 'warning' }"
   >
+    <FileText v-if="details" :size="15" aria-hidden="true" />
     <slot />
   </BaseButton>
 </template>
 
 <style scoped>
 .history-action {
-  min-height: 34px;
-  padding: 7px 11px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 750;
+  flex-shrink: 0;
 }
 
 .history-action.base-button--outline {
   border-color: #d7c7ff;
   background: #faf8ff;
-}
-
-.history-action--view {
-  inline-size: 118px;
 }
 
 .history-action.base-button--danger {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ClipboardList, Search } from "@lucide/vue";
+import { ClipboardList, LucideInbox, Search } from "@lucide/vue";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
@@ -45,7 +45,7 @@ function clearFilters() {
       <slot name="navigation" />
     </header>
     <template v-else>
-      <PageHero :title="title" title-id="marketplace-history-title" :description="description" :icon="ClipboardList" />
+      <PageHero :title="title" title-id="marketplace-history-title" :description="description" :icon="LucideInbox" />
       <slot name="navigation" />
     </template>
 

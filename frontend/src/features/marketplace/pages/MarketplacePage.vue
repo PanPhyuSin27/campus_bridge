@@ -2,7 +2,7 @@
 import "../styles/listingGrid.css";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus, Search, Store } from "@lucide/vue";
+import { BookOpenIcon, LucideShoppingCart, Plus, Search, Store } from "@lucide/vue";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -115,7 +115,7 @@ function closeCreateModal() {
       title="Explore Marketplace"
       title-id="marketplace-title"
       description="Buy, donate, or post a wanted listing with your campus community."
-      :icon="Store"
+      :icon="LucideShoppingCart"
     />
 
     <BaseCard

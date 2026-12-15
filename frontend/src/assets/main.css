@@ -36,6 +36,10 @@ body {
   transition: none;
 }
 
+.marketplace-required-mark {
+  color: #d94055 !important;
+}
+
 button,
 input,
 textarea,

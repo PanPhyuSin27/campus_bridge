@@ -7,7 +7,7 @@ import {
   Calendar,
   CalendarDays,
   Clock,
-  Eye,
+  FileText,
   GraduationCap,
   Inbox,
   Pencil,
@@ -73,6 +73,13 @@ import { normalizeMaximumParticipantsInput } from '../utils/maximumParticipants'
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
+const todayDate = (() => {
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+})()
 
 const profileQuery = useMentorProfile()
 const profile = computed(() => profileQuery.data.value ?? null)
@@ -844,6 +851,10 @@ function formatAvailabilityDate(value: string): string {
   return year && month && day ? `${day}/${month}/${year}` : value
 }
 
+function minimumAvailabilityEndDate(startDate: string): string {
+  return startDate && startDate > todayDate ? startDate : todayDate
+}
+
 function formatSlot(slot: MentorAvailabilitySlot): string {
   if (!slot.start_date || !slot.start_time) return 'No availability'
   const date = slot.start_date === slot.end_date
@@ -1353,7 +1364,7 @@ function profileErrorMessage(): string {
             </span>
             <div class="post-actions-group">
               <BaseButton variant="ghost" size="sm" @click="openPostDetails(post)">
-                <Eye :size="15" aria-hidden="true" />
+                <FileText :size="15" aria-hidden="true" />
                 View
               </BaseButton>
               <!-- Paused posts can still schedule; archived posts are read-only. -->
@@ -1742,6 +1753,7 @@ function profileErrorMessage(): string {
                     v-model="slot.start_date"
                     class="field-control"
                     type="date"
+                    :min="todayDate"
                     :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'start_date'))"
                     :aria-describedby="slotFieldError(index, 'start_date')
@@ -1765,7 +1777,7 @@ function profileErrorMessage(): string {
                     v-model="slot.end_date"
                     class="field-control"
                     type="date"
-                    :min="slot.start_date || undefined"
+                    :min="minimumAvailabilityEndDate(slot.start_date)"
                     :disabled="isBusy || isAvailabilityChangeLocked"
                     :aria-invalid="Boolean(slotFieldError(index, 'end_date'))"
                     :aria-describedby="slotFieldError(index, 'end_date')

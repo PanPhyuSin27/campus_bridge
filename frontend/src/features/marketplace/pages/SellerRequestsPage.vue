@@ -226,15 +226,16 @@ async function deleteListing(listing: MarketplaceListing) {
       title="Manage My Posts"
       title-id="seller-requests-title"
       description="Track each post, check its status, and manage interest from other students."
-      :icon="Store"
+      :icon="Package"
     />
 
-    <div class="listing-tabs" role="tablist" aria-label="My Posts views">
-      <button
+    <nav class="listing-tabs" role="tablist" aria-label="My Posts views">
+      <BaseButton
         v-for="(tab, index) in tabs"
         :id="`my-item-tab-${tab.id}`"
         :key="tab.id"
-        type="button"
+        size="sm"
+        :variant="activeTab === tab.id ? 'primary' : 'ghost'"
         role="tab"
         :aria-controls="`my-item-panel-${tab.id}`"
         :aria-selected="activeTab === tab.id"
@@ -244,8 +245,8 @@ async function deleteListing(listing: MarketplaceListing) {
       >
         <component :is="tab.icon" :size="16" aria-hidden="true" />
         {{ tab.label }}
-      </button>
-    </div>
+      </BaseButton>
+    </nav>
 
     <BaseCard
       v-show="activeTab === 'items'"
@@ -389,16 +390,16 @@ async function deleteListing(listing: MarketplaceListing) {
             <!-- Edit Button -->
             <BaseButton
               type="button"
-              variant="subtle"
+              variant="ghost"
               size="sm"
-              class="icon-only-action"
               :aria-label="'Edit ' + cardListing.title"
               :disabled="Boolean(listingManagementRestriction(cardListing.status)) || deleteListingMutation.isPending.value"
               :aria-description="listingManagementRestriction(cardListing.status) || undefined"
               :title="listingManagementRestriction(cardListing.status) || 'Edit ' + cardListing.title"
               @click.stop="editListing(cardListing)"
             >
-              <Pencil :size="16" aria-hidden="true" />
+              <Pencil :size="15" aria-hidden="true" />
+              Edit
             </BaseButton>
 
             <!-- Delete Button -->
@@ -406,14 +407,14 @@ async function deleteListing(listing: MarketplaceListing) {
               type="button"
               variant="danger"
               size="sm"
-              class="icon-only-action"
-              :aria-label="'Close ' + cardListing.title"
+              :aria-label="'Delete ' + cardListing.title"
               :aria-description="listingManagementRestriction(cardListing.status) || undefined"
-              :title="listingManagementRestriction(cardListing.status) || 'Close ' + cardListing.title"
+              :title="listingManagementRestriction(cardListing.status) || 'Delete ' + cardListing.title"
               :disabled="deleteListingMutation.isPending.value || Boolean(listingManagementRestriction(cardListing.status))"
               @click.stop="deleteListing(cardListing)"
             >
-              <Trash2 :size="16" aria-hidden="true" />
+              <Trash2 :size="15" aria-hidden="true" />
+              Delete
             </BaseButton>
           </template>
         </ListingCard>
@@ -511,45 +512,25 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 .listing-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, max-content);
+  position: sticky;
+  top: var(--navbar-height, 70px);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border, var(--line));
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: #fff;
+  box-shadow: 0 8px 18px rgb(30 24 65 / 8%);
 }
 
-.listing-tabs button {
-  display: inline-flex;
+.listing-tabs .base-button {
   min-height: 38px;
-  align-items: center;
-  justify-content: center;
   gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.listing-tabs button:hover {
-  background: #f8f5ff;
-  color: var(--purple);
-}
-
-.listing-tabs button[aria-selected="true"] {
-  border-color: #e5dcf8;
-  background: #f3edff;
-  color: #6034bd;
-}
-
-.listing-tabs button:focus-visible,
 [role="tabpanel"]:focus-visible {
   outline: 2px solid var(--purple);
   outline-offset: 2px;
@@ -672,13 +653,6 @@ async function deleteListing(listing: MarketplaceListing) {
   flex: none;
 }
 
-.listing-grid :deep(.icon-only-action) {
-  width: 44px;
-  height: 44px;
-  justify-content: center;
-  padding: 0;
-}
-
 @media (max-width: 1000px) {
   .listings-toolbar {
     grid-template-columns: minmax(0, 1fr);
@@ -697,18 +671,8 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 @media (max-width: 760px) {
-  .listing-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .listing-tabs button {
-    gap: 4px;
-    padding-inline: 3px;
-    text-align: center;
-  }
-
-  .listing-tabs button svg {
-    flex-shrink: 0;
+  .listing-tabs .base-button {
+    flex: 1 1 calc(50% - 8px);
   }
 
   .listings-toolbar-actions {

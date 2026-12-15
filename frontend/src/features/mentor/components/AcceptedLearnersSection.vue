@@ -79,13 +79,8 @@
                         :title="actionFor(match).disabled ? actionFor(match).label : undefined"
                         @click="onAction(match)"
                       >
-                        <Eye
-                          v-if="actionFor(match).kind === 'view'"
-                          :size="15"
-                          aria-hidden="true"
-                        />
                         <CalendarPlus
-                          v-else-if="actionFor(match).kind === 'schedule' || actionFor(match).kind === 'reschedule'"
+                          v-if="actionFor(match).kind === 'schedule' || actionFor(match).kind === 'reschedule'"
                           :size="15"
                           aria-hidden="true"
                         />
@@ -139,7 +134,6 @@ import { useRouter } from 'vue-router'
 import {
   CalendarPlus,
   CalendarCheck,
-  Eye,
   RotateCcw,
   UserRoundCheck,
 } from '@lucide/vue'

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   BookOpen,
   CalendarDays,
-  Eye,
+  FileText,
   GraduationCap,
   Laptop,
   Sparkles,
@@ -243,7 +243,7 @@ function academicDetails(
                 size="sm"
                 @click="emit('viewPost', post.id)"
               >
-                <Eye :size="15" aria-hidden="true" />
+                <FileText :size="15" aria-hidden="true" />
                 View
               </BaseButton>
             </div>

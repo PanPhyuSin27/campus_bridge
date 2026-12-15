@@ -648,7 +648,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
     <form class="schedule-form" @submit.prevent="submitSchedule">
       <!-- PHONE -->
       <div class="form-group">
-        <label for="seller-phone"> Phone Number * </label>
+        <label for="seller-phone"> Phone Number <span class="marketplace-required-mark" aria-hidden="true">*</span> </label>
 
         <input
           id="seller-phone"
@@ -662,7 +662,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
 
       <!-- CAMPUS LOCATION -->
       <div class="form-group">
-        <label for="campus-location"> Campus Location * </label>
+        <label for="campus-location"> Campus Location <span class="marketplace-required-mark" aria-hidden="true">*</span> </label>
 
         <select
           id="campus-location"
@@ -714,7 +714,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
 
       <!-- MEETING DATE -->
       <div class="form-group">
-        <label for="meeting-date"> Meeting Date * </label>
+        <label for="meeting-date"> Meeting Date <span class="marketplace-required-mark" aria-hidden="true">*</span> </label>
 
         <input
           id="meeting-date"
@@ -727,7 +727,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
 
       <!-- MEETING TIME -->
       <div class="form-group">
-        <label for="meeting-time"> Meeting Time (Myanmar time) * </label>
+        <label for="meeting-time"> Meeting Time (Myanmar time) <span class="marketplace-required-mark" aria-hidden="true">*</span> </label>
 
         <input
           id="meeting-time"
@@ -786,6 +786,10 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
   color: #101132;
   font-size: 13px;
   font-weight: 700;
+}
+
+.form-group label .marketplace-required-mark {
+  color: #d94055 !important;
 }
 
 .form-group input,

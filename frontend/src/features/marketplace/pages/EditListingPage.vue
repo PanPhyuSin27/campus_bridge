@@ -380,7 +380,7 @@ onBeforeUnmount(() => {
 
       <!-- Title -->
       <div class="form-group">
-        <label for="title">Item Title *</label>
+        <label for="title">Item Title <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
         <input
           id="title"
@@ -406,7 +406,7 @@ onBeforeUnmount(() => {
 
       <!-- Category -->
       <div class="form-group">
-        <label for="category">Category *</label>
+        <label for="category">Category <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
         <select
           id="category"
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 
       <!-- Price -->
       <div v-if="listingType === 'sale'" class="form-group">
-        <label for="price">Price (MMK) *</label>
+        <label for="price">Price (MMK) <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
         <input
           id="price"
@@ -596,6 +596,10 @@ onBeforeUnmount(() => {
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
+}
+
+.form-group label .marketplace-required-mark {
+  color: #d94055 !important;
 }
 
 .form-group input:not([type="file"]),
