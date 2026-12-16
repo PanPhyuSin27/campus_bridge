@@ -255,7 +255,7 @@ const adminGroup: NavigationGroup = {
     },
     {
       icon: sidebarIcons.studentEnrollment,
-      label: 'Student Enrollment',
+      label: 'Student Enrollments',
       routeName: 'admin-student-enrollments',
     },
     {

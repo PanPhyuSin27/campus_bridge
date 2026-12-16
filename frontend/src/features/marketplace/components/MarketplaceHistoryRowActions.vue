@@ -5,6 +5,7 @@ export interface HistoryRowAction {
   run: () => void;
   variant?: "outline" | "primary" | "danger" | "green" | "warning";
   view?: boolean;
+  details?: boolean;
   disabled?: boolean;
   describedBy?: string;
 }
@@ -23,6 +24,7 @@ defineProps<{ actions: HistoryRowAction[] }>();
       :key="action.id"
       :variant="action.variant"
       :view="action.view"
+      :details="action.details"
       :disabled="action.disabled"
       :aria-describedby="action.describedBy"
       @click="action.run"

@@ -492,6 +492,7 @@ async function handleDeactivate(location: CampusLocation) {
         :current-page="currentPage"
         :last-page="totalPages"
         :total="filteredLocations.length"
+        :per-page="pageSize"
         @edit="openEditModal"
         @delete="handleDelete"
         @activate="handleActivate"

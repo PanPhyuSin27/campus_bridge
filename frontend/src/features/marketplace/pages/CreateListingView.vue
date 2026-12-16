@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
-import { PackagePlus, ShoppingBag, Gift, Search } from "@lucide/vue";
+import { PackagePlus } from "@lucide/vue";
 import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -222,7 +222,7 @@ onBeforeUnmount(() => {
   >
     <PageHero
       v-if="!embedded"
-      title="Create a listing"
+      title="Create Item"
       title-id="create-listing-title"
       description="Share your items with other students on campus."
       :icon="PackagePlus"
@@ -250,49 +250,42 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div
-            class="listing-type-toggle-container"
-            role="group"
-            aria-label="Listing type"
-          >
-            <button
-              type="button"
-              class="toggle-tab-btn"
-              :class="{ active: listingType === 'sale' }"
+          <div class="listing-type-toggle" role="group" aria-label="Listing type">
+            <BaseButton
+              size="sm"
+              :variant="listingType === 'sale' ? 'primary' : 'outline'"
+              class="listing-type-tab"
               :aria-pressed="listingType === 'sale'"
               @click="handleListingTypeChange('sale')"
             >
-              <ShoppingBag :size="17" />
-              <span>For Sale</span>
-            </button>
+              For Sale
+            </BaseButton>
 
-            <button
-              type="button"
-              class="toggle-tab-btn"
-              :class="{ active: listingType === 'donation' }"
+            <BaseButton
+              size="sm"
+              :variant="listingType === 'donation' ? 'primary' : 'outline'"
+              class="listing-type-tab"
               :aria-pressed="listingType === 'donation'"
               @click="handleListingTypeChange('donation')"
             >
-              <Gift :size="17" />
-              <span>Donation</span>
-            </button>
+              Donation
+            </BaseButton>
 
-            <button
-              type="button"
-              class="toggle-tab-btn"
-              :class="{ active: listingType === 'wanted' }"
+            <BaseButton
+              size="sm"
+              :variant="listingType === 'wanted' ? 'primary' : 'outline'"
+              class="listing-type-tab"
               :aria-pressed="listingType === 'wanted'"
               @click="handleListingTypeChange('wanted')"
             >
-              <Search :size="17" />
-              <span>Wanted</span>
-            </button>
+              Wanted
+            </BaseButton>
           </div>
         </div>
 
         <!-- Title -->
         <div class="form-group">
-          <label for="title">Item Title *</label>
+          <label for="title">Item Title <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
           <input
             id="title"
@@ -318,7 +311,7 @@ onBeforeUnmount(() => {
 
         <!-- Category -->
         <div class="form-group">
-          <label for="category">Category *</label>
+          <label for="category">Category <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
           <select
             id="category"
@@ -348,7 +341,7 @@ onBeforeUnmount(() => {
 
         <!-- Price -->
         <div v-if="listingType === 'sale'" class="form-group">
-          <label for="price">Price (MMK) *</label>
+          <label for="price">Price (MMK) <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
 
           <input
             id="price"
@@ -379,7 +372,8 @@ onBeforeUnmount(() => {
         <div class="form-group">
           <label for="images">
             Item Images
-            {{ listingType === "wanted" ? "(Optional)" : "*" }}
+            <span v-if="listingType === 'wanted'">(Optional)</span>
+            <span v-else class="marketplace-required-mark" aria-hidden="true">*</span>
           </label>
 
           <label class="upload-area" for="images">
@@ -550,7 +544,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-.listing-type-toggle-container {
+.listing-type-toggle {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
@@ -562,39 +556,15 @@ onBeforeUnmount(() => {
   border-radius: 13px;
 }
 
-.toggle-tab-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.listing-type-toggle .listing-type-tab {
   min-width: 0;
-  padding: 13px 10px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  color: #64748b;
-  font-family: inherit;
+  min-height: 42px;
+  padding: 10px 12px;
   font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.toggle-tab-btn:hover:not(.active) {
-  background: #ebe7f5;
-  color: var(--purple);
-}
-
-.toggle-tab-btn.active {
-  background: #fff;
-  border-color: #e7defd;
-  color: var(--purple);
-  box-shadow: 0 2px 7px rgba(60, 40, 100, 0.09);
-}
-
-.toggle-tab-btn:focus-visible {
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 /* Form Groups */
@@ -608,6 +578,10 @@ onBeforeUnmount(() => {
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
+}
+
+.form-group label .marketplace-required-mark {
+  color: #d94055 !important;
 }
 
 .form-group input:not([type="file"]),
@@ -752,11 +726,15 @@ onBeforeUnmount(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .toggle-tab-btn {
-    flex-direction: column;
-    gap: 5px;
-    padding: 11px 4px;
-    font-size: 11px;
+  .listing-type-toggle {
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .listing-type-toggle .listing-type-tab {
+    min-height: 40px;
+    padding: 8px 6px;
+    font-size: 12px;
   }
 
   .listing-type-section {

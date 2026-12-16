@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import BaseTable from "@/components/ui/BaseTable.vue";
 import MarketplaceHistoryStatus from "./MarketplaceHistoryStatus.vue";
 import type { MarketplaceHistoryRow, PaginationMeta } from "../types/marketplace";
 import type { TransactionBox } from "../types/marketplaceTransactions";
@@ -17,6 +18,7 @@ const props = defineProps<{
 defineSlots<{ actions(props: { request: MarketplaceHistoryRow }): unknown }>();
 
 const columns = ["No.", "Listing", "Student", "Message", "Type", "Price", "Status", "Date", "Actions"];
+const columnClasses = ["number-column"] as const;
 const listingTypes = { sale: "Sale", donation: "Donation", wanted: "Wanted" };
 const priceFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const rowOffset = computed(() => {
@@ -48,28 +50,26 @@ function priceText(listing: (typeof tableRows.value)[number]["listing"]): string
 </script>
 
 <template>
-  <div class="app-table-wrapper requests-table-wrapper">
-    <div class="app-table-scroll">
-      <table class="app-table requests-table">
-        <caption class="sr-only">Marketplace transaction history</caption>
-        <colgroup>
-          <col class="number-column" />
-          <col class="listing-column" />
-          <col class="student-column" />
-          <col class="message-column" />
-          <col class="type-column" />
-          <col class="price-column" />
-          <col class="status-column" />
-          <col class="date-column" />
-          <col class="actions-column" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th v-for="column in columns" :key="column" scope="col" :class="{ 'actions-column': column === 'Actions' }">
-              {{ column }}
-            </th>
-          </tr>
-        </thead>
+  <div class="app-table-wrapper">
+    <BaseTable
+      class="app-table requests-table"
+      :columns="columns"
+      :column-classes="columnClasses"
+      caption="Marketplace transaction history"
+    >
+        <template #colgroup>
+          <colgroup>
+            <col style="width: 4%" />
+            <col style="width: 12%" />
+            <col style="width: 10%" />
+            <col style="width: 14%" />
+            <col style="width: 7%" />
+            <col style="width: 9%" />
+            <col style="width: 8%" />
+            <col style="width: 16%" />
+            <col style="width: 20%" />
+          </colgroup>
+        </template>
         <tbody>
           <tr
             v-for="({ request, listing, related, student }, index) in tableRows"
@@ -77,7 +77,7 @@ function priceText(listing: (typeof tableRows.value)[number]["listing"]): string
             :key="request.intent + ':' + request.id"
             :class="{ 'review-row': needsListingReview(request, box) }"
           >
-            <td><span class="row-number">{{ rowOffset + index + 1 }}</span></td>
+            <td class="number-cell">{{ rowOffset + index + 1 }}</td>
             <td>
               <RouterLink v-if="listing" :to="`/marketplace/${listing.id}`" class="listing-title-link">{{ listing.title }}</RouterLink>
               <span v-else>—</span>
@@ -94,81 +94,31 @@ function priceText(listing: (typeof tableRows.value)[number]["listing"]): string
               <span v-else>—</span>
             </td>
             <td class="price-cell">{{ priceText(listing) }}</td>
-            <td><MarketplaceHistoryStatus :status="historyStatus(request)" /></td>
+            <td class="status-cell"><MarketplaceHistoryStatus :status="historyStatus(request)" /></td>
             <td class="date-cell"><time v-if="request.created_at" :datetime="request.created_at">{{ formatTransactionDate(request.created_at) }}</time><span v-else>—</span></td>
             <td class="actions-column"><slot name="actions" :request="request" /></td>
           </tr>
         </tbody>
-      </table>
-    </div>
+    </BaseTable>
   </div>
 </template>
 
 <style scoped>
-.requests-table-wrapper {
-  min-width: 1110px;
-}
-
-.requests-table-wrapper :deep(.app-table-scroll) {
-  overflow: visible;
-}
-
 .requests-table {
-  width: 100%;
   min-width: 1110px;
   table-layout: fixed;
-  border-collapse: collapse;
 }
 
-.requests-table .actions-column,
-.requests-table td.actions-column {
-  text-align: center;
+.requests-table :deep(th:last-child),
+.requests-table :deep(td.actions-column) {
+  text-align: left;
   vertical-align: middle;
 }
 
-.number-column { width: 5%; }
-.listing-column { width: 13%; }
-.student-column { width: 9%; }
-.message-column { width: 10%; }
-.type-column { width: 8%; }
-.price-column { width: 8%; }
-.status-column { width: 13%; }
-.date-column { width: 10%; }
-.actions-column { width: 24%; }
-
-.requests-table :deep(thead) {
-  background: #f8f6ff;
-}
-
-.requests-table :deep(th),
-td {
-  padding: 14px 12px;
-  border-bottom: 1px solid #eeebf5;
-  color: #44445a;
-  font-size: 13px;
-  text-align: start;
-  vertical-align: middle;
+.requests-table :deep(td) {
   overflow-wrap: anywhere;
 }
 
-.requests-table :deep(th) {
-  color: #172244;
-  font-weight: 750;
-}
-
-td {
-  height: 92px;
-}
-
-tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-tbody tr:hover {
-  background: #fcfbff;
-}
-
-.row-number,
 .listing-type-badge {
   display: inline-block;
   padding: 4px 7px;
@@ -181,21 +131,20 @@ tbody tr:hover {
   white-space: nowrap;
 }
 
-.row-number,
 .price-cell {
   font-variant-numeric: tabular-nums;
 }
 
-tbody tr.review-row,
-tbody tr.review-row:hover {
+.requests-table :deep(tbody tr.review-row),
+.requests-table :deep(tbody tr.review-row:hover) {
   background: #fffbeb;
 }
 
-tbody tr.review-row > td {
+.requests-table :deep(tbody tr.review-row > td) {
   background: #fffbeb;
 }
 
-tbody tr.review-row:hover > td {
+.requests-table :deep(tbody tr.review-row:hover > td) {
   background: #fef3c7;
 }
 
@@ -224,6 +173,12 @@ tbody tr.review-row:hover > td {
 
 .message-cell {
   white-space: pre-wrap;
+}
+
+.status-cell,
+.price-cell,
+.date-cell {
+  white-space: nowrap;
 }
 
 .date-cell {

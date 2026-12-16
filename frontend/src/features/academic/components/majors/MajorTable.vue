@@ -71,6 +71,7 @@ const emit = defineEmits<{
           <table class="app-table">
             <thead>
               <tr>
+                <th class="number-column">No.</th>
                 <th>Major</th>
                 <th>Major Code</th>
                 <th>Created Date</th>
@@ -80,15 +81,14 @@ const emit = defineEmits<{
 
             <tbody>
               <tr
-                v-for="major in sortedMajors"
+                v-for="(major, index) in sortedMajors"
                 :key="major.id"
               >
+                <td class="number-cell">
+                  {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+                </td>
                 <td>
                   <div class="table-name">
-                    <div class="table-icon">
-                      <GraduationCap :size="16" />
-                    </div>
-
                     <span>{{ major.name }}</span>
                   </div>
                 </td>
@@ -138,7 +138,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="majors"
         @page="emit('page', $event)"
       />
@@ -147,20 +146,21 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.app-table th:nth-child(1) {
+.app-table th:nth-child(2) {
   width: 260px;
 }
 
-.app-table th:nth-child(2) {
+.app-table th:nth-child(3) {
   width: 170px;
 }
 
-.app-table th:nth-child(3) {
+.app-table th:nth-child(4) {
   width: 190px;
 }
 
 .app-table .actions-column {
   width: 190px;
+  text-align: left;
 }
 
 .code-badge {

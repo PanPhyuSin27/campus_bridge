@@ -8,7 +8,7 @@ import {
   UsersRound,
   Video,
   Clock,
-  Eye,
+  FileText,
   Search,
   SlidersHorizontal,
   X,
@@ -492,7 +492,7 @@ function closeOnBackdrop(event: MouseEvent): void {
                 size="sm"
                 @click="openPost(post.id)"
               >
-                <Eye :size="15" aria-hidden="true" />
+                <FileText :size="15" aria-hidden="true" />
                 View
               </BaseButton>
             </div>

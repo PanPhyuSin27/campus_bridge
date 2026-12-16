@@ -184,6 +184,13 @@ const suspendedStudents = computed(() =>
 const totalStudents = computed(() => students.value.length)
 
 const quickActions = [
+
+    {
+    title: 'Academic Management',
+    description: 'Open academic sections for programs, year levels and offerings.',
+    to: { name: 'admin-academics' },
+    icon: Building2,
+  },
   {
     title: 'Student Management',
     description: 'Review accounts, filter by status and keep records current.',
@@ -191,17 +198,12 @@ const quickActions = [
     icon: Users,
   },
   {
-    title: 'Student enrollment',
+    title: 'Student enrollments',
     description: 'View and manage student academic enrollments.',
     to: { name: 'admin-student-enrollments' },
     icon: UserRoundPlus,
   },
-  {
-    title: 'Academic Management',
-    description: 'Open academic sections for programs, year levels and offerings.',
-    to: { name: 'admin-academics' },
-    icon: Building2,
-  },
+
 ]
 
 // ==========================================

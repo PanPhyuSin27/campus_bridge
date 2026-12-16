@@ -2,6 +2,7 @@
 import { useRoute, useRouter } from "vue-router";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { Pencil, Trash2 } from "@lucide/vue";
 
 import BaseBackButton from "@/components/ui/BaseBackButton.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -357,7 +358,8 @@ async function deleteListing() {
           <div v-if="isOwner" class="owner-actions">
             <BaseButton
               type="button"
-              variant="outline"
+              variant="ghost"
+              size="sm"
               :disabled="
                 Boolean(managementRestriction) ||
                 closeListingMutation.isPending.value ||
@@ -371,12 +373,14 @@ async function deleteListing() {
               "
               @click="goToEdit"
             >
+              <Pencil :size="15" aria-hidden="true" />
               Edit Listing
             </BaseButton>
 
             <BaseButton
               type="button"
               variant="danger"
+              size="sm"
               :disabled="
                 Boolean(managementRestriction) ||
                 closeListingMutation.isPending.value
@@ -385,6 +389,7 @@ async function deleteListing() {
               :title="managementRestriction || 'Close item'"
               @click="deleteListing"
             >
+              <Trash2 :size="15" aria-hidden="true" />
               {{
                 closeListingMutation.isPending.value
                   ? "Closing…"
@@ -677,11 +682,6 @@ async function deleteListing() {
 .owner-actions > * {
   flex: 1;
   min-width: 0;
-}
-
-.owner-actions .base-button {
-  padding: 12px;
-  font-size: 13px;
 }
 
 .owner-actions .base-button:disabled {

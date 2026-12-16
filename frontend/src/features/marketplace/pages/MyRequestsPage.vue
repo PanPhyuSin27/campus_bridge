@@ -297,6 +297,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
     variant: needsListingReview(request, "outgoing") ? "warning" : "outline",
     disabled: !request.listing,
     view: true,
+    details: true,
     run: () => {
       if (request.listing) openListingDetails(request.listing, request, !request.confirmation);
     },

@@ -84,6 +84,30 @@ class ProfileService
         ];
     }
 
+    public function removeAvatar(User $user): StudentProfile
+    {
+        $profile = $user->studentProfile()->firstOrFail();
+        $oldPublicId = $profile->avatar_cloudinary_public_id;
+
+        $profile->avatar_url = null;
+        $profile->avatar_cloudinary_public_id = null;
+        $profile->avatar_cloudinary_asset_id = null;
+        $profile->saveOrFail();
+
+        if ($oldPublicId !== null) {
+            try {
+                $this->cloudinaryService->deleteImage($oldPublicId);
+            } catch (Throwable $exception) {
+                Log::warning('Failed to delete removed Cloudinary avatar.', [
+                    'public_id' => $oldPublicId,
+                    'error' => $exception->getMessage(),
+                ]);
+            }
+        }
+
+        return $profile->refresh();
+    }
+
     public function updateBio(User $user, ?string $bio): StudentProfile
     {
         $profile = $user->studentProfile()->firstOrFail();

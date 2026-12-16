@@ -226,15 +226,16 @@ async function deleteListing(listing: MarketplaceListing) {
       title="Manage My Posts"
       title-id="seller-requests-title"
       description="Track each post, check its status, and manage interest from other students."
-      :icon="Store"
+      :icon="Package"
     />
 
-    <div class="listing-tabs" role="tablist" aria-label="My Posts views">
-      <button
+    <nav class="listing-tabs" role="tablist" aria-label="My Posts views">
+      <BaseButton
         v-for="(tab, index) in tabs"
         :id="`my-item-tab-${tab.id}`"
         :key="tab.id"
-        type="button"
+        size="sm"
+        :variant="activeTab === tab.id ? 'primary' : 'ghost'"
         role="tab"
         :aria-controls="`my-item-panel-${tab.id}`"
         :aria-selected="activeTab === tab.id"
@@ -244,8 +245,8 @@ async function deleteListing(listing: MarketplaceListing) {
       >
         <component :is="tab.icon" :size="16" aria-hidden="true" />
         {{ tab.label }}
-      </button>
-    </div>
+      </BaseButton>
+    </nav>
 
     <BaseCard
       v-show="activeTab === 'items'"
@@ -321,6 +322,10 @@ async function deleteListing(listing: MarketplaceListing) {
         </div>
       </div>
 
+      <div v-if="data" class="listing-summary" aria-live="polite">
+        {{ totalListings }} {{ totalListings === 1 ? "listing" : "listings" }}
+      </div>
+
       <BaseEmptyState
         v-if="isError"
         title="Your posts could not be loaded"
@@ -385,16 +390,16 @@ async function deleteListing(listing: MarketplaceListing) {
             <!-- Edit Button -->
             <BaseButton
               type="button"
-              variant="subtle"
+              variant="ghost"
               size="sm"
-              class="icon-only-action"
               :aria-label="'Edit ' + cardListing.title"
               :disabled="Boolean(listingManagementRestriction(cardListing.status)) || deleteListingMutation.isPending.value"
               :aria-description="listingManagementRestriction(cardListing.status) || undefined"
               :title="listingManagementRestriction(cardListing.status) || 'Edit ' + cardListing.title"
               @click.stop="editListing(cardListing)"
             >
-              <Pencil :size="16" aria-hidden="true" />
+              <Pencil :size="15" aria-hidden="true" />
+              Edit
             </BaseButton>
 
             <!-- Delete Button -->
@@ -402,14 +407,14 @@ async function deleteListing(listing: MarketplaceListing) {
               type="button"
               variant="danger"
               size="sm"
-              class="icon-only-action"
-              :aria-label="'Close ' + cardListing.title"
+              :aria-label="'Delete ' + cardListing.title"
               :aria-description="listingManagementRestriction(cardListing.status) || undefined"
-              :title="listingManagementRestriction(cardListing.status) || 'Close ' + cardListing.title"
+              :title="listingManagementRestriction(cardListing.status) || 'Delete ' + cardListing.title"
               :disabled="deleteListingMutation.isPending.value || Boolean(listingManagementRestriction(cardListing.status))"
               @click.stop="deleteListing(cardListing)"
             >
-              <Trash2 :size="16" aria-hidden="true" />
+              <Trash2 :size="15" aria-hidden="true" />
+              Delete
             </BaseButton>
           </template>
         </ListingCard>
@@ -507,45 +512,25 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 .listing-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, max-content);
+  position: sticky;
+  top: var(--navbar-height, 70px);
+  z-index: 8;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border, var(--line));
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: #fff;
+  box-shadow: 0 8px 18px rgb(30 24 65 / 8%);
 }
 
-.listing-tabs button {
-  display: inline-flex;
+.listing-tabs .base-button {
   min-height: 38px;
-  align-items: center;
-  justify-content: center;
   gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
-.listing-tabs button:hover {
-  background: #f8f5ff;
-  color: var(--purple);
-}
-
-.listing-tabs button[aria-selected="true"] {
-  border-color: #e5dcf8;
-  background: #f3edff;
-  color: #6034bd;
-}
-
-.listing-tabs button:focus-visible,
 [role="tabpanel"]:focus-visible {
   outline: 2px solid var(--purple);
   outline-offset: 2px;
@@ -568,29 +553,33 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 .listings-toolbar {
-  display: flex;
+  display: grid;
   width: 100%;
   align-items: center;
-  gap: 10px;
+  grid-template-columns: minmax(180px, 330px) minmax(0, 1fr);
+  gap: 12px;
 }
 
 .listing-search {
   display: flex;
-  width: min(205px, 21vw);
-  min-width: 145px;
-  flex: 0 1 205px;
+  width: 100%;
+  min-width: 0;
+  max-width: 330px;
+  flex: 1 1 240px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
   color: var(--muted);
 }
 
 .listing-filters {
   display: flex;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   min-width: 0;
   align-items: center;
   gap: 8px;
@@ -599,14 +588,17 @@ async function deleteListing(listing: MarketplaceListing) {
 .listings-toolbar-actions {
   display: flex;
   min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
+  justify-self: end;
 }
 
 .listing-filters label {
-  min-width: 115px;
+  min-width: 125px;
   flex: 0 1 145px;
 }
 
@@ -635,7 +627,7 @@ async function deleteListing(listing: MarketplaceListing) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .sr-only {
@@ -647,87 +639,44 @@ async function deleteListing(listing: MarketplaceListing) {
   white-space: nowrap;
 }
 
-.listing-count {
+.listing-summary {
   display: flex;
-  flex: none;
-  align-items: baseline;
-  gap: 5px;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
   color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.listing-count strong {
-  color: var(--text);
-  font-size: 17px;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .create-listing-button {
   flex: none;
 }
 
-.listing-grid :deep(.icon-only-action) {
-  width: 44px;
-  height: 44px;
-  justify-content: center;
-  padding: 0;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .listings-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .listing-search {
-    width: min(260px, 100%);
-    flex: 1 1 220px;
-  }
-
-  .listing-filters {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .listings-toolbar-actions {
     width: 100%;
     flex-wrap: wrap;
     justify-content: flex-end;
-    margin-left: 0;
+    justify-self: stretch;
   }
 
   .listing-filters label {
-    min-width: 0;
+    min-width: 125px;
   }
 }
 
 @media (max-width: 760px) {
-  .listing-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .listing-tabs button {
-    gap: 4px;
-    padding-inline: 3px;
-    text-align: center;
-  }
-
-  .listing-tabs button svg {
-    flex-shrink: 0;
-  }
-
-  .listings-toolbar {
-    align-items: stretch;
-  }
-
-  .listing-search {
-    width: 100%;
-    flex-basis: 100%;
+  .listing-tabs .base-button {
+    flex: 1 1 calc(50% - 8px);
   }
 
   .listings-toolbar-actions {
     width: 100%;
-    flex-wrap: wrap;
     justify-content: flex-end;
   }
 
@@ -737,22 +686,25 @@ async function deleteListing(listing: MarketplaceListing) {
 }
 
 @media (max-width: 480px) {
-  .listings-toolbar > .listing-count {
-    width: calc(100% - 150px);
-  }
-
   .listing-filters {
+    display: grid;
     grid-template-columns: 1fr;
+    width: 100%;
   }
 
   .listings-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;
+    justify-items: end;
   }
 
   .create-listing-button {
-    width: 100%;
+    width: auto;
     margin-left: 0;
+  }
+
+  .listings-toolbar-actions {
+    justify-items: end;
   }
 }
 </style>

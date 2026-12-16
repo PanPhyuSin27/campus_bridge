@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { BookOpen, CalendarDays, Clock3, Eye, UsersRound, Video } from '@lucide/vue'
+import { BookOpen, CalendarDays, Clock3, UsersRound, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { MentorSummary } from '../interfaces/mentorDiscovery.interface'
 import {
@@ -140,7 +140,6 @@ function formatAvailabilityDate(value: string | null | undefined): string {
         {{ postCountLabel }}
       </span>
       <BaseButton variant="ghost" size="sm" @click="emit('view', mentor)">
-        <Eye :size="15" aria-hidden="true" />
         View Profile
       </BaseButton>
     </footer>

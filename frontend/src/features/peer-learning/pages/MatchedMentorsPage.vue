@@ -202,7 +202,6 @@
               size="sm"
               @click="goToBookings"
             >
-              <CalendarDays :size="15" aria-hidden="true" />
               View Booking
             </BaseButton>
             <span v-else-if="match.status === 'accepted'" class="awaiting-label">

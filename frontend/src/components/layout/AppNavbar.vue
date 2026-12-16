@@ -75,7 +75,7 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
     </button>
 
     <div class="userbar">
-      <NotificationBell />
+      <NotificationBell v-if="currentUser?.role !== 'admin'" />
 
       <ProfileDropdown
         :display-name="currentUser?.name"

@@ -86,11 +86,6 @@ function openListingDetails(listing: MarketplaceListing) {
 
     <BaseCard as="section" padded class="wishlist-panel" aria-label="Browse Saved Posts">
       <div class="wishlist-toolbar" role="search" aria-label="Search and filter Saved Posts">
-        <span class="saved-count">
-          <strong>{{ totalListings }}</strong>
-          {{ totalListings === 1 ? "saved item" : "saved items" }}
-        </span>
-
         <label class="wishlist-search">
           <Search :size="17" aria-hidden="true" />
           <span class="sr-only">Search Saved Posts</span>
@@ -138,6 +133,10 @@ function openListingDetails(listing: MarketplaceListing) {
             <BaseButton @click="navigate">Explore Marketplace</BaseButton>
           </RouterLink>
         </div>
+      </div>
+
+      <div v-if="data" class="wishlist-summary" aria-live="polite">
+        {{ totalListings }} {{ totalListings === 1 ? "saved item" : "saved items" }}
       </div>
 
       <BaseEmptyState
@@ -229,37 +228,24 @@ function openListingDetails(listing: MarketplaceListing) {
 .wishlist-toolbar {
   display: flex;
   width: 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.saved-count {
-  display: inline-flex;
-  flex: none;
-  align-items: baseline;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.saved-count strong {
-  color: var(--text);
-  font-size: 17px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .wishlist-search {
   display: flex;
-  width: min(225px, 21vw);
-  min-width: 150px;
-  flex: 0 1 225px;
+  width: min(330px, 100%);
+  min-width: 180px;
+  max-width: 330px;
+  flex: 1 1 240px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
   color: var(--muted);
 }
@@ -277,7 +263,17 @@ function openListingDetails(listing: MarketplaceListing) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.wishlist-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .wishlist-toolbar-actions,
@@ -290,19 +286,21 @@ function openListingDetails(listing: MarketplaceListing) {
 }
 
 .wishlist-toolbar-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   margin-left: auto;
 }
 
 .wishlist-filters label {
-  min-width: 112px;
+  min-width: 125px;
 }
 
 .wishlist-filters select {
   width: 100%;
-  min-height: 34px;
-  padding: 5px 9px;
-  border: 1px solid #e1dee8;
-  border-radius: 7px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -319,18 +317,8 @@ function openListingDetails(listing: MarketplaceListing) {
 }
 
 @media (max-width: 1000px) {
-  .wishlist-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .wishlist-search {
-    width: min(280px, calc(100% - 100px));
-    flex: 1 1 220px;
-  }
-
   .wishlist-toolbar-actions {
     width: 100%;
-    flex-wrap: wrap;
     justify-content: flex-end;
     margin-left: 0;
   }
@@ -352,15 +340,17 @@ function openListingDetails(listing: MarketplaceListing) {
   .wishlist-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;
+    justify-items: end;
   }
 
   .wishlist-filters {
     display: grid;
     grid-template-columns: 1fr;
+    width: 100%;
   }
 
   .wishlist-toolbar-actions > :deep(button) {
-    width: 100%;
+    width: auto;
   }
 }
 

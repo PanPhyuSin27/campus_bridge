@@ -300,7 +300,9 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
                 fn ($query) => $query->where('user_id', $mentorUserId)
             )
             ->with([
-                'mentorPost',
+                'mentorPost.customTopic',
+                'mentorPost.customTopics',
+                'mentorPost.subjectOffering.subject',
                 'peerLearningRequest.learner',
                 'peerLearningRequest.subjectOffering.subject',
                 'peerLearningRequest.customTopic',
@@ -317,9 +319,12 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
     public function loadForResponse(PeerLearningMatch $match): PeerLearningMatch
     {
         return $match->load([
-            'peerLearningRequest',
+            'peerLearningRequest.customTopic',
+            'peerLearningRequest.subjectOffering.subject',
             'mentorProfile.user',
-            'mentorPost',
+            'mentorPost.customTopic',
+            'mentorPost.customTopics',
+            'mentorPost.subjectOffering.subject',
         ]);
     }
 }

@@ -35,6 +35,10 @@ class MarketplaceListingRepository implements MarketplaceListingRepositoryInterf
             $query->where('status', $filters['status']);
         }
 
+        if (isset($filters['user_id']) && $filters['user_id'] !== '') {
+            $query->where('user_id', (int) $filters['user_id']);
+        }
+
         if (!empty($filters['exclude_closed'])) {
             $query->where('status', '!=', 'closed');
         }
