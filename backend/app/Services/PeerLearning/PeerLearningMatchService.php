@@ -2,6 +2,8 @@
 
 namespace App\Services\PeerLearning;
 
+use App\Notifications\PeerLearning\LearnerCancelledAcceptedRequest;
+use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Exceptions\ApiException;
 use App\Models\Availability;
 use App\Models\MentoringBooking;
@@ -9,7 +11,6 @@ use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
-use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Notifications\PeerLearning\MentorRequestReceived;
 use App\Notifications\PeerLearning\MentorRequestResponded;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
@@ -227,7 +228,7 @@ class PeerLearningMatchService
                     409
                 );
             }
-
+            $wasAccepted = $locked->status === 'accepted';
             $wasAwaitingArrangementConfirmation = $locked->requiresReconfirmation();
 
             $locked->status = 'cancelled';
@@ -244,7 +245,13 @@ class PeerLearningMatchService
 
             $updated = $this->repository->loadForResponse($locked->fresh());
 
-            if ($wasAwaitingArrangementConfirmation) {
+            if ($wasAccepted) {
+                $mentor = $updated->mentorProfile?->user;
+
+                if ($mentor !== null) {
+                    $mentor->notify(new LearnerCancelledAcceptedRequest($updated));
+                }
+            } elseif ($wasAwaitingArrangementConfirmation) {
                 $mentor = $updated->mentorProfile?->user;
 
                 if ($mentor !== null) {
