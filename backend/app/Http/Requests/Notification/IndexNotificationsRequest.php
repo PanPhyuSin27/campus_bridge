@@ -20,6 +20,7 @@ class IndexNotificationsRequest extends FormRequest
                 'min:1',
                 'max:50',
             ],
+            'filter' => ['sometimes', 'in:all,unread'],
         ];
     }
 }

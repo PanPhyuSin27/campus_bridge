@@ -1,6 +1,7 @@
 
 <script setup lang="ts">
 import BasePagination from '@/components/ui/BasePagination.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
 import { computed, ref, watch } from 'vue'
 import {
   useNotifications,
@@ -12,14 +13,14 @@ import {
 } from '@/features/notifications/mutations/useNotificationActions'
 
 const page = ref(1)
-const notificationsQuery = useNotifications(10, page, { staleTime: 0 })
+const notificationsQuery = useNotifications(ITEMS_PER_PAGE, page, { staleTime: 0 })
 const unreadCountQuery = useUnreadNotificationCount({ staleTime: 0 })
 const markAllMutation = useMarkAllNotificationsAsRead()
 const openNotification = useOpenNotification()
 const notifications = computed(() => notificationsQuery.data.value?.data ?? [])
 const lastPage = computed(() => notificationsQuery.data.value?.meta.last_page)
 const total = computed(() => notificationsQuery.data.value?.meta.total)
-const perPage = computed(() => notificationsQuery.data.value?.meta.per_page ?? 10)
+const perPage = computed(() => notificationsQuery.data.value?.meta.per_page ?? ITEMS_PER_PAGE)
 const unreadCount = computed(() => unreadCountQuery.data.value)
 
 watch(lastPage, (last) => {

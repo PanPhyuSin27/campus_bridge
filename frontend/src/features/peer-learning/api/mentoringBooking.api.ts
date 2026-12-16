@@ -126,12 +126,21 @@ export async function fetchLearnerMatches(
   return response.data.data
 }
 
-export async function cancelLearnerMatch(matchId: number): Promise<LearnerMatch> {
-  const response = await http.post<LaravelResourceResponse<LearnerMatch>>(
+export async function cancelPeerLearningMatch<T = unknown>(matchId: number): Promise<T> {
+  const response = await http.post<LaravelResourceResponse<T>>(
     `/peer-learning/matches/${matchId}/cancel`,
   )
 
   return response.data.data
+}
+
+export async function cancelLearnerMatch(matchId: number): Promise<LearnerMatch> {
+  return cancelPeerLearningMatch<LearnerMatch>(matchId)
+}
+
+/** The owning mentor ends an accepted learner's commitment awaiting a session. */
+export async function cancelMentorAcceptance(matchId: number): Promise<unknown> {
+  return cancelPeerLearningMatch(matchId)
 }
 
 export async function fetchMentorAcceptedMatches(): Promise<AvailableMatch[]> {

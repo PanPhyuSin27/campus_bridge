@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { isAxiosError } from 'axios'
 import {
   BookOpen,
   CalendarDays,
@@ -13,17 +14,21 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import { useToast } from '@/composables/useToast'
 import { mentorDiscoveryQueryKeys } from '../queries/mentorDiscoveryQueryKeys'
+import { mentoringBookingQueryKeys } from '@/features/peer-learning/queries/mentoringBookingQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import { authApi } from '@/modules/auth/api/authApi'
 import { sendDirectMentorRequest, sendMentorRequest } from '../api/mentorMatch.api'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
-import type { MentorAvailabilitySlot } from '../interfaces/mentorDiscovery.interface'
+import type { MentorAvailabilitySlot, PublicMentorPostDetail } from '../interfaces/mentorDiscovery.interface'
 import { usePublicMentorPost } from '../queries/useMentorDiscovery'
 import {
-  formatDate,
-  formatTime,
   teachingModeLabel,
 } from '../utils/format'
+import {
+  formatAvailabilitySlot,
+  sortUpcomingSlots,
+  upcomingSlots as selectUpcomingSlots,
+} from '../utils/availability'
 
 const props = defineProps<{
   postId: number | null
@@ -44,65 +49,52 @@ const currentUserQuery = useQuery({
   queryFn: authApi.me,
 })
 const requestMessage = ref('')
-const requestSent = ref(false)
 
-const sendRequestMutation = useMutation({
-  mutationFn: () => {
-    if (post.value === undefined) {
-      throw new Error('Mentor post details are required before sending a request.')
-    }
-
-    if (recommendationRequestId.value) {
-      // Recommendation-based discovery: use the matches endpoint with mentor_post_id
-      return sendMentorRequest(recommendationRequestId.value, {
-        mentor_post_id: post.value.id,
-        message: requestMessage.value.trim() || null,
-      })
-    }
-
-    // Manual discovery: direct request without a Learning Request
-    return sendDirectMentorRequest(post.value.id, {
-      message: requestMessage.value.trim() || null,
-    })
-  },
-  onSuccess: async () => {
-    requestSent.value = true
-    requestMessage.value = ''
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() }),
-      // The post's remaining capacity is derived from accepted matches, and the
-      // learner's own active match blocks duplicates, so the card must refresh.
-      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
-      queryClient.invalidateQueries({
-        queryKey: mentorDiscoveryQueryKeys.post(post.value?.id ?? null),
-      }),
-    ])
-    // Also invalidate recommendation queries if in recommendation context
-    if (recommendationRequestId.value) {
-      await queryClient.invalidateQueries({
-        queryKey: mentorDiscoveryQueryKeys.recommendations(recommendationRequestId.value, 6),
-      })
-    }
-    toast.success('Mentor request sent successfully!', { duration: 4000 })
-  },
-  onError: (error) => {
-    toast.error(getMentorDiscoveryApiError(error, 'send this mentor request'), { duration: 4000 })
-  },
-})
 const {
   data: post,
   isPending,
   isError,
+  isFetchedAfterMount,
   error,
   refetch,
-} = usePublicMentorPost(postId)
+} = usePublicMentorPost(postId, recommendationRequestId)
+
+const sendRequestMutation = useMutation({
+  mutationFn: ({ postId, requestId, message }: { postId: number; requestId: number | null; message: string | null }) =>
+    requestId === null
+      ? sendDirectMentorRequest(postId, { message })
+      : sendMentorRequest(requestId, { mentor_post_id: postId, message }),
+  onSuccess: async (status, submitted) => {
+    const postQueries = { queryKey: mentorDiscoveryQueryKeys.post(submitted.postId) }
+    await queryClient.cancelQueries(postQueries)
+    queryClient.setQueriesData<PublicMentorPostDetail>(postQueries, (cached) =>
+      cached && { ...cached, viewer_request_status: status },
+    )
+    if (postId.value === submitted.postId && recommendationRequestId.value === submitted.requestId) {
+      requestMessage.value = ''
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() }),
+      queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.feed() }),
+      queryClient.invalidateQueries({ queryKey: mentoringBookingQueryKeys.learnerMatches() }),
+      queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.recommendationLists() }),
+      queryClient.invalidateQueries(postQueries),
+    ])
+    toast.success('Mentor request sent successfully!', { duration: 4000 })
+  },
+  onError: async (error, submitted) => {
+    toast.error(getMentorDiscoveryApiError(error, 'send this mentor request'), { duration: 4000 })
+    if (isAxiosError(error) && error.response?.data?.code === 'duplicate_request') {
+      await queryClient.invalidateQueries({ queryKey: mentorDiscoveryQueryKeys.post(submitted.postId) })
+    }
+  },
+})
 
 watch(
-  () => postId.value,
+  [postId, recommendationRequestId],
   () => {
     // A different post is a different request attempt.
     mentorAvatarFailed.value = false
-    requestSent.value = false
     requestMessage.value = ''
     sendRequestMutation.reset()
   },
@@ -117,8 +109,11 @@ const isSelfPost = computed(() => {
 
   return userId !== undefined && ownerUserId !== undefined && userId === ownerUserId
 })
+const viewerRequestStatus = computed(() => post.value?.viewer_request_status)
 const canRequest = computed(() =>
-  !currentUserQuery.isPending.value
+  isFetchedAfterMount.value
+  && viewerRequestStatus.value === null
+  && !currentUserQuery.isPending.value
   && !currentUserQuery.isFetching.value
   && currentUserQuery.data.value !== undefined
   && post.value?.mentor?.user_id !== undefined
@@ -131,21 +126,14 @@ const spotsLabel = computed(() => {
   return `${post.value.occupied_participants_count} / ${post.value.max_participants} learners`
 })
 const upcomingSlots = computed(
-  () => post.value?.availability_slots.filter((slot) => slot.is_upcoming) ?? [],
+  () => sortUpcomingSlots(selectUpcomingSlots(post.value?.availability_slots)),
 )
 const pastSlots = computed(
   () => post.value?.availability_slots.filter((slot) => !slot.is_upcoming) ?? [],
 )
 
 function slotLabel(slot: MentorAvailabilitySlot): string {
-  const dates =
-    slot.end_date && slot.end_date !== slot.start_date
-      ? `${formatDate(slot.start_date)} – ${formatDate(slot.end_date)}`
-      : formatDate(slot.start_date)
-
-  if (!slot.start_time && !slot.end_time) return dates
-
-  return `${dates} · ${formatTime(slot.start_time)} – ${formatTime(slot.end_time)}`
+  return formatAvailabilitySlot(slot)
 }
 
 function campusLabel(): string {
@@ -157,8 +145,12 @@ function campusLabel(): string {
 }
 
 function sendRequest(): void {
-  if (sendRequestMutation.isPending.value || isPostFull.value) return
-  sendRequestMutation.mutate()
+  if (!post.value || !canRequest.value || sendRequestMutation.isPending.value || isPostFull.value) return
+  sendRequestMutation.mutate({
+    postId: post.value.id,
+    requestId: recommendationRequestId.value,
+    message: requestMessage.value.trim() || null,
+  })
 }
 </script>
 
@@ -312,13 +304,22 @@ function sendRequest(): void {
         You cannot request mentoring from your own post.
       </p>
 
-      <div v-else-if="requestSent" class="request-success" role="status">
+      <p v-else-if="viewerRequestStatus === 'rejected' || viewerRequestStatus === 'cancelled'" class="post-note" role="status">
+        Your earlier request for this Learning Request was {{ viewerRequestStatus }}.
+      </p>
+
+      <div v-else-if="viewerRequestStatus" class="request-success" role="status">
         <strong>Request sent.</strong>
         <p>
-          Your mentor will review it. You can follow the outcome under
-          <RouterLink :to="{ name: 'matched-mentors' }">Matched Mentors</RouterLink>.
+          <template v-if="viewerRequestStatus === 'pending'">Your mentor will review it. </template>
+          You can follow the outcome under
+          <RouterLink :to="{ name: 'matched-mentors' }">Sent Learning Requests</RouterLink>.
         </p>
       </div>
+
+      <p v-else-if="!isFetchedAfterMount" class="post-state" role="status">
+        Checking request status...
+      </p>
 
       <div v-else-if="canRequest" class="request-modal">
         <form

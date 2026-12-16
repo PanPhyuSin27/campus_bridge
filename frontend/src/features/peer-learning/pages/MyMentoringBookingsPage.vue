@@ -408,9 +408,9 @@ function formatMode(mode: string): string {
 function closedHint(status: BookingStatus): string {
   switch (status) {
     case 'rejected':
-      return 'This proposal was declined. Your mentor can propose a new time from Matched Mentors.'
+      return 'This proposal was declined. Your mentor can propose a new time.'
     case 'cancelled':
-      return 'This session was cancelled. Your mentor can propose a new time from Matched Mentors.'
+      return 'This session was cancelled. Your mentor can propose a new time.'
     case 'completed':
       return 'This session is complete.'
     default:

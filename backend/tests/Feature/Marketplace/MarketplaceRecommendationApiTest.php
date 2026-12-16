@@ -415,10 +415,14 @@ class MarketplaceRecommendationApiTest extends TestCase
         $this->assertDatabaseHas('marketplace_listings', ['id' => $wanted->id, 'status' => 'pending']);
         Notification::assertNothingSent();
 
-        $this->getJson('/api/v1/marketplace/listings')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson('/api/v1/marketplace/listings')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $wanted->id);
         $this->getJson('/api/v1/marketplace/listings/'.$source->id)->assertOk()->assertJsonPath('data.id', $source->id);
         $this->getJson('/api/v1/marketplace/categories')->assertOk()->assertJsonPath('data.0.id', $category->id);
-        $this->getJson('/api/v1/marketplace/my-listings')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/marketplace/my-listings')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $source->id);
         $this->getJson('/api/v1/marketplace/listings/'.$source->id.'/requests')->assertOk()
             ->assertJsonCount(1, 'data');
     }

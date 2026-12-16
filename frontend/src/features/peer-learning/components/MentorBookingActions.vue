@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { CalendarPlus, Clock3, MapPin, Video } from '@lucide/vue'
+import { CalendarPlus, MapPin, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
 
+// No manual Complete action: confirmed sessions are completed automatically by
+// the scheduled `mentoring-bookings:complete-elapsed` command on the backend.
 defineProps<{
   booking: MentoringBooking
   busy: boolean
-  canComplete: boolean
-  completionHint: string
 }>()
 
 const emit = defineEmits<{
   cancel: []
-  complete: []
   reschedule: []
 }>()
 </script>
@@ -27,15 +26,6 @@ const emit = defineEmits<{
       @click="emit('cancel')"
     >
       Cancel Booking
-    </BaseButton>
-    <BaseButton
-      v-if="booking.status === 'confirmed'"
-      size="sm"
-      :disabled="busy || !canComplete"
-      :title="canComplete ? 'Mark this session as completed' : completionHint"
-      @click="emit('complete')"
-    >
-      Complete
     </BaseButton>
     <BaseButton
       v-if="booking.status === 'rejected' && booking.mentor_post !== null"
@@ -66,11 +56,6 @@ const emit = defineEmits<{
       {{ booking.location_or_link }}
     </span>
   </div>
-
-  <p v-if="booking.status === 'confirmed'" class="completion-hint">
-    <Clock3 :size="13" aria-hidden="true" />
-    {{ completionHint }}
-  </p>
 </template>
 
 <style scoped>
@@ -82,15 +67,6 @@ const emit = defineEmits<{
   margin-top: auto;
   padding-top: 11px;
   border-top: 1px solid #f0ecfa;
-}
-
-.completion-hint {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .join-link {

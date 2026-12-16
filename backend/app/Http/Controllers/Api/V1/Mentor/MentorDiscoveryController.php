@@ -9,6 +9,7 @@ use App\Http\Resources\Mentor\PublicMentorProfileResource;
 use App\Http\Resources\Mentor\PublicMentorSummaryResource;
 use App\Services\Mentor\MentorDiscoveryService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class MentorDiscoveryController extends Controller
@@ -40,10 +41,18 @@ class MentorDiscoveryController extends Controller
         );
     }
 
-    public function post(int $post): PublicMentorPostResource
+    public function post(Request $request, int $post): PublicMentorPostResource
     {
+        $filters = $request->validate([
+            'peer_learning_request_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
         return new PublicMentorPostResource(
-            $this->service->getPost($post)
+            $this->service->getPost(
+                $post,
+                (int) $request->user()->getAuthIdentifier(),
+                isset($filters['peer_learning_request_id']) ? (int) $filters['peer_learning_request_id'] : null,
+            )
         );
     }
 
@@ -55,7 +64,7 @@ class MentorDiscoveryController extends Controller
     }
 
     public function publishedPosts(
-        \Illuminate\Http\Request $request
+        Request $request
     ): AnonymousResourceCollection {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],

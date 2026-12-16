@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authSession } from '@/modules/auth/authToken'
 import { Bell, Inbox } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
+import BasePagination from '@/components/ui/BasePagination.vue'
 import PageHero from '@/components/layout/PageHero.vue'
+import { ITEMS_PER_PAGE } from '@/constants/pagination'
+import type { NotificationFilter } from '../interfaces/notification.interface'
 import { useNotifications, useUnreadNotificationCount } from '../queries/useNotifications'
 import {
   useMarkAllNotificationsAsRead,
@@ -15,7 +18,8 @@ import {
 
 const router = useRouter()
 const route = useRoute()
-const selectedFilter = computed<'all' | 'unread'>({
+const page = ref(1)
+const selectedFilter = computed<NotificationFilter>({
   get: () => route.query.filter === 'unread' ? 'unread' : 'all',
   set: (filter) => {
     const query = { ...route.query }
@@ -24,31 +28,39 @@ const selectedFilter = computed<'all' | 'unread'>({
     void router.replace({ query })
   },
 })
-const notificationsQuery = useNotifications(50)
+watch(selectedFilter, () => { page.value = 1 }, { flush: 'sync' })
+
+const notificationsQuery = useNotifications(ITEMS_PER_PAGE, page, { filter: selectedFilter })
 const unreadCountQuery = useUnreadNotificationCount()
 const openNotification = useOpenNotification()
 const markAllReadMutation = useMarkAllNotificationsAsRead()
 watch(authSession, () => {
+  page.value = 1
   selectedFilter.value = 'all'
   markAllReadMutation.reset()
 }, { flush: 'sync' })
 
 const notifications = computed(() => notificationsQuery.data.value?.data ?? [])
 const unreadCount = computed(() => unreadCountQuery.data.value ?? 0)
-const totalCount = computed(() => notificationsQuery.data.value?.meta.total ?? 0)
+const pagination = computed(() => notificationsQuery.data.value?.meta)
 const isMarkingAll = computed(() => markAllReadMutation.isPending.value)
-const hasMorePages = computed(
-  () => (notificationsQuery.data.value?.meta.last_page ?? 1) > 1,
+const isLoading = computed(() => notificationsQuery.isPending.value
+  || (notificationsQuery.isFetching.value && page.value > 1 && notifications.value.length === 0),
 )
-const visibleNotifications = computed(() =>
-  selectedFilter.value === 'unread'
-    ? notifications.value.filter((notification) => !notification.read_at)
-    : notifications.value,
-)
-const isLoading = computed(() => notificationsQuery.isPending.value)
 const hasError = computed(
   () => notificationsQuery.isError.value || unreadCountQuery.isError.value,
 )
+
+watch([pagination, notificationsQuery.fetchStatus], ([meta, fetchStatus]) => {
+  if (
+    fetchStatus === 'idle'
+    && notificationsQuery.isSuccess.value
+    && meta?.current_page === page.value
+    && page.value > meta.last_page
+  ) {
+    page.value = meta.last_page
+  }
+})
 
 function formatDate(value: string | null): string {
   if (!value) return 'Date unavailable'
@@ -88,8 +100,10 @@ async function markAllAsRead(): Promise<void> {
             <h2>Recent activity</h2>
             <p>
               {{ unreadCount }} unread
-              <span aria-hidden="true">·</span>
-              {{ totalCount }} total
+              <template v-if="selectedFilter === 'all' && pagination">
+                <span aria-hidden="true">·</span>
+                {{ pagination.total }} total
+              </template>
             </p>
           </div>
         </div>
@@ -135,17 +149,17 @@ async function markAllAsRead(): Promise<void> {
       </div>
 
       <BaseEmptyState
-        v-else-if="visibleNotifications.length === 0"
+        v-else-if="notifications.length === 0"
         :title="selectedFilter === 'unread' ? 'No unread notifications' : 'No notifications yet'"
         :description="selectedFilter === 'unread'
-          ? 'You have read all your recent notifications.'
+          ? 'You have read all your notifications.'
           : 'New peer-learning activity will appear here.'"
       >
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
 
       <ul v-else class="notification-list">
-        <li v-for="notification in visibleNotifications" :key="notification.id">
+        <li v-for="notification in notifications" :key="notification.id">
           <button
             type="button"
             class="notification-row"
@@ -178,9 +192,18 @@ async function markAllAsRead(): Promise<void> {
         </li>
       </ul>
 
-      <p v-if="hasMorePages" class="list-note">
-        Showing the 50 most recent notifications.
-      </p>
+      <BasePagination
+        v-if="pagination && pagination.last_page > 1 && notifications.length && !hasError"
+        label="Notification pages"
+        :current-page="pagination.current_page"
+        :last-page="pagination.last_page"
+        :total="pagination.total"
+        :per-page="pagination.per_page"
+        :visible-count="notifications.length"
+        :busy="notificationsQuery.isFetching.value"
+        item-label="notifications"
+        @page="page = $event"
+      />
     </BaseCard>
   </section>
 </template>
@@ -370,13 +393,6 @@ async function markAllAsRead(): Promise<void> {
 
 .state-message--error {
   color: #c92f49;
-}
-
-.list-note {
-  margin: 0;
-  color: #89859b;
-  font-size: 12px;
-  text-align: center;
 }
 
 @media (max-width: 680px) {

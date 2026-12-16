@@ -22,15 +22,18 @@ class NotificationController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $perPage = $request->validated()['per_page'] ?? null;
-
-        $page = $this->service->paginateForUser($user, $perPage);
+        $filters = $request->validated();
+        $page = $this->service->paginateForUser(
+            $user,
+            $filters['per_page'] ?? null,
+            unreadOnly: ($filters['filter'] ?? 'all') === 'unread',
+        );
         request()->attributes->set(
             MarketplaceNotificationDestination::REQUEST_ATTRIBUTE,
             $marketplaceDestinations->forInboxPage($user, $page->items())
         );
 
-        return NotificationResource::collection($page);
+        return NotificationResource::collection($page)->withQuery($filters);
     }
 
     public function unreadCount(Request $request): JsonResponse

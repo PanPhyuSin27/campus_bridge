@@ -362,7 +362,8 @@ class ArrangementReconfirmationTest extends TestCase
             'availability_slots' => [
                 array_merge(['id' => $slot->id], $this->slot(10, '14:00', '16:00')),
             ],
-        ])->assertUnprocessable()->assertJsonValidationErrors(['availability_slots']);
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_has_active_booking');
 
         // Nothing moved: the booking and the version are untouched.
         $this->assertSame($scheduledAt, $booking->fresh()->getRawOriginal('scheduled_at'));
@@ -375,15 +376,16 @@ class ArrangementReconfirmationTest extends TestCase
             ->assertOk();
     }
 
-    public function test_cosmetic_edit_is_allowed_while_a_booking_is_active(): void
+    public function test_any_edit_is_refused_while_a_booking_is_active(): void
     {
         [$mentor, $post] = $this->publishedPostWithSlot(['max_participants' => 2]);
         $learner = $this->student();
         $match = $this->acceptedMatch($post, $learner);
         $this->proposeAndConfirm($mentor, $match, $learner);
 
-        // A title change touches no arrangement, so the protection does not apply.
-        $this->patchPost($mentor, $post, ['title' => 'Renamed post'])->assertOk();
+        $this->patchPost($mentor, $post, ['title' => 'Renamed post'])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_has_active_booking');
         $this->assertSame(1, $this->versionOf($post));
     }
 
@@ -773,21 +775,19 @@ class ArrangementReconfirmationTest extends TestCase
 
         $this->patchPost($mentor, $post, ['title' => 'Accepted, no booking'])
             ->assertOk()
-            ->assertJsonPath('data.availability_change_locked', false);
+            ->assertJsonPath('data.availability_change_locked', false)
+            ->assertJsonPath('data.has_active_booking', false);
 
         $this->proposeAndConfirm($mentor, $match, $learner);
-
-        $this->patchPost($mentor, $post, ['title' => 'Booking exists'])
-            ->assertOk()
-            ->assertJsonPath('data.availability_change_locked', true);
 
         $this->actingAs($mentor, 'sanctum')
             ->getJson(self::POSTS)
             ->assertOk()
-            ->assertJsonPath('data.0.availability_change_locked', true);
+            ->assertJsonPath('data.0.availability_change_locked', true)
+            ->assertJsonPath('data.0.has_active_booking', true);
     }
 
-    public function test_meeting_details_remain_editable_with_an_active_booking(): void
+    public function test_meeting_details_are_locked_with_an_active_booking(): void
     {
         [$mentor, $post] = $this->publishedPostWithSlot();
         $learner = $this->student();
@@ -797,10 +797,8 @@ class ArrangementReconfirmationTest extends TestCase
         $this->patchPost($mentor, $post, [
             'meeting_platform' => 'Zoom',
             'meeting_url' => 'https://zoom.us/j/updated',
-        ])->assertOk()
-            ->assertJsonPath('data.meeting_platform', 'Zoom')
-            ->assertJsonPath('data.meeting_url', 'https://zoom.us/j/updated')
-            ->assertJsonPath('data.availability_change_locked', true);
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_has_active_booking');
     }
 
     // --- Fixtures ---------------------------------------------------------

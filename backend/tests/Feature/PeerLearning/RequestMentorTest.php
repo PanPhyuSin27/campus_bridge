@@ -681,7 +681,9 @@ class RequestMentorTest extends TestCase
         $learner = $this->student();
         $request = $this->learningRequest($learner);
         $otherRequest = $this->learningRequest($learner);
-        $accepted = $this->createMatch($request, $this->publishedPost($firstProfile), 'pending');
+        $firstPost = $this->publishedPost($firstProfile);
+        $this->addSlot($firstPost, $this->date(10), $this->date(20));
+        $accepted = $this->createMatch($request, $firstPost, 'pending');
         $cancelled = $this->createMatch($request, $this->publishedPost($secondProfile), 'pending');
         $unrelated = $this->createMatch($otherRequest, $this->publishedPost($thirdProfile), 'pending');
 

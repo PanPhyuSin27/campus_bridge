@@ -68,6 +68,9 @@
             </ul>
             <p v-if="latestEndHint" class="field-hint">Latest end time for this start: {{ latestEndHint }}.</p>
             <p v-else-if="dateRangeHint" class="field-hint">{{ dateRangeHint }}</p>
+            <p v-if="availabilityErrors.length" class="field-error" role="alert">
+              {{ availabilityErrors.join(' ') }}
+            </p>
           </div>
 
           <div class="form-grid">
@@ -78,10 +81,12 @@
                 :value="date"
                 type="date"
                 class="field-control"
+                :aria-invalid="Boolean(dateError)"
                 :min="dateMin"
                 :max="dateMax"
                 @change="onDateChange(($event.target as HTMLInputElement).value)"
               />
+              <p v-if="dateError" class="field-error" role="alert">{{ dateError }}</p>
             </div>
             <div class="form-field">
               <label class="field-label" for="schedule-start-time">Start Time</label>
@@ -90,11 +95,13 @@
                 :value="startTime"
                 type="time"
                 class="field-control"
+                :aria-invalid="Boolean(startTimeError || startError)"
                 :min="earliestStart ?? undefined"
                 :max="latestStart ?? undefined"
                 :disabled="!date"
                 @input="onStartTimeInput(($event.target as HTMLInputElement).value)"
               />
+              <p v-if="startTimeError || startError" class="field-error" role="alert">{{ startTimeError || startError }}</p>
             </div>
             <div class="form-field">
               <label class="field-label" for="schedule-end-time">End Time</label>
@@ -103,56 +110,47 @@
                 :value="endTime"
                 type="time"
                 class="field-control"
+                :aria-invalid="Boolean(endTimeError || endError)"
                 :min="startTime || undefined"
                 :max="latestEnd ?? undefined"
                 :disabled="!startTime"
                 @input="onEndTimeInput(($event.target as HTMLInputElement).value)"
               />
+              <p v-if="endTimeError || endError" class="field-error" role="alert">{{ endTimeError || endError }}</p>
+            </div>
+            <div class="form-field form-field--wide">
+              <label class="field-label" for="schedule-duration">Duration (minutes)</label>
+              <input
+                id="schedule-duration"
+                :value="startTimeError || endTimeError ? '' : (derivedDuration ?? '')"
+                type="text"
+                class="field-control"
+                :aria-invalid="Boolean(durationError)"
+                readonly
+              />
+              <p v-if="durationError" class="field-error" role="alert">{{ durationError }}</p>
             </div>
             <div class="form-field form-field--wide">
               <label class="field-label" for="schedule-mode">Mode</label>
-              <select id="schedule-mode" v-model="mode" class="field-control">
+              <select
+                id="schedule-mode"
+                v-model="mode"
+                class="field-control"
+                :aria-invalid="Boolean(modeError)"
+              >
                 <option v-for="option in modeOptions" :key="option.value" :value="option.value">
                   {{ option.label }}
                 </option>
               </select>
+              <p v-if="modeError" class="field-error" role="alert">{{ modeError }}</p>
             </div>
           </div>
 
-          <p v-if="noTimesMessage" class="field-error" role="alert">{{ noTimesMessage }}</p>
-          <p v-if="startTimeError" class="field-error" role="alert">{{ startTimeError }}</p>
-          <p v-if="endTimeError" class="field-error" role="alert">{{ endTimeError }}</p>
+          <p v-if="timeSectionError" class="field-error" role="alert">{{ timeSectionError }}</p>
           <p v-if="validationError" class="field-error" role="alert">{{ validationError }}</p>
-          <p v-if="propose.isError.value" class="error-message" role="alert">
-            {{ proposeErrorMessage }}
+          <p v-if="generalServerError" class="error-message" role="alert">
+            {{ generalServerError }}
           </p>
-
-          <section v-if="preview" class="session-preview" aria-label="Session preview" aria-live="polite">
-            <p class="preview-title">
-              Session preview
-              <span class="preview-kind">{{ selectedMatchIds.length > 1 ? 'Group session' : 'Individual session' }}</span>
-            </p>
-            <dl class="preview-grid">
-              <div><dt>Date</dt><dd>{{ preview.dateLabel }}</dd></div>
-              <div><dt>Start</dt><dd>{{ preview.startLabel }}</dd></div>
-              <div>
-                <dt>End</dt>
-                <dd>
-                  <template v-if="preview.endTime">
-                    {{ formatYangonTime(preview.endTime) }}<template v-if="preview.endsNextDay"> (next day)</template>
-                  </template>
-                  <template v-else>Not available</template>
-                  <span class="preview-zone"> · {{ TIME_ZONE_LABEL }}</span>
-                </dd>
-              </div>
-              <div><dt>Duration</dt><dd>{{ preview.durationLabel }}</dd></div>
-              <div><dt>Session type</dt><dd>{{ preview.modeLabel }}</dd></div>
-              <div><dt>Learners</dt><dd>{{ preview.learnerLabel }}</dd></div>
-            </dl>
-            <p v-if="!preview.fitsAvailability && preview.endTime" class="field-error" role="alert">
-              This session no longer fits inside the post's availability.
-            </p>
-          </section>
 
           <div class="dialog-actions">
             <BaseButton :disabled="!canSubmit" @click="submit">
@@ -265,6 +263,22 @@ const proposeErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(propose.error.value, 'propose the session'),
 )
 
+/** Reads the API's own message for a rejection. */
+function apiErrorMessage(error: unknown): string {
+  const data = (error as { response?: { data?: { message?: unknown } } })?.response?.data
+  return typeof data?.message === 'string' ? data.message : ''
+}
+
+/** Server errors that do not belong to any field stay at the bottom of the dialog. */
+const generalServerError = computed(() => {
+  if (!propose.isError.value) return ''
+  const placed = Object.values(serverFieldErrors.value).filter(Boolean)
+  if (placed.length === 0) return proposeErrorMessage.value
+  const raw = apiErrorMessage(propose.error.value)
+  if (!raw) return proposeErrorMessage.value
+  return placed.some((message) => message.includes(raw)) ? '' : proposeErrorMessage.value
+})
+
 /** Today's date in Yangon — the smallest date a future session can use. */
 const todayDate = computed(() => todayInYangon(nowMs.value))
 
@@ -355,8 +369,9 @@ const endTimeError = computed(() => {
   }
 
   const duration = derivedDuration.value
-  if (duration === null) {
-    return 'End time must be later than the start time.'
+  if (duration === null || duration < MIN_DURATION_MINUTES) {
+    const unit = MIN_DURATION_MINUTES === 1 ? 'minute' : 'minutes'
+    return `End time must be later than the start time. A session must last at least ${MIN_DURATION_MINUTES} ${unit}.`
   }
   if (duration > MAX_DURATION_MINUTES) {
     return `A session cannot last longer than ${MAX_DURATION_MINUTES} minutes. Choose an earlier end time.`
@@ -386,8 +401,127 @@ const preview = computed(() => describeSession({
   windows: windows.value,
 }))
 
+type ServerField = 'date' | 'start' | 'end' | 'duration' | 'mode' | 'availability' | 'conflict'
+
+/** Where a server validation message belongs, by backend field name or by its text. */
+const SERVER_FIELD_RULES: Array<{ patterns: RegExp[]; field: ServerField }> = [
+  { patterns: [/conflict/i, /overlap/i], field: 'conflict' },
+  {
+    patterns: [
+      /^the selected time does not fit/i,
+      /^this session no longer fits/i,
+      /availab.*expir/i,
+      /availability has expired/i,
+    ],
+    field: 'availability',
+  },
+  { patterns: [/duration/i, /minute/i], field: 'duration' },
+  { patterns: [/\bmode\b/i, /in[- ]person/i, /online/i], field: 'mode' },
+  { patterns: [/end time/i, /unavailable time/i, /availability window/i], field: 'end' },
+  { patterns: [/in the future/i, /already (?:passed|started)/i], field: 'start' },
+  { patterns: [/^the selected date/i, /date/i, /time format/i], field: 'date' },
+]
+
+const SERVER_FIELD_BY_NAME: Record<string, ServerField> = {
+  mode: 'mode',
+  duration_minutes: 'duration',
+  end_time: 'end',
+  start_time: 'start',
+  scheduled_at: 'date',
+  date: 'date',
+}
+
+function serverFieldFor(message: string): ServerField | null {
+  return SERVER_FIELD_RULES.find((rule) => rule.patterns.some((pattern) => pattern.test(message)))?.field ?? null
+}
+
+/**
+ * Server validation messages placed beside the field they describe. Laravel
+ * validation replies carry field names in `errors`; the backend's domain
+ * rejections carry only a message, so the message text is classified instead.
+ */
+const serverFieldErrors = computed(() => {
+  const error = propose.error.value
+  const empty: Record<ServerField, string> = {
+    date: '', start: '', end: '', duration: '', mode: '', availability: '', conflict: '',
+  }
+  if (!error) return empty
+
+  const raw = apiErrorMessage(error)
+  const fields = (error as { response?: { data?: { errors?: Record<string, unknown> } } })?.response?.data?.errors
+  const placed: Record<ServerField, string[]> = {
+    date: [], start: [], end: [], duration: [], mode: [], availability: [], conflict: [],
+  }
+  const add = (field: ServerField, message: string) => {
+    if (message && !placed[field].includes(message)) placed[field].push(message)
+  }
+
+  if (!raw) return empty
+
+  if (fields && typeof fields === 'object' && Object.keys(fields).length > 0) {
+    for (const [name, value] of Object.entries(fields)) {
+      const messages = (Array.isArray(value) ? value : [value])
+        .filter((item): item is string => typeof item === 'string' && item.length > 0)
+      for (const message of messages) {
+        const field = serverFieldFor(message) ?? SERVER_FIELD_BY_NAME[name]
+        if (field) add(field, message)
+      }
+    }
+  } else {
+    const field = serverFieldFor(raw)
+    if (field) add(field, raw)
+  }
+
+  return Object.fromEntries(
+    Object.entries(placed).map(([key, messages]) => [key, messages.join(' ')]),
+  ) as Record<ServerField, string>
+})
+
+/** Availability restrictions shown inside the Post availability panel. */
+const availabilityErrors = computed(() => [
+  noTimesMessage.value,
+  !preview.value.fitsAvailability && preview.value.endTime
+    ? 'This session no longer fits inside the post\'s availability.'
+    : null,
+  serverFieldErrors.value.availability,
+].filter((message): message is string => Boolean(message)))
+
+/** Date errors below Date; the availability notice itself stays in Post availability. */
+const dateError = computed(() => {
+  const message = serverFieldErrors.value.date
+  if (!noTimesMessage.value) return message
+  return availabilityErrors.value.includes(message) ? '' : message
+})
+
+/** A scheduling conflict reported by the server sits below the time selection. */
+const timeSectionError = computed(() => serverFieldErrors.value.conflict)
+
+/** Server duration rejection, shown under Duration when no local end-time error covers it. */
+const durationError = computed(() => {
+  if (!startTime.value || !endTime.value) return ''
+  if (derivedDuration.value === null) return ''
+  if (derivedDuration.value > MAX_DURATION_MINUTES) return ''
+  if (startTimeError.value || endTimeError.value) return ''
+  return serverFieldErrors.value.duration
+})
+
+const startError = computed(() => startTimeError.value ? '' : serverFieldErrors.value.start)
+const endError = computed(() => endTimeError.value ? '' : serverFieldErrors.value.end)
+const modeError = computed(() => serverFieldErrors.value.mode)
+
+/** A server rejection clears the moment the mentor edits a value it was about. */
+const formSignature = computed(() => JSON.stringify([
+  selectedMatchIds.value, date.value, startTime.value, endTime.value, mode.value,
+]))
+watch(formSignature, () => {
+  if (propose.isError.value) propose.reset()
+})
+
+watch([startTimeError, endTimeError, date, startTime, endTime, mode], () => {
+  if (startTimeError.value || endTimeError.value) validationError.value = ''
+})
+
 const canSubmit = computed(() => {
-  const duration = derivedDuration.value
   return matches.value.length > 0
     && selectedMatchIds.value.length > 0
     && Boolean(date.value)
@@ -395,9 +529,6 @@ const canSubmit = computed(() => {
     && Boolean(startTime.value)
     && startTimeError.value === null
     && Boolean(endTime.value)
-    && duration !== null
-    && duration >= MIN_DURATION_MINUTES
-    && duration <= MAX_DURATION_MINUTES
     && endTimeError.value === null
     && preview.value.fitsAvailability
     && !propose.isPending.value
@@ -475,16 +606,14 @@ function submit(): void {
     }
   }
   const duration = derivedDuration.value
-  if (duration === null || endTimeError.value !== null) {
-    validationError.value = endTimeError.value ?? 'Choose a start time and an end time after it.'
+  if (duration === null) {
+    validationError.value = 'Choose a start time and an end time after it.'
     return
   }
-  if (duration < MIN_DURATION_MINUTES || duration > MAX_DURATION_MINUTES) {
-    validationError.value = `A session must last between ${MIN_DURATION_MINUTES} and ${MAX_DURATION_MINUTES} minutes.`
+  if (endTimeError.value) {
     return
   }
   if (!preview.value.fitsAvailability) {
-    validationError.value = 'This session no longer fits inside the post\'s availability.'
     return
   }
 
@@ -611,6 +740,15 @@ onUnmounted(() => {
   background: #fff;
 }
 
+.field-control[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.field-control[aria-invalid="true"]:focus-visible {
+  border-color: var(--danger);
+  outline-color: var(--danger);
+}
+
 .learner-options {
   display: grid;
   gap: 6px;
@@ -675,64 +813,6 @@ onUnmounted(() => {
   grid-column: 1 / -1;
 }
 
-.session-preview {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border: 1px solid #e2d7fb;
-  border-radius: 12px;
-  background: linear-gradient(160deg, #faf7ff, #f4eeff);
-}
-
-.preview-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0;
-  color: #3d2a6b;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-.preview-kind {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #ece3ff;
-  color: #6541bb;
-  font-size: 11px;
-  font-weight: 750;
-}
-
-.preview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 14px;
-  margin: 0;
-}
-
-.preview-grid dt {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.preview-grid dd {
-  margin: 2px 0 0;
-  font-size: 13px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.preview-zone {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
 .field-error {
   margin: 0;
   color: #b4233a;
@@ -767,8 +847,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 560px) {
-  .form-grid,
-  .preview-grid {
+  .form-grid {
     grid-template-columns: 1fr;
   }
 }

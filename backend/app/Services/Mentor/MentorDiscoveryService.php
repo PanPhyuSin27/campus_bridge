@@ -5,12 +5,14 @@ namespace App\Services\Mentor;
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
 use App\Repositories\Contracts\Mentor\MentorDiscoveryRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class MentorDiscoveryService
 {
     public function __construct(
-        protected MentorDiscoveryRepositoryInterface $repository
+        protected MentorDiscoveryRepositoryInterface $repository,
+        protected PeerLearningMatchRepositoryInterface $matches,
     ) {}
 
     public function paginateMentors(
@@ -35,9 +37,14 @@ class MentorDiscoveryService
         return $this->repository->findEligibleMentor($mentorProfileId);
     }
 
-    public function getPost(int $postId): MentorPost
+    public function getPost(int $postId, int $learnerId, ?int $requestId = null): MentorPost
     {
-        return $this->repository->findPublishedPost($postId);
+        $post = $this->repository->findPublishedPost($postId);
+
+        return $post->setAttribute(
+            'viewer_request_status',
+            $this->matches->learnerMatchStatusOnPost($learnerId, $postId, $requestId),
+        );
     }
 
     public function getFilterOptions(): array

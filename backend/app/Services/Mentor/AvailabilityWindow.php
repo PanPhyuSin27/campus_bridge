@@ -21,26 +21,9 @@ class AvailabilityWindow
         ?CarbonImmutable $now = null
     ): bool {
         $now = ($now ?? self::now())->setTimezone(self::TIMEZONE);
-        $startDate = self::dateValue($availability->start_date);
-        $endDate = self::dateValue($availability->end_date);
-        $startTime = self::timeValue($availability->start_time);
-        $endTime = self::timeValue($availability->end_time);
+        $end = self::completeSlotEnd($availability);
 
-        if (
-            $startDate === null
-            || $endDate === null
-            || $startTime === null
-            || $endTime === null
-            || $startDate > $endDate
-            || $startTime >= $endTime
-        ) {
-            return false;
-        }
-
-        $today = $now->toDateString();
-
-        return $endDate > $today
-            || ($endDate === $today && $endTime > $now->format('H:i:s'));
+        return $end !== null && $end > $now->format('Y-m-d H:i:s');
     }
 
     public static function hasUsableSlot(
@@ -59,28 +42,46 @@ class AvailabilityWindow
     public static function hasCompleteSlot(iterable $availabilities): bool
     {
         foreach ($availabilities as $availability) {
-            if (! $availability instanceof Availability) {
-                continue;
-            }
-
-            $startDate = self::dateValue($availability->start_date);
-            $endDate = self::dateValue($availability->end_date);
-            $startTime = self::timeValue($availability->start_time);
-            $endTime = self::timeValue($availability->end_time);
-
-            if (
-                $startDate !== null
-                && $endDate !== null
-                && $startTime !== null
-                && $endTime !== null
-                && $startDate <= $endDate
-                && $startTime < $endTime
-            ) {
+            if ($availability instanceof Availability && self::completeSlotEnd($availability) !== null) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    public static function latestEndAt(iterable $availabilities): ?CarbonImmutable
+    {
+        $latest = null;
+
+        foreach ($availabilities as $availability) {
+            if ($availability instanceof Availability) {
+                $latest = max($latest, self::completeSlotEnd($availability));
+            }
+        }
+
+        return $latest === null ? null : CarbonImmutable::parse($latest, self::TIMEZONE);
+    }
+
+    private static function completeSlotEnd(Availability $availability): ?string
+    {
+        $startDate = self::dateValue($availability->start_date);
+        $endDate = self::dateValue($availability->end_date);
+        $startTime = self::timeValue($availability->start_time);
+        $endTime = self::timeValue($availability->end_time);
+
+        if (
+            $startDate === null
+            || $endDate === null
+            || $startTime === null
+            || $endTime === null
+            || $startDate > $endDate
+            || $startTime >= $endTime
+        ) {
+            return null;
+        }
+
+        return $endDate.' '.$endTime;
     }
 
     /**

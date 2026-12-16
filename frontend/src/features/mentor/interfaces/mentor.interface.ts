@@ -21,6 +21,16 @@ export interface MentorAvailabilitySlot {
   end_date: string;
   start_time: string;
   end_time: string;
+  /** Usable (not expired) slot, as computed by the backend. */
+  is_upcoming?: boolean;
+}
+
+export interface MentorAvailabilitySlotPayload {
+  id?: number;
+  start_date: string;
+  end_date: string;
+  start_time: string;
+  end_time: string;
 }
 
 export interface MentorTopic {
@@ -55,6 +65,8 @@ export interface MentorPost {
   campus_location_id: number | null;
   /** Topic changes are refused while pending or accepted learners exist. */
   topic_change_locked: boolean;
+  /** Editing is disabled while a pending or confirmed booking exists. */
+  has_active_booking?: boolean;
   /** Availability changes are refused while a proposed/confirmed booking exists. */
   availability_change_locked: boolean;
   status: MentorPostStatus;
@@ -67,12 +79,21 @@ export interface MentorPost {
   max_participants: number;
   occupied_participants_count?: number;
   availability_slots: MentorAvailabilitySlot[];
+  /** Earliest upcoming usable slot; same summary as the public card. */
+  next_available_at?: {
+    start_date: string;
+    end_date: string | null;
+    start_time: string;
+    end_time: string | null;
+  } | null;
+  has_upcoming_availability?: boolean;
   created_at: string | null;
   updated_at: string | null;
 }
 
 export interface ArchiveBlockers {
   pending_matches: number;
+  /** Accepted learners genuinely awaiting a session (no active booking). */
   accepted_matches: number;
   pending_bookings: number;
   confirmed_bookings: number;
@@ -90,7 +111,7 @@ export interface MentorPostPayload {
   meeting_url?: string | null;
   campus_location_id?: number | null;
   max_participants: number;
-  availability_slots?: MentorAvailabilitySlot[];
+  availability_slots?: MentorAvailabilitySlotPayload[];
 }
 
 export interface MentorPostFilters {

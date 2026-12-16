@@ -8,7 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('mentor-posts:pause-expired')->everyMinute();
+Schedule::command('mentor-posts:pause-expired')->everyMinute()->withoutOverlapping();
 
 // Completes confirmed mentoring bookings once scheduled_at + duration has
 // elapsed. Runs every five minutes with a bounded batch; the command is

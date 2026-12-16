@@ -1,6 +1,8 @@
 import type { MentorDiscoveryFilters } from "../interfaces/mentorDiscovery.interface";
 import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
 
+const recommendationListsKey = ["mentor-discovery", "recommendations"] as const;
+
 export const mentorDiscoveryQueryKeys = {
   all: ["mentor-discovery"] as const,
 
@@ -15,13 +17,10 @@ export const mentorDiscoveryQueryKeys = {
 
   filters: () => ["mentor-discovery", "filters"] as const,
 
+  recommendationLists: () => recommendationListsKey,
+
   recommendations: (peerLearningRequestId: number | null, limit: number) =>
-    [
-      "mentor-discovery",
-      "recommendations",
-      peerLearningRequestId,
-      limit,
-    ] as const,
+    [...recommendationListsKey, peerLearningRequestId, limit] as const,
 
   publishedPosts: (
     sessionVersion: number,

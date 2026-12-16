@@ -18,6 +18,8 @@ export interface NotificationItem {
   created_at: string | null
 }
 
+export type NotificationFilter = 'all' | 'unread'
+
 export interface NotificationsPage {
   data: NotificationItem[]
   links: {

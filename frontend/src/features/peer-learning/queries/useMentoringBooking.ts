@@ -14,6 +14,7 @@ import {
   fetchMentorAcceptedMatches,
   confirmArrangement,
   cancelLearnerMatch,
+  cancelMentorAcceptance,
 } from '../api/mentoringBooking.api'
 import { mentoringBookingQueryKeys } from './mentoringBookingQueryKeys'
 import { peerLearningQueryKeys } from './peerLearningQueryKeys'
@@ -183,6 +184,22 @@ export function useCancelLearnerMatch() {
     },
     onError: (error: Error) => {
       toast.error(getPeerLearningApiErrorMessage(error, 'cancel the mentor request'))
+    },
+  })
+}
+
+export function useCancelMentorAcceptance() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+
+  return useMutation({
+    mutationFn: (matchId: number) => cancelMentorAcceptance(matchId),
+    onSuccess: async () => {
+      await invalidateBookingSurfaces(queryClient)
+      toast.success('Acceptance cancelled.')
+    },
+    onError: (error: Error) => {
+      toast.error(getPeerLearningApiErrorMessage(error, 'cancel this learner acceptance'))
     },
   })
 }

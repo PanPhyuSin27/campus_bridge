@@ -265,7 +265,7 @@ const quickActions: {
             <BaseEmptyState
               v-else-if="isLearnerMatchesError"
               title="Mentor matches could not be loaded"
-              description="Open Matched Mentors to retry loading your matches."
+              description="Open Sent Learning Requests to retry loading your requests."
             >
               <template #icon><Inbox :size="42" /></template>
             </BaseEmptyState>
