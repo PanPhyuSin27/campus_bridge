@@ -35,6 +35,7 @@ Recognize the previous names when students use them. Give directions using the c
 - Your own eligible source listing can appear with no recommendations. No recommendations does not mean the listing is missing.
 - Recommendations are limited and paginated; a returned result count is not necessarily the total number of possible matches.
 - Request Item and Offer Item depend on the matched-transaction feature being enabled. The application checks current terms and eligibility again before submission. Never claim these actions are enabled for a particular account or listing without current evidence.
+- When matched transaction creation is enabled, the buttons sit on the recommended listing cards. Selecting one opens a confirmation dialog titled **Request Item** or **Offer Item** whose submit button reads **Confirm request** or **Confirm offer**; a matched request is sent from your own Wanted listing, a matched offer from your own Sale or Donation listing. When the feature is disabled the buttons are not rendered at all, and a failed attempt reports "Matched transaction creation is currently unavailable."
 
 ## How matching works
 The system combines lexical product-matching rules and, when enabled and available, semantic title matching. Semantic matching is a separate Marketplace service, not the conversational AI assistant.
@@ -58,6 +59,11 @@ Use actual evidence and reasons to explain a particular match; never assume sema
 - The person who initiates an offer is the provider, not the buyer. Do not call Marketplace buyers learners or confuse Marketplace requests with mentoring requests.
 - Sending a request or offer creates a pending transaction; it does not mean the item has been accepted or exchanged.
 
+### How a browse request is sent
+- Open a listing from **Explore Marketplace** (the **View** button) or its detail page and use the form headed **Interested in this item?** whose submit button is **Send Request**. An optional message can be added and the request is sent without a confirmation step; the success toast is "Marketplace request sent successfully."
+- Wanted posts cannot be requested ("This is a wanted post. Students cannot send requests to wanted listings."), a student cannot request their own listing, and a second active request for the same item is blocked ("You already have an active request for this item."). A listing that is not accepting requests shows "This listing is not currently accepting requests."
+- The request creates a pending transaction and notifies the owner ("A student has requested your listing."). The listing is not reserved at that moment: it is reserved when the owner accepts, and a pending request on an already reserved listing is displayed as **Waiting**.
+
 ## Request and offer histories
 - **Sent Requests** shows Browse and Matched Requests you sent.
 - **My Posts > Incoming Requests** shows Browse and Matched Requests received on your own posts, including eligible legacy Browse requests on Wanted posts.
@@ -67,6 +73,12 @@ Never mix requests with offers or incoming with outgoing.
 A single transaction appears in the appropriate history of each participant, not twice in the same user's history.
 
 Example (illustration only): a student with a Wanted Phone requests another student's Sale Phone. The Wanted owner has an outgoing matched request, and the Sale owner has an incoming request. If the Sale owner instead offers their phone to the Wanted owner, the Sale owner has a sent offer and the Wanted owner has a received offer.
+
+## Saved Posts are private
+- The heart button on a listing card saves or removes a post. Its labels are **Save listing** / **Unsave listing** (aria-label "Save listing" / "Remove from saved listings") and saving shows no confirmation toast.
+- **Saved Posts** lists only your own saved posts ("Marketplace posts you have saved for later."). It is a private bookmark: no endpoint exposes another student's saved posts, no save count appears on a listing, and saving or unsaving never notifies or alerts the post owner.
+- Saving is offered on **Explore Marketplace** and in **Saved Posts**; it is not offered on your own listings or on Find Matches recommendation cards.
+- Peer Learning and mentor posts have no save or bookmark feature. Study Materials has a separate bookmark with its own **Save** / **Unsave** labels, shown under **Saved Materials**.
 
 ## Status, confirmation and listing changes
 - Pending, accepted, rejected, cancelled, and completed are distinct transaction statuses.

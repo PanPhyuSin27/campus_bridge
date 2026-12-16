@@ -30,6 +30,11 @@ import {
 import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
 
 import { getMentorDiscoveryApiError } from "../utils/apiErrorMessage";
+import {
+  additionalUpcomingSlotCount,
+  firstUpcomingSlot,
+  moreTimeSlotsLabel,
+} from "../utils/availability";
 
 const currentPage = ref(1);
 const perPage = 12;
@@ -186,6 +191,22 @@ function formatTeachingMode(mode: string): string {
 function formatDate(date: string): string {
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;
+}
+
+// Availability summary: the earliest upcoming usable slot. The backend marks
+// usable slots with `is_upcoming` (expired windows are left out, a still-usable
+// multi-day window stays in), so the card counts and summarizes the same way
+// the owner card does.
+function primarySlot(post: {
+  availability_slots: { start_date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; is_upcoming: boolean }[];
+}) {
+  return firstUpcomingSlot(post.availability_slots);
+}
+
+function moreSlotsLabel(post: {
+  availability_slots: { start_date: string | null; end_date: string | null; start_time: string | null; end_time: string | null; is_upcoming: boolean }[];
+}) {
+  return moreTimeSlotsLabel(additionalUpcomingSlotCount(post.availability_slots));
 }
 
 async function openPost(postId: number): Promise<void> {
@@ -424,22 +445,18 @@ function closeOnBackdrop(event: MouseEvent): void {
                   class="post-meta-icon"
                   aria-hidden="true"
                 />
-                <div class="post-meta-values">
-                  <strong
-                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
-                  >
-                    From: {{ formatDate(post.next_available_at.start_date) }}
+                <div v-if="primarySlot(post)" class="post-meta-values">
+                  <strong>
+                    From: {{ formatDate(primarySlot(post)?.start_date ?? '') }}
                   </strong>
-                  <strong
-                    v-if="post.next_available_at?.start_date && post.next_available_at.end_date"
-                  >
-                    To: {{ formatDate(post.next_available_at.end_date) }}
+                  <strong v-if="primarySlot(post)?.end_date && primarySlot(post)?.end_date !== primarySlot(post)?.start_date">
+                    To: {{ formatDate(primarySlot(post)?.end_date ?? '') }}
                   </strong>
-                  <strong v-else-if="post.next_available_at?.start_date">
-                    {{ formatDate(post.next_available_at.start_date) }}
-                  </strong>
-                  <strong v-else class="post-meta-empty">No availability</strong>
+                  <span v-if="moreSlotsLabel(post)" class="post-meta-extra">
+                    {{ moreSlotsLabel(post) }}
+                  </span>
                 </div>
+                <strong v-else class="post-meta-empty">No availability</strong>
               </div>
 
               <!-- Next available times -->
@@ -449,22 +466,13 @@ function closeOnBackdrop(event: MouseEvent): void {
                   class="post-meta-icon"
                   aria-hidden="true"
                 />
-                <div class="post-meta-values">
-                  <strong
-                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
-                  >
-                    From: {{ post.next_available_at.start_time }}
+                <div v-if="primarySlot(post)?.start_time" class="post-meta-values">
+                  <strong>From: {{ primarySlot(post)?.start_time }}</strong>
+                  <strong v-if="primarySlot(post)?.end_time">
+                    To: {{ primarySlot(post)?.end_time }}
                   </strong>
-                  <strong
-                    v-if="post.next_available_at?.start_time && post.next_available_at.end_time"
-                  >
-                    To: {{ post.next_available_at.end_time }}
-                  </strong>
-                  <strong v-else-if="post.next_available_at?.start_time">
-                    {{ post.next_available_at.start_time }}
-                  </strong>
-                  <strong v-else class="post-meta-empty">No time</strong>
                 </div>
+                <strong v-else class="post-meta-empty">No time</strong>
               </div>
             </div>
 
@@ -775,6 +783,13 @@ function closeOnBackdrop(event: MouseEvent): void {
   color: #817998;
   font-size: 10px;
   font-weight: 600;
+}
+
+.post-meta-extra {
+  color: #817998;
+  font-size: 10px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .full-message {

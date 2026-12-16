@@ -787,6 +787,40 @@ final class MarketplaceTransactionApiTest extends TestCase
         $this->assertDatabaseHas('listing_requests', ['id' => $second, 'status' => 'completed']);
     }
 
+    public function test_student_cannot_change_or_close_another_users_listing(): void
+    {
+        $listing = $this->listing($this->provider, 'wanted');
+        $request = ListingRequest::query()->create([
+            'listing_id' => $listing->id,
+            'requester_id' => $this->buyer->id,
+            'intent' => ListingRequest::BROWSE,
+            'status' => 'pending',
+        ])->refresh();
+        $path = self::ROOT."/listings/{$listing->id}";
+
+        Sanctum::actingAs($this->buyer);
+        $this->patchJson($path, ['title' => 'Unauthorized edit'])->assertForbidden();
+        $this->deleteJson($path)->assertForbidden();
+        $this->patchJson($path.'/withdraw')->assertNotFound();
+
+        $this->assertSame($listing->getAttributes(), $listing->fresh()?->getAttributes());
+        $this->assertSame($request->getAttributes(), $request->fresh()?->getAttributes());
+    }
+
+    public function test_admin_cannot_edit_or_delete_another_users_listing(): void
+    {
+        $this->buyer->update(['role' => 'admin']);
+        $listing = $this->listing($this->provider, 'wanted');
+        $path = self::ROOT."/listings/{$listing->id}";
+
+        Sanctum::actingAs($this->buyer);
+        $this->putJson($path, ['title' => 'Unauthorized admin edit'])->assertForbidden();
+        $this->deleteJson($path)->assertForbidden();
+        $this->patchJson($path.'/withdraw')->assertForbidden();
+
+        $this->assertSame($listing->getAttributes(), $listing->fresh()?->getAttributes());
+    }
+
     public function test_terms_changes_and_reserved_edits_delete_and_withdraw_are_guarded(): void
     {
         $offer = $this->match($this->provider, $this->supply, $this->wanted)->assertCreated()->json('data.id');

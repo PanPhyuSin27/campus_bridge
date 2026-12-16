@@ -34,6 +34,11 @@ use Illuminate\Support\Facades\Schema;
  */
 class MentorPost extends Model
 {
+    protected function casts(): array
+    {
+        return ['availability_expired_at' => 'immutable_datetime'];
+    }
+
     public function mentorProfile(): BelongsTo
     {
         return $this->belongsTo(MentorProfile::class, 'mentor_profile_id');
@@ -90,9 +95,10 @@ class MentorPost extends Model
     }
 
     /**
-     * Whether a proposed or confirmed booking makes changing availability
-     * unsafe. Pending and accepted matches alone are handled by the
-     * reconfirmation flow instead.
+     * Whether a proposed or confirmed booking makes the post uneditable.
+     * Pending and accepted matches without a booking do not lock the post;
+     * the reconfirmation flow handles those instead. Historical bookings
+     * (completed, rejected, cancelled) never block editing by themselves.
      */
     public function hasActiveBookings(): bool
     {

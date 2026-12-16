@@ -91,4 +91,110 @@ class NotificationInboxTest extends TestCase
         Sanctum::actingAs($other);
         $this->getJson($endpoint)->assertExactJson(['data' => ['unread_count' => 0]]);
     }
+
+    public function test_inbox_paginates_only_the_current_users_notifications_newest_first(): void
+    {
+        $this->freezeSecond();
+        [$owner, $other] = User::factory()->count(2)->create(['role' => 'student', 'status' => 'active']);
+        $ownedIds = [];
+        foreach (range(23, 1) as $minutesAgo) {
+            $ownedIds[] = $this->createInboxNotification($owner, $minutesAgo, read: $minutesAgo === 1);
+        }
+        $this->createInboxNotification($other, 0);
+        $newestFirst = array_reverse($ownedIds);
+        $endpoint = '/api/v1/notifications?filter=all&user_id='.$other->id;
+
+        Sanctum::actingAs($owner);
+        $first = $this->getJson($endpoint)->assertOk()
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.per_page', 12)
+            ->assertJsonPath('meta.total', 23)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('meta.from', 1)
+            ->assertJsonPath('meta.to', 12);
+        $this->assertSame(array_slice($newestFirst, 0, 12), array_column($first->json('data'), 'id'));
+
+        $last = $this->getJson($endpoint.'&page=2')->assertOk()
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.from', 13)
+            ->assertJsonPath('meta.to', 23)
+            ->assertJsonPath('links.next', null);
+        $this->assertSame(array_slice($newestFirst, 12), array_column($last->json('data'), 'id'));
+    }
+
+    public function test_unread_filter_runs_before_pagination_and_reports_when_the_last_page_empties(): void
+    {
+        $this->freezeSecond();
+        [$owner, $other] = User::factory()->count(2)->create(['role' => 'student', 'status' => 'active']);
+        foreach (range(1, 12) as $minutesAgo) {
+            $this->createInboxNotification($owner, $minutesAgo, read: true);
+        }
+        $unreadIds = [];
+        foreach (range(13, 23) as $minutesAgo) {
+            $unreadIds[] = $this->createInboxNotification($owner, $minutesAgo);
+        }
+        $this->createInboxNotification($other, 0);
+
+        Sanctum::actingAs($owner);
+        $inbox = '/api/v1/notifications';
+        $first = $this->getJson($inbox.'?filter=unread&per_page=10')->assertOk()
+            ->assertJsonCount(10, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('meta.last_page', 2);
+        $this->assertSame(array_slice($unreadIds, 0, 10), array_column($first->json('data'), 'id'));
+        $this->assertSame(array_fill(0, 10, null), array_column($first->json('data'), 'read_at'));
+
+        $nextPage = $first->json('links.next');
+        parse_str(parse_url($nextPage, PHP_URL_QUERY) ?? '', $query);
+        $this->assertSame(['per_page' => '10', 'filter' => 'unread', 'page' => '2'], $query);
+        $this->getJson($nextPage)->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $unreadIds[10])
+            ->assertJsonPath('meta.current_page', 2);
+        $this->patchJson($inbox.'/'.$unreadIds[10].'/read')->assertOk();
+        $this->getJson($nextPage)->assertOk()
+            ->assertJsonCount(0, 'data')
+            ->assertJsonPath('meta.total', 10)
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 1);
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 10);
+    }
+
+    public function test_mark_all_as_read_updates_unread_notifications_across_pages_for_the_current_user(): void
+    {
+        $this->freezeSecond();
+        [$owner, $other] = User::factory()->count(2)->create(['role' => 'student', 'status' => 'active']);
+        foreach (range(1, 21) as $minutesAgo) {
+            $this->createInboxNotification($owner, $minutesAgo);
+        }
+        $readId = $this->createInboxNotification($owner, 30, read: true);
+        $otherId = $this->createInboxNotification($other, 0);
+        $inbox = '/api/v1/notifications';
+
+        Sanctum::actingAs($owner);
+        $this->patchJson($inbox.'/read-all?filter=unread&page=2&per_page=10')->assertOk()
+            ->assertJsonPath('updated_count', 21);
+        $this->assertSame(0, $owner->unreadNotifications()->count());
+        $this->assertSame(22, $owner->notifications()->count());
+        $this->assertSame(now()->subMinute()->toDateTimeString(), $owner->notifications()->findOrFail($readId)->read_at->toDateTimeString());
+        $this->assertNull($other->notifications()->findOrFail($otherId)->read_at);
+
+        $this->getJson($inbox.'?filter=unread&page=2')->assertOk()
+            ->assertJsonPath('meta.total', 0)
+            ->assertJsonPath('meta.last_page', 1)
+            ->assertJsonCount(0, 'data');
+        $this->getJson($inbox.'/unread-count')->assertJsonPath('data.unread_count', 0);
+        $this->patchJson($inbox.'/read-all')->assertJsonPath('updated_count', 0);
+    }
+
+    private function createInboxNotification(User $user, int $minutesAgo, bool $read = false): string
+    {
+        return $user->notifications()->create([
+            'id' => Str::uuid()->toString(),
+            'type' => 'fixture',
+            'data' => [],
+            'created_at' => now()->subMinutes($minutesAgo),
+            'read_at' => $read ? now()->subMinute() : null,
+        ])->id;
+    }
 }

@@ -74,7 +74,12 @@ class MarketplaceListingPaginationTest extends TestCase
 
     public function test_marketplace_listings_are_paginated_server_side_with_meta(): void
     {
+        $other = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $otherOwner = ['user_id' => $other->id];
         Sanctum::actingAs($this->student);
+        $this->listing('My own pending listing');
+        $this->listing('Closed listing', $otherOwner + ['status' => 'closed']);
+
         $this->getJson('/api/v1/marketplace/listings?per_page=10')->assertOk()
             ->assertJsonPath('meta.current_page', 1)
             ->assertJsonPath('meta.last_page', 1)
@@ -82,17 +87,24 @@ class MarketplaceListingPaginationTest extends TestCase
             ->assertJsonPath('meta.total', 0)
             ->assertJsonCount(0, 'data');
 
-        $this->listing('Only one');
+        $listing = $this->listing('Only one', $otherOwner);
         $one = $this->getJson('/api/v1/marketplace/listings?per_page=10')->assertOk();
         $one->assertJsonPath('meta.total', 1)->assertJsonPath('meta.last_page', 1)->assertJsonCount(1, 'data');
+        $one->assertJsonPath('data.0.id', $listing->id);
+        $this->getJson('/api/v1/marketplace/listings/'.$listing->id)
+            ->assertOk()
+            ->assertJsonPath('data.user.id', $other->id);
+        $this->getJson('/api/v1/marketplace/listings?user_id='.$this->student->id)
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
 
         foreach (range(2, 10) as $i) {
-            $this->listing('Item '.$i);
+            $this->listing('Item '.$i, $otherOwner);
         }
         $ten = $this->getJson('/api/v1/marketplace/listings?per_page=10&page=1')->assertOk();
         $ten->assertJsonCount(10, 'data')->assertJsonPath('meta.total', 10)->assertJsonPath('meta.last_page', 1);
 
-        $this->listing('Item 11');
+        $this->listing('Item 11', $otherOwner);
         $page1 = $this->getJson('/api/v1/marketplace/listings?per_page=10&page=1')->assertOk();
         $page1->assertJsonCount(10, 'data')
             ->assertJsonPath('meta.total', 11)
@@ -104,7 +116,7 @@ class MarketplaceListingPaginationTest extends TestCase
         $page2->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 11)->assertJsonPath('meta.current_page', 2);
 
         foreach (range(12, 25) as $i) {
-            $this->listing('Item '.$i);
+            $this->listing('Item '.$i, $otherOwner);
         }
         $twentyFive = $this->getJson('/api/v1/marketplace/listings?per_page=10&page=3')->assertOk();
         $twentyFive->assertJsonCount(5, 'data')->assertJsonPath('meta.total', 25)->assertJsonPath('meta.last_page', 3);
@@ -112,16 +124,18 @@ class MarketplaceListingPaginationTest extends TestCase
 
     public function test_marketplace_listing_search_and_filters_apply_before_pagination(): void
     {
+        $other = User::factory()->create(['role' => 'student', 'status' => 'active']);
+        $otherOwner = ['user_id' => $other->id];
         Sanctum::actingAs($this->student);
         $books = MarketplaceCategory::create(['name' => 'Books']);
         $tools = MarketplaceCategory::create(['name' => 'Tools']);
 
         foreach (range(1, 11) as $i) {
-            $this->listing('Alpha Book '.$i, ['category_id' => $books->id, 'listing_type' => 'sale']);
+            $this->listing('Alpha Book '.$i, $otherOwner + ['category_id' => $books->id, 'listing_type' => 'sale']);
         }
-        $this->listing('Beta Tool', ['category_id' => $tools->id, 'listing_type' => 'donation']);
+        $this->listing('Beta Tool', $otherOwner + ['category_id' => $tools->id, 'listing_type' => 'donation']);
 
-        $filtered = $this->getJson('/api/v1/marketplace/listings?per_page=10&page=2&search=Alpha&category_id='.$books->id.'&listing_type=sale')
+        $filtered = $this->getJson('/api/v1/marketplace/listings?per_page=10&page=2&search=Alpha&category_id='.$books->id.'&listing_type=sale&user_id='.$other->id)
             ->assertOk();
         $filtered->assertJsonPath('meta.total', 11)
             ->assertJsonPath('meta.current_page', 2)
@@ -140,16 +154,26 @@ class MarketplaceListingPaginationTest extends TestCase
         Sanctum::actingAs($this->student);
 
         foreach (range(1, 11) as $i) {
-            $this->listing('Mine '.$i, ['user_id' => $this->student->id]);
+            $this->listing('Calculator '.$i);
         }
-        $this->listing('Other', ['user_id' => $other->id]);
+        $this->travel(1)->minutes();
+        $foreignListing = $this->listing('Calculator from another user', ['user_id' => $other->id]);
 
-        $page1 = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=1')->assertOk();
-        $page1->assertJsonCount(10, 'data')->assertJsonPath('meta.total', 11)->assertJsonPath('meta.last_page', 2);
+        $url = '/api/v1/marketplace/my-listings?per_page=10&search=Calculator&user_id='.$other->id.'&exclude_user_id='.$this->student->id;
+        $page1 = $this->getJson($url.'&page=1')->assertOk();
+        $page1->assertJsonCount(10, 'data')->assertJsonPath('meta.total', 11)->assertJsonPath('meta.last_page', 2)
+            ->assertJsonMissing(['id' => $foreignListing->id, 'title' => $foreignListing->title]);
         $this->assertTrue(collect($page1->json('data'))->every(fn ($row) => ($row['user']['id'] ?? null) === $this->student->id));
 
-        $page2 = $this->getJson('/api/v1/marketplace/my-listings?per_page=10&page=2')->assertOk();
-        $page2->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 11);
+        $this->getJson($url.'&page=2')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 11)
+            ->assertJsonPath('data.0.user.id', $this->student->id);
+
+        Sanctum::actingAs($other);
+        $this->getJson('/api/v1/marketplace/my-listings?search=Calculator')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $foreignListing->id);
     }
 
     public function test_saved_listings_are_paginated_and_filter_before_pagination(): void

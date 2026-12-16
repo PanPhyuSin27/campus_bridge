@@ -1,5 +1,5 @@
 import { http } from '@/services/http'
-import type { NotificationsPage } from '../interfaces/notification.interface'
+import type { NotificationFilter, NotificationsPage } from '../interfaces/notification.interface'
 
 interface MarkAllReadResponse {
   message: string
@@ -9,10 +9,11 @@ interface MarkAllReadResponse {
 export async function fetchNotifications(
   page: number,
   perPage: number,
+  filter: NotificationFilter,
   signal?: AbortSignal,
 ): Promise<NotificationsPage> {
   const response = await http.get<NotificationsPage>('/notifications', {
-    params: { page, per_page: perPage },
+    params: { page, per_page: perPage, filter: filter === 'unread' ? filter : undefined },
     signal,
   })
 

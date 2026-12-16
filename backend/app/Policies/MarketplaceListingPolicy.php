@@ -27,28 +27,18 @@ class MarketplaceListingPolicy
 
     public function update(User $user, MarketplaceListing $listing): bool
     {
-        if ($user->status !== 'active') {
+        if ($user->status !== 'active' || (int) $listing->user_id !== (int) $user->id) {
             return false;
         }
 
         return $user->role === 'admin'
-            || (
-                $user->role === 'student'
-                && (int) $listing->user_id === (int) $user->id
-                && $listing->status !== 'sold'
-            );
+            || ($user->role === 'student' && $listing->status !== 'sold');
     }
 
     public function delete(User $user, MarketplaceListing $listing): bool
     {
-        if ($user->status !== 'active') {
-            return false;
-        }
-
-        return $user->role === 'admin'
-            || (
-                $user->role === 'student'
-                && (int) $listing->user_id === (int) $user->id
-            );
+        return $user->status === 'active'
+            && (int) $listing->user_id === (int) $user->id
+            && in_array($user->role, ['admin', 'student'], true);
     }
 }

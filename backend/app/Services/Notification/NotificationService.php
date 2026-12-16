@@ -15,9 +15,10 @@ class NotificationService
 
     public function paginateForUser(
         User $user,
-        ?int $perPage = null
+        ?int $perPage = null,
+        bool $unreadOnly = false,
     ): LengthAwarePaginator {
-        return $this->repository->paginateForUser($user, $perPage);
+        return $this->repository->paginateForUser($user, $perPage, $unreadOnly);
     }
 
     public function unreadCountForUser(User $user): int

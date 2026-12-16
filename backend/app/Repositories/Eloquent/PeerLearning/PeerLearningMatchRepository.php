@@ -78,15 +78,25 @@ class PeerLearningMatchRepository implements PeerLearningMatchRepositoryInterfac
 
     public function learnerHasActiveMatchOnPost(int $learnerId, int $postId): bool
     {
-        return $this->model
+        return $this->learnerMatchStatusOnPost($learnerId, $postId) !== null;
+    }
+
+    public function learnerMatchStatusOnPost(int $learnerId, int $postId, ?int $requestId = null): ?string
+    {
+        $matches = $this->model
             ->newQuery()
             ->where('mentor_post_id', $postId)
-            ->whereIn('status', ['pending', 'accepted', 'completed'])
             ->whereHas(
                 'peerLearningRequest',
                 fn ($query) => $query->where('learner_id', $learnerId)
-            )
-            ->exists();
+            );
+
+        $activeStatus = (clone $matches)->whereIn('status', ['pending', 'accepted', 'completed'])->value('status');
+
+        // A Learning Request can only match a post once, even after rejection or cancellation.
+        return $activeStatus ?? ($requestId === null
+            ? null
+            : $matches->where('peer_learning_request_id', $requestId)->value('status'));
     }
 
     public function occupiedParticipantCount(int $postId, bool $forUpdate = false): int

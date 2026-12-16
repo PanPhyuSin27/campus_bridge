@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Mentor;
 
+use App\Http\Resources\Mentor\Concerns\FormatsMentorDiscovery;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use Illuminate\Http\Request;
@@ -9,8 +10,12 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class MentorPostOwnerResource extends JsonResource
 {
+    use FormatsMentorDiscovery;
+
     public function toArray(Request $request): array
     {
+        $availabilitySlots = $this->availabilitySlotsForPost($this->resource);
+
         return [
             'id' => $this->id,
             'title' => $this->title,
@@ -71,8 +76,14 @@ class MentorPostOwnerResource extends JsonResource
                 $this->has_active_topic_commitments
                 ?? $this->hasActiveTopicCommitments()
             ),
+            // A pending or confirmed booking locks editing the post entirely.
+            // Historical bookings (completed, rejected, cancelled) never do.
+            'has_active_booking' => (bool) (
+                $this->has_active_bookings
+                ?? $this->hasActiveBookings()
+            ),
             // Availability can only be edited while no proposed or confirmed
-            // booking exists. Meeting details stay editable regardless.
+            // booking exists.
             'availability_change_locked' => (bool) (
                 $this->has_active_bookings
                 ?? $this->hasActiveBookings()
@@ -82,9 +93,10 @@ class MentorPostOwnerResource extends JsonResource
             // the same counts under the post lock before archiving, so this is
             // only an explanation aid, never the enforcement point.
             'archive_blockers' => $this->archiveBlockers(),
+            'availability_expired_at' => $this->availability_expired_at?->toISOString(),
             'availability_expired' => in_array($this->status, ['draft', 'published', 'paused'], true)
                 && $this->relationLoaded('availabilities')
-                && AvailabilityWindow::hasCompleteSlot($this->availabilities)
+                && ($this->availability_expired_at !== null || AvailabilityWindow::hasCompleteSlot($this->availabilities))
                 && ! AvailabilityWindow::hasUsableSlot($this->availabilities),
             'max_participants' => (int) $this->max_participants,
             'occupied_participants_count' => (int) ($this->occupied_participants_count ?? 0),
@@ -104,7 +116,20 @@ class MentorPostOwnerResource extends JsonResource
                     'end_time' => $slot->end_time
                         ? substr((string) $slot->end_time, 0, 5)
                         : null,
+                    'is_upcoming' => $this->slotIsUpcoming($slot, AvailabilityWindow::now()),
                 ])->values()
+            ),
+            // Same availability summary the public card uses: the earliest
+            // upcoming usable slot and the upcoming-slot count come from the
+            // shared helper so expired slots never count and a still-usable
+            // multi-day window stays eligible.
+            'next_available_at' => $this->when(
+                $this->relationLoaded('availabilities'),
+                fn () => $this->nextAvailableAt($this->ownerUpcomingSlots($availabilitySlots))
+            ),
+            'has_upcoming_availability' => $this->when(
+                $this->relationLoaded('availabilities'),
+                fn () => $this->ownerUpcomingSlots($availabilitySlots) !== []
             ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
@@ -112,8 +137,24 @@ class MentorPostOwnerResource extends JsonResource
     }
 
     /**
+     * @param  array<int, array<string, mixed>>  $slots
+     * @return array<int, array<string, mixed>>
+     */
+    private function ownerUpcomingSlots(array $slots): array
+    {
+        return array_values(array_filter(
+            $slots,
+            fn (array $slot): bool => $slot['is_upcoming'] === true
+        ));
+    }
+
+    /**
      * Pending/accepted matches and pending/confirmed bookings that make an
      * archive unsafe. History alone never blocks it.
+     *
+     * An accepted learner who already has a pending or confirmed booking is
+     * represented by the booking totals and is NOT counted again as awaiting a
+     * session.
      *
      * @return array{pending_matches: int, accepted_matches: int, pending_bookings: int, confirmed_bookings: int, total: int}
      */
@@ -140,7 +181,11 @@ class MentorPostOwnerResource extends JsonResource
         if (array_key_exists('unresolved_pending_matches_count', $attributes)) {
             $counts = [
                 'pending_matches' => (int) ($this->unresolved_pending_matches_count ?? 0),
-                'accepted_matches' => (int) ($this->unresolved_accepted_matches_count ?? 0),
+                'accepted_matches' => (int) (
+                    $this->awaiting_session_learners_count
+                    ?? $this->unresolved_accepted_matches_count
+                    ?? 0
+                ),
                 'pending_bookings' => (int) ($this->unresolved_pending_bookings_count ?? 0),
                 'confirmed_bookings' => (int) ($this->unresolved_confirmed_bookings_count ?? 0),
             ];

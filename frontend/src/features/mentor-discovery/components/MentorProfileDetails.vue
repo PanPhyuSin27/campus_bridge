@@ -15,6 +15,12 @@ import type { MentorAcademicSummary, PublicMentorPost } from '../interfaces/ment
 import { useMentorProfile, useMentorRecommendations } from '../queries/useMentorDiscovery'
 import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
 import {
+  additionalUpcomingSlotCount,
+  firstUpcomingSlot,
+  formatAvailabilitySlot,
+  moreTimeSlotsLabel,
+} from '../utils/availability'
+import {
   academicSummaryLabel,
   formatNextAvailability,
   initials,
@@ -93,6 +99,14 @@ function academicDetails(
     { label: 'Major', value: academic.major ?? '' },
     { label: 'Semester', value: academic.semester ?? '' },
   ].filter((item) => item.value)
+}
+
+function postAvailabilityLabel(post: PublicMentorPost): string {
+  return formatAvailabilitySlot(firstUpcomingSlot(post.availability_slots) ?? {})
+}
+
+function moreSlotsLabel(post: PublicMentorPost): string {
+  return moreTimeSlotsLabel(additionalUpcomingSlotCount(post.availability_slots))
 }
 </script>
 <template>
@@ -233,7 +247,10 @@ function academicDetails(
               </span>
               <span>
                 <CalendarDays :size="14" aria-hidden="true" />
-                {{ formatNextAvailability(post.next_available_at) }}
+                {{ postAvailabilityLabel(post) }}
+                <span v-if="moreSlotsLabel(post)" class="profile-post-more-slots">
+                  {{ moreSlotsLabel(post) }}
+                </span>
               </span>
             </div>
 

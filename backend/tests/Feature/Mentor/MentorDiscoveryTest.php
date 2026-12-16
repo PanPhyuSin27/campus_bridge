@@ -4,12 +4,15 @@ namespace Tests\Feature\Mentor;
 
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
+use App\Models\PeerLearningMatch;
+use App\Models\PeerLearningRequest;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class MentorDiscoveryTest extends TestCase
@@ -580,6 +583,154 @@ class MentorDiscoveryTest extends TestCase
             ->assertJsonPath('data.occupied_participants_count', 1)
             ->assertJsonPath('data.remaining_capacity', 0)
             ->assertJsonPath('data.is_full', true);
+    }
+
+    #[TestWith(['pending', 'pending'])]
+    #[TestWith(['accepted', 'accepted'])]
+    #[TestWith(['completed', 'completed'])]
+    #[TestWith(['rejected', null])]
+    #[TestWith(['cancelled', null])]
+    public function test_public_post_details_report_only_the_learners_blocking_match(string $status, ?string $directStatus): void
+    {
+        $learner = $this->user();
+        [$mentor, $profile] = $this->mentorWithProfile();
+        $post = $this->createPost($mentor);
+        $request = PeerLearningRequest::query()->create([
+            'learner_id' => $learner->id,
+            'title' => 'Learning need',
+            'source' => PeerLearningRequest::SOURCE_FEED,
+        ]);
+        PeerLearningMatch::query()->create([
+            'peer_learning_request_id' => $request->id,
+            'mentor_profile_id' => $profile->id,
+            'mentor_post_id' => $post->id,
+            'status' => $status,
+        ]);
+        $endpoint = self::ENDPOINT.'/posts/'.$post->id;
+        $recommendationEndpoint = $endpoint.'?peer_learning_request_id='.$request->id;
+
+        $this->actingAs($learner, 'sanctum')->getJson($endpoint)
+            ->assertOk()
+            ->assertJsonStructure(['data' => ['viewer_request_status']])
+            ->assertJsonPath('data.viewer_request_status', $directStatus);
+
+        $this->getJson($recommendationEndpoint)
+            ->assertOk()
+            ->assertJsonPath('data.viewer_request_status', $status);
+
+        $this->actingAs($this->user(), 'sanctum')->getJson($recommendationEndpoint)
+            ->assertOk()
+            ->assertJsonPath('data.viewer_request_status', null);
+    }
+
+    public function test_published_availability_summary_uses_the_earliest_upcoming_usable_slot(): void
+    {
+        $learner = $this->user();
+        [$mentor] = $this->mentorWithProfile();
+
+        $today = CarbonImmutable::now('Asia/Yangon')->toDateString();
+        $yesterday = CarbonImmutable::now('Asia/Yangon')->subDay()->toDateString();
+        $multiDayEnd = CarbonImmutable::now('Asia/Yangon')->addDays(3)->toDateString();
+        $dayAfterTomorrow = CarbonImmutable::now('Asia/Yangon')->addDays(2)->toDateString();
+        $later = CarbonImmutable::now('Asia/Yangon')->addDays(5)->toDateString();
+
+        // Unsorted, mixed expired/upcoming, and a still-usable multi-day window
+        // whose start date has already passed. Expired slots must not count and
+        // the multi-day window must stay eligible.
+        $slots = [
+            [
+                'start_date' => $yesterday,
+                'end_date' => $yesterday,
+                'start_time' => '09:00',
+                'end_time' => '10:00',
+            ],
+            [
+                'start_date' => $later,
+                'end_date' => $later,
+                'start_time' => '14:00',
+                'end_time' => '15:00',
+            ],
+            [
+                'start_date' => $dayAfterTomorrow,
+                'end_date' => $dayAfterTomorrow,
+                'start_time' => '11:00',
+                'end_time' => '12:00',
+            ],
+            [
+                'start_date' => $yesterday,
+                'end_date' => $multiDayEnd,
+                'start_time' => '08:00',
+                'end_time' => '09:00',
+            ],
+        ];
+
+        $post = $this->createPost($mentor, [
+            'title' => 'Availability summary post',
+            'availability_slots' => $slots,
+        ]);
+
+        $response = $this->actingAs($learner, 'sanctum')
+            ->getJson(self::ENDPOINT.'/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonCount(4, 'data.availability_slots')
+            ->assertJsonPath('data.next_available_at.start_date', $today)
+            ->assertJsonPath('data.next_available_at.end_date', $multiDayEnd)
+            ->assertJsonPath('data.next_available_at.start_time', '08:00');
+
+        // Only the three usable slots are upcoming; the expired window is not.
+        $slots = $response->json('data.availability_slots');
+        $upcoming = array_values(array_filter(
+            $slots,
+            fn (array $slot): bool => $slot['is_upcoming'] === true
+        ));
+        $expired = array_values(array_filter(
+            $slots,
+            fn (array $slot): bool => $slot['is_upcoming'] === false
+        ));
+        $this->assertCount(3, $upcoming);
+        $this->assertCount(1, $expired);
+        $this->assertSame($yesterday, $expired[0]['start_date']);
+        $this->assertSame($yesterday, $expired[0]['end_date']);
+
+        // Slots stay in chronological order by their start date.
+        $this->assertSame($yesterday, $slots[0]['start_date']);
+
+        // The owner card sees the same summary for the same post.
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/mentor/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonPath('data.next_available_at.start_date', $today)
+            ->assertJsonPath('data.next_available_at.end_date', $multiDayEnd)
+            ->assertJsonPath('data.has_upcoming_availability', true);
+    }
+
+    public function test_published_posts_have_no_upcoming_slot_when_all_availability_is_expired(): void
+    {
+        $learner = $this->user();
+        [$mentor] = $this->mentorWithProfile();
+        $past = CarbonImmutable::now('Asia/Yangon')->subDays(2)->toDateString();
+
+        $post = $this->createPost($mentor, [
+            'title' => 'Expired post',
+            'availability_slots' => [[
+                'start_date' => $past,
+                'end_date' => $past,
+                'start_time' => '09:00',
+                'end_time' => '10:00',
+            ]],
+        ]);
+
+        // A post with only expired availability is not publicly visible.
+        $this->actingAs($learner, 'sanctum')
+            ->getJson(self::ENDPOINT.'/posts/'.$post->id)
+            ->assertNotFound();
+
+        // The owner still sees the post, with no upcoming summary.
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/mentor/posts/'.$post->id)
+            ->assertOk()
+            ->assertJsonPath('data.next_available_at', null)
+            ->assertJsonPath('data.has_upcoming_availability', false);
     }
 
     public function test_public_post_details_are_safe_and_hidden_posts_return_404(): void

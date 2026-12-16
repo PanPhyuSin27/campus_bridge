@@ -1124,7 +1124,7 @@ class BookingCancellationTest extends TestCase
         $this->assertSame(0, $this->occupiedCount($post));
     }
 
-    public function test_only_the_owning_learner_can_cancel_a_match(): void
+    public function test_an_unrelated_user_cannot_cancel_a_match(): void
     {
         [$mentor, $profile] = $this->mentor();
         $post = $this->publishedPost($profile);
@@ -1132,13 +1132,18 @@ class BookingCancellationTest extends TestCase
         $learner = $this->student();
         $match = $this->acceptedMatch($post, $learner);
 
+        // Another learner cannot withdraw someone else's request.
         $this->actingAs($this->student())
             ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
-            ->assertStatus(403);
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'forbidden');
 
-        $this->actingAs($mentor)
+        // A different mentor cannot end an acceptance on a post they do not own.
+        [$otherMentor] = $this->mentor();
+        $this->actingAs($otherMentor)
             ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
-            ->assertStatus(403);
+            ->assertStatus(403)
+            ->assertJsonPath('code', 'forbidden');
 
         $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'accepted']);
     }
@@ -1192,6 +1197,201 @@ class BookingCancellationTest extends TestCase
             'status' => 'closed',
             'source' => PeerLearningRequest::SOURCE_DIRECT,
         ]);
+    }
+
+    // --- Mentor ends an accepted learner's commitment ----------------------
+
+    public function test_owning_mentor_can_cancel_an_accepted_learner_awaiting_a_session(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 1]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $match = $this->pendingMatch($post, $learner);
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/accept")
+            ->assertOk();
+
+        $this->assertSame(1, $this->occupiedCount($post));
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('message', 'Acceptance cancelled.')
+            ->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'cancelled']);
+        // The seat is released and the feed request is open again for the learner.
+        $this->assertSame(0, $this->occupiedCount($post));
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $match->peer_learning_request_id,
+            'status' => 'open',
+        ]);
+
+        // Accepting already notified the learner; cancellation adds its own.
+        $notifications = $learner->notifications()->get();
+        $this->assertTrue($notifications->contains(
+            fn ($notification) => ($notification->data['event'] ?? null) === 'peer_learning.mentor_request_accepted'
+        ));
+        $notification = $notifications->first(
+            fn ($notification) => ($notification->data['event'] ?? null) === 'peer_learning.mentor_acceptance_cancelled'
+        );
+        $this->assertNotNull($notification);
+        $this->assertSame('Mentor acceptance cancelled', $notification->data['title']);
+        $this->assertSame(
+            $mentor->name.' cancelled your accepted request for "Mentor session". You can send a new mentor request.',
+            $notification->data['message']
+        );
+        $this->assertSame(
+            '/peer-learning/requests?request='.$match->peer_learning_request_id,
+            $notification->data['action_url']
+        );
+        $this->assertSame($match->id, $notification->data['peer_learning_match_id']);
+
+        // The released seat can be refilled through the real acceptance API.
+        $replacement = $this->pendingMatch($post, $this->student());
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$replacement->id}/accept")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'accepted');
+
+        $this->assertSame(1, $this->occupiedCount($post));
+    }
+
+    public function test_mentor_acceptance_cancellation_never_bypasses_active_booking_rules(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $match = $this->pendingMatch($post, $learner);
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/accept")
+            ->assertOk();
+
+        // Pending proposal: the booking endpoint owns ending this commitment.
+        $booking = $this->propose($mentor, [$match->id]);
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'booking_active');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'accepted']);
+        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'pending']);
+        $this->assertSame(1, $this->occupiedCount($post));
+
+        // Confirmed session: the same refusal.
+        $this->actingAs($learner)
+            ->postJson("/api/v1/peer-learning/bookings/{$booking->id}/confirm")
+            ->assertOk();
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'booking_active');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'accepted']);
+        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'confirmed']);
+        $this->assertSame(1, $this->occupiedCount($post));
+
+        // The existing booking cancellation path still ends both rows.
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/bookings/{$booking->id}/cancel")
+            ->assertOk();
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'cancelled']);
+        $this->assertSame(0, $this->occupiedCount($post));
+    }
+
+    public function test_mentor_cannot_cancel_a_pending_request_as_an_acceptance(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $match = $this->pendingMatch($post, $this->student());
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'match_not_cancellable');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'pending']);
+
+        // A pending request is still resolved with the existing Reject path.
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/reject")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+    }
+
+    public function test_repeated_mentor_acceptance_cancellation_is_refused_without_releasing_again(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 1]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $match = $this->acceptedMatch($post, $this->student());
+
+        $this->assertSame(1, $this->occupiedCount($post));
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertOk();
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'match_not_cancellable');
+
+        $this->assertDatabaseHas('peer_learning_matches', ['id' => $match->id, 'status' => 'cancelled']);
+        $this->assertSame(0, $this->occupiedCount($post));
+        // Only the first cancellation notified the learner.
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $match->peerLearningRequest->learner_id,
+            'notifiable_type' => User::class,
+        ]);
+    }
+
+    public function test_mentor_cancelling_a_direct_request_acceptance_closes_its_private_anchor(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+
+        $request = PeerLearningRequest::query()->create([
+            'learner_id' => $learner->id,
+            'subject_offering_id' => $post->subject_offering_id,
+            'title' => 'Private anchor',
+            'preferred_mode' => 'either',
+            'status' => 'matched',
+            'source' => PeerLearningRequest::SOURCE_DIRECT,
+        ]);
+        $match = PeerLearningMatch::query()->create([
+            'peer_learning_request_id' => $request->id,
+            'mentor_profile_id' => $post->mentor_profile_id,
+            'mentor_post_id' => $post->id,
+            'status' => 'accepted',
+        ]);
+
+        $this->actingAs($mentor)
+            ->postJson("/api/v1/peer-learning/matches/{$match->id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'cancelled');
+
+        $this->assertDatabaseHas('peer_learning_requests', [
+            'id' => $request->id,
+            'status' => 'closed',
+            'source' => PeerLearningRequest::SOURCE_DIRECT,
+        ]);
+
+        $notification = $learner->notifications()->sole();
+        $this->assertSame('peer_learning.mentor_acceptance_cancelled', $notification->data['event']);
+        $this->assertSame('/peer-learning/mentors', $notification->data['action_url']);
     }
 
     // --- Fixtures ---------------------------------------------------------

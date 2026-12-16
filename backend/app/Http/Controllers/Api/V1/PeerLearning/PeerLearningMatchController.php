@@ -2,8 +2,6 @@
 
 namespace App\Http\Controllers\Api\V1\PeerLearning;
 
-use Illuminate\Database\Eloquent\Builder;
-
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PeerLearning\ConfirmArrangementRequest;
 use App\Http\Requests\PeerLearning\IndexLearnerMatchesRequest;
@@ -14,6 +12,7 @@ use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Services\PeerLearning\PeerLearningArrangementService;
 use App\Services\PeerLearning\PeerLearningMatchService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -184,17 +183,31 @@ class PeerLearningMatchController extends Controller
     }
 
     /**
-     * Learner withdraws their own pending or accepted mentor request.
+     * Ends a mentoring commitment through the shared cancellation endpoint.
+     *
+     * A learner withdraws their own pending or accepted request; the mentor who
+     * owns the post ends an accepted learner's commitment while it is still
+     * awaiting a session. Any other actor is refused by the services.
      */
     public function cancel(Request $request, PeerLearningMatch $match): JsonResponse
     {
-        $updated = $this->service->cancelForLearner(
-            (int) $request->user()->getAuthIdentifier(),
-            $match
-        );
+        $userId = (int) $request->user()->getAuthIdentifier();
+
+        $match->loadMissing(['peerLearningRequest', 'mentorPost.mentorProfile']);
+
+        $isLearner = $match->peerLearningRequest?->learner_id !== null
+            && (int) $match->peerLearningRequest->learner_id === $userId;
+
+        if ($isLearner) {
+            $updated = $this->service->cancelForLearner($userId, $match);
+            $message = 'Mentor request cancelled.';
+        } else {
+            $updated = $this->service->cancelAcceptanceForMentor($userId, $match);
+            $message = 'Acceptance cancelled.';
+        }
 
         return (new PeerLearningMatchResource($updated))
-            ->additional(['message' => 'Mentor request cancelled.'])
+            ->additional(['message' => $message])
             ->response();
     }
 }

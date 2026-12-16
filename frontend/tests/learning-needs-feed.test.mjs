@@ -431,6 +431,14 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     await until(() => tab.evaluate(`Boolean(${selector})`), `Button was not available: ${label}`)
     await tab.evaluate(`(${selector}).click()`)
   }
+  // Dialogs close through the header close button (aria-label), not a footer Cancel button.
+  async function clickCloseButton(label, scope = 'body') {
+    const selector = `[...document.querySelectorAll(${JSON.stringify(scope + ' button')})]
+      .find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} && !button.disabled)`
+    await until(() => tab.evaluate(`Boolean(${selector})`), `Close button was not available: ${label}`)
+    await tab.evaluate(`(${selector}).click()`)
+  }
+  const dialogIsOpen = (scope) => tab.evaluate(`!!document.querySelector(${JSON.stringify(scope + '[open]')})`)
   const navigateInApp = (path) => tab.evaluate(`import('/src/router/index.ts').then(({ default: router }) => router.push(${JSON.stringify(path)}).then(() => true))`)
   const switchAccount = (account) => tab.evaluate(`import('/src/modules/auth/authToken.ts').then(({ saveToken }) => saveToken(${JSON.stringify(account)}))`)
   const useStorageEvent = () => tab.evaluate(`window.dispatchEvent(new StorageEvent('storage', {
@@ -461,7 +469,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   assert.equal(await hasText('#peer-learning-title', 'My Learning Needs'), true)
   await clickButton('Create Learning Need')
   await until(() => hasText('dialog[open] #request-dialog-title', 'Create Learning Need'), 'The learner could not open the create dialog')
-  await clickButton('Cancel', '.create-dialog[open]')
+  await clickCloseButton('Close form', '.create-dialog[open]')
+  await until(async () => !(await dialogIsOpen('.create-dialog')), 'The create dialog was not dismissed')
 
   await navigateInApp('/peer-learning/mentor')
   await clickButton('Create Profile', '.mentor-profile-overview')
@@ -496,7 +505,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   )`), 2)
   await clickButton('Reactivate Profile', '.mentor-profile-dialog[open]')
   await until(hasFeedLink, 'My Profile reactivation did not restore feed access')
-  await clickButton('Cancel', '.mentor-profile-dialog[open]')
+  await clickCloseButton('Close mentor profile form', '.mentor-profile-dialog[open]')
+  await until(async () => !(await dialogIsOpen('.mentor-profile-dialog')), 'The mentor profile dialog was not dismissed')
   assert.deepEqual(feed.profileStatusChanges.splice(0), [false, true])
   await navigateInApp('/peer-learning/mentor')
 

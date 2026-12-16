@@ -24,6 +24,7 @@ class MentorPostTest extends TestCase
         parent::setUp();
 
         $this->createTestSchema();
+        (require database_path('migrations/2026_12_15_015844_add_availability_expired_at_to_mentor_posts_table.php'))->up();
         (require database_path('migrations/2026_11_05_000022_create_notifications_table.php'))->up();
         $this->subjectOfferingId = $this->createSubjectOffering();
     }
@@ -1708,6 +1709,13 @@ class MentorPostTest extends TestCase
             $table->unsignedInteger('confirmed_arrangement_version')->default(1);
             $table->json('confirmed_arrangement_snapshot')->nullable();
             $table->timestamp('arrangement_confirmed_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('mentoring_bookings', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('peer_learning_match_id')->constrained()->restrictOnDelete();
+            $table->string('status');
             $table->timestamps();
         });
 

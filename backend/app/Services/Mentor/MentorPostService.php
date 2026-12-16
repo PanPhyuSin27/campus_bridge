@@ -36,7 +36,8 @@ class MentorPostService
         protected MentorPostRepositoryInterface $repository,
         protected PeerLearningMatchRepositoryInterface $matches,
         protected MentorMatchRules $rules,
-        protected MentorPostMatchNotifier $matchNotifier
+        protected MentorPostMatchNotifier $matchNotifier,
+        private readonly MentorPostExpirationService $expiration,
     ) {}
 
     public function listForUser(int $userId, array $filters = []): Collection
@@ -86,6 +87,18 @@ class MentorPostService
         return DB::transaction(function () use ($userId, $postId, $data): MentorPost {
             $post = $this->repository->findOwnedPostForUpdate($userId, $postId);
             $this->ensureEditable($post);
+            $slotsWereProvided = array_key_exists('availability_slots', $data);
+            $now = AvailabilityWindow::now();
+
+            // Expiration recovery runs first so an expired unresolved booking is
+            // released (or the post is left recoverable) before the edit lock is
+            // judged; a still-active booking keeps the post uneditable.
+            if ($slotsWereProvided) {
+                $this->expiration->processLockedPost($post, $now, pausePublished: false);
+            }
+
+            $this->ensureNoActiveBookings($post);
+
             $profile = $this->repository->findProfileForUser($userId, true);
             $beforePostDetails = $post->only([
                 'title',
@@ -110,7 +123,6 @@ class MentorPostService
                     ? (int) $data['max_participants']
                     : null
             );
-            $slotsWereProvided = array_key_exists('availability_slots', $data);
             $slots = $data['availability_slots'] ?? [];
             unset($data['availability_slots']);
 
@@ -187,6 +199,15 @@ class MentorPostService
 
             $post = $this->repository->reload($post);
 
+            if (
+                $slotsWereProvided
+                && $post->availability_expired_at !== null
+                && AvailabilityWindow::hasUsableSlot($post->availabilities, $now)
+            ) {
+                $post->availability_expired_at = null;
+                $post->save();
+            }
+
             if ($post->status === 'published') {
                 $this->ensurePublishable($post, $profile->is_active);
             }
@@ -235,7 +256,7 @@ class MentorPostService
             }
 
             return $post;
-        });
+        }, 3);
     }
 
     /**
@@ -526,6 +547,24 @@ class MentorPostService
     }
 
     /**
+     * A post with a proposed or confirmed booking is locked for editing. Any
+     * other state — including completed, rejected or cancelled history — does
+     * not block editing on its own.
+     */
+    private function ensureNoActiveBookings(MentorPost $post): void
+    {
+        if (! $post->hasActiveBookings()) {
+            return;
+        }
+
+        throw new ApiException(
+            'This post has an active booking.',
+            'mentor_post_has_active_booking',
+            409
+        );
+    }
+
+    /**
      * A live learner commitment that a topic change would silently invalidate.
      * Uses the match repository so the definition matches the rest of the domain.
      */
@@ -612,10 +651,5 @@ class MentorPostService
                 'max_participants' => 'Capacity cannot be reduced below the number of accepted participants ('.$occupied.').',
             ]);
         }
-    }
-
-    public function pauseExpiredPublishedPosts(): int
-    {
-        return $this->repository->pauseExpiredPublishedPosts(AvailabilityWindow::now());
     }
 }
