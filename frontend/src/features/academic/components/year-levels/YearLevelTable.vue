@@ -55,6 +55,7 @@ const emit = defineEmits<{
           <table class="app-table">
             <thead>
               <tr>
+                <th class="number-column">No.</th>
                 <th>Year Level</th>
                 <th>Sort Order</th>
                 <th>Created Date</th>
@@ -64,15 +65,14 @@ const emit = defineEmits<{
 
             <tbody>
               <tr
-                v-for="yearLevel in yearLevels"
+                v-for="(yearLevel, index) in yearLevels"
                 :key="yearLevel.id"
               >
+                <td class="number-cell">
+                  {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+                </td>
                 <td>
                   <div class="table-name">
-                    <div class="table-icon">
-                      <School :size="16" />
-                    </div>
-
                     <span>{{ yearLevel.name }}</span>
                   </div>
                 </td>
@@ -124,7 +124,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="year levels"
         @page="emit('page', $event)"
       />
@@ -150,24 +149,24 @@ const emit = defineEmits<{
   table-layout: fixed;
 }
 
-.app-table th:nth-child(1) {
-  width: 25%;
-}
-
 .app-table th:nth-child(2) {
-  width: 25%;
-  text-align: center;
+  width: 23.5%;
 }
 
 .app-table th:nth-child(3) {
-  width: 25%;
+  width: 23.5%;
+  text-align: center;
 }
 
 .app-table th:nth-child(4) {
-  width: 25%;
+  width: 23.5%;
 }
 
-.app-table td:nth-child(2) {
+.app-table th:nth-child(5) {
+  width: 23.5%;
+}
+
+.app-table td:nth-child(3) {
   text-align: center;
 }
 
@@ -178,6 +177,7 @@ const emit = defineEmits<{
 
 .app-table .actions-column {
   white-space: nowrap;
+  text-align: left;
 }
 
 .app-table td:last-child {

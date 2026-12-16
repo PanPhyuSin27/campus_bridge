@@ -222,7 +222,7 @@ onBeforeUnmount(() => {
   >
     <PageHero
       v-if="!embedded"
-      title="Create a listing"
+      title="Create Item"
       title-id="create-listing-title"
       description="Share your items with other students on campus."
       :icon="PackagePlus"

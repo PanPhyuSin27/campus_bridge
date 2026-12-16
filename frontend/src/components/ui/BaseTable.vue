@@ -2,6 +2,7 @@
 defineProps<{
   caption?: string
   columns?: readonly string[]
+  columnClasses?: readonly (string | undefined)[]
 }>()
 </script>
 
@@ -11,7 +12,14 @@ defineProps<{
     <slot name="colgroup" />
     <thead v-if="columns?.length">
       <tr>
-        <th v-for="column in columns" :key="column" scope="col">{{ column }}</th>
+        <th
+          v-for="(column, index) in columns"
+          :key="column"
+          :class="columnClasses?.[index]"
+          scope="col"
+        >
+          {{ column }}
+        </th>
       </tr>
     </thead>
     <slot />

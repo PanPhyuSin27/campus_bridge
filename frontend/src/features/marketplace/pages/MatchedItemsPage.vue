@@ -22,14 +22,14 @@ const tabs = [
     id: 'items',
     label: 'Matching Items',
     resultLabel: 'matching item',
-    emptyTitle: 'No Wanted listings yet',
-    emptyDescription: 'Create a Wanted listing to discover matching items from other students.',
+    emptyTitle: 'No Wanted items yet',
+    emptyDescription: 'Create a Wanted item to discover matching items from other students.',
   },
   {
     id: 'wanted',
     label: 'Matching Wanted Posts',
     resultLabel: 'matching Wanted post',
-    emptyTitle: 'No Sale or Donation listings yet',
+    emptyTitle: 'No Sale or Donation items yet',
     emptyDescription: 'Post an item for sale or donation to find students looking for similar items.',
   },
 ] satisfies { id: MarketplaceMatchDirection; label: string; resultLabel: string; emptyTitle: string; emptyDescription: string }[]
@@ -186,7 +186,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           >
             <template #icon><PackageSearch :size="25" /></template>
             <template #action>
-              <RouterLink :to="{ name: 'marketplace-create' }" class="match-link">Create a listing</RouterLink>
+              <RouterLink :to="{ name: 'marketplace-create' }" class="match-link">Create Item</RouterLink>
             </template>
           </BaseEmptyState>
           <div v-else-if="allGroupsEmpty" class="match-message">

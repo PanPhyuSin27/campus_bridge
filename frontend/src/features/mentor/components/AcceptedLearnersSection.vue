@@ -44,24 +44,27 @@
           <BaseTable
             class="app-table accepted-learners-table"
             :columns="acceptedLearnerColumns"
+            :column-classes="acceptedLearnerColumnClasses"
             caption="Accepted learners awaiting a mentoring session"
           >
             <template #colgroup>
               <colgroup>
-                <col style="width: 23%" />
+                <col style="width: 55px" />
+                <col style="width: 22%" />
                 <col style="width: 15%" />
                 <col style="width: 17%" />
-                <col style="width: 27%" />
-                <col style="width: 18%" />
+                <col style="width: 24%" />
+                <col style="width: 16%" />
               </colgroup>
             </template>
             <tbody>
-              <template v-for="match in visibleMatches" :key="match.id">
+              <template v-for="(match, index) in visibleMatches" :key="match.id">
                 <tr :id="`accepted-learner-${match.id}`">
+                  <td class="number-cell">{{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}</td>
                   <td class="accepted-topic-title">
                     {{ match.peer_learning_request?.title ?? 'Learning request' }}
                   </td>
-                  <td>{{ match.peer_learning_request?.topic_title ?? '—' }}</td>
+                  <td>{{ topicName(match) }}</td>
                   <td>{{ match.peer_learning_request?.learner?.name ?? 'Learner' }}</td>
                   <td class="accepted-request-message">
                     {{ match.message ? `“${match.message}”` : '—' }}
@@ -93,7 +96,7 @@
                   v-if="postStateNote(match)"
                   class="post-state-note-row"
                 >
-                  <td colspan="5">
+                  <td colspan="6">
                     <span
                       class="post-state-note"
                       :class="`post-state-note--${match.mentor_post?.status}`"
@@ -159,12 +162,22 @@ const bookingsQuery = useMentorBookings()
 const selectedPostId = ref('all')
 const currentPage = ref(1)
 const acceptedLearnerColumns = [
+  'No.',
   'Topic title',
   'Topic name',
   'Learner name',
   'Request message',
   'Actions',
 ] as const
+const acceptedLearnerColumnClasses = ['number-column'] as const
+
+function topicName(match: AvailableMatch): string {
+  const requestTopic = match.peer_learning_request?.topic_title?.trim()
+  if (requestTopic) return requestTopic
+
+  const postTopics = match.mentor_post?.topic_titles?.filter(Boolean) ?? []
+  return postTopics.length ? postTopics.join(', ') : '—'
+}
 
 const allBookings = computed<MentoringBooking[]>(() => bookingsQuery.data.value ?? [])
 

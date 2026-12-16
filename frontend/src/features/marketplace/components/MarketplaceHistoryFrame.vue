@@ -243,10 +243,11 @@ function clearFilters() {
 
 .marketplace-history .history-actions {
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
+  justify-content: left;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .marketplace-history .action-hint {

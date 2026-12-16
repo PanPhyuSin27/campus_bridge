@@ -27,4 +27,9 @@ Route::prefix('v1/profile')
             ProfileController::class,
             'uploadAvatar',
         ])->name('api.v1.profile.avatar.upload');
+
+        Route::delete('/avatar', [
+            ProfileController::class,
+            'removeAvatar',
+        ])->name('api.v1.profile.avatar.delete');
     });

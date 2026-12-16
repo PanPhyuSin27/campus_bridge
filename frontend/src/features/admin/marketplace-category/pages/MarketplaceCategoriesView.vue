@@ -404,6 +404,7 @@ watch(
         :current-page="currentPage"
         :last-page="lastPage"
         :total="filteredCategories.length"
+        :per-page="pageSize"
         @edit="openEditModal"
         @delete="openDeleteModal"
         @page="handlePageChange"

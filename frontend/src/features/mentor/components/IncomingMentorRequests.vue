@@ -25,7 +25,16 @@ const search = ref('')
 const selectedPostId = ref('all')
 const lastError = ref('')
 const currentPage = ref(1)
-const requestColumns = ['Topic title', 'Learner name', 'Topic name', 'Actions'] as const
+const requestColumns = ['No.', 'Topic title', 'Learner name', 'Topic name', 'Actions'] as const
+const requestColumnClasses = ['number-column'] as const
+
+function topicName(request: IncomingMentorRequest): string {
+  const requestTopic = request.peer_learning_request?.topic_title?.trim()
+  if (requestTopic) return requestTopic
+
+  const postTopics = request.mentor_post?.topic_titles?.filter(Boolean) ?? []
+  return postTopics.length ? postTopics.join(', ') : '—'
+}
 
 /**
  * Whether a pending request can be accepted right now.
@@ -238,23 +247,26 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
         <BaseTable
           class="app-table request-table"
           :columns="requestColumns"
+          :column-classes="requestColumnClasses"
           caption="Incoming learner requests"
         >
           <template #colgroup>
             <colgroup>
-              <col style="width: 40%" />
-              <col style="width: 18%" />
-              <col style="width: 18%" />
-              <col style="width: 24%" />
+              <col style="width: 55px" />
+              <col style="width: 34%" />
+              <col style="width: 17%" />
+              <col style="width: 17%" />
+              <col style="width: 26%" />
             </colgroup>
           </template>
           <tbody>
             <tr
-              v-for="request in visibleRequests"
+              v-for="(request, index) in visibleRequests"
               :id="`incoming-request-${request.id}`"
               :key="request.id"
               :class="{ 'request-row--focused': request.id === focusedMatchId }"
             >
+              <td class="number-cell">{{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}</td>
               <td class="request-topic-cell">
 
                 <span v-if="request.mentor_post?.title" class="request-post-title">
@@ -280,7 +292,7 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
                 </span>
               </td>
               <td>{{ request.peer_learning_request?.learner?.name ?? 'Learner' }}</td>
-              <td>{{ request.peer_learning_request?.topic_title ?? '—' }}</td>
+              <td>{{ topicName(request) }}</td>
               <td class="actions-column">
                 <div class="action-buttons">
                   <BaseButton

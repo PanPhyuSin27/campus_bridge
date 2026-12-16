@@ -433,7 +433,7 @@ const router = createRouter({
               component: () =>
                 import("../features/admin/campus-location/pages/CampusLocationView.vue"),
               meta: {
-                title: "Approved Locations",
+                title: "Campus Locations",
               },
             },
           ],

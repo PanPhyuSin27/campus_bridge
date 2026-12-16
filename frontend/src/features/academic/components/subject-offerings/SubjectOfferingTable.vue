@@ -42,6 +42,7 @@ const emit = defineEmits<{
         <table class="app-table">
           <thead>
             <tr>
+              <th class="number-column">No.</th>
               <th class="academic-year-column">Academic Year</th>
               <th class="year-level-column">Year Level</th>
               <th class="major-column">Major</th>
@@ -54,9 +55,12 @@ const emit = defineEmits<{
 
           <tbody>
             <tr
-              v-for="offering in subjectOfferings"
+              v-for="(offering, index) in subjectOfferings"
               :key="offering.id"
             >
+              <td class="number-cell">
+                {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+              </td>
               <td>
                 <span class="academic-year">
                   {{ offering.academic_year?.name ?? '-' }}
@@ -134,7 +138,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="subject offerings"
         @page="emit('page', $event)"
       />
@@ -144,32 +147,32 @@ const emit = defineEmits<{
 
 <style scoped>
 .app-table th.academic-year-column {
-  width: 10%;
+  width: 9%;
 }
 
 .app-table th.year-level-column {
-  width: 10%;
+  width: 9%;
 }
 
 .app-table th.major-column {
-  width: 20%;
+  width: 19%;
 }
 
 .app-table th.semester-column {
-  width: 12%;
+  width: 11%;
 }
 
 .app-table th.subject-code-column {
-  width: 13%;
+  width: 12%;
 }
 
 .app-table th.subject-name-column {
-  width: 17%;
+  width: 16%;
 }
 
 .app-table th.actions-column {
-  width: 17%;
-  text-align: center;
+  width: 18%;
+  text-align: left;
 }
 
 .academic-year {
@@ -221,7 +224,7 @@ const emit = defineEmits<{
 }
 
 .actions-column {
-  text-align: center;
+  text-align: left;
 }
 
 .app-table .action-buttons {

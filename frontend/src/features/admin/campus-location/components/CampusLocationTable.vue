@@ -6,15 +6,12 @@ import {
   Trash2,
   Power,
   PowerOff,
-  MapPin,
 } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
-
-import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import type {
   CampusLocation,
@@ -26,6 +23,7 @@ defineProps<{
   currentPage: number
   lastPage: number
   total: number
+  perPage: number
 }>()
 
 const emit = defineEmits<{
@@ -88,15 +86,11 @@ function confirmDelete() {
               :key="location.id"
             >
               <td class="number-cell">
-                {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
+                {{ (currentPage - 1) * perPage + index + 1 }}
               </td>
 
               <td>
                 <div class="table-name">
-                  <div class="table-icon">
-                    <MapPin :size="16" />
-                  </div>
-
                   <span>
                     {{ location.name }}
                   </span>
@@ -192,7 +186,8 @@ function confirmDelete() {
         :current-page="currentPage"
         :last-page="lastPage"
         :total="total"
-        :show-info="false"
+        :per-page="perPage"
+        :visible-count="locations.length"
         item-label="locations"
         @page="emit('page', $event)"
       />
@@ -241,6 +236,7 @@ function confirmDelete() {
 
 .app-table .actions-column {
   width: 290px;
+  text-align: left;
 }
 
 .app-table .table-name {

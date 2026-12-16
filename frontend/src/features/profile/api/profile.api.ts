@@ -18,6 +18,10 @@ export const profileApi = {
     return response.data.data
   },
 
+  async removeAvatar(): Promise<void> {
+    await http.delete('/profile/avatar')
+  },
+
   async updateBio(bio: string): Promise<string | null> {
     const response = await http.put<UpdateBioResponse>('/profile', { bio })
 

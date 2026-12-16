@@ -34,7 +34,7 @@ const emit = defineEmits<{
 
     <template v-else>
       <div v-if="academicYears.length > 0" class="app-table-scroll">
-        <table class="app-table">
+          <table class="app-table">
           <thead>
             <tr>
               <th class="number-column">No.</th>
@@ -57,10 +57,6 @@ const emit = defineEmits<{
 
               <td>
                 <div class="table-name">
-                  <div class="table-icon">
-                    <CalendarRange :size="16" />
-                  </div>
-
                   <span>
                     {{ year.name }}
                   </span>
@@ -123,7 +119,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="academic years"
         @page="emit('page', $event)"
       />
@@ -155,7 +150,7 @@ const emit = defineEmits<{
 
 .actions-column {
   width: 150px;
-  text-align: center;
+  text-align: left;
 }
 
 .app-table-loading p {

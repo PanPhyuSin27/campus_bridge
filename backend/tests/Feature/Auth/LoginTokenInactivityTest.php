@@ -418,7 +418,7 @@ class LoginTokenInactivityTest extends TestCase
     {
         return User::create([
             'name' => 'Inactivity Student',
-            'email' => 'inactivity-' . uniqid() . '@ucspyay.edu.mm',
+            'email' => 'inactivity-' . uniqid() . '@gmailcom',
             'password' => 'safe-password',
             'role' => 'student',
             'status' => 'active',
