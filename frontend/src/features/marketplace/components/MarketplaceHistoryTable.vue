@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { RouterLink } from "vue-router";
 import BaseTable from "@/components/ui/BaseTable.vue";
 import MarketplaceHistoryStatus from "./MarketplaceHistoryStatus.vue";
 import type { MarketplaceHistoryRow, PaginationMeta } from "../types/marketplace";
@@ -13,6 +12,10 @@ const props = defineProps<{
   box: TransactionBox;
   browseRowPrefix: string;
   showRelatedListing?: boolean;
+}>();
+
+const emit = defineEmits<{
+  viewListing: [listingId: number]
 }>();
 
 defineSlots<{ actions(props: { request: MarketplaceHistoryRow }): unknown }>();
@@ -79,12 +82,21 @@ function priceText(listing: (typeof tableRows.value)[number]["listing"]): string
           >
             <td class="number-cell">{{ rowOffset + index + 1 }}</td>
             <td>
-              <RouterLink v-if="listing" :to="`/marketplace/${listing.id}`" class="listing-title-link">{{ listing.title }}</RouterLink>
+              <button
+                v-if="listing"
+                type="button"
+                class="listing-title-link"
+                @click="emit('viewListing', listing.id)"
+              >{{ listing.title }}</button>
               <span v-else>—</span>
               <span class="request-origin">{{ transactionIntentLabels[request.intent] }}</span>
               <span v-if="related && related.id !== listing?.id" class="request-origin">
                 {{ request.intent === "matched_offer" && box === "incoming" ? "My Item" : "Matched Item" }} ·
-                <RouterLink :to="`/marketplace/${related.id}`" class="listing-title-link">{{ related.title }}</RouterLink>
+                <button
+                  type="button"
+                  class="listing-title-link"
+                  @click="emit('viewListing', related.id)"
+                >{{ related.title }}</button>
               </span>
             </td>
             <td><span class="student-name">{{ student || "—" }}</span></td>
@@ -158,6 +170,17 @@ function priceText(listing: (typeof tableRows.value)[number]["listing"]): string
 .student-name {
   color: #172244;
   font-weight: 750;
+}
+
+.listing-title-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .listing-title-link:hover {

@@ -89,8 +89,17 @@ function handleLogout() {
   logout()
 }
 
-function handleNavigation() {
+function handleNavigation(event?: MouseEvent) {
   emit('navigate')
+
+  // On compact desktop layouts, :focus-within also expands the sidebar for
+  // keyboard users. A pointer click leaves focus on the clicked link, though,
+  // which prevents the sidebar from collapsing after the pointer leaves.
+  // Keep focus for keyboard activation (detail === 0) and release it for a
+  // real pointer click so hover controls the expanded state again.
+  if (event && event.detail > 0) {
+    (event.currentTarget as HTMLElement | null)?.blur()
+  }
 }
 
 // ==========================================

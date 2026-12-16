@@ -296,6 +296,15 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
               <td class="actions-column">
                 <div class="action-buttons">
                   <BaseButton
+                    variant="danger"
+                    size="sm"
+                    :disabled="respondMutation.isPending.value"
+                    @click="respond(request.id, 'reject')"
+                    >
+                    <X :size="15" aria-hidden="true" />
+                    Reject
+                  </BaseButton>
+                  <BaseButton
                     variant="ghost"
                     size="sm"
                     :disabled="respondMutation.isPending.value || !canAccept(request)"
@@ -304,15 +313,7 @@ function respond(matchId: number, decision: 'accept' | 'reject'): void {
                   >
                     {{ respondMutation.isPending.value ? 'Accepting...' : 'Accept' }}
                   </BaseButton>
-                  <BaseButton
-                    variant="danger"
-                    size="sm"
-                    :disabled="respondMutation.isPending.value"
-                    @click="respond(request.id, 'reject')"
-                  >
-                    <X :size="15" aria-hidden="true" />
-                    Reject
-                  </BaseButton>
+
                 </div>
               </td>
             </tr>

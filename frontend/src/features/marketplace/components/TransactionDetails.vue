@@ -5,6 +5,9 @@ import type { MarketplaceTransaction } from "../types/marketplaceTransactions";
 import { formatTransactionDate } from "../utils/marketplaceTransactionMessages";
 
 const props = defineProps<{ transaction: MarketplaceTransaction }>();
+const emit = defineEmits<{
+  viewListing: [listingId: number]
+}>();
 
 const reasonLabels: Record<string, string> = {
   listing_changed: "A participant changed the listing terms.",
@@ -29,11 +32,13 @@ const meeting = computed(() => {
         :listing="transaction.source_listing"
         :listing-id="transaction.source_listing.id"
         :label="transaction.viewer_side === 'outgoing' ? 'My source listing' : 'Their source listing'"
+        @view-listing="emit('viewListing', $event)"
       />
       <TransactionListingSummary
         :listing="transaction.target_listing"
         :listing-id="transaction.target_listing.id"
         :label="transaction.viewer_side === 'incoming' ? 'My listing' : 'Their listing'"
+        @view-listing="emit('viewListing', $event)"
       />
     </div>
     <p v-if="transaction.message"><strong>Message</strong> {{ transaction.message }}</p>

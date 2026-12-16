@@ -147,7 +147,7 @@ const quickActions: {
 }[] = [
   {
     icon: LucidePackage,
-    title: "Create Listing",
+    title: "Create item",
     description: "Sell, donate or post a wanted item",
     to: { name: "marketplace", query: { create: "1" } },
   },

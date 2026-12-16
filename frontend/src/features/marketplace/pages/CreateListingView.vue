@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useTemplateRef } from "vue";
 import { useRouter } from "vue-router";
 import { PackagePlus } from "@lucide/vue";
 import { useToast } from "@/composables/useToast";
@@ -46,8 +46,20 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
+const fieldErrors = reactive({
+  title: "",
+  category_id: "",
+  price: "",
+  images: "",
+});
 const listingFields = useTemplateRef<HTMLElement>("listing-fields");
 const errorAlert = useTemplateRef<HTMLElement>("error-alert");
+
+function clearFieldErrors() {
+  Object.keys(fieldErrors).forEach((key) => {
+    fieldErrors[key as keyof typeof fieldErrors] = "";
+  });
+}
 
 function showError(message: string) {
   errorMessage.value = message;
@@ -68,9 +80,10 @@ function handleImageChange(event: Event) {
   const files = Array.from(target.files ?? []);
 
   errorMessage.value = "";
+  fieldErrors.images = "";
 
   if (selectedImages.value.length + files.length > 5) {
-    showError("You can upload a maximum of 5 images.");
+    fieldErrors.images = "You can upload a maximum of 5 images.";
     target.value = "";
     return;
   }
@@ -79,14 +92,14 @@ function handleImageChange(event: Event) {
 
   for (const file of files) {
     if (!allowedTypes.includes(file.type)) {
-      showError("Only JPG, JPEG, PNG and WEBP images are allowed.");
+      fieldErrors.images = "Only JPG, JPEG, PNG and WEBP images are allowed.";
 
       target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      showError("Each image must be smaller than 5 MB.");
+      fieldErrors.images = "Each image must be smaller than 5 MB.";
 
       target.value = "";
       return;
@@ -132,14 +145,15 @@ function cancelForm() {
 // Submit form
 function submitListing() {
   errorMessage.value = "";
+  clearFieldErrors();
 
   if (!categoryId.value) {
-    showError("Please select a category.");
+    fieldErrors.category_id = "Please select a category.";
     return;
   }
 
   if (!title.value.trim()) {
-    showError("Please enter the item title.");
+    fieldErrors.title = "Please enter the item title.";
     return;
   }
 
@@ -149,13 +163,13 @@ function submitListing() {
       !Number.isInteger(price.value) ||
       price.value < 0
     ) {
-      showError("Please enter a valid whole number price.");
+      fieldErrors.price = "Please enter a valid whole number price.";
       return;
     }
   }
 
   if (listingType.value !== "wanted" && selectedImages.value.length === 0) {
-    showError("Please upload at least one image.");
+    fieldErrors.images = "Please upload at least one image.";
     return;
   }
 
@@ -198,11 +212,25 @@ function submitListing() {
       const errors = error.response?.data?.errors;
 
       if (errors) {
-        showError(Object.values(errors).flat().join(" "));
+        const fieldMap: Record<string, keyof typeof fieldErrors> = {
+          title: "title",
+          category_id: "category_id",
+          price: "price",
+          images: "images",
+          "images.0": "images",
+        };
+        const unassigned: string[] = [];
+        for (const [key, messages] of Object.entries(errors as Record<string, string | string[]>)) {
+          const field = fieldMap[key];
+          const message = Array.isArray(messages) ? messages[0] : messages;
+          if (field) fieldErrors[field] = message;
+          else if (message) unassigned.push(message);
+        }
+        if (unassigned.length) showError(unassigned.join(" "));
       } else {
         showError(
           error.response?.data?.message ??
-          "Failed to create listing. Please try again.",
+          "Failed to create item. Please try again.",
         );
       }
     },
@@ -294,7 +322,11 @@ onBeforeUnmount(() => {
             maxlength="180"
             placeholder="e.g. Scientific Calculator"
             required
+            :aria-invalid="Boolean(fieldErrors.title)"
+            :aria-describedby="fieldErrors.title ? 'listing-title-error' : undefined"
+            @input="fieldErrors.title = ''"
           />
+          <small v-if="fieldErrors.title" id="listing-title-error" class="field-error" role="alert">{{ fieldErrors.title }}</small>
         </div>
 
         <!-- Description -->
@@ -318,6 +350,9 @@ onBeforeUnmount(() => {
             v-model="categoryId"
             :disabled="categoriesLoading"
             required
+            :aria-invalid="Boolean(fieldErrors.category_id)"
+            :aria-describedby="fieldErrors.category_id ? 'listing-category-error' : undefined"
+            @change="fieldErrors.category_id = ''"
           >
             <option value="" disabled>
               {{
@@ -333,6 +368,8 @@ onBeforeUnmount(() => {
               {{ category.name }}
             </option>
           </select>
+
+          <small v-if="fieldErrors.category_id" id="listing-category-error" class="field-error" role="alert">{{ fieldErrors.category_id }}</small>
 
           <small v-if="categoriesError" class="field-error">
             Unable to load categories. Please refresh the page.
@@ -351,7 +388,11 @@ onBeforeUnmount(() => {
             step="1"
             placeholder="Enter price (MMK)"
             required
+            :aria-invalid="Boolean(fieldErrors.price)"
+            :aria-describedby="fieldErrors.price ? 'listing-price-error' : undefined"
+            @input="fieldErrors.price = ''"
           />
+          <small v-if="fieldErrors.price" id="listing-price-error" class="field-error" role="alert">{{ fieldErrors.price }}</small>
         </div>
 
         <!-- Condition -->
@@ -396,6 +437,8 @@ onBeforeUnmount(() => {
             multiple
             @change="handleImageChange"
           />
+
+        <small v-if="fieldErrors.images" class="field-error" role="alert">{{ fieldErrors.images }}</small>
 
           <div v-if="imagePreviews.length" class="image-grid">
             <div

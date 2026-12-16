@@ -255,7 +255,7 @@ const router = createRouter({
           component: () =>
             import("../features/marketplace/pages/CreateListingView.vue"),
           meta: {
-            title: "Create Listing",
+            title: "Create item",
             requiresAuth: true,
           },
         },

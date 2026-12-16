@@ -240,16 +240,14 @@ watch(
 
 <template>
   <BaseModal
-    v-if="listing"
+    v-if="modelValue || listing"
     :model-value="modelValue"
-    :title="listing.title"
+    :title="listing?.title ?? 'Listing details'"
     :manage-focus="readOnly || Boolean(request)"
     :dismissible="!requestActionPending"
-    :subtitle="
-      (listing.category?.name || 'Marketplace item') +
-      ' · ' +
-      listing.listing_type
-    "
+    :subtitle="listing
+      ? (listing.category?.name || 'Marketplace item') + ' · ' + listing.listing_type
+      : undefined"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="loading" class="request-message" role="status">
@@ -261,7 +259,7 @@ watch(
         Retry
       </BaseButton>
     </div>
-    <div v-else class="listing-details">
+    <div v-else-if="listing" class="listing-details">
       <!-- ================================= -->
       <!-- IMAGE GALLERY -->
       <!-- ================================= -->

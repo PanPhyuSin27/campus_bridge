@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, watchEffect } from "vue";
+import { isAxiosError } from "axios";
 import { Hourglass } from "@lucide/vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 
@@ -8,6 +9,7 @@ import MarketplaceHistoryFrame from "./MarketplaceHistoryFrame.vue";
 import MarketplaceHistoryAction from "./MarketplaceHistoryAction.vue";
 import MarketplaceHistoryRowActions, { type HistoryRowAction } from "./MarketplaceHistoryRowActions.vue";
 import MarketplaceHistoryTable from "./MarketplaceHistoryTable.vue";
+import ListingDetailsModal from "./ListingDetailsModal.vue";
 import { useToast } from "@/composables/useToast";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
@@ -38,6 +40,7 @@ import {
   useAcceptListingRequest,
   useReleaseSchedule,
   useCompleteListing,
+  useMarketplaceListing,
   isBrowseReservationConflict,
 } from "../composables/useMarketplace";
 
@@ -60,6 +63,20 @@ const router = useRouter();
 const toast = useToast();
 
 const listingId = computed(() => props.listingId);
+const selectedListingId = ref<number | null>(null);
+const listingDetails = useMarketplaceListing(() => selectedListingId.value ?? 0);
+const listingDetailsError = computed(() => listingDetails.isError.value
+  ? "Unable to load listing details. Please try again."
+  : "");
+
+function openListingDetails(id: number) {
+  selectedListingId.value = id;
+}
+
+function closeListingDetails(open: boolean) {
+  if (!open) selectedListingId.value = null;
+}
+
 const usesTransactions = computed(() => props.mode !== "incoming-requests");
 const intent = computed<MatchedIntent>(() => usesTransactions.value ? "matched_offer" : "matched_request");
 const box = computed<TransactionBox>(() => props.mode === "sent-offers" ? "outgoing" : "incoming");
@@ -289,6 +306,11 @@ const campusLocationId = ref<number | "">("");
 const sellerMessage = ref("");
 const meetingDate = ref("");
 const meetingTime = ref("");
+const scheduleFieldErrors = ref({ phone: "", location: "", date: "", time: "", form: "" });
+
+function clearScheduleErrors() {
+  scheduleFieldErrors.value = { phone: "", location: "", date: "", time: "", form: "" };
+}
 
 const today = ref(currentCampusDate());
 
@@ -300,6 +322,7 @@ watch(authSession, () => {
   sellerMessage.value = "";
   meetingDate.value = "";
   meetingTime.value = "";
+  clearScheduleErrors();
   statusMutation.reset();
   acceptMutation.reset();
   releaseMutation.reset();
@@ -362,6 +385,7 @@ function openScheduleModal(request: ListingRequest) {
   sellerMessage.value = "";
   meetingDate.value = "";
   meetingTime.value = "";
+  clearScheduleErrors();
 
   showScheduleModal.value = true;
 }
@@ -409,6 +433,7 @@ function submitSchedule() {
   const request = selectedRequest.value;
 
   if (!request || isSubmitting.value) return;
+  clearScheduleErrors();
 
   if (!request.confirmation) {
     toast.error(
@@ -417,19 +442,20 @@ function submitSchedule() {
     return;
   }
 
-  if (
-    !sellerPhone.value.trim() ||
-    !campusLocationId.value ||
-    !meetingDate.value ||
-    !meetingTime.value
-  ) {
-    toast.error("Please fill in all required fields.");
+  if (!sellerPhone.value.trim()) scheduleFieldErrors.value.phone = "Phone number is required.";
+  else if (!/^[0-9+\-\s()]{7,30}$/.test(sellerPhone.value.trim())) {
+    scheduleFieldErrors.value.phone = "Please enter a valid phone number.";
+  }
+  if (!campusLocationId.value) scheduleFieldErrors.value.location = "Please select a campus location.";
+  if (!meetingDate.value) scheduleFieldErrors.value.date = "Meeting date is required.";
+  if (!meetingTime.value) scheduleFieldErrors.value.time = "Meeting time is required.";
+  if (Object.values(scheduleFieldErrors.value).some(Boolean)) {
     return;
   }
 
   const meeting = parseCampusMeeting(`${meetingDate.value}T${meetingTime.value}:00`);
   if (!Number.isFinite(meeting.getTime()) || meeting.getTime() <= Date.now()) {
-    toast.error("Choose a future meeting time in Myanmar time.");
+    scheduleFieldErrors.value.time = "Choose a future meeting time in Myanmar time.";
     return;
   }
 
@@ -459,7 +485,27 @@ function submitSchedule() {
       },
       onError: (error) => {
         if (session !== authSession.value.version) return;
-        showActionError(error, "Unable to schedule the meeting. Review the form and try again.");
+        const response = isAxiosError<{
+          errors?: Record<string, string[] | string>;
+          message?: string;
+        }>(error) ? error.response?.data : undefined;
+        if (response?.errors) {
+          const fieldMap: Record<string, keyof typeof scheduleFieldErrors.value> = {
+            seller_phone: "phone",
+            campus_location_id: "location",
+            meeting_at: "date",
+          };
+          const unassigned: string[] = [];
+          for (const [key, rawMessages] of Object.entries(response.errors)) {
+            const field = fieldMap[key];
+            const message = Array.isArray(rawMessages) ? rawMessages[0] : rawMessages;
+            if (field) scheduleFieldErrors.value[field] = message;
+            else if (message) unassigned.push(message);
+          }
+          if (unassigned.length) scheduleFieldErrors.value.form = unassigned.join(" ");
+        } else {
+          showActionError(error, "Unable to schedule the meeting. Review the form and try again.");
+        }
       },
     },
   );
@@ -599,6 +645,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
       :box="box"
       :show-related-listing="embedded"
       browse-row-prefix="browse-request"
+      @view-listing="openListingDetails"
     >
       <template #actions="{ request }">
         <MarketplaceHistoryRowActions :actions="rowActions(request)">
@@ -657,7 +704,11 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
           maxlength="30"
           placeholder="09xxxxxxxxx"
           required
+          :aria-invalid="Boolean(scheduleFieldErrors.phone)"
+          aria-describedby="seller-phone-error"
+          @input="scheduleFieldErrors.phone = ''"
         />
+        <p v-if="scheduleFieldErrors.phone" id="seller-phone-error" class="field-error" role="alert">{{ scheduleFieldErrors.phone }}</p>
       </div>
 
       <!-- CAMPUS LOCATION -->
@@ -669,6 +720,9 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
           v-model="campusLocationId"
           required
           :disabled="isLocationsLoading || isLocationsError"
+          :aria-invalid="Boolean(scheduleFieldErrors.location)"
+          aria-describedby="campus-location-error"
+          @change="scheduleFieldErrors.location = ''"
         >
           <option value="" disabled>
             {{
@@ -686,6 +740,8 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
             {{ location.display_name }}
           </option>
         </select>
+
+        <p v-if="scheduleFieldErrors.location" id="campus-location-error" class="field-error" role="alert">{{ scheduleFieldErrors.location }}</p>
 
         <p v-if="isLocationsError" class="field-error">
           Failed to load campus locations.
@@ -722,7 +778,11 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
           type="date"
           :min="today"
           required
+          :aria-invalid="Boolean(scheduleFieldErrors.date)"
+          aria-describedby="meeting-date-error"
+          @input="scheduleFieldErrors.date = ''"
         />
+        <p v-if="scheduleFieldErrors.date" id="meeting-date-error" class="field-error" role="alert">{{ scheduleFieldErrors.date }}</p>
       </div>
 
       <!-- MEETING TIME -->
@@ -734,8 +794,14 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
           v-model="meetingTime"
           type="time"
           required
+          :aria-invalid="Boolean(scheduleFieldErrors.time)"
+          aria-describedby="meeting-time-error"
+          @input="scheduleFieldErrors.time = ''"
         />
+        <p v-if="scheduleFieldErrors.time" id="meeting-time-error" class="field-error" role="alert">{{ scheduleFieldErrors.time }}</p>
       </div>
+
+      <p v-if="scheduleFieldErrors.form" class="field-error" role="alert">{{ scheduleFieldErrors.form }}</p>
 
       <!-- MODAL ACTIONS -->
       <div class="modal-actions">
@@ -767,6 +833,17 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
       </div>
     </form>
   </BaseModal>
+
+  <ListingDetailsModal
+    :model-value="selectedListingId !== null"
+    :listing="listingDetails.data.value ?? null"
+    :loading="listingDetails.isLoading.value"
+    :error-message="listingDetailsError"
+    :retryable="listingDetails.isError.value"
+    read-only
+    @update:model-value="closeListingDetails"
+    @retry="void listingDetails.refetch()"
+  />
 </template>
 
 <style scoped>

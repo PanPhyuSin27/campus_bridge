@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Package } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
 import { formatMarketplaceListingPrice } from '../utils/formatMarketplaceListingPrice'
 import type { TransactionListing } from '../types/marketplaceTransactions'
 
@@ -10,6 +9,10 @@ defineProps<{
   label: string
   image?: string
   showImage?: boolean
+}>()
+
+const emit = defineEmits<{
+  viewListing: [listingId: number]
 }>()
 </script>
 
@@ -21,7 +24,13 @@ defineProps<{
     </span>
     <div class="transaction-listing-copy">
       <span class="transaction-label">{{ label }}</span>
-      <RouterLink v-if="listingId" :to="`/marketplace/${listingId}`"><strong>{{ listing.title }}</strong></RouterLink>
+      <button
+        v-if="listingId"
+        type="button"
+        class="listing-title-link"
+        :aria-label="`View details for ${listing.title}`"
+        @click="emit('viewListing', listingId)"
+      ><strong>{{ listing.title }}</strong></button>
       <strong v-else>{{ listing.title }}</strong>
       <span class="transaction-terms">
         <span class="listing-type">{{ listing.listing_type }}</span>
@@ -64,4 +73,6 @@ defineProps<{
 .transaction-image img { width: 100%; height: 100%; object-fit: contain; }
 .transaction-label, .transaction-terms { color: var(--muted); font-size: 12px; }
 .listing-type { text-transform: capitalize; }
+.listing-title-link { width: fit-content; padding: 0; border: 0; background: transparent; color: #172244; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.listing-title-link:hover { color: #6427d4; }
 </style>

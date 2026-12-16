@@ -8,11 +8,13 @@ import { useToast } from "@/composables/useToast";
 import { authSession } from "@/modules/auth/authToken";
 import TransactionActionForm from "./TransactionActionForm.vue";
 import TransactionDetails from "./TransactionDetails.vue";
+import ListingDetailsModal from "./ListingDetailsModal.vue";
 import {
   useActOnTransaction,
   useRefreshMarketplaceTransactions,
   useTransactionDetail,
 } from "../composables/useMarketplaceTransactions";
+import { useMarketplaceListing } from "../composables/useMarketplace";
 import type {
   MarketplaceTransaction,
   MatchedIntent,
@@ -35,6 +37,11 @@ const router = useRouter();
 const toast = useToast();
 
 const transactionDetail = useTransactionDetail(() => props.transactionId);
+const selectedListingId = ref<number | null>(null);
+const listingDetails = useMarketplaceListing(() => selectedListingId.value ?? 0);
+const listingDetailsError = computed(() => listingDetails.isError.value
+  ? "Unable to load listing details. Please try again."
+  : "");
 const transactionMutation = useActOnTransaction();
 const refreshTransactions = useRefreshMarketplaceTransactions();
 const transactionAction = shallowRef<{
@@ -98,10 +105,24 @@ watch(transactionDetail.data, (transaction) => {
   });
 }, { immediate: true });
 
-watch(authSession, () => emit("close"), { flush: "sync" });
+watch(authSession, () => {
+  selectedListingId.value = null;
+  emit("close");
+}, { flush: "sync" });
 
 function updateTransactionModal(open: boolean) {
-  if (!open && !transactionSaving.value) emit("close");
+  if (!open && !transactionSaving.value) {
+    selectedListingId.value = null;
+    emit("close");
+  }
+}
+
+function openListingDetails(id: number) {
+  selectedListingId.value = id;
+}
+
+function closeListingDetails(open: boolean) {
+  if (!open) selectedListingId.value = null;
 }
 
 function beginTransactionAction(name: PendingTransactionAction) {
@@ -178,7 +199,10 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
         @submit="submitTransactionAction"
       />
       <template v-else>
-        <TransactionDetails :transaction="currentTransaction" />
+        <TransactionDetails
+          :transaction="currentTransaction"
+          @view-listing="openListingDetails"
+        />
         <p
           v-if="transactionFeedback"
           :role="transactionFeedback.alert ? 'alert' : 'status'"
@@ -204,6 +228,17 @@ async function submitTransactionAction(payload: TransactionActionPayload) {
     </template>
     <p v-else role="alert">This transaction is unavailable in this view.</p>
   </BaseModal>
+
+  <ListingDetailsModal
+    :model-value="selectedListingId !== null"
+    :listing="listingDetails.data.value ?? null"
+    :loading="listingDetails.isLoading.value"
+    :error-message="listingDetailsError"
+    :retryable="listingDetails.isError.value"
+    read-only
+    @update:model-value="closeListingDetails"
+    @retry="void listingDetails.refetch()"
+  />
 </template>
 
 <style scoped>
