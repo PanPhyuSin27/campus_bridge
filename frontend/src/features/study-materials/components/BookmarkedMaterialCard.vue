@@ -21,6 +21,13 @@ const emit = defineEmits<{
 
 <template>
   <StudyMaterialCard :material="material">
+    <template #bookmark>
+      <StudyMaterialBookmarkButton
+        saved
+        :material-title="material.title"
+        @toggle="emit('removeBookmark', material)"
+      />
+    </template>
     <template #primary-action>
       <BaseButton
         size="sm"
@@ -32,11 +39,6 @@ const emit = defineEmits<{
       </BaseButton>
     </template>
     <template #actions>
-      <StudyMaterialBookmarkButton
-        saved
-        :material-title="material.title"
-        @toggle="emit('removeBookmark', material)"
-      />
       <StudyMaterialDownloadButton
         :material-title="material.title"
         :downloading="downloading"

@@ -318,6 +318,14 @@ watch(
           :key="material.id"
           :material="material"
         >
+          <template #bookmark>
+            <StudyMaterialBookmarkButton
+              :saved="material.is_bookmarked === true"
+              :material-title="material.title"
+              :disabled="bookmarkPendingId === material.id"
+              @toggle="toggleBookmark(material)"
+            />
+          </template>
           <template #primary-action>
             <BaseButton
               variant="ghost"
@@ -329,12 +337,6 @@ watch(
             </BaseButton>
           </template>
           <template #actions>
-            <StudyMaterialBookmarkButton
-              :saved="material.is_bookmarked === true"
-              :material-title="material.title"
-              :disabled="bookmarkPendingId === material.id"
-              @toggle="toggleBookmark(material)"
-            />
             <StudyMaterialDownloadButton
               :material-title="material.title"
               :downloading="downloadingMaterialIds.has(material.id)"

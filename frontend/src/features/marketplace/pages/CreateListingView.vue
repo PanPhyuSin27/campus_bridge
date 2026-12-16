@@ -222,8 +222,9 @@ function submitListing() {
         const unassigned: string[] = [];
         for (const [key, messages] of Object.entries(errors as Record<string, string | string[]>)) {
           const field = fieldMap[key];
-          const message = Array.isArray(messages) ? messages[0] : messages;
-          if (field) fieldErrors[field] = message;
+          const firstMessage = Array.isArray(messages) ? messages[0] : messages;
+          const message = typeof firstMessage === "string" ? firstMessage : "";
+          if (field && message) fieldErrors[field] = message;
           else if (message) unassigned.push(message);
         }
         if (unassigned.length) showError(unassigned.join(" "));

@@ -244,10 +244,22 @@ function clearFilters() {
 .marketplace-history .history-actions {
   display: flex;
   justify-content: left;
-  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.marketplace-history .history-scroll :deep(td.actions-column) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.marketplace-history .history-actions > :deep(.base-button) {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .marketplace-history .action-hint {
