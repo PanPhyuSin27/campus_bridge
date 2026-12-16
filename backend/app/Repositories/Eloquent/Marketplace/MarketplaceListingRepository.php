@@ -51,6 +51,10 @@ class MarketplaceListingRepository implements MarketplaceListingRepositoryInterf
             });
         }
 
+        if (!empty($filters['user_id'])) {
+            $query->where('user_id', $filters['user_id']);
+        }
+
         if (!empty($filters['exclude_user_id'])) {
             $query->where('user_id', '!=', $filters['exclude_user_id']);
         }

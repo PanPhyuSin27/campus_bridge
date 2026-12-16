@@ -2,6 +2,8 @@ export type MentorTeachingMode = 'online' | 'in_person' | 'both'
 
 export type MentorTopicType = 'official' | 'custom'
 
+export type MentorRequestStatus = 'pending' | 'accepted' | 'completed' | 'rejected' | 'cancelled'
+
 export interface MentorTopicSummary {
   type: MentorTopicType
   id: number
@@ -76,6 +78,10 @@ export interface PublicMentorPost {
   has_upcoming_availability: boolean
   next_available_at: MentorNextAvailability | null
   status: 'published'
+}
+
+export interface PublicMentorPostDetail extends PublicMentorPost {
+  viewer_request_status: MentorRequestStatus | null
 }
 
 export interface MentorProfileDetail extends MentorSummary {

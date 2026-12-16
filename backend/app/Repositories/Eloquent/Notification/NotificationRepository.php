@@ -8,13 +8,16 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class NotificationRepository implements NotificationRepositoryInterface
 {
-    private const DEFAULT_PER_PAGE = 10;
+    private const DEFAULT_PER_PAGE = 12;
 
     public function paginateForUser(
         User $user,
-        ?int $perPage = null
+        ?int $perPage = null,
+        bool $unreadOnly = false,
     ): LengthAwarePaginator {
-        return $user->notifications()
+        $notifications = $unreadOnly ? $user->unreadNotifications() : $user->notifications();
+
+        return $notifications->orderByDesc('id')
             ->paginate($perPage ?? self::DEFAULT_PER_PAGE);
     }
 

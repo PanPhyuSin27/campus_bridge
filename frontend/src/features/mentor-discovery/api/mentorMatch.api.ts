@@ -1,4 +1,8 @@
 import { http } from '@/services/http'
+import type { LaravelResourceResponse } from '../interfaces/apiResponse.interface'
+import type { MentorRequestStatus } from '../interfaces/mentorDiscovery.interface'
+
+type SentMentorRequest = LaravelResourceResponse<{ status: MentorRequestStatus }>
 
 export interface SendMentorRequestPayload {
   mentor_post_id: number
@@ -12,8 +16,9 @@ export interface SendMentorRequestPayload {
 export async function sendMentorRequest(
   requestId: number,
   payload: SendMentorRequestPayload,
-): Promise<void> {
-  await http.post(`/peer-learning/requests/${requestId}/matches`, payload)
+): Promise<MentorRequestStatus> {
+  const response = await http.post<SentMentorRequest>(`/peer-learning/requests/${requestId}/matches`, payload)
+  return response.data.data.status
 }
 
 export interface DirectMentorRequestPayload {
@@ -27,8 +32,9 @@ export interface DirectMentorRequestPayload {
 export async function sendDirectMentorRequest(
   mentorPostId: number,
   payload: DirectMentorRequestPayload = {},
-): Promise<void> {
-  await http.post(`/mentors/posts/${mentorPostId}/requests`, {
+): Promise<MentorRequestStatus> {
+  const response = await http.post<SentMentorRequest>(`/mentors/posts/${mentorPostId}/requests`, {
     message: payload.message?.trim() || null,
   })
+  return response.data.data.status
 }

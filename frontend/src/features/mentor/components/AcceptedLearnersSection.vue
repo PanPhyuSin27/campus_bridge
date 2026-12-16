@@ -48,11 +48,11 @@
           >
             <template #colgroup>
               <colgroup>
-                <col style="width: 23%" />
-                <col style="width: 15%" />
-                <col style="width: 17%" />
-                <col style="width: 27%" />
-                <col style="width: 18%" />
+                <col class="col-topic-title" />
+                <col class="col-topic-name" />
+                <col class="col-learner-name" />
+                <col class="col-request-message" />
+                <col class="col-actions" />
               </colgroup>
             </template>
             <tbody>
@@ -68,6 +68,16 @@
                   </td>
                   <td class="actions-column">
                     <div class="action-buttons">
+                      <BaseButton
+                        v-if="canCancelAcceptance(match)"
+                        size="sm"
+                        variant="danger"
+                        :disabled="isCancelling"
+                        @click="requestCancel(match)"
+                      >
+                        <UserX :size="15" aria-hidden="true" />
+                        Cancel Acceptance
+                      </BaseButton>
                       <BaseButton
                         size="sm"
                         :variant="actionFor(match).kind === 'view'
@@ -130,6 +140,19 @@
       :busy="loading"
       @page="currentPage = $event"
     />
+
+    <ConfirmDialog
+      class="cancel-acceptance-dialog"
+      :open="cancelTarget !== null"
+      title="Cancel Acceptance?"
+      message="Are you sure you want to cancel this learner's accepted request?"
+      confirm-label="Cancel Acceptance"
+      cancel-label="Keep Acceptance"
+      confirm-variant="danger"
+      :busy="isCancelling"
+      @confirm="onConfirmCancel"
+      @cancel="closeCancelConfirm"
+    />
   </BaseCard>
 </template>
 
@@ -142,14 +165,20 @@ import {
   Eye,
   RotateCcw,
   UserRoundCheck,
+  UserX,
 } from '@lucide/vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
 import BaseTable from '@/components/ui/BaseTable.vue'
+import ConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import { ITEMS_PER_PAGE } from '@/constants/pagination'
-import { useMentorAcceptedMatches, useMentorBookings } from '../../peer-learning/queries/useMentoringBooking'
+import {
+  useCancelMentorAcceptance,
+  useMentorAcceptedMatches,
+  useMentorBookings,
+} from '../../peer-learning/queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../../peer-learning/utils/apiErrorMessage'
 import type { AvailableMatch, MentoringBooking } from '../../peer-learning/interfaces/mentoringBooking.interface'
 
@@ -162,6 +191,9 @@ const router = useRouter()
 
 const query = useMentorAcceptedMatches()
 const bookingsQuery = useMentorBookings()
+const cancelAcceptance = useCancelMentorAcceptance()
+const cancelTarget = ref<AvailableMatch | null>(null)
+const isCancelling = computed(() => cancelAcceptance.isPending.value)
 const selectedPostId = ref('all')
 const currentPage = ref(1)
 const acceptedLearnerColumns = [
@@ -272,6 +304,47 @@ function postStateNote(match: AvailableMatch): string | null {
 
 function canAct(match: AvailableMatch): boolean {
   return !actionFor(match).disabled
+}
+
+/**
+ * Only an accepted learner awaiting a session can have their acceptance
+ * cancelled here. An active booking must go through the booking cancellation
+ * endpoint, so this action is never offered for it.
+ */
+function hasActiveBooking(match: AvailableMatch): boolean {
+  return allBookings.value.some((booking) =>
+    booking.peer_learning_match_id === match.id
+    && (booking.status === 'pending' || booking.status === 'confirmed'))
+}
+
+function canCancelAcceptance(match: AvailableMatch): boolean {
+  return match.status === 'accepted' && !hasActiveBooking(match)
+}
+
+function requestCancel(match: AvailableMatch): void {
+  if (isCancelling.value) return
+  cancelTarget.value = match
+}
+
+function closeCancelConfirm(): void {
+  if (isCancelling.value) return
+  cancelTarget.value = null
+}
+
+function onConfirmCancel(): void {
+  const match = cancelTarget.value
+
+  if (match === null || isCancelling.value) return
+
+  cancelAcceptance.mutate(match.id, {
+    onSuccess: () => {
+      cancelTarget.value = null
+    },
+    onError: () => {
+      cancelTarget.value = null
+      void query.refetch()
+    },
+  })
 }
 
 function onAction(match: AvailableMatch) {
@@ -431,11 +504,124 @@ function refetch() {
 }
 
 .accepted-learners-table {
-  min-width: 1050px;
+  /* Fit the card on desktop; only narrow screens scroll the table. Cells wrap
+     their text, so the column widths below are sizing preferences rather than
+     rigid caps. */
+  min-width: 0;
+  table-layout: fixed;
+  /* Cancel Acceptance + gap + Schedule Session at their natural width, so the
+     Actions column is sized to exactly that pair plus its cell padding. */
+  --actions-pair-width: 322px;
+}
+
+/* Short-content columns stay compact; the action pair gets exactly the room
+   its two buttons need and the remaining width goes to the two text columns.
+   With table-layout: fixed, a percentage width on a single cell is only honoured
+   when it describes the whole column: use calc(% + px) so the fixed cell keeps
+   a real, usable width instead of collapsing to its content. */
+.panel :deep(.accepted-learners-table .col-topic-title) {
+  width: 17%;
+}
+
+.panel :deep(.accepted-learners-table .col-topic-name),
+.panel :deep(.accepted-learners-table .col-learner-name) {
+  width: 12%;
+}
+
+.panel :deep(.accepted-learners-table .col-actions) {
+  width: calc(var(--actions-pair-width) + 24px);
+}
+
+.panel :deep(.accepted-learners-table th) {
+  white-space: normal;
+  vertical-align: bottom;
+  overflow-wrap: anywhere;
 }
 
 .panel :deep(.accepted-learners-table td) {
+  padding: 12px 12px;
+  vertical-align: top;
   overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.panel :deep(.accepted-learners-table th),
+.panel :deep(.accepted-learners-table td) {
+  box-sizing: border-box;
+}
+
+.panel :deep(.accepted-learners-table thead th:first-child),
+.panel :deep(.accepted-learners-table tbody td:first-child) {
+  padding-left: 16px;
+}
+
+.panel :deep(.accepted-learners-table thead th:last-child),
+.panel :deep(.accepted-learners-table tbody td:last-child) {
+  padding-right: 16px;
+}
+
+/* Negative action first, positive action second. Both use the shared sm
+   BaseButton sizing (height, padding, radius, font, icon gap) and only wrap
+   when the cell genuinely cannot fit the pair. flex-grow makes the buttons
+   equal width when they stack on a narrow cell. */
+.panel :deep(.accepted-learners-table .actions-column) {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.panel :deep(.accepted-learners-table .action-buttons) {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.panel :deep(.accepted-learners-table .action-buttons .base-button) {
+  flex: 1 1 auto;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+@media (max-width: 1260px) {
+  /* Below this width the card is still wide enough to fit all five columns;
+     tighten padding and let the action pair wrap inside its cell instead of
+     forcing a horizontal scrollbar. */
+  .panel :deep(.accepted-learners-table thead th),
+  .panel :deep(.accepted-learners-table tbody td) {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .panel :deep(.accepted-learners-table thead th:first-child),
+  .panel :deep(.accepted-learners-table tbody td:first-child) {
+    padding-left: 12px;
+  }
+
+  .panel :deep(.accepted-learners-table thead th:last-child),
+  .panel :deep(.accepted-learners-table tbody td:last-child) {
+    padding-right: 12px;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Tablet widths cannot hold the full button pair beside four readable text
+     columns. Let the pair wrap inside its cell instead of crushing the text. */
+  .panel :deep(.accepted-learners-table .col-actions) {
+    width: 42%;
+  }
+}
+
+@media (max-width: 640px) {
+  /* On phones the five columns need a readable minimum width; the table
+     scrolls inside its wrapper rather than crushing the text. */
+  .accepted-learners-table {
+    min-width: 720px;
+  }
+
+  .panel :deep(.accepted-learners-table .col-actions) {
+    width: calc(var(--actions-pair-width) + 24px);
+  }
 }
 
 .panel :deep(.accepted-topic-title) {
@@ -465,6 +651,19 @@ function refetch() {
 
 .panel :deep(.accepted-learners-table .post-state-note--archived) {
   color: #6b6478;
+}
+
+/* CampusBridge convention: negative action on the left, positive action on the
+   right. ConfirmDialog renders Cancel(ghost) then Confirm(danger); reverse this
+   dialog's pair only. The buttons keep the shared ConfirmDialog variants. */
+:deep(.cancel-acceptance-dialog .confirm-dialog__actions) {
+  /* DOM order stays Cancel(ghost) then Confirm(danger); reverse visually so the
+     destructive action sits on the left and the non-destructive one on the
+     right, right-aligned like the original dialog. When the pair wraps on a
+     narrow screen, wrap-reverse keeps Cancel above Keep. */
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-start;
 }
 
 @media (max-width: 640px) {

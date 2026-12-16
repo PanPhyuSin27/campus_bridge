@@ -62,6 +62,9 @@ interface PeerLearningMatchRepositoryInterface
      */
     public function learnerHasActiveMatchOnPost(int $learnerId, int $postId): bool;
 
+    /** Status of the learner's match that prevents a new request in this context. */
+    public function learnerMatchStatusOnPost(int $learnerId, int $postId, ?int $requestId = null): ?string;
+
     /**
      * Post IDs that already have any match for the request, regardless of the
      * match status. This mirrors manual duplicate prevention.

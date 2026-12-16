@@ -9,8 +9,6 @@ use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\Mentor\MentorPostRepositoryInterface;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
-use App\Services\Mentor\AvailabilityWindow;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -111,6 +109,13 @@ class MentorPostRepository implements MentorPostRepositoryInterface
                                 ->whereIn('status', ['pending', 'confirmed'])
                         ),
                 ])->withCount([
+                    'peerLearningMatches as awaiting_session_learners_count' => fn (Builder $relation) => $relation
+                        ->where('status', 'accepted')
+                        ->whereDoesntHave(
+                            'mentoringBookings',
+                            fn (Builder $booking) => $booking
+                                ->whereIn('status', ['pending', 'confirmed'])
+                        ),
                     'peerLearningMatches as unresolved_pending_bookings_count' => fn (Builder $relation) => $relation
                         ->whereHas(
                             'mentoringBookings',
@@ -310,6 +315,13 @@ class MentorPostRepository implements MentorPostRepositoryInterface
             ]);
 
             $post->loadCount([
+                'peerLearningMatches as awaiting_session_learners_count' => fn (Builder $relation) => $relation
+                    ->where('status', 'accepted')
+                    ->whereDoesntHave(
+                        'mentoringBookings',
+                        fn (Builder $booking) => $booking
+                            ->whereIn('status', ['pending', 'confirmed'])
+                    ),
                 'peerLearningMatches as unresolved_pending_bookings_count' => fn (Builder $query) => $query
                     ->whereHas(
                         'mentoringBookings',
@@ -379,54 +391,22 @@ class MentorPostRepository implements MentorPostRepositoryInterface
         $counts['pending_bookings'] = (int) ($bookingCounts['pending'] ?? 0);
         $counts['confirmed_bookings'] = (int) ($bookingCounts['confirmed'] ?? 0);
 
+        // Accepted learners who already have a pending or confirmed booking
+        // are counted in the booking totals, not as awaiting a session.
+        $awaitingCount = DB::table('peer_learning_matches as matches')
+            ->where('matches.mentor_post_id', $postId)
+            ->where('matches.status', 'accepted')
+            ->whereNotExists(function ($booking): void {
+                $booking->selectRaw('1')
+                    ->from('mentoring_bookings as active_bookings')
+                    ->whereColumn('active_bookings.peer_learning_match_id', 'matches.id')
+                    ->whereIn('active_bookings.status', ['pending', 'confirmed']);
+            })
+            ->count();
+
+        $counts['accepted_matches'] = (int) $awaitingCount;
+
         return $counts;
-    }
-
-    public function pauseExpiredPublishedPosts(CarbonImmutable $now): int
-    {
-        $pausedCount = 0;
-
-        $this->model
-            ->newQuery()
-            ->where('status', 'published')
-            ->whereDoesntHave(
-                'availabilities',
-                fn (Builder $query) => AvailabilityWindow::constrainUsable($query, $now)
-            )
-            ->select('id')
-            ->chunkById(100, function (Collection $posts) use ($now, &$pausedCount): void {
-                foreach ($posts as $candidate) {
-                    $paused = DB::transaction(function () use ($candidate, $now): bool {
-                        $post = $this->model
-                            ->newQuery()
-                            ->whereKey($candidate->id)
-                            ->lockForUpdate()
-                            ->first();
-
-                        if ($post === null || $post->status !== 'published') {
-                            return false;
-                        }
-
-                        $usableAvailabilityQuery = Availability::query()
-                            ->where('mentor_post_id', $post->id);
-                        AvailabilityWindow::constrainUsable($usableAvailabilityQuery, $now)
-                            ->lockForUpdate();
-
-                        if ($usableAvailabilityQuery->exists()) {
-                            return false;
-                        }
-
-                        $post->status = 'paused';
-                        $post->save();
-
-                        return true;
-                    });
-
-                    $pausedCount += (int) $paused;
-                }
-            });
-
-        return $pausedCount;
     }
 
     /**

@@ -8,11 +8,12 @@ use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
-use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
-use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
+use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Notifications\PeerLearning\MentorRequestReceived;
 use App\Notifications\PeerLearning\MentorRequestResponded;
-use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
+use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
+use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use App\Services\Mentor\AvailabilityWindow;
 use App\Services\Mentor\MentorPostArrangement;
 use Carbon\CarbonImmutable;
@@ -255,6 +256,120 @@ class PeerLearningMatchService
         });
     }
 
+    /**
+     * The mentor who owns the post ends an accepted learner's commitment while
+     * the match is still awaiting a session.
+     *
+     * A pending request is resolved with Reject, and an active booking must be
+     * cancelled through the booking endpoint, so this path never bypasses those
+     * rules. Cancelling releases the occupied seat because capacity is derived
+     * from the match status, and the parent request is reconciled exactly as in
+     * the learner-initiated path.
+     */
+    public function cancelAcceptanceForMentor(
+        int $mentorUserId,
+        PeerLearningMatch $match
+    ): PeerLearningMatch {
+        return DB::transaction(function () use ($mentorUserId, $match): PeerLearningMatch {
+            // Unlocked peek only to discover the shared post lock and to check
+            // ownership before taking any lock. The authoritative ownership
+            // check is repeated below on the locked row set.
+            $peek = PeerLearningMatch::query()
+                ->with(['peerLearningRequest', 'mentorPost.mentorProfile'])
+                ->find($match->id);
+
+            if ($peek === null || $peek->peerLearningRequest === null) {
+                throw new ApiException(
+                    'This mentor request could not be found.',
+                    'match_not_found',
+                    404
+                );
+            }
+
+            if ((int) ($peek->mentorPost?->mentorProfile?->user_id) !== $mentorUserId) {
+                throw new ApiException(
+                    'You are not authorized to cancel this mentor request.',
+                    'forbidden',
+                    403
+                );
+            }
+
+            if ($peek->mentor_post_id !== null) {
+                $this->repository->lockMentorPost((int) $peek->mentor_post_id);
+            }
+
+            $locked = PeerLearningMatch::query()
+                ->whereKey($match->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                throw new ApiException(
+                    'This mentor request could not be found.',
+                    'match_not_found',
+                    404
+                );
+            }
+
+            $request = $this->repository->findRequestForUpdate(
+                (int) $peek->peerLearningRequest->learner_id,
+                (int) $locked->peer_learning_request_id
+            );
+
+            if ((int) ($locked->mentorPost?->mentorProfile?->user_id) !== $mentorUserId) {
+                throw new ApiException(
+                    'You are not authorized to cancel this mentor request.',
+                    'forbidden',
+                    403
+                );
+            }
+
+            // Only an accepted learner awaiting a session can be cancelled here.
+            // Terminal states win, so a repeated cancellation can never release
+            // the seat twice.
+            if ($locked->status !== 'accepted') {
+                throw new ApiException(
+                    'Only an accepted learner awaiting a session can be cancelled.',
+                    'match_not_cancellable',
+                    409
+                );
+            }
+
+            // An active session owns the commitment: ending it must go through
+            // the booking endpoint so the booking rules (capacity, group
+            // independence, notifications) are never bypassed. The locking read
+            // cannot come from the stale snapshot the unlocked peek pinned.
+            $hasActiveBooking = MentoringBooking::query()
+                ->where('peer_learning_match_id', $locked->id)
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->lock('for share')
+                ->exists();
+
+            if ($hasActiveBooking) {
+                throw new ApiException(
+                    'This learner already has a pending or confirmed session. Cancel the booking instead.',
+                    'booking_active',
+                    409
+                );
+            }
+
+            $locked->status = 'cancelled';
+            $locked->save();
+
+            $this->lifecycle->reconcileAfterMatchChange($request);
+
+            $updated = $this->repository->loadForResponse($locked->fresh());
+
+            $learner = $updated->peerLearningRequest?->learner;
+
+            if ($learner !== null) {
+                $learner->notify(new MentorCancelledAcceptance($updated));
+            }
+
+            return $updated;
+        });
+    }
+
     private function respondToMatch(
         int $mentorUserId,
         PeerLearningMatch $match,
@@ -321,6 +436,11 @@ class PeerLearningMatchService
                 // The status is read from the row locked above, so an archive or
                 // pause that committed first is always observed here.
                 $this->assertPostAcceptsNewCommitments($lockedPost ?? $post);
+
+                $availability = Availability::query()->where('mentor_post_id', $post->id);
+                if (! AvailabilityWindow::constrainUsable($availability)->lockForUpdate()->exists()) {
+                    throw $this->mentorPostUnavailable();
+                }
 
                 // The learner lock serializes one learner's own requests. Two
                 // different learners can still race for the final seat, so the
@@ -394,7 +514,7 @@ class PeerLearningMatchService
     }
 
     /** @param array<string, int|string|null> $filters
-     *  @return Collection<int, PeerLearningMatch>
+     * @return Collection<int, PeerLearningMatch>
      */
     public function learnerMatchesForLearner(int $learnerId, array $filters = []): Collection
     {
@@ -444,7 +564,7 @@ class PeerLearningMatchService
                 'arrangement_confirmed_at' => now(),
             ]);
 
-           $match = $this->repository->loadForResponse($match);
+            $match = $this->repository->loadForResponse($match);
 
             $mentor = $match->mentorProfile?->user;
 

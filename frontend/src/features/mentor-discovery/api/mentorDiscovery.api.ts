@@ -8,7 +8,7 @@ import type {
   MentorFilterOptions,
   MentorProfileDetail,
   MentorSummary,
-  PublicMentorPost,
+  PublicMentorPostDetail,
 } from '../interfaces/mentorDiscovery.interface'
 import type { MentorRecommendationsResponse } from '../interfaces/mentorRecommendations.interface'
 
@@ -35,11 +35,12 @@ export async function fetchMentorProfile(
 
 export async function fetchPublicMentorPost(
   postId: number,
+  recommendationRequestId: number | null,
   signal?: AbortSignal,
-): Promise<PublicMentorPost> {
-  const response = await http.get<LaravelResourceResponse<PublicMentorPost>>(
+): Promise<PublicMentorPostDetail> {
+  const response = await http.get<LaravelResourceResponse<PublicMentorPostDetail>>(
     `/mentors/posts/${postId}`,
-    { signal },
+    { params: { peer_learning_request_id: recommendationRequestId }, signal },
   )
 
   return response.data.data

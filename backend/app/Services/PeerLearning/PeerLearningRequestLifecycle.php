@@ -44,7 +44,8 @@ class PeerLearningRequestLifecycle
         $hasAcceptedCommitment = PeerLearningMatch::query()
             ->where('peer_learning_request_id', $locked->id)
             ->whereIn('status', ['accepted', 'completed'])
-            ->exists();
+            ->lockForUpdate()
+            ->first(['id']) !== null;
 
         if ($locked->source === PeerLearningRequest::SOURCE_DIRECT) {
             // Private anchor: closed once the commitment ends, never public.

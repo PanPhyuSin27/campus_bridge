@@ -46,6 +46,7 @@ class PublicMentorPostResource extends JsonResource
                 (int) $this->max_participants - (int) ($this->occupied_participants_count ?? 0)
             ),
             'is_full' => (int) ($this->occupied_participants_count ?? 0) >= (int) $this->max_participants,
+            'viewer_request_status' => $this->whenHas('viewer_request_status'),
             'availability_slots' => $slots,
             'has_upcoming_availability' => $upcomingSlots !== [],
             'next_available_at' => $this->nextAvailableAt($upcomingSlots),

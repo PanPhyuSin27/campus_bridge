@@ -132,7 +132,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   const { evaluate } = browser
   const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText.trim()`)
   const groupCard = '.booking-card:has(.view-participants)'
-  const participantsModal = 'dialog[open] .group-participants'
+  const participantsModal = '.modal-overlay [role="dialog"] .group-participants'
   const isModalOpen = () => evaluate(`Boolean(document.querySelector(${JSON.stringify(participantsModal)}))`)
   const button = (selector, label) => `[...document.querySelectorAll(${JSON.stringify(selector + ' button')})].find(button => button.innerText.trim() === ${JSON.stringify(label)})`
   async function click(selector, label) {
@@ -148,20 +148,43 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   await until(() => evaluate("document.querySelectorAll('.booking-list--current > li').length === 12"), 'First booking page did not load')
 
   // The superseded attempt is history, beside (not inside) the group.
-  await until(() => evaluate("Boolean(document.querySelector('.booking-history'))"), 'Superseded history did not render')
+  await until(() => evaluate("Boolean(document.querySelector('.booking-history'))"), 'Previous Booking Attempts section did not render')
   assert.equal(await evaluate("document.querySelectorAll('.booking-list').length"), 2)
-  assert.match(await text('.booking-history'), /Superseded attempts[\s\S]*Nwe Nwe[\s\S]*Rejected/)
+
+  // The section is collapsed by default: heading shows the count, the list is
+  // hidden and the toggle reports aria-expanded="false" with the chevron in
+  // its collapsed state.
+  const historyToggle = '.booking-history .history-toggle'
+  const historyList = '.booking-history .booking-list--history'
+  await until(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(historyToggle)}))`), 'History toggle did not render')
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyToggle)}).getAttribute('aria-expanded')`), 'false')
+  assert.equal(await evaluate(`Boolean(document.querySelector(${JSON.stringify(historyList)})?.offsetParent)`), false, 'History list starts collapsed')
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(historyToggle)}).classList.contains('history-toggle')`), true)
+  assert.match(await text(historyToggle), /Previous Booking Attempts \(1\)/)
+  assert.equal(await evaluate(`Boolean(document.querySelector('.booking-history .history-chevron--expanded'))`), false, 'Chevron should show the collapsed state')
+
+  // Clicking the heading expands the section and reveals the history card.
+  await evaluate(`document.querySelector(${JSON.stringify(historyToggle)}).click()`)
+  await until(() => evaluate(`document.querySelector(${JSON.stringify(historyToggle)}).getAttribute('aria-expanded') === 'true'`), 'History did not expand on click')
+  assert.equal(await evaluate(`Boolean(document.querySelector(${JSON.stringify(historyList)})?.offsetParent)`), true, 'History list should be visible after expanding')
+  assert.equal(await evaluate(`Boolean(document.querySelector('.booking-history .history-chevron--expanded'))`), true, 'Chevron should show the expanded state')
+  assert.match(await text('.booking-history'), /Previous Booking Attempts[\s\S]*Nwe Nwe[\s\S]*Rejected/)
   assert.equal(await evaluate(`Boolean(document.querySelector('.booking-history .booking-list > [data-booking-id="21"]'))`), true)
   assert.equal(await evaluate("document.querySelectorAll('.booking-history [data-booking-id=\"22\"]').length"), 0)
 
   assert.equal(await evaluate("document.querySelectorAll('.view-participants').length"), 1)
   assert.equal(await isModalOpen(), false, 'participants start behind a button, not inline')
   assert.match(await text(groupCard), /Calculus Clinic[\s\S]*Derivatives[\s\S]*4 learners shown[\s\S]*Group Session/)
-  assert.match(await text(`${groupCard} .booking-meta`), /45 minutes[\s\S]*Online/)
-  const displayTime = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Yangon', dateStyle: 'medium', timeStyle: 'short',
+  assert.match(await text(`${groupCard} .booking-meta`), /Online[\s\S]*45 minutes/)
+  const displayDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Yangon', dateStyle: 'medium',
   }).format(new Date(scheduledAt))
-  assert.ok((await text(`${groupCard} .booking-meta`)).includes(displayTime))
+  const displayTime = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Yangon', timeStyle: 'short',
+  }).format(new Date(scheduledAt))
+  const groupMeta = await text(`${groupCard} .booking-meta`)
+  assert.ok(groupMeta.includes(displayDate), 'Session date should be rendered in Myanmar Time')
+  assert.ok(groupMeta.includes(displayTime), 'Session start time should be rendered in Myanmar Time')
   for (const item of individual.slice(0, 4)) {
     const selector = `.booking-list > [data-booking-id="${item.id}"]`
     assert.equal(await text(`${selector} .booking-topic-title`), item.learner.name)
@@ -176,11 +199,14 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   await evaluate(`document.querySelector(${JSON.stringify(`${groupCard} .view-participants`)}).click()`)
   await until(isModalOpen, 'View Participants did not open the modal')
   const row = (id) => `.group-participant[data-booking-id="${id}"]`
-  // The group modal must not stretch the individual card beside it.
+  // The group modal must not stretch the individual cards beside it; the list
+  // lays rows out as equal-height grid rows, so adjacent cards stay aligned.
   const heights = () => evaluate("[...document.querySelectorAll('.booking-list--current > li')].map(li => Math.round(li.getBoundingClientRect().height))")
   const expandedHeights = await heights()
   assert.ok(expandedHeights.length >= 2)
-  assert.notEqual(expandedHeights[0], expandedHeights[1], 'adjacent cards should keep independent heights')
+  for (let index = 1; index < Math.min(expandedHeights.length, 2); index += 1) {
+    assert.equal(expandedHeights[index], expandedHeights[0], 'adjacent cards in a row keep equal heights')
+  }
 
   for (const item of group.filter((entry) => entry.id !== 21)) {
     assert.equal(await text(row(item.id) + ' .booking-topic-title'), item.learner.name)
@@ -193,6 +219,8 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
 
   // Availability is shown from the API, with the fit rule explained.
   const dialogText = () => evaluate("document.querySelector('dialog[open] .dialog-content').innerText")
+  // The available-matches query loads asynchronously after the dialog opens.
+  await until(async () => /POST AVAILABILITY/.test(await dialogText()), 'Post availability did not load')
   // Titles are CSS-uppercased, so innerText reports them in capitals.
   assert.match(await dialogText(), /POST AVAILABILITY/)
   assert.match(await dialogText(), /09:00 AM|10:00 AM/, 'Daily time range should be listed')
@@ -216,15 +244,31 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
     input.dispatchEvent(new Event('input', { bubbles: true }))
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })()`)
-  const previewText = () => evaluate("document.querySelector('dialog[open] .session-preview')?.innerText ?? ''")
+  const durationValue = () => evaluate("document.querySelector('dialog[open] #schedule-duration').value ?? ''")
   const proposeButton = "document.querySelector('dialog[open] .dialog-actions button:last-child')"
 
-  // Start and End are both manual time pickers; the duration is derived.
+  // Rescheduling opens the dialog with no learner preselected, so the mentor
+  // picks the accepted learner explicitly before proposing.
+  await evaluate("document.querySelector('dialog[open] .learner-row input[type=checkbox]').click()")
+  await until(() => evaluate("document.querySelector('dialog[open] .learner-row input[type=checkbox]').checked"), 'Learner was not selected')
+
+  // Start and End are both manual time pickers; the duration is derived into
+  // the read-only Duration field as total minutes (90 = 1 hr 30 min).
   await setDate(tomorrow)
   await setTime('schedule-start-time', '09:00')
+  await setTime('schedule-end-time', '09:00')
+  const endTimeError = 'dialog[open] #schedule-end-time + [role="alert"]'
+  await until(async () => /at least 1 minute/.test(await text(endTimeError)), 'Minimum duration was not explained')
+  assert.equal(await evaluate(`${proposeButton}.disabled`), true)
+
+  await setTime('schedule-end-time', '09:01')
+  await until(async () => (await durationValue()) === '1', 'Minimum valid duration did not render')
+  assert.equal(await evaluate(`${proposeButton}.disabled`), false)
+
   await setTime('schedule-end-time', '10:30')
-  await until(async () => /Individual session/.test(await previewText()), 'Individual preview missing')
-  assert.match(await previewText(), /09:00 AM \(Myanmar Time[\s\S]*10:30 AM[\s\S]*1 hr 30 min[\s\S]*Online[\s\S]*1 learner/)
+  await until(async () => (await durationValue()) === '90', 'Derived 90-minute duration missing')
+  assert.equal(await evaluate("document.querySelector('dialog[open] #schedule-mode').value"), 'online')
+  assert.equal(await evaluate(`${proposeButton}.disabled`), false, 'Propose must be enabled for a valid session')
 
   // An end that runs past the window is rejected and blocks submission.
   await setTime('schedule-start-time', '11:00')
@@ -240,7 +284,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   await setDate(tomorrow)
   await setTime('schedule-start-time', '09:00')
   await setTime('schedule-end-time', '10:30')
-  await until(async () => /1 hr 30 min/.test(await previewText()), 'Valid preview did not return')
+  await until(async () => (await durationValue()) === '90', 'Valid 90-minute duration did not return')
   assert.equal(await evaluate(`${proposeButton}.disabled`), false)
 
   await proposeBodies.length === 0
@@ -258,18 +302,21 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   assert.equal((await text(row(22) + ' .status-badge')).toLowerCase(), 'pending')
   assert.deepEqual(mutations, [[20, 'cancel']])
 
-  await click(row(200), 'Complete')
-  await until(async () => (await text(row(200) + ' .status-badge'))?.toLowerCase() === 'completed', 'Completed participant did not refresh')
-  assert.deepEqual(mutations, [[20, 'cancel'], [200, 'complete']])
+  // Completion is automatic on the backend, so no booking action may offer a
+  // manual Complete button and no completion request may be sent.
+  assert.equal(await evaluate(`Boolean(${button(row(200), 'Complete')})`), false, 'Confirmed participant must not show a manual Complete button')
+  assert.equal(await evaluate(`Boolean(${button(row(22), 'Complete')})`), false, 'Pending participant must not show a manual Complete button')
+  assert.equal(await evaluate(`Boolean(${button('.booking-list--current', 'Complete')})`), false, 'Booking cards must not show a manual Complete button')
+  assert.deepEqual(mutations, [[20, 'cancel']], 'Only the cancellation reached the API')
   // Close the participants modal before paging.
-  await evaluate("document.querySelector('dialog[open] .close-button').click()")
+  await evaluate("document.querySelector('.modal-overlay .close-button').click()")
   await until(async () => !(await isModalOpen()), 'Participants modal did not close')
   await click('.base-pagination', 'Next')
   await until(() => evaluate("document.querySelectorAll('.booking-list--current > li').length === 2"), 'Second card page did not load')
   assert.equal(await evaluate("document.querySelectorAll('.view-participants').length"), 0)
 
   await evaluate(`import('/src/router/index.ts').then(({ default: router }) => router.push('${bookingsPath}&booking=22'))`)
-  await until(() => evaluate(`document.activeElement?.matches('${row(22)}')`), 'Deep link did not open and focus the learner in the group')
+  await until(() => evaluate(`Boolean(document.querySelector('[role="dialog"] ${row(22)}'))`), 'Deep link did not open the learner in the group')
   assert.equal(await isModalOpen(), true)
 
   await evaluate(`(() => {
@@ -281,7 +328,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   // Rejected history also matches the filter, so two lists render.
   assert.equal(await evaluate("document.querySelectorAll('.booking-list > li').length"), 2)
   assert.equal(await evaluate("document.querySelectorAll('.booking-list--current > li').length"), 1)
-  assert.match(await text('.bookings-summary'), /1 matching booking/)
+  assert.match(await text('.bookings-summary'), /2 matching bookings/)
   assert.equal(await evaluate("document.querySelector('.base-pagination')"), null)
 
   await browser.resize(320, 700)

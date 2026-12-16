@@ -132,51 +132,76 @@
           </span>
         </div>
 
-        <dl class="booking-meta">
-          <div class="booking-meta-item">
-            <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
-            <dd>{{ formatDateTime(card.booking.scheduled_at) }}</dd>
-          </div>
-          <div class="booking-meta-item">
-            <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
-            <dd>{{ card.booking.duration_minutes }} minutes</dd>
-          </div>
-          <div class="booking-meta-item">
-            <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
-            <dd>{{ formatMode(card.booking.mode) }}</dd>
-          </div>
-        </dl>
+        <div class="booking-card-body">
+          <dl class="booking-meta">
+            <div class="booking-meta-item">
+              <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
+              <dd>{{ formatMode(card.booking.mode) }}</dd>
+            </div>
+            <div class="booking-meta-item">
+              <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
+              <dd>{{ formatSessionDate(card.booking) }}</dd>
+            </div>
+            <div class="booking-meta-item">
+              <dt><Clock3 :size="14" aria-hidden="true" /> Time</dt>
+              <dd class="booking-meta-time">
+                <span class="booking-meta-time-range">{{ formatSessionTime(card.booking) }}</span>
+                <span class="booking-meta-duration">{{ card.booking.duration_minutes }} minutes</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
 
-        <BaseButton
-          v-if="card.kind === 'group'"
-          class="view-participants"
-          variant="outline"
-          size="sm"
-          @click="openParticipants(card)"
-        >
-          <Users :size="15" aria-hidden="true" />
-          View Participants
-        </BaseButton>
-
-        <MentorBookingActions
-          v-else
-          :booking="card.booking"
-          :busy="isPending"
-          :can-complete="canComplete(card.booking)"
-          :completion-hint="completionHint(card.booking)"
-          @cancel="onCancel(card.booking)"
-          @complete="onComplete(card.booking)"
-          @reschedule="onReschedule(card.booking)"
-        />
+        <div class="booking-card-footer">
+          <div v-if="card.kind === 'group'" class="booking-group-actions">
+            <BaseButton
+              class="view-participants"
+              variant="outline"
+              size="sm"
+              @click="openParticipants(card)"
+            >
+              <Users :size="15" aria-hidden="true" />
+              View Participants
+            </BaseButton>
+          </div>
+          <p
+            v-else-if="closedStatusMessage(card.booking.status)"
+            class="booking-card-status"
+          >
+            {{ closedStatusMessage(card.booking.status) }}
+          </p>
+          <MentorBookingActions
+            v-else
+            :booking="card.booking"
+            :busy="isPending"
+            @cancel="onCancel(card.booking)"
+            @reschedule="onReschedule(card.booking)"
+          />
+        </div>
       </li>
     </ul>
 
     <section v-if="!loading && !error && visibleHistoryCards.length" class="booking-history" aria-labelledby="booking-history-heading">
       <h3 id="booking-history-heading" class="history-heading">
-        Superseded attempts
-        <span class="history-hint">Replaced by a newer proposal for the same learner and session</span>
+        <button
+          type="button"
+          class="history-toggle"
+          :aria-expanded="historyExpanded"
+          aria-controls="booking-history-list"
+          @click="historyExpanded = !historyExpanded"
+        >
+          <span class="history-toggle-label">
+            Previous Booking Attempts ({{ visibleHistoryCards.length }})
+          </span>
+          <ChevronDown
+            class="history-chevron"
+            :class="{ 'history-chevron--expanded': historyExpanded }"
+            :size="16"
+            aria-hidden="true"
+          />
+        </button>
       </h3>
-      <ul class="booking-list booking-list--history">
+      <ul v-show="historyExpanded" id="booking-history-list" class="booking-list booking-list--history">
         <li
           v-for="card in visibleHistoryCards"
           :key="card.key"
@@ -196,20 +221,28 @@
             </span>
           </div>
 
-          <dl class="booking-meta">
-            <div class="booking-meta-item">
-              <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
-              <dd>{{ formatDateTime(card.booking.scheduled_at) }}</dd>
-            </div>
-            <div class="booking-meta-item">
-              <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
-              <dd>{{ card.booking.duration_minutes }} minutes</dd>
-            </div>
-            <div class="booking-meta-item">
-              <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
-              <dd>{{ formatMode(card.booking.mode) }}</dd>
-            </div>
-          </dl>
+          <div class="booking-card-body">
+            <dl class="booking-meta">
+              <div class="booking-meta-item">
+                <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
+                <dd>{{ formatMode(card.booking.mode) }}</dd>
+              </div>
+              <div class="booking-meta-item">
+                <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
+                <dd>{{ formatSessionDate(card.booking) }}</dd>
+              </div>
+              <div class="booking-meta-item">
+                <dt><Clock3 :size="14" aria-hidden="true" /> Time</dt>
+                <dd class="booking-meta-time">
+                  <span class="booking-meta-time-range">{{ formatSessionTime(card.booking) }}</span>
+                  <span class="booking-meta-duration">{{ card.booking.duration_minutes }} minutes</span>
+                </dd>
+              </div>
+            </dl>
+          </div>
+          <div v-if="closedStatusMessage(card.booking.status)" class="booking-card-footer">
+            <p class="booking-card-status">{{ closedStatusMessage(card.booking.status) }}</p>
+          </div>
         </li>
       </ul>
     </section>
@@ -262,10 +295,7 @@
           <MentorBookingActions
             :booking="booking"
             :busy="isPending"
-            :can-complete="canComplete(booking)"
-            :completion-hint="completionHint(booking)"
             @cancel="onCancel(booking)"
-            @complete="onComplete(booking)"
             @reschedule="onReschedule(booking)"
           />
         </li>
@@ -276,10 +306,11 @@
 
 <script setup lang="ts">
 import '../styles/groupParticipants.css'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   CalendarCheck,
   CalendarDays,
+  ChevronDown,
   Clock3,
   MapPin,
   RotateCcw,
@@ -299,7 +330,6 @@ import MentorBookingActions from './MentorBookingActions.vue'
 import {
   useMentorBookings,
   useCancelBooking,
-  useCompleteBooking,
   useMentorAcceptedMatches,
 } from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
@@ -366,6 +396,7 @@ const topicType = ref<'official' | 'custom' | ''>('')
 const academicYearId = ref<number | null>(null)
 const yearLevelId = ref<number | null>(null)
 const currentPage = ref(1)
+const historyExpanded = ref(false)
 const bookingStatuses: BookingStatus[] = [
   'pending', 'confirmed', 'completed', 'cancelled', 'rejected',
 ]
@@ -444,7 +475,6 @@ const hasAppliedFilters = computed(() => Object.values(filters.value).some((valu
 // Keep groups identifiable when a search or status filter shows just one learner.
 const unfilteredQuery = useMentorBookings({}, { enabled: hasAppliedFilters })
 const cancel = useCancelBooking()
-const complete = useCompleteBooking()
 
 /**
  * Completing a booking also closes the match. Subscribing to that query here
@@ -565,6 +595,46 @@ function formatDateTime(value: string): string {
   }).format(date)
 }
 
+const sessionDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Yangon',
+  dateStyle: 'medium',
+})
+
+const sessionTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Yangon',
+  timeStyle: 'short',
+})
+
+function sessionStart(booking: MentoringBooking): Date | null {
+  const raw = booking.scheduled_at.trim()
+  if (!raw) return null
+
+  const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(raw)
+  const start = new Date(hasOffset ? raw : `${raw.replace(' ', 'T')}Z`)
+  return Number.isNaN(start.getTime()) ? null : start
+}
+
+function formatSessionDate(booking: MentoringBooking): string {
+  const start = sessionStart(booking)
+  return start === null ? 'Not available' : sessionDateFormatter.format(start)
+}
+
+function formatSessionTime(booking: MentoringBooking): string {
+  const start = sessionStart(booking)
+  if (start === null) return 'Not available'
+
+  const end = sessionEnd(booking)
+  if (end === null) return sessionTimeFormatter.format(start)
+
+  return `${sessionTimeFormatter.format(start)} – ${sessionTimeFormatter.format(end)}`
+}
+
+function closedStatusMessage(status: BookingStatus): string {
+  if (status === 'completed') return 'Session completed'
+  if (status === 'cancelled') return 'Session cancelled'
+  return ''
+}
+
 function formatMode(mode: string): string {
   return mode === 'in_person' ? 'In person' : 'Online'
 }
@@ -589,53 +659,10 @@ function sessionEnd(booking: MentoringBooking): Date | null {
   return new Date(start + booking.duration_minutes * 60_000)
 }
 
-/**
- * Ticks every 15 seconds so a confirmed booking's Complete button becomes
- * usable the moment its session ends, without a full page reload.
- *
- * Confirmed bookings are also completed server-side by the scheduled
- * `mentoring-bookings:complete-elapsed` command. Once a tick crosses a session
- * end, the list is refetched so the persisted status appears without the mentor
- * clicking anything.
- */
-const currentTime = ref(Date.now())
-let clockTimer: ReturnType<typeof setInterval> | null = null
-
-onMounted(() => {
-  clockTimer = setInterval(() => {
-    currentTime.value = Date.now()
-  }, 15_000)
-})
-
-onBeforeUnmount(() => {
-  if (clockTimer !== null) clearInterval(clockTimer)
-  clockTimer = null
-})
-
-function canComplete(booking: MentoringBooking): boolean {
-  const end = sessionEnd(booking)
-  return end !== null && end.getTime() <= currentTime.value
-}
-
-function completionHint(booking: MentoringBooking): string {
-  const end = sessionEnd(booking)
-  if (end === null) return 'Completion opens once the scheduled session ends.'
-
-  if (canComplete(booking)) return 'The session has ended. You can mark it as completed.'
-
-  return `Completion opens after the session ends at ${formatDateTime(end.toISOString())} (Asia/Yangon).`
-}
-
-function runMutation(
-  id: number,
-  action: 'cancel' | 'complete',
-  options: { onSuccess?: () => void } = {},
-) {
+function runCancellation(id: number) {
   if (pendingId.value !== null) return
   pendingId.value = id
-  const mutation = action === 'cancel' ? cancel : complete
-  mutation.mutate(id, {
-    onSuccess: options.onSuccess,
+  cancel.mutate(id, {
     onSettled: () => {
       pendingId.value = null
     },
@@ -653,25 +680,13 @@ function onConfirmCancel() {
   if (id === null || pendingId.value !== null) return
 
   confirmCancelId.value = null
-  runMutation(id, 'cancel')
+  runCancellation(id)
 }
 
 /** Dialog dismissed: nothing is cancelled. */
 function onDismissCancel() {
   if (pendingId.value !== null) return
   confirmCancelId.value = null
-}
-
-function onComplete(booking: MentoringBooking) {
-  if (!canComplete(booking)) return
-
-  runMutation(booking.id, 'complete', {
-    onSuccess: () => {
-      // The mutation hook already invalidates the booking namespace; refetch
-      // explicitly so this section shows the new status immediately.
-      void query.refetch()
-    },
-  })
 }
 </script>
 
@@ -816,9 +831,8 @@ function onComplete(booking: MentoringBooking) {
 .booking-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* Cards keep their own content height: the group modal must not stretch
-     the individual card beside it. */
-  align-items: start;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -828,13 +842,16 @@ function onComplete(booking: MentoringBooking) {
 .booking-card {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 11px;
   min-width: 0;
-  padding: 18px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 15px;
   border: 1px solid #e9e3f7;
   border-radius: 15px;
   background: linear-gradient(160deg, #fff, #fcfaff);
   box-shadow: 0 7px 20px #2617480a;
+  overflow-wrap: anywhere;
 }
 
 .booking-card--history {
@@ -851,20 +868,39 @@ function onComplete(booking: MentoringBooking) {
 }
 
 .history-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
   margin: 0;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 800;
 }
 
-.history-hint {
+.history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-toggle:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+.history-chevron {
+  flex: none;
+  margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
+  transition: transform 0.2s ease;
+}
+
+.history-chevron--expanded {
+  transform: rotate(180deg);
 }
 
 .booking-card:hover {
@@ -892,7 +928,7 @@ function onComplete(booking: MentoringBooking) {
 
 .booking-card-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
@@ -904,9 +940,53 @@ function onComplete(booking: MentoringBooking) {
   outline-offset: 3px;
 }
 
-/* The group card stays compact: one row plus a single action. */
-.view-participants {
-  align-self: flex-start;
+.booking-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.booking-card-body > .booking-meta {
+  margin-top: auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.booking-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding-top: 11px;
+  border-top: 1px solid #f0ecfa;
+}
+
+.booking-card-footer > :deep(.booking-card-actions) {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.booking-group-actions > .view-participants {
+  width: 100%;
+}
+
+.booking-card-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.booking-group-actions {
+  display: flex;
+}
+
+.booking-group-actions > .view-participants,
+.booking-card-footer > :deep(.booking-card-actions > *) {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .group-participant {
@@ -973,32 +1053,68 @@ function onComplete(booking: MentoringBooking) {
 
 .booking-meta {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 8px;
   margin: 0;
-  padding-top: 11px;
+  padding-top: 10px;
   border-top: 1px solid #f0ecfa;
 }
 
 .booking-meta-item {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
 }
 
 .booking-meta-item dt {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.booking-meta-item dt svg {
+  flex: none;
+  color: #7545ce;
 }
 
 .booking-meta-item dd {
-  margin: 5px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.booking-meta-time {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.booking-meta-time-range {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.booking-meta-duration {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 @media (max-width: 760px) {
@@ -1027,7 +1143,7 @@ function onComplete(booking: MentoringBooking) {
   }
 
   .booking-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .booking-meta {

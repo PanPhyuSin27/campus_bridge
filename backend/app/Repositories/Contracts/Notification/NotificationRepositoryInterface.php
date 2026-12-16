@@ -9,7 +9,8 @@ interface NotificationRepositoryInterface
 {
     public function paginateForUser(
         User $user,
-        ?int $perPage = null
+        ?int $perPage = null,
+        bool $unreadOnly = false,
     ): LengthAwarePaginator;
 
     public function unreadCountForUser(User $user): int;

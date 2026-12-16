@@ -247,7 +247,7 @@ trait FormatsMentorDiscovery
         return $unique;
     }
 
-    private function slotIsUpcoming(
+    protected function slotIsUpcoming(
         Availability $slot,
         CarbonImmutable $now
     ): bool {

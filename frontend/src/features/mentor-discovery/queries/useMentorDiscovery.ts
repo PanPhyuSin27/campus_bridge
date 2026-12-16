@@ -38,15 +38,21 @@ export function useMentorProfile(
   });
 }
 
-export function usePublicMentorPost(postId: MaybeRefOrGetter<number | null>) {
+export function usePublicMentorPost(
+  postId: MaybeRefOrGetter<number | null>,
+  recommendationRequestId: MaybeRefOrGetter<number | null>,
+) {
   const id = computed(() => toValue(postId));
   const sessionVersion = authSession.value.version;
 
   return useQuery({
-    queryKey: computed(() => [...mentorDiscoveryQueryKeys.post(id.value), sessionVersion] as const),
-    queryFn: ({ queryKey: [, , postId], signal }) => fetchPublicMentorPost(postId!, signal),
+    queryKey: computed(() => [
+      ...mentorDiscoveryQueryKeys.post(id.value), sessionVersion, toValue(recommendationRequestId),
+    ] as const),
+    queryFn: ({ queryKey: [, , postId, , requestId], signal }) => fetchPublicMentorPost(postId!, requestId, signal),
     enabled: computed(() => authSession.value.authenticated
       && authSession.value.version === sessionVersion && id.value !== null),
+    staleTime: 0,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });

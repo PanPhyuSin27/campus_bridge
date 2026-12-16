@@ -4,7 +4,6 @@ namespace App\Repositories\Contracts\Mentor;
 
 use App\Models\MentorPost;
 use App\Models\MentorProfile;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 
 interface MentorPostRepositoryInterface
@@ -39,6 +38,4 @@ interface MentorPostRepositoryInterface
      * @return array<string, int>|null null when the schema cannot answer
      */
     public function unresolvedCommitments(int $postId): ?array;
-
-    public function pauseExpiredPublishedPosts(CarbonImmutable $now): int;
 }

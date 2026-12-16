@@ -49,6 +49,7 @@ import {
 } from '../queries/useMentor'
 import type {
   MentorAvailabilitySlot,
+  MentorAvailabilitySlotPayload,
   MentorPost,
   MentorPostFilters,
   MentorPostPayload,
@@ -58,6 +59,14 @@ import type {
 } from '../interfaces/mentor.interface'
 import { useMentorPostValidation } from '../composables/useMentorPostValidation'
 import { buildDefaultAvailabilitySlot } from '../utils/availabilityDefaults'
+import {
+  additionalUpcomingSlotCount,
+  firstUpcomingSlot,
+  formatAvailabilitySlot,
+  moreTimeSlotsLabel,
+  sortUpcomingSlots,
+  upcomingSlots,
+} from '@/features/mentor-discovery/utils/availability'
 import { addMinutesToTime } from '@/utils/time'
 import {
   getMentorApiError,
@@ -333,7 +342,7 @@ const campusLocationId = ref<number | null>(null)
 const maxParticipantsInput = ref('1')
 const maxParticipantsMessage = ref('')
 const maxParticipantsMessageType = ref<'warning' | 'error' | null>(null)
-const availabilitySlots = ref<MentorAvailabilitySlot[]>([])
+const availabilitySlots = ref<MentorAvailabilitySlotPayload[]>([])
 const formError = ref('')
 
 /**
@@ -373,6 +382,8 @@ const isTopicChangeLocked = computed(() =>
 const isAvailabilityChangeLocked = computed(() =>
   postDialogMode.value === 'edit' && activePost.value?.availability_change_locked === true,
 )
+
+const activeBookingTooltip = 'This post has an active booking.'
 const validationAnnouncement = ref('')
 
 function getPostValidationState(): MentorPostValidationState {
@@ -431,6 +442,16 @@ const postDetails = computed(() => {
   const post = postDetailsQuery.data.value
   return post?.id === viewingPostId.value ? post : null
 })
+
+// Post details list every upcoming usable slot in chronological order, using the
+// same is_upcoming flag and sort as the public details view. Expired windows are
+// kept separate so they never inflate the upcoming count.
+const upcomingDetailSlots = computed(() =>
+  sortUpcomingSlots(upcomingSlots(postDetails.value?.availability_slots)),
+)
+const pastDetailSlots = computed(() =>
+  (postDetails.value?.availability_slots ?? []).filter((slot) => slot.is_upcoming !== true),
+)
 const isBusy = computed(() =>
   postSave.isPending.value
   || postTransition.isPending.value,
@@ -539,7 +560,13 @@ function resetPostForm(post: MentorPost | null = null): void {
   maxParticipantsInput.value = String(post?.max_participants ?? 1)
   maxParticipantsMessage.value = ''
   maxParticipantsMessageType.value = null
-  const slots = (post?.availability_slots ?? []).map((slot) => ({ ...slot }))
+  const slots = (post?.availability_slots ?? []).map((slot) => ({
+    ...(slot.id === undefined ? {} : { id: slot.id }),
+    start_date: slot.start_date,
+    end_date: slot.end_date,
+    start_time: slot.start_time,
+    end_time: slot.end_time,
+  }))
   availabilitySlots.value = slots.length ? slots : [emptySlot()]
   formError.value = ''
   validationAnnouncement.value = ''
@@ -548,6 +575,7 @@ function resetPostForm(post: MentorPost | null = null): void {
 
 function openPostDialog(post: MentorPost | null = null): void {
   if (post?.status === 'archived') return
+  if (post?.has_active_booking || post?.availability_change_locked) return
   resetPostForm(post)
   postDialog.value?.showModal()
 }
@@ -575,6 +603,7 @@ function handlePostDetailsClose(): void {
 function editViewedPost(): void {
   const post = postDetails.value
   if (!post || post.status === 'archived') return
+  if (post.has_active_booking || post.availability_change_locked) return
 
   closePostDetails()
   openPostDialog(post)
@@ -823,20 +852,20 @@ function archiveBlockerSummary(post: MentorPost | null): string {
   if (!blockers || blockers.total <= 0) return ''
 
   const parts: string[] = []
-  if (blockers.pending_matches) {
-    parts.push(`${blockers.pending_matches} pending learner request${blockers.pending_matches === 1 ? '' : 's'}`)
-  }
   if (blockers.accepted_matches) {
-    parts.push(`${blockers.accepted_matches} accepted learner${blockers.accepted_matches === 1 ? '' : 's'}`)
+    parts.push(`Learners awaiting a session: ${blockers.accepted_matches}`)
   }
   if (blockers.pending_bookings) {
-    parts.push(`${blockers.pending_bookings} proposed session${blockers.pending_bookings === 1 ? '' : 's'} awaiting a reply`)
+    parts.push(`Pending bookings: ${blockers.pending_bookings}`)
   }
   if (blockers.confirmed_bookings) {
-    parts.push(`${blockers.confirmed_bookings} confirmed booking${blockers.confirmed_bookings === 1 ? '' : 's'}`)
+    parts.push(`Confirmed bookings: ${blockers.confirmed_bookings}`)
+  }
+  if (blockers.pending_matches) {
+    parts.push(`Pending learner requests: ${blockers.pending_matches}`)
   }
 
-  return `This post still has ${parts.join(', ')}. Resolve them before archiving, or pause the post instead.`
+  return `This post still has unresolved commitments (${parts.join(', ')}). Resolve them before archiving, or pause the post instead.`
 }
 
 function formatAvailabilityDate(value: string): string {
@@ -844,12 +873,19 @@ function formatAvailabilityDate(value: string): string {
   return year && month && day ? `${day}/${month}/${year}` : value
 }
 
+// Owner cards use the same availability summary as the public card: the
+// earliest upcoming usable slot (from the backend's is_upcoming flag) and the
+// count of remaining upcoming slots, never expired ones.
+function primarySlot(post: MentorPost) {
+  return firstUpcomingSlot(post.availability_slots)
+}
+
+function moreSlotsLabel(post: MentorPost): string {
+  return moreTimeSlotsLabel(additionalUpcomingSlotCount(post.availability_slots))
+}
+
 function formatSlot(slot: MentorAvailabilitySlot): string {
-  if (!slot.start_date || !slot.start_time) return 'No availability'
-  const date = slot.start_date === slot.end_date
-    ? slot.start_date
-    : `${slot.start_date} to ${slot.end_date}`
-  return `${date} · ${slot.start_time}–${slot.end_time}`
+  return formatAvailabilitySlot(slot)
 }
 
 function formatTeachingMode(mode: TeachingMode): string {
@@ -1305,11 +1341,13 @@ function profileErrorMessage(): string {
 
             <div class="post-meta-item">
               <CalendarDays :size="16" class="post-meta-icon" aria-hidden="true" />
-              <div v-if="post.availability_slots[0]" class="post-meta-values">
-                <strong>From: {{ formatAvailabilityDate(post.availability_slots[0].start_date) }}</strong>
-                <strong>To: {{ formatAvailabilityDate(post.availability_slots[0].end_date) }}</strong>
-                <span v-if="post.availability_slots.length > 1" class="post-meta-extra">
-                  +{{ post.availability_slots.length - 1 }} more time slots
+              <div v-if="primarySlot(post)" class="post-meta-values">
+                <strong>From: {{ formatAvailabilityDate(primarySlot(post)!.start_date ?? '') }}</strong>
+                <strong v-if="primarySlot(post)!.end_date && primarySlot(post)!.end_date !== primarySlot(post)!.start_date">
+                  To: {{ formatAvailabilityDate(primarySlot(post)!.end_date ?? '') }}
+                </strong>
+                <span v-if="moreSlotsLabel(post)" class="post-meta-extra">
+                  {{ moreSlotsLabel(post) }}
                 </span>
               </div>
               <strong v-else class="post-meta-empty">No availability</strong>
@@ -1317,9 +1355,11 @@ function profileErrorMessage(): string {
 
             <div class="post-meta-item">
               <Clock :size="16" class="post-meta-icon" aria-hidden="true" />
-              <div v-if="post.availability_slots[0]" class="post-meta-values">
-                <strong>From: {{ post.availability_slots[0].start_time }}</strong>
-                <strong>To: {{ post.availability_slots[0].end_time }}</strong>
+              <div v-if="primarySlot(post)?.start_time" class="post-meta-values">
+                <strong>From: {{ primarySlot(post)!.start_time }}</strong>
+                <strong v-if="primarySlot(post)!.end_time">
+                  To: {{ primarySlot(post)!.end_time }}
+                </strong>
               </div>
               <strong v-else class="post-meta-empty">No time</strong>
             </div>
@@ -1368,7 +1408,13 @@ function profileErrorMessage(): string {
                 Schedule Session
               </BaseButton>
               <template v-if="post.status !== 'archived'">
-                <BaseButton variant="ghost" size="sm" :disabled="isBusy" @click="openPostDialog(post)">
+                <BaseButton
+                  variant="ghost"
+                  size="sm"
+                  :disabled="isBusy || post.has_active_booking || post.availability_change_locked"
+                  :title="post.has_active_booking || post.availability_change_locked ? activeBookingTooltip : undefined"
+                  @click="openPostDialog(post)"
+                >
                   <Pencil :size="15" aria-hidden="true" />
                   {{ post.availability_expired ? 'Edit Availability' : 'Edit' }}
                 </BaseButton>
@@ -1947,16 +1993,27 @@ function profileErrorMessage(): string {
               <div class="post-detail-field post-detail-field--wide">
                 <dt>Availability Slots</dt>
                 <dd>
-                  <ul v-if="postDetails.availability_slots.length" class="post-detail-slots">
+                  <ul v-if="upcomingDetailSlots.length" class="post-detail-slots">
                     <li
-                      v-for="(slot, index) in postDetails.availability_slots"
+                      v-for="(slot, index) in upcomingDetailSlots"
                       :key="slot.id ?? `${slot.start_date}-${slot.start_time}-${index}`"
                     >
                       <span class="slot-detail-label">Slot {{ index + 1 }}</span>
                       {{ formatSlot(slot) }}
                     </li>
                   </ul>
-                  <span v-else>No availability slots</span>
+                  <span v-else>No upcoming availability slots</span>
+                  <template v-if="pastDetailSlots.length">
+                    <p class="slot-detail-past-heading">Past windows</p>
+                    <ul class="post-detail-slots post-detail-slots--muted">
+                      <li
+                        v-for="(slot, index) in pastDetailSlots"
+                        :key="slot.id ?? `past-${slot.start_date}-${slot.start_time}-${index}`"
+                      >
+                        {{ formatSlot(slot) }}
+                      </li>
+                    </ul>
+                  </template>
                 </dd>
               </div>
               <div class="post-detail-field">
@@ -1972,6 +2029,8 @@ function profileErrorMessage(): string {
             <BaseButton
               v-if="postDetails && postDetails.status !== 'archived'"
               variant="ghost"
+              :disabled="postDetails.has_active_booking || postDetails.availability_change_locked"
+              :title="postDetails.has_active_booking || postDetails.availability_change_locked ? activeBookingTooltip : undefined"
               @click="editViewedPost"
             >
               <Pencil :size="15" aria-hidden="true" />
@@ -2827,6 +2886,17 @@ function profileErrorMessage(): string {
           margin-right: 5px;
           color: var(--muted);
           font-weight: 700;
+        }
+
+        .slot-detail-past-heading {
+          margin: 10px 0 4px;
+          color: var(--muted);
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .post-detail-slots--muted {
+          color: #8a849b;
         }
 
         .owner-only-label {
