@@ -81,7 +81,7 @@ const isSubmitting = computed(() => updateMutation.isPending.value);
 // Do not allow editing when the listing has been accepted and scheduled.
 const isScheduled = computed(() => listing.value?.status === "reserved");
 
-const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Wanted" };
+const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Needed" };
 const canSave = computed(() => Boolean(listing.value && !isScheduled.value && !isSubmitting.value
   && !categoriesLoading.value && categoryId.value));
 const currentFields = computed(() => JSON.stringify([title.value, description.value, categoryId.value, price.value, condition.value]));
@@ -397,12 +397,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="form-group">
-        <strong>Listing type</strong>
+        <strong>Item type</strong>
         <span class="locked-listing-type">
           <Lock :size="14" aria-hidden="true" />
           {{ typeLabels[listingType] }}
         </span>
-        <small class="field-hint">Listing type is fixed after posting.</small>
+        <small class="field-hint">Item type is fixed after posting.</small>
       </div>
 
       <!-- Title -->
@@ -510,7 +510,7 @@ onBeforeUnmount(() => {
 
       <!-- Existing and newly selected images -->
       <div class="form-group">
-        <label for="images">Listing Images</label>
+        <label for="images">Item Images</label>
 
         <div
           v-if="existingImages.length || imagePreviews.length"
@@ -584,9 +584,6 @@ onBeforeUnmount(() => {
 
       <!-- Actions -->
       <div v-if="!embedded" class="form-actions">
-        <BaseButton type="button" variant="outline" @click="cancelForm">
-          Cancel
-        </BaseButton>
 
         <BaseButton
           type="submit"

@@ -293,7 +293,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
 
   const details: HistoryRowAction = {
     id: "details",
-    label: request.confirmation ? "View Listing" : "Review Listing",
+    label: request.confirmation ? "View Item" : "Review Item",
     variant: needsListingReview(request, "outgoing") ? "warning" : "outline",
     disabled: !request.listing,
     view: true,
@@ -319,7 +319,7 @@ function rowActions(request: MarketplaceHistoryRow): HistoryRowAction[] {
     v-model:search="searchQuery"
     v-model:status="statusFilter"
     title="Sent Requests"
-    :description="sourceListingId === null ? 'Manage the item requests you have sent.' : 'Matched requests sent from the selected Wanted item.'"
+    :description="sourceListingId === null ? 'Manage the item requests you have sent.' : 'Matched requests sent from the selected Needed item.'"
     :scoped="sourceListingId !== null"
     @clear-scope="clearLinkedFilters"
     entry="request"

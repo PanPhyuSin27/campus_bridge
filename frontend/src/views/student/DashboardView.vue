@@ -110,7 +110,7 @@ function learnerMatchDestination(match: LearnerMatch): RouteLocationRaw {
 const statistics = computed(() => [
   {
     icon: LucidePackage,
-    label: "My marketplace listings",
+    label: "My marketplace items",
     value: myListings.value?.meta.total ?? "—",
     to: { name: "seller-requests-list" },
   },
@@ -149,7 +149,7 @@ const quickActions: {
   {
     icon: LucidePackage,
     title: "Create item",
-    description: "Sell, donate or post a wanted item",
+    description: "Sell, donate or post a needed item",
     to: { name: "marketplace", query: { create: "1" } },
   },
   {

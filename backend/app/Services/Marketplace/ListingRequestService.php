@@ -114,7 +114,7 @@ class ListingRequestService
                     $listingRequest,
                     'request_created',
                     [(int) $lockedListing->user_id],
-                    'A student has requested your listing.'
+                    'A student has requested your item.'
                 );
 
                 return $listingRequest->fresh([
@@ -206,7 +206,7 @@ class ListingRequestService
                 throw new ApiException('The reservation could not be verified.', 'reservation_inconsistent', 409);
             }
 
-            $sellerMessage = 'The seller has released the scheduled meeting. You can submit a new request if the listing is still available.';
+            $sellerMessage = 'The seller has released the scheduled meeting. You can submit a new request if the item is still available.';
             $this->updateBrowseRequest($acceptedRequest, [
                 'status' => 'rejected',
                 'rejection_reason' => 'schedule_released',
@@ -288,7 +288,8 @@ class ListingRequestService
                 ->where('listing_request_id', $acceptedRequest->id)
                 ->delete();
 
-            $sellerMessage = 'This listing has been marked as sold. Your request is no longer available.';
+
+            $sellerMessage = 'This item has been marked as sold. Your request is no longer available.';
             foreach ($pendingRequests as $pendingRequest) {
                 if ($pendingRequest->isMatched()) {
                     continue;
@@ -311,7 +312,7 @@ class ListingRequestService
                 $acceptedRequest,
                 'completed',
                 [(int) $acceptedRequest->requester_id],
-                'The listing handover has been recorded as complete.'
+                'The item handover has been recorded as complete.'
             );
 
             return $lockedListing->fresh([
@@ -351,7 +352,7 @@ class ListingRequestService
             }
 
             if ($request->state_version !== $expectedStateVersion) {
-                throw new ApiException('This request has changed. Review the latest listing before confirming.', 'stale_transaction');
+                throw new ApiException('This request has changed. Review the latest item before confirming.', 'stale_transaction');
             }
 
             if (! $request->confirmation) {
@@ -363,7 +364,7 @@ class ListingRequestService
                     $request,
                     'buyer_confirmed',
                     [(int) $request->listing->user_id],
-                    'The buyer confirmed the updated listing details.'
+                    'The buyer confirmed the updated item details.'
                 );
             }
 
@@ -470,7 +471,7 @@ class ListingRequestService
             }
 
             $sellerMessage = $data['seller_message']
-                ?? 'The seller has rejected your request for this listing.';
+                ?? 'The seller has rejected your request for this item.';
             $this->updateBrowseRequest($request, [
                 'status' => 'rejected',
                 'rejection_reason' => 'recipient_declined',
@@ -549,7 +550,7 @@ class ListingRequestService
 
             if ((int) $listing->user_id !== (int) $seller->id) {
                 throw ValidationException::withMessages([
-                    'listing' => 'You are not allowed to accept requests for this listing.',
+                    'listing' => 'You are not allowed to accept requests for this item.',
                 ]);
             }
 
@@ -561,7 +562,7 @@ class ListingRequestService
 
             if (! in_array($listing->status, MarketplaceListing::AVAILABLE_STATUSES, true)) {
                 throw ValidationException::withMessages([
-                    'listing' => 'This listing is not available for scheduling.',
+                    'listing' => 'This item is not available for scheduling.',
                 ]);
             }
 
@@ -579,7 +580,7 @@ class ListingRequestService
 
             if (! $request->confirmation) {
                 throw ValidationException::withMessages([
-                    'confirmation' => ['Buyer must confirm the updated listing before scheduling.'],
+                    'confirmation' => ['Buyer must confirm the updated item details before scheduling.'],
                 ]);
             }
 
@@ -612,7 +613,7 @@ class ListingRequestService
                 ->where('listing_id', $listing->id)
                 ->lockForUpdate()
                 ->exists()) {
-                throw new ApiException('A listing is already reserved.', 'listing_reserved');
+                throw new ApiException('A item is already reserved.', 'listing_reserved');
             }
 
             DB::table('marketplace_listing_reservations')->insert([
@@ -695,7 +696,7 @@ class ListingRequestService
             ->first();
 
         if ($listing->status !== 'reserved' || $reservation === null) {
-            throw new ApiException('This request no longer owns the listing reservation.', 'reservation_inconsistent');
+            throw new ApiException('This request no longer owns the item reservation.', 'reservation_inconsistent');
         }
 
         $request = ListingRequest::query()

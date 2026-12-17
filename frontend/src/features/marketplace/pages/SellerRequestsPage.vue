@@ -198,9 +198,9 @@ async function deleteListing(listing: MarketplaceListing) {
   const session = authSession.value.version;
 
   const confirmed = await requestConfirmation({
-    title: "Close listing",
-    message: `Close "${listing.title}"? Existing request history will be kept.`,
-    confirmLabel: "Close listing",
+    title: "Delete listing",
+    message: `Delete "${listing.title}"? Existing request history will be kept.`,
+    confirmLabel: "Delete listing",
   });
 
   if (!confirmed || deleteListingMutation.isPending.value || session !== authSession.value.version) return;
@@ -291,12 +291,12 @@ async function deleteListing(listing: MarketplaceListing) {
             </label>
 
             <label>
-              <span class="sr-only">Listing type</span>
+              <span class="sr-only">Item type</span>
               <select v-model="selectedType">
                 <option value="">All Types</option>
                 <option value="sale">For Sale</option>
                 <option value="donation">Donation</option>
-                <option value="wanted">Wanted</option>
+                <option value="wanted">Needed</option>
               </select>
             </label>
 
@@ -489,7 +489,6 @@ async function deleteListing(listing: MarketplaceListing) {
         @updated="handleListingUpdated"
       />
       <template #footer>
-        <BaseButton variant="outline" :disabled="editForm?.isSubmitting" @click="editForm?.requestClose()">Cancel</BaseButton>
         <BaseButton type="submit" :form="editFormId" :disabled="!editForm?.canSave">
           {{ editForm?.isSubmitting ? "Saving…" : "Save Changes" }}
         </BaseButton>

@@ -22,13 +22,13 @@ const tabs = [
     id: 'items',
     label: 'Matching Items',
     resultLabel: 'matching item',
-    emptyTitle: 'No Wanted items yet',
-    emptyDescription: 'Create a Wanted item to discover matching items from other students.',
+    emptyTitle: 'No Needed items yet',
+    emptyDescription: 'Create a Needed item to discover matching items from other students.',
   },
   {
     id: 'wanted',
-    label: 'Matching Wanted Posts',
-    resultLabel: 'matching Wanted post',
+    label: 'Matching Needed Posts',
+    resultLabel: 'matching Needed post',
     emptyTitle: 'No Sale or Donation items yet',
     emptyDescription: 'Post an item for sale or donation to find students looking for similar items.',
   },
@@ -109,7 +109,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
     <PageHero
       title="Find Matches"
       title-id="matched-items-title"
-      description="Discover relevant listings based on your Wanted, Sale, and Donation posts."
+      description="Discover relevant listings based on your Needed, Sale, and Donation posts."
       :icon="PackageSearch"
     />
 
@@ -171,7 +171,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
 
         <template v-else-if="!isPending">
           <div class="match-summary" role="status">
-            {{ groups.length }} {{ groups.length === 1 ? 'source listing' : 'source listings' }} shown
+            {{ groups.length }} {{ groups.length === 1 ? 'source item' : 'source items' }}
             <span v-if="isFetching && !isFetchingNextPage"> · Refreshing…</span>
           </div>
           <div v-if="isRefetchError" class="match-message match-error" role="alert">
@@ -298,7 +298,9 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
 .match-summary {
   padding-inline: 4px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 650;
+  justify-self: end;
 }
 
 .match-loading p,

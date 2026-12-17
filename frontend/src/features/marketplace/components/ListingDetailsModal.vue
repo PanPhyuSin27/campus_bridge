@@ -133,10 +133,10 @@ const changedFields = computed(() => {
     },
     {
       key: "listing_type",
-      label: "Listing type",
+      label: "Item type",
       changed: snapshot.listing_type !== listing.listing_type,
-      previous: (snapshot.listing_type?.[0]?.toUpperCase() ?? '') + (snapshot.listing_type?.slice(1) ?? ''),
-      current: (listing.listing_type?.[0]?.toUpperCase() ?? '') + (listing.listing_type?.slice(1) ?? ''),
+      previous: snapshot.listing_type === 'wanted' ? 'Needed' : (snapshot.listing_type?.[0]?.toUpperCase() ?? '') + (snapshot.listing_type?.slice(1) ?? ''),
+      current: listing.listing_type === 'wanted' ? 'Needed' : (listing.listing_type?.[0]?.toUpperCase() ?? '') + (listing.listing_type?.slice(1) ?? ''),
     },
     {
       key: "images",
@@ -246,7 +246,7 @@ watch(
     :manage-focus="readOnly || Boolean(request)"
     :dismissible="!requestActionPending"
     :subtitle="listing
-      ? (listing.category?.name || 'Marketplace item') + ' · ' + listing.listing_type
+      ? (listing.category?.name || 'Marketplace item') + ' · ' + (listing.listing_type === 'wanted' ? 'Needed' : listing.listing_type)
       : undefined"
     @update:model-value="emit('update:modelValue', $event)"
   >
@@ -315,7 +315,7 @@ watch(
 
           <div>
             <dt>Type</dt>
-            <dd class="capitalize">{{ listing.listing_type }}</dd>
+            <dd class="capitalize">{{ listing.listing_type === 'wanted' ? 'Needed' : listing.listing_type }}</dd>
           </div>
 
           <div>
@@ -340,10 +340,10 @@ watch(
           <!-- Review Listing: Show Confirm and Cancel -->
           <div v-if="showActions && request" class="review-actions">
             <p class="request-description">
-              Please review the updated listing before confirming.
+              Please review the updated item before confirming.
             </p>
             <p class="listing-update-notice" role="status">
-              <strong>Listing updated.</strong> Review the latest listing details above.
+              <strong>Item updated.</strong> Review the latest item details above.
             </p>
             <section
               v-if="browseSnapshot && changedFields.length"
@@ -393,7 +393,7 @@ watch(
 
             <p v-else-if="!browseSnapshot" class="listing-update-notice">
               Field-by-field previous-value comparisons are unavailable
-              for this request. Please review the current listing details.
+              for this request. Please review the current item details.
             </p>
 
             <div class="review-action-buttons">
@@ -417,15 +417,15 @@ watch(
             </div>
 
             <div v-else-if="isOwner" class="request-message">
-              You are the owner of this listing.
+              You are the owner of this item.
             </div>
 
             <div
               v-else-if="isWantedListing"
               class="request-message wanted-message"
             >
-              <strong>Wanted Post</strong>
-              <p>Students cannot send requests to wanted listings.</p>
+              <strong>Needed Post</strong>
+              <p>Students cannot send requests to needed items.</p>
             </div>
 
             <div
@@ -458,7 +458,7 @@ watch(
             </div>
 
             <div v-else class="request-message">
-              This listing is not currently accepting requests.
+              This item is not currently accepting requests.
             </div>
           </template>
         </div>

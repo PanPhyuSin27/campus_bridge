@@ -13,8 +13,8 @@ const views = {
     { direction: "incoming", label: "Received", accessibleLabel: "Received Requests", mode: "incoming-requests", description: "Requests from other students for your items." },
   ],
   offers: [
-    { direction: "sent", label: "Sent", accessibleLabel: "Sent Offers", mode: "sent-offers", description: "Offers you sent for other students’ Wanted items." },
-    { direction: "received", label: "Received", accessibleLabel: "Received Offers", mode: "received-offers", description: "Offers from other students for your Wanted items." },
+    { direction: "sent", label: "Sent", accessibleLabel: "Sent Offers", mode: "sent-offers", description: "Offers you sent for other students’ Needed items." },
+    { direction: "received", label: "Received", accessibleLabel: "Received Offers", mode: "received-offers", description: "Offers from other students for your Needed items." },
   ],
 } as const;
 type HistoryView = (typeof views)[keyof typeof views][number];
