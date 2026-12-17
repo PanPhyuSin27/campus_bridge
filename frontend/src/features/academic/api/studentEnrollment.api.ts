@@ -9,8 +9,64 @@ import type {
   ApiMessage,
 } from '../interfaces/studentEnrollment.interface'
 
+import type {
+  ImportPreview,
+} from '@/components/common/bulkImport.types'
+
 // Change this path if your Laravel route is different.
 const BASE_URL = '/academic/studentacademicenrollments'
+
+// ==========================================
+// BULK IMPORT TYPES
+// ==========================================
+
+export interface StudentEnrollmentImportResult {
+  imported: boolean
+  total_rows: number
+  valid_rows: number
+  invalid_rows: number
+  enrollments_created: number
+  skipped_rows: Array<{
+    row_number: number
+    errors: string[]
+  }>
+}
+
+interface StudentEnrollmentImportPreviewResponse {
+  success: boolean
+  message: string
+  data: ImportPreview & {
+    rows: unknown[]
+  }
+}
+
+interface StudentEnrollmentImportResponse {
+  success: boolean
+  message: string
+  data: StudentEnrollmentImportResult
+}
+
+// ==========================================
+// DOWNLOAD HELPER
+// ==========================================
+
+function downloadExcelFile(blob: Blob, filename: string) {
+  const url = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+
+  link.href = url
+  link.download = filename
+
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+
+  window.URL.revokeObjectURL(url)
+}
+
+// ==========================================
+// STUDENT ENROLLMENT API
+// ==========================================
 
 export const studentEnrollmentApi = {
   async getAll(
@@ -58,5 +114,85 @@ export const studentEnrollmentApi = {
     )
 
     return response.data
+  },
+
+  // ==========================================
+  // DOWNLOAD IMPORT TEMPLATE
+  // ==========================================
+
+  async downloadImportTemplate(): Promise<void> {
+    const response = await http.get(
+      `${BASE_URL}/import-template`,
+      {
+        responseType: 'blob',
+      },
+    )
+
+    downloadExcelFile(
+      response.data,
+      'student_enrollment_import_template.xlsx',
+    )
+  },
+
+  // ==========================================
+  // PREVIEW IMPORT
+  // ==========================================
+
+  async previewImport(
+    file: File,
+  ): Promise<ImportPreview> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response =
+      await http.post<StudentEnrollmentImportPreviewResponse>(
+        `${BASE_URL}/import-preview`,
+        formData,
+      )
+
+    return response.data.data
+  },
+
+  // ==========================================
+  // CONFIRM IMPORT
+  // ==========================================
+
+  async confirmImport(
+    file: File,
+  ): Promise<StudentEnrollmentImportResult> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response =
+      await http.post<StudentEnrollmentImportResponse>(
+        `${BASE_URL}/import`,
+        formData,
+      )
+
+    return response.data.data
+  },
+
+  // ==========================================
+  // DOWNLOAD ERROR REPORT
+  // ==========================================
+
+  async downloadErrorReport(
+    file: File,
+  ): Promise<void> {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response = await http.post(
+      `${BASE_URL}/import-error-report`,
+      formData,
+      {
+        responseType: 'blob',
+      },
+    )
+
+    downloadExcelFile(
+      response.data,
+      'student_enrollment_error_report.xlsx',
+    )
   },
 }

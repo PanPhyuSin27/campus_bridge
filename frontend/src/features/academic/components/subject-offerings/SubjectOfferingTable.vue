@@ -146,8 +146,18 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+/* TABLE COLUMN WIDTHS */
+.app-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.app-table th.number-column {
+  width: 5%;
+}
+
 .app-table th.academic-year-column {
-  width: 9%;
+  width: 10%;
 }
 
 .app-table th.year-level-column {
@@ -155,24 +165,25 @@ const emit = defineEmits<{
 }
 
 .app-table th.major-column {
-  width: 19%;
+  width: 17%;
 }
 
 .app-table th.semester-column {
-  width: 11%;
-}
-
-.app-table th.subject-code-column {
   width: 12%;
 }
 
+.app-table th.subject-code-column {
+  width: 10%;
+}
+
 .app-table th.subject-name-column {
-  width: 16%;
+  width: 21%;
 }
 
 .app-table th.actions-column {
-  width: 18%;
+  width: 16%;
   text-align: left;
+  white-space: nowrap;
 }
 
 .academic-year {
@@ -193,9 +204,13 @@ const emit = defineEmits<{
 }
 
 .major-name {
+  display: block;
   color: #5e566f;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.5;
+  min-width: 150px;
 }
 
 .semester-badge {
@@ -218,9 +233,13 @@ const emit = defineEmits<{
 }
 
 .subject-name {
+  display: block;
   color: #302744;
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.5;
+  min-width: 180px;
 }
 
 .actions-column {
@@ -228,7 +247,11 @@ const emit = defineEmits<{
 }
 
 .app-table .action-buttons {
-  gap: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .app-table-loading p {

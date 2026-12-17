@@ -17,7 +17,7 @@
     "axios": "^1.21.1",
     "dompurify": "^3.5.1",
     "laravel-echo": "^2.6.3",
-    "marked": "^18.4.1",
+    "marked": "^18.4.2",
     "pusher-js": "^8.6.0",
     "vee-validate": "^4.15.1",
     "vue": "^3.5.42",
