@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { BookOpen, CalendarDays, Clock3, UsersRound, Video } from '@lucide/vue'
+import { BookOpen } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { MentorSummary } from '../interfaces/mentorDiscovery.interface'
-import {
-  academicSummaryLabel,
-  initials,
-  teachingModesLabel,
-} from '../utils/format'
+import { academicSummaryLabel, initials } from '../utils/format'
 
 const props = defineProps<{
   mentor: MentorSummary
@@ -22,7 +18,6 @@ const avatarFailed = ref(false)
 const academicLabel = computed(() =>
   academicSummaryLabel(props.mentor.academic_summary),
 )
-const modesLabel = computed(() => teachingModesLabel(props.mentor.teaching_modes))
 const visibleTopics = computed(() => props.mentor.topics.slice(0, 5))
 const remainingTopicCount = computed(() =>
   Math.max(0, props.mentor.topics.length - visibleTopics.value.length),
@@ -34,14 +29,6 @@ const postCountLabel = computed(
     }`,
 )
 
-function formatAvailabilityDate(value: string | null | undefined): string {
-  if (!value) return 'No availability'
-
-  const [year, month, day] = value.slice(0, 10).split('-')
-  if (!year || !month || !day) return value
-
-  return `${day}/${month}/${year}`
-}
 </script>
 
 <template>
@@ -86,53 +73,6 @@ function formatAvailabilityDate(value: string | null | undefined): string {
       </span>
     </div>
     <p v-else class="mentor-topics-empty">No topics listed yet.</p>
-
-    <div class="mentor-meta">
-      <div class="mentor-meta__item">
-        <span class="mentor-meta__mode-icons" aria-hidden="true">
-          <Video v-if="mentor.teaching_modes.includes('online')" :size="16" />
-        </span>
-        <strong>{{ modesLabel }}</strong>
-      </div>
-      <div class="mentor-meta__item">
-        <CalendarDays :size="16" class="mentor-meta__icon" aria-hidden="true" />
-        <div class="mentor-meta__values">
-          <strong
-            v-if="mentor.next_available_at?.start_date && mentor.next_available_at.end_date"
-          >
-            From: {{ formatAvailabilityDate(mentor.next_available_at.start_date) }}
-          </strong>
-          <strong
-            v-if="mentor.next_available_at?.start_date && mentor.next_available_at.end_date"
-          >
-            To: {{ formatAvailabilityDate(mentor.next_available_at.end_date) }}
-          </strong>
-          <strong v-else-if="mentor.next_available_at?.start_date">
-            {{ formatAvailabilityDate(mentor.next_available_at.start_date) }}
-          </strong>
-          <strong v-else class="mentor-meta__empty">No availability</strong>
-        </div>
-      </div>
-      <div class="mentor-meta__item">
-        <Clock3 :size="16" class="mentor-meta__icon" aria-hidden="true" />
-        <div class="mentor-meta__values">
-          <strong
-            v-if="mentor.next_available_at?.start_time && mentor.next_available_at.end_time"
-          >
-            From: {{ mentor.next_available_at.start_time.slice(0, 5) }}
-          </strong>
-          <strong
-            v-if="mentor.next_available_at?.start_time && mentor.next_available_at.end_time"
-          >
-            To: {{ mentor.next_available_at.end_time.slice(0, 5) }}
-          </strong>
-          <strong v-else-if="mentor.next_available_at?.start_time">
-            {{ mentor.next_available_at.start_time.slice(0, 5) }}
-          </strong>
-          <strong v-else class="mentor-meta__empty">No time</strong>
-        </div>
-      </div>
-    </div>
 
     <footer class="mentor-card__actions">
       <span class="mentor-post-count">
@@ -279,67 +219,6 @@ function formatAvailabilityDate(value: string | null | undefined): string {
   margin: 0;
   color: #817998;
   font-size: 12px;
-}
-
-.mentor-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid #f0ecfa;
-  color: #716b88;
-  font-size: 11px;
-}
-
-.mentor-meta__item {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  text-align: center;
-}
-
-.mentor-meta__item strong {
-  max-width: 100%;
-  overflow: hidden;
-  color: #37304c;
-  font-size: 11px;
-  font-weight: 750;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mentor-meta__mode-icons {
-  display: flex;
-  min-height: 16px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  color: #7545ce;
-}
-
-.mentor-meta__values {
-  display: grid;
-  grid-template-rows: repeat(2, 1.4em);
-  justify-items: center;
-  gap: 3px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.mentor-meta__icon {
-  flex: none;
-  color: #7545ce;
-}
-
-.mentor-meta__item strong.mentor-meta__empty {
-  color: #817998;
-  font-size: 10px;
-  font-weight: 600;
 }
 
 .mentor-card__actions {

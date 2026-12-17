@@ -35,6 +35,7 @@ import {
   firstUpcomingSlot,
   moreTimeSlotsLabel,
 } from "../utils/availability";
+import { formatTime } from "../utils/format";
 
 const currentPage = ref(1);
 const perPage = 12;
@@ -467,9 +468,9 @@ function closeOnBackdrop(event: MouseEvent): void {
                   aria-hidden="true"
                 />
                 <div v-if="primarySlot(post)?.start_time" class="post-meta-values">
-                  <strong>From: {{ primarySlot(post)?.start_time }}</strong>
+                  <strong>From: {{ formatTime(primarySlot(post)?.start_time) }}</strong>
                   <strong v-if="primarySlot(post)?.end_time">
-                    To: {{ primarySlot(post)?.end_time }}
+                    To: {{ formatTime(primarySlot(post)?.end_time) }}
                   </strong>
                 </div>
                 <strong v-else class="post-meta-empty">No time</strong>
