@@ -84,14 +84,19 @@ class UserManagementService
 
         return $user->refresh();
     }
-
+    
     public function delete(User $user): void
     {
-        // Revoke all tokens belonging to this user
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user) {
+            // 1. Revoke all tokens belonging to this user
+            $user->tokens()->delete();
 
-        // Soft delete the user
-        $user->delete();
+            // 2. Delete all academic enrollments belonging to this student
+            $user->academicEnrollments()->delete();
+
+            // 3. Soft delete the student account
+            $user->delete();
+        });
     }
 
     public function getAllStudents(): LengthAwarePaginator

@@ -165,19 +165,19 @@ const emit = defineEmits<{
 }
 
 .app-table th.code-column {
-  width: 14%;
+  width: 12%;
 }
 
 .app-table th.description-column {
-  width: 21%;
+  width: 20%;
 }
 
 .app-table th.date-column {
-  width: 14%;
+  width: 13%;
 }
 
 .app-table th.actions-column {
-  width: 24%;
+  width: 28%;
   text-align: left;
   white-space: nowrap;
 }
