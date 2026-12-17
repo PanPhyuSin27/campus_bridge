@@ -46,6 +46,11 @@ interface StudentEnrollmentImportResponse {
   data: StudentEnrollmentImportResult
 }
 
+export interface CompleteAllEnrollmentsResult {
+  message: string
+  updated_count: number
+}
+
 // ==========================================
 // DOWNLOAD HELPER
 // ==========================================
@@ -111,6 +116,18 @@ export const studentEnrollmentApi = {
   async delete(id: number): Promise<ApiMessage> {
     const response = await http.delete<ApiMessage>(
       `${BASE_URL}/${id}`,
+    )
+
+    return response.data
+  },
+
+  // ==========================================
+  // COMPLETE ALL ACTIVE ENROLLMENTS
+  // ==========================================
+
+  async completeAll(): Promise<CompleteAllEnrollmentsResult> {
+    const response = await http.post<CompleteAllEnrollmentsResult>(
+      `${BASE_URL}/complete-all`,
     )
 
     return response.data

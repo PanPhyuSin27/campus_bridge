@@ -144,6 +144,26 @@ class StudentEnrollmentController extends RoutingController
     }
 
     /**
+     * Complete all active student academic enrollments.
+     */
+    public function completeAll(): JsonResponse
+    {
+        $this->authorize(
+            'completeAll',
+            StudentAcademicEnrollment::class
+        );
+
+        $updatedCount = $this->service->completeAll();
+
+        return response()->json([
+            'message' => $updatedCount > 0
+                ? 'All active student enrollments completed successfully.'
+                : 'There are no active student enrollments to complete.',
+            'updated_count' => $updatedCount,
+        ]);
+    }
+
+    /**
      * Remove the specified student academic enrollment.
      */
     public function destroy(int $enrollment): JsonResponse

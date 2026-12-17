@@ -104,6 +104,12 @@ Route::prefix('v1/academic')
             [StudentEnrollmentImportController::class, 'downloadErrorReport']
         );
 
+        // Complete all active student enrollments
+        Route::post(
+            'studentacademicenrollments/complete-all',
+            [StudentEnrollmentController::class, 'completeAll']
+        );
+
         Route::apiResource(
             'studentacademicenrollments',
             StudentEnrollmentController::class
