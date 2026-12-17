@@ -485,26 +485,47 @@ function submitSchedule() {
       },
       onError: (error) => {
         if (session !== authSession.value.version) return;
+
         const response = isAxiosError<{
           errors?: Record<string, string[] | string>;
           message?: string;
-        }>(error) ? error.response?.data : undefined;
+        }>(error)
+          ? error.response?.data
+          : undefined;
+
         if (response?.errors) {
-          const fieldMap: Record<string, keyof typeof scheduleFieldErrors.value> = {
+          const fieldMap: Record<
+            string,
+            keyof typeof scheduleFieldErrors.value
+          > = {
             seller_phone: "phone",
             campus_location_id: "location",
             meeting_at: "date",
           };
+
           const unassigned: string[] = [];
+
           for (const [key, rawMessages] of Object.entries(response.errors)) {
             const field = fieldMap[key];
-            const message = Array.isArray(rawMessages) ? rawMessages[0] : rawMessages;
-            if (field) scheduleFieldErrors.value[field] = message;
-            else if (message) unassigned.push(message);
+            const message = Array.isArray(rawMessages)
+              ? rawMessages[0]
+              : rawMessages;
+
+            if (field !== undefined && message !== undefined) {
+              scheduleFieldErrors.value[field] = message;
+            } else if (message) {
+              unassigned.push(message);
+            }
           }
-          if (unassigned.length) scheduleFieldErrors.value.form = unassigned.join(" ");
+
+          if (unassigned.length) {
+            scheduleFieldErrors.value.form = unassigned.join(" ");
+          }
         } else {
-          showActionError(error, "Unable to schedule the meeting. Review the form and try again.");
+          showActionError(
+            error,
+            "Unable to schedule the meeting. Review the form and try again.",
+          );
         }
       },
     },

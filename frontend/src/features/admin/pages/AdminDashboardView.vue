@@ -238,6 +238,15 @@ function closeCreateDialog(): void {
 }
 
 function handleDialogClose(): void {
+  // Return to Create Student Form when closing from Enrollment Form.
+  if (showEnrollmentForm.value) {
+    showCreateStudentModal.value = true
+    showEnrollmentForm.value = false
+    showCreateStudentForm.value = true
+    return
+  }
+
+  // Reset everything when closing from Create Student Form.
   resetWorkflow()
 }
 
@@ -333,16 +342,16 @@ async function handleCreateEnrollment(): Promise<void> {
 // ==========================================
 
 function cancelEnrollment(): void {
+  if (createStudentWithEnrollmentMutation.isPending.value) return
+
   // Hide Enrollment Form
   showEnrollmentForm.value = false
 
   // Show Create Student Form again
   showCreateStudentForm.value = true
 
-  // IMPORTANT:
-  // Do not clear pendingStudentPayload.
-  // Do not reset CreateStudentForm.
-  // The previous student information must remain.
+  // Keep all previously entered student information.
+  // Do not reset formKey or pendingStudentPayload.
 }
 
 // ==========================================
@@ -528,14 +537,14 @@ const createErrorMessage = computed(() => {
     >
       <!-- STEP 1: CREATE STUDENT FORM -->
       <CreateStudentForm
-        v-if="showCreateStudentForm"
+        v-show="showCreateStudentForm"
         :key="formKey"
         :submitting="false"
         @submit="handleCreateStudent"
       />
 
       <!-- STEP 2: STUDENT ENROLLMENT FORM -->
-      <template v-else-if="showEnrollmentForm">
+      <div v-show="showEnrollmentForm">
         <p
           v-if="createStudentWithEnrollmentMutation.isError.value"
           class="error-message"
@@ -552,7 +561,7 @@ const createErrorMessage = computed(() => {
           @submit="handleCreateEnrollment"
           @cancel="cancelEnrollment"
         />
-      </template>
+      </div>
     </BaseModal>
 
     <!-- ACADEMIC MANAGEMENT REQUIRED -->

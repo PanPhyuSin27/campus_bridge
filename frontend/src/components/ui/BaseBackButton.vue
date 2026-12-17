@@ -38,21 +38,33 @@ function goBack() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border: 1px solid #e2ddef;
-  border-radius: 9px;
-  background: #fff;
-  color: #302744;
-  font-size: 13px;
-  font-weight: 600;
+  gap: 6px;
+  padding: 10px 15px;
+  border: 1px solid var(--button-outline-border);
+  border-radius: 10px;
+  background: var(--button-outline-background);
+  color: var(--button-outline-color);
+  font: inherit;
+  font-weight: 750;
+  white-space: nowrap;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .base-back-button:hover {
-  border-color: #6a43cc;
-  background: #f7f2ff;
-  color: #6a43cc;
+  filter: brightness(1.07);
+}
+
+.base-back-button:focus-visible {
+  outline: 2px solid var(--button-focus-outline);
+  outline-offset: 2px;
+}
+
+.base-back-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 </style>

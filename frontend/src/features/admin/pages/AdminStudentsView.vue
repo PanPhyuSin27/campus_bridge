@@ -462,11 +462,24 @@ function closeCreateDialog() {
   showCreateStudentModal.value = false;
 }
 
+
 function handleCreateDialogClose() {
+  // If the enrollment form is open, return to the create student form.
+  if (showEnrollmentForm.value) {
+    showEnrollmentForm.value = false;
+    showCreateStudentForm.value = true;
+
+    // Keep the modal open after clicking the close button.
+    showCreateStudentModal.value = true;
+    return;
+  }
+
+  // If the create student form is open, close the modal normally.
   showCreateStudentForm.value = false;
   showEnrollmentForm.value = false;
   resetEnrollmentData();
 }
+
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
@@ -525,9 +538,14 @@ async function handleCreateEnrollment() {
 }
 
 // CANCEL CREATE / ENROLLMENT
+
 function cancelEnrollment() {
-  closeCreateDialog();
+  if (createStudentWithEnrollmentMutation.isPending.value) return;
+
+  showEnrollmentForm.value = false;
+  showCreateStudentForm.value = true;
 }
+
 
 function cancelCreateStudent() {
   closeCreateDialog();
@@ -1042,7 +1060,7 @@ const statusOptions = [
       @close="handleCreateDialogClose"
     >
       <!-- STEP 1: CREATE STUDENT FORM -->
-      <div v-if="showCreateStudentForm">
+      <div v-show="showCreateStudentForm">
         <CreateStudentForm
           :submitting="false"
           @submit="handleCreateStudent"
@@ -1050,7 +1068,7 @@ const statusOptions = [
         />
       </div>
 
-      <div v-else-if="showEnrollmentForm">
+      <div v-show="showEnrollmentForm">
         <StudentEnrollmentForm
           v-model="enrollmentFormData"
           :student="enrollmentStudent"
