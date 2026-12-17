@@ -13,7 +13,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import type { MentorAcademicSummary, PublicMentorPost } from '../interfaces/mentorDiscovery.interface'
 import { useMentorProfile, useMentorRecommendations } from '../queries/useMentorDiscovery'
-import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
+import {
+  getMentorDiscoveryApiError,
+  isMentorRecommendationNotOpenError,
+} from '../utils/apiErrorMessage'
 import {
   additionalUpcomingSlotCount,
   firstUpcomingSlot,
@@ -53,7 +56,12 @@ const {
 const {
   data: recommendationResult,
   isPending: recommendationsPending,
+  error: recommendationsErrorValue,
 } = useMentorRecommendations(props.recommendationRequestId)
+
+const recommendationsNotOpen = computed(() =>
+  isMentorRecommendationNotOpenError(recommendationsErrorValue.value),
+)
 
 const errorMessage = computed(() =>
   getMentorDiscoveryApiError(error.value, 'load this mentor profile'),
@@ -64,6 +72,7 @@ const academicLabel = computed(() =>
 
 /** Filter posts to only compatible ones when in recommendation context. */
 const displayPosts = computed(() => {
+  if (recommendationsNotOpen.value) return []
   if (!props.recommendationRequestId || !recommendationResult.value) {
     return mentor.value?.posts ?? []
   }
@@ -205,7 +214,14 @@ function moreSlotsLabel(post: PublicMentorPost): string {
 
       <div class="profile-section profile-posts-section">
         <h3>Published mentor posts</h3>
-        <p class="section-hint" v-if="!props.recommendationRequestId">
+        <p
+          v-if="recommendationsNotOpen"
+          class="profile-state"
+          role="status"
+        >
+          This learning request is no longer open for recommendations.
+        </p>
+        <p class="section-hint" v-else-if="!props.recommendationRequestId">
           All currently published posts from this mentor are shown, even when
           you reached this profile through a filtered search.
         </p>
@@ -214,7 +230,7 @@ function moreSlotsLabel(post: PublicMentorPost): string {
           Only posts compatible with your learning request are shown.
         </p>
 
-        <ul v-if="displayPosts.length" class="profile-post-list">
+        <ul v-if="!recommendationsNotOpen && displayPosts.length" class="profile-post-list">
           <li
             v-for="post in displayPosts"
             :key="post.id"
@@ -267,7 +283,7 @@ function moreSlotsLabel(post: PublicMentorPost): string {
           </li>
         </ul>
 
-        <p v-else class="profile-state">
+        <p v-else-if="!recommendationsNotOpen" class="profile-state">
           No published posts are currently available for this mentor.
         </p>
       </div>

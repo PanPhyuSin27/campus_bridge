@@ -12,9 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 final class MentorPostExpirationService
 {
-    private const GRACE_DAYS = 7;
-
-    private const POST_STATUSES = ['published', 'paused', 'archived'];
+    private const POST_STATUSES = ['published', 'paused'];
 
     private const PROTECTED_BOOKING_STATUSES = ['confirmed', 'completed'];
 
@@ -23,47 +21,29 @@ final class MentorPostExpirationService
     public function processExpiredPosts(): int
     {
         $now = AvailabilityWindow::now();
-        $cutoff = $now->subDays(self::GRACE_DAYS)->utc();
-        $pausedCount = 0;
+        $archivedCount = 0;
 
         $candidates = MentorPost::query()
             ->whereIn('status', self::POST_STATUSES)
-            ->where(function (Builder $posts) use ($cutoff): void {
-                $posts->where('status', 'published')
-                    ->orWhere(fn (Builder $paused) => $paused->where('status', 'paused')->whereNull('availability_expired_at'))
-                    ->orWhereHas('peerLearningMatches', fn (Builder $matches) => $matches->where('status', 'pending'))
-                    ->orWhere(function (Builder $due) use ($cutoff): void {
-                        $due->where(fn (Builder $expiry) => $expiry
-                            ->whereNull('availability_expired_at')
-                            ->orWhere('availability_expired_at', '<=', $cutoff)
-                        )->whereHas('peerLearningMatches', fn (Builder $matches) => $matches
-                            ->where('status', 'accepted')
-                            ->whereDoesntHave('mentoringBookings', fn (Builder $bookings) => $bookings
-                                ->whereIn('status', self::PROTECTED_BOOKING_STATUSES)
-                            )
-                        );
-                    });
-            })
             ->whereDoesntHave('availabilities', fn (Builder $slots) => AvailabilityWindow::constrainUsable($slots, $now))
             ->select('id')
             ->lazyById(100);
 
         foreach ($candidates as $candidate) {
-            $pausedCount += (int) DB::transaction(function () use ($candidate, $now): bool {
+            $archivedCount += (int) DB::transaction(function () use ($candidate, $now): bool {
                 $post = MentorPost::query()->lockForUpdate()->find($candidate->id);
 
                 return $post !== null && $this->processLockedPost($post, $now);
             }, 3);
         }
 
-        return $pausedCount;
+        return $archivedCount;
     }
 
     /**
      * The caller holds the post lock shared by slot edits and booking transitions.
-     * An availability repair checks the old deadline before replacing its slots.
      */
-    public function processLockedPost(MentorPost $post, CarbonImmutable $now, bool $pausePublished = true): bool
+    public function processLockedPost(MentorPost $post, CarbonImmutable $now): bool
     {
         if (! in_array($post->status, self::POST_STATUSES, true)) {
             return false;
@@ -79,25 +59,19 @@ final class MentorPostExpirationService
         $expiredAt = $post->availability_expired_at ?? ($lastEnd ?? $now)->utc();
         $post->availability_expired_at = $expiredAt;
 
-        $paused = $pausePublished && $post->status === 'published';
-        if ($paused) {
-            $post->status = 'paused';
-        }
+        $archived = $post->status !== 'archived';
+        $post->status = 'archived';
 
         if ($post->isDirty()) {
             $post->save();
         }
 
-        $statuses = $expiredAt->addDays(self::GRACE_DAYS) <= $now
-            ? PeerLearningMatch::CONFIRMABLE_STATUSES
-            : ['pending'];
-
         $post->peerLearningMatches()
-            ->whereIn('status', $statuses)
+            ->whereIn('status', PeerLearningMatch::CONFIRMABLE_STATUSES)
             ->lockForUpdate()
             ->eachById(fn (PeerLearningMatch $match) => $this->expireMatch($match));
 
-        return $paused;
+        return $archived;
     }
 
     private function expireMatch(PeerLearningMatch $match): void
@@ -107,22 +81,32 @@ final class MentorPostExpirationService
             ->lockForUpdate()
             ->first(['id']);
 
+        $pendingBookings = $match->mentoringBookings()
+            ->where('status', 'pending')
+            ->lockForUpdate()
+            ->get();
+
+        if ($pendingBookings->isNotEmpty()) {
+            $pendingBookings->each(fn ($booking) => $booking->update(['status' => 'rejected']));
+        }
+
         if ($protectedBooking !== null) {
+            // A confirmed or completed session remains authoritative, but any
+            // separate pending proposal is still rejected at expiry.
+            if ($pendingBookings->isNotEmpty()) {
+                $match->peerLearningRequest?->learner?->notify(new MentorRequestExpired($match));
+            }
+
             return;
         }
 
-        $match->status = $match->status === 'accepted' ? 'cancelled' : 'rejected';
+        $acceptanceExpired = $match->status === 'accepted';
+        $match->status = 'rejected';
         $match->save();
 
-        $match->mentoringBookings()
-            ->where('status', 'pending')
-            ->update(['status' => 'cancelled']);
-
         $request = $match->peerLearningRequest;
-        if ($match->status === 'cancelled') {
-            $this->requests->reconcileAfterMatchChange($request);
-        }
+        $this->requests->reconcileAfterMatchChange($request);
 
-        $request?->learner?->notify(new MentorRequestExpired($match));
+        $request?->learner?->notify(new MentorRequestExpired($match, $acceptanceExpired));
     }
 }

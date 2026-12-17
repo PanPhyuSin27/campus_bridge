@@ -27,7 +27,10 @@ import {
   useMentorFilterOptions,
   useMentorRecommendations,
 } from '../queries/useMentorDiscovery'
-import { getMentorDiscoveryApiError } from '../utils/apiErrorMessage'
+import {
+  getMentorDiscoveryApiError,
+  isMentorRecommendationNotOpenError,
+} from '../utils/apiErrorMessage'
 
 const route = useRoute()
 const router = useRouter()
@@ -97,6 +100,9 @@ useInitialLoadingOverlay(computed(() =>
   || (isRecommendationMode.value && recommendationsPending.value),
 ))
 
+const recommendationsNotOpen = computed(() =>
+  isMentorRecommendationNotOpenError(recommendationsErrorValue.value),
+)
 const recommendationsErrorMessage = computed(() =>
   getMentorDiscoveryApiError(
     recommendationsErrorValue.value,
@@ -252,7 +258,12 @@ function closeOnBackdrop(
         </BaseButton>
       </div>
 
-      <div v-if="recommendationsError" class="mentor-error" role="alert">
+      <div v-if="recommendationsNotOpen" class="mentor-notice" role="status">
+        <strong>This learning request is no longer open for recommendations.</strong>
+        <p>You can check its progress from My Learning Needs or Sent Learning Requests.</p>
+      </div>
+
+      <div v-else-if="recommendationsError" class="mentor-error" role="alert">
         <strong>Recommended mentors could not be loaded.</strong>
         <p>{{ recommendationsErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetchRecommendations()">
@@ -467,6 +478,18 @@ function closeOnBackdrop(
 }
 
 .mentor-error p {
+  margin: 5px 0 0;
+}
+
+.mentor-notice {
+  padding: 15px;
+  border: 1px solid #dfd5f8;
+  border-radius: 12px;
+  background: #fbf8ff;
+  color: #4e3a7a;
+}
+
+.mentor-notice p {
   margin: 5px 0 0;
 }
 

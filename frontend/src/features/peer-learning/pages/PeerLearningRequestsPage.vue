@@ -52,18 +52,23 @@ const currentPage = ref(1)
 
 /**
  * Permission predicates mirror the backend so the UI never offers an action the
- * server will reject. They intentionally fail closed: `source` and
- * `matches_count` are treated as required, because an absent value must not be
- * interpreted as "no matches" or "editable".
+ * server will reject. They intentionally fail closed: `source`,
+ * `matches_count` and recommendation eligibility are treated as required,
+ * because an absent value must not be interpreted as "no matches", "editable"
+ * or "has recommendations".
  *
  * Backend contract:
  * - UpdatePeerLearningRequest::authorize() only allows source === 'feed'.
  * - PeerLearningRequestService::deleteForLearner() refuses when matches exist.
+ * - MentorRecommendationController only serves open public requests with at
+ *   least one eligible candidate for "For you".
  */
 
-/** Only public feed requests that are still open can show recommendations. */
+/** Only open public needs with a currently eligible mentor recommendation. */
 function canRecommend(request: PeerLearningRequest): boolean {
-  return request.source === 'feed' && request.status === 'open'
+  return request.source === 'feed'
+    && request.status === 'open'
+    && request.has_recommendations === true
 }
 
 /** Direct requests are internal anchors; matched feed requests are read-only. */

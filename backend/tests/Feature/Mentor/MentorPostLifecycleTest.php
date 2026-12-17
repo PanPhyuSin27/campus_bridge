@@ -706,7 +706,7 @@ class MentorPostLifecycleTest extends TestCase
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
 
         $this->getJson("/api/v1/mentor/posts/{$post->id}")->assertOk()
-            ->assertJsonPath('data.status', 'paused')
+            ->assertJsonPath('data.status', 'archived')
             ->assertJsonPath('data.availability_expired', true)
             ->assertJsonPath('data.availability_expired_at', $endsAt->toISOString());
         $this->getJson('/api/v1/peer-learning/incoming-requests')->assertOk()->assertJsonPath('data', []);
@@ -716,11 +716,12 @@ class MentorPostLifecycleTest extends TestCase
         $this->assertSame(1, $learner->notifications()->where('data->event', 'peer_learning.mentor_request_expired')->count());
     }
 
-    public function test_expiration_cancels_unresolved_acceptances_at_seven_days_and_preserves_booking_history(): void
+    public function test_expiration_rejects_every_unresolved_state_immediately_and_preserves_confirmed_history(): void
     {
         $endsAt = CarbonImmutable::parse('2026-04-21 12:00:00', 'Asia/Yangon');
         $this->travelTo($endsAt->subDays(20));
         [$mentor, $post] = $this->publishedPost(maxParticipants: 5);
+        $pendingRequest = $this->match($post, $this->student(), 'pending');
         $unscheduled = $this->match($post, $this->student(), 'accepted');
         $unscheduled->peerLearningRequest->update(['status' => 'matched']);
         $unconfirmed = $this->match($post, $this->student(), 'accepted');
@@ -735,37 +736,63 @@ class MentorPostLifecycleTest extends TestCase
         $completed = $this->booking($post, $completedMatch, 'completed');
         $completedBefore = $completed->fresh()->getAttributes();
 
-        $this->travelTo($endsAt->addDays(7)->subSecond());
+        $this->travelTo($endsAt->subSecond());
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
-        $this->actingAs($mentor, 'sanctum')->getJson('/api/v1/peer-learning/mentor/accepted-matches')
-            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $unscheduled->id);
+        $this->assertSame('published', $post->fresh()->status);
+        $this->assertSame('pending', $pendingRequest->fresh()->status);
         $this->assertSame('accepted', $unconfirmed->fresh()->status);
         $this->assertSame('pending', $pending->fresh()->status);
-        $this->assertSame(4, $this->occupiedCount($post));
 
-        $this->travelTo($endsAt->addDays(7));
+        $this->travelTo($endsAt);
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
 
-        $this->getJson('/api/v1/peer-learning/mentor/accepted-matches')->assertOk()->assertJsonPath('data', []);
-        $this->assertSame('cancelled', $unscheduled->fresh()->status);
-        $this->assertSame('cancelled', $unconfirmed->fresh()->status);
+        $this->actingAs($mentor, 'sanctum')
+            ->getJson('/api/v1/peer-learning/mentor/accepted-matches')->assertOk()->assertJsonPath('data', []);
+        $this->assertSame('archived', $post->fresh()->status);
+        $this->assertSame('rejected', $pendingRequest->fresh()->status);
+        $this->assertSame('rejected', $unscheduled->fresh()->status);
+        $this->assertSame('rejected', $unconfirmed->fresh()->status);
         $this->assertSame('open', $unscheduled->peerLearningRequest->fresh()->status);
         $this->assertSame('closed', $unconfirmed->peerLearningRequest->fresh()->status);
-        $this->assertSame('cancelled', $pending->fresh()->status);
+        $this->assertSame('rejected', $pending->fresh()->status);
         $this->assertSame('rejected', $declined->fresh()->status);
         $this->assertSame('accepted', $confirmedMatch->fresh()->status);
         $this->assertSame($confirmedBefore, $confirmed->fresh()->getAttributes());
         $this->assertSame('completed', $completedMatch->fresh()->status);
         $this->assertSame($completedBefore, $completed->fresh()->getAttributes());
         $this->assertSame(2, $this->occupiedCount($post));
-        $this->assertDatabaseCount('peer_learning_requests', 4);
-        $this->assertDatabaseCount('peer_learning_matches', 4);
+        $this->assertDatabaseCount('peer_learning_requests', 5);
+        $this->assertDatabaseCount('peer_learning_matches', 5);
         $this->assertDatabaseCount('mentoring_bookings', 4);
+        $this->assertSame(1, DB::table('notifications')->where('data->event', 'peer_learning.mentor_request_expired')->count());
         $this->assertSame(2, DB::table('notifications')->where('data->event', 'peer_learning.mentor_acceptance_expired')->count());
+        $message = DB::table('notifications')->whereIn('data->event', [
+            'peer_learning.mentor_request_expired',
+            'peer_learning.mentor_acceptance_expired',
+        ])->value('data->message');
+        $this->assertStringContainsString('expired and is now archived', $message);
     }
 
-    public function test_extending_availability_before_the_deadline_preserves_the_acceptance(): void
+    public function test_archived_post_with_completed_history_cannot_be_deleted(): void
+    {
+        [$mentor, $post] = $this->archivedWith($this->student(), 'completed', '2026-04-11', '2026-04-21');
+        $match = $post->peerLearningMatches()->sole();
+        $booking = $this->booking($post, $match, 'completed');
+
+        $this->actingAs($mentor, 'sanctum')->getJson('/api/v1/mentor/posts')
+            ->assertOk()
+            ->assertJsonPath('data.0.can_delete', false);
+
+        $this->actingAs($mentor, 'sanctum')->deleteJson("/api/v1/mentor/posts/{$post->id}")
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_post_has_history');
+
+        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('mentor_posts', ['id' => $post->id, 'status' => 'archived']);
+    }
+
+    public function test_availability_repair_after_expiration_archives_and_rejects_the_acceptance(): void
     {
         $endsAt = CarbonImmutable::parse('2026-04-21 12:00:00', 'Asia/Yangon');
         $this->travelTo($endsAt->subDays(20));
@@ -775,18 +802,13 @@ class MentorPostLifecycleTest extends TestCase
         $this->travelTo($endsAt);
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
 
-        $this->travelTo($endsAt->addDays(7)->subSecond());
-        $this->extendAvailabilityFor($post, $mentor, '2026-05-01')
-            ->assertOk()
-            ->assertJsonPath('data.status', 'paused')
-            ->assertJsonPath('data.availability_expired', false)
-            ->assertJsonPath('data.availability_expired_at', null);
-
-        $this->travelTo($endsAt->addDays(7));
-        $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
+        $this->travelTo($endsAt->addSecond());
+        $this->extendAvailabilityFor($post, $mentor, '2026-05-01')->assertConflict();
         $this->getJson('/api/v1/peer-learning/mentor/accepted-matches')->assertOk()
-            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $accepted->id);
-        $this->assertSame(1, $this->occupiedCount($post));
+            ->assertJsonPath('data', []);
+        $this->assertSame('archived', $post->fresh()->status);
+        $this->assertSame('rejected', $accepted->fresh()->status);
+        $this->assertSame(0, $this->occupiedCount($post));
     }
 
     public function test_late_extension_cannot_rescue_an_acceptance_before_the_scheduler_runs(): void
@@ -798,17 +820,11 @@ class MentorPostLifecycleTest extends TestCase
         $accepted = $this->match($post, $learner, 'accepted');
         $accepted->peerLearningRequest->update(['status' => 'matched', 'source' => 'direct']);
 
-        $this->travelTo($endsAt->addDays(7));
-        $this->extendAvailabilityFor($post, $mentor, '2026-05-01')->assertOk()
-            ->assertJsonPath('data.status', 'published')
-            ->assertJsonPath('data.availability_expired_at', null);
+        $this->travelTo($endsAt->addSecond());
+        $this->extendAvailabilityFor($post, $mentor, '2026-05-01')->assertConflict();
+        $this->assertSame('archived', $post->fresh()->status);
+        $this->assertSame('rejected', $accepted->fresh()->status);
         $this->getJson('/api/v1/peer-learning/mentor/accepted-matches')->assertOk()->assertJsonPath('data', []);
-
-        $this->actingAs($learner, 'sanctum')
-            ->postJson("/api/v1/mentors/posts/{$post->id}/requests")
-            ->assertCreated()
-            ->assertJsonPath('data.status', 'pending');
-        $this->assertSame('cancelled', $accepted->fresh()->status);
         $this->assertSame('closed', $accepted->peerLearningRequest->fresh()->status);
     }
 
@@ -829,11 +845,11 @@ class MentorPostLifecycleTest extends TestCase
         $this->assertSame('pending', $pending->fresh()->status);
         $this->assertSame('accepted', $legacyAcceptance->fresh()->status);
 
-        $this->travelTo($endsAt->addDays(7));
+        $this->travelTo($endsAt);
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
         $this->assertSame('rejected', $pending->fresh()->status);
-        $this->assertSame('paused', $paused->fresh()->status);
-        $this->assertSame('cancelled', $legacyAcceptance->fresh()->status);
+        $this->assertSame('archived', $paused->fresh()->status);
+        $this->assertSame('accepted', $legacyAcceptance->fresh()->status);
         $this->assertSame('archived', $archived->fresh()->status);
     }
 
@@ -945,7 +961,7 @@ class MentorPostLifecycleTest extends TestCase
         $this->assertSame('accepted', $booked->fresh()->status);
     }
 
-    public function test_expired_unresolved_pending_booking_can_still_be_recovered_by_repairing_availability(): void
+    public function test_expired_unresolved_pending_booking_is_rejected_and_post_archived(): void
     {
         $endsAt = CarbonImmutable::parse('2026-04-21 12:00:00', 'Asia/Yangon');
         $this->travelTo($endsAt->subDays(20));
@@ -953,20 +969,12 @@ class MentorPostLifecycleTest extends TestCase
         $match = $this->match($post, $this->student(), 'accepted');
         $booking = $this->booking($post, $match, 'pending');
 
-        // Both windows lapse; the post enters the expiry grace period.
+        // The unresolved proposal is rejected as soon as the availability expires.
         $this->travelTo($endsAt);
         $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
-        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'pending']);
-
-        // After the 7-day grace window the pending booking is expired, so the
-        // mentor is not deadlocked and can repair the post.
-        $this->travelTo($endsAt->addDays(7));
-        $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
-        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'cancelled']);
-
-        $this->extendAvailabilityFor($post, $mentor, '2026-05-01')
-            ->assertOk()
-            ->assertJsonPath('data.has_active_booking', false);
+        $this->assertDatabaseHas('mentoring_bookings', ['id' => $booking->id, 'status' => 'rejected']);
+        $this->assertSame('rejected', $match->fresh()->status);
+        $this->assertSame('archived', $post->fresh()->status);
     }
 
     private function extendAvailabilityFor(MentorPost $post, User $mentor, string $date): TestResponse

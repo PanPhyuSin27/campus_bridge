@@ -272,4 +272,18 @@ test('editing mentor post submits only valid availability fields and preserves s
     start_time: originalTwo.start_time,
     end_time: originalTwo.end_time,
   }])
+
+  const archivedPostFetch = postListFetches
+  post = { ...post, status: 'archived', can_delete: false }
+  await evaluate("import('/src/services/queryClient.ts').then(({ queryClient }) => queryClient.invalidateQueries({ queryKey: ['mentor', 'posts'] }))")
+  await until(() => postListFetches > archivedPostFetch, 'Archived post state did not reload')
+  assert.equal(await evaluate("[...document.querySelectorAll('.post-actions-group button')].some(button => button.textContent.trim() === 'Delete')"), false,
+    'Archived posts with retained learner history must not expose Delete')
+
+  const deletablePostFetch = postListFetches
+  post = { ...post, can_delete: true }
+  await evaluate("import('/src/services/queryClient.ts').then(({ queryClient }) => queryClient.invalidateQueries({ queryKey: ['mentor', 'posts'] }))")
+  await until(() => postListFetches > deletablePostFetch, 'Deletion permission did not reload')
+  await until(() => evaluate("[...document.querySelectorAll('.post-actions-group button')].some(button => button.textContent.trim() === 'Delete')"),
+    'Archived post with no learner history did not show Delete')
 })

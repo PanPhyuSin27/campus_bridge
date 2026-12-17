@@ -33,6 +33,12 @@ export interface PeerLearningRequest {
    * (loaded with withCount). Absence must never be read as "no matches".
    */
   matches_count: number
+  /**
+   * Whether this owned, open, public Learning Need currently has at least one
+   * eligible mentor recommendation. Derived server-side from the matching
+   * strategy on every read. Absence is treated as false.
+   */
+  has_recommendations?: boolean
   created_at: string
   updated_at: string
 }

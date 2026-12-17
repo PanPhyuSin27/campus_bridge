@@ -42,6 +42,7 @@ export interface MentoringBooking {
     title: string
     teaching_mode: string
     topic_titles: string[]
+    status?: string
   } | null
   learner: {
     id: number
@@ -60,6 +61,29 @@ export interface ProposeSessionPayload {
   scheduled_at: string
   duration_minutes: number
   mode: BookingMode
+  conflict_review_token?: string
+}
+
+export interface BookingConflictDetail {
+  title: string
+  scheduled_at: string
+  duration_minutes: number
+}
+
+export interface LearnerBookingConflict {
+  match_id: number
+  learner_id: number
+  learner_name: string
+  bookings: BookingConflictDetail[]
+}
+
+export interface SessionConflictReview {
+  total_learners: number
+  eligible_learners: number
+  conflicting_learners: number
+  learners: LearnerBookingConflict[]
+  mentor_conflicts: BookingConflictDetail[]
+  review_token: string
 }
 
 export interface AvailableMatch {

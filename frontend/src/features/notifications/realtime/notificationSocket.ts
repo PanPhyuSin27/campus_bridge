@@ -11,7 +11,7 @@ const maxSeenNotifications = 250
 
 export function connectNotificationSocket(
   userId: number,
-  refreshNotifications: (refreshMarketplace: boolean) => void,
+  refreshNotifications: (refreshMarketplace: boolean, refreshPeerLearning: boolean) => void,
 ): (() => void) | undefined {
   const version = authSession.value.version
   const token = getToken()
@@ -96,7 +96,7 @@ export function connectNotificationSocket(
     const channel = socket.private(channelName)
     channel.subscribed(() => {
       // Catch up on notifications saved while the socket was disconnected.
-      if (isCurrent()) refreshNotifications(true)
+      if (isCurrent()) refreshNotifications(true, true)
     })
     channel.notification((payload: unknown) => {
       if (!isCurrent() || !payload || typeof payload !== 'object' || !('id' in payload)) return
@@ -109,8 +109,14 @@ export function connectNotificationSocket(
         if (oldest !== undefined) seenNotificationIds.delete(oldest)
       }
       const type = 'type' in payload ? payload.type : null
-      refreshNotifications(type === 'marketplace_transaction' ||
-        type === 'marketplace_matching_item_found' || type === 'marketplace_matching_wanted_found')
+      const event = 'event' in payload ? payload.event : null
+      refreshNotifications(
+        type === 'marketplace_transaction' ||
+          type === 'marketplace_matching_item_found' ||
+          type === 'marketplace_matching_wanted_found',
+        type === 'App\\Notifications\\PeerLearning\\LearnerMentorPostMatched' ||
+          event === 'peer_learning.mentor_post_match_found',
+      )
     })
   } catch (error) {
     disconnect()

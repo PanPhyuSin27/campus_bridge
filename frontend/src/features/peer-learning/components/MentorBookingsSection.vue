@@ -174,6 +174,7 @@
             v-else
             :booking="card.booking"
             :busy="isPending"
+            :can-reschedule="canReschedule(card.booking)"
             @cancel="onCancel(card.booking)"
             @reschedule="onReschedule(card.booking)"
           />
@@ -295,6 +296,7 @@
           <MentorBookingActions
             :booking="booking"
             :busy="isPending"
+            :can-reschedule="canReschedule(booking)"
             @cancel="onCancel(booking)"
             @reschedule="onReschedule(booking)"
           />
@@ -477,11 +479,26 @@ const unfilteredQuery = useMentorBookings({}, { enabled: hasAppliedFilters })
 const cancel = useCancelBooking()
 
 /**
- * Completing a booking also closes the match. Subscribing to that query here
- * refreshes the accepted learners list (and the match surface on this page)
- * as soon as the completion succeeds.
+ * The backend's accepted-matches endpoint excludes matches with pending or
+ * confirmed bookings. Use that same match-level eligibility to hide stale
+ * reschedule actions while retaining rejected attempts as history.
  */
-useMentorAcceptedMatches()
+const acceptedMatchesQuery = useMentorAcceptedMatches()
+const acceptedMatches = computed(() => acceptedMatchesQuery.data.value ?? [])
+
+function canReschedule(booking: MentoringBooking): boolean {
+  if (booking.status !== 'rejected' || booking.mentor_post === null) return false
+
+  const postStatus = booking.mentor_post.status
+  if (postStatus && !['published', 'paused', 'archived'].includes(postStatus)) return false
+
+  return acceptedMatches.value.some((match) =>
+    match.id === booking.peer_learning_match_id
+    && match.mentor_post_id === booking.mentor_post?.id
+    && match.status === 'accepted'
+    && match.requires_confirmation !== true,
+  )
+}
 
 function onReschedule(booking: MentoringBooking) {
   if (booking.mentor_post === null) return

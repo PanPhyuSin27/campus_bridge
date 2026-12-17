@@ -146,9 +146,12 @@ class PeerLearningRequestRepository implements PeerLearningRequestRepositoryInte
         // feed request, regardless of anything the client sent.
         $data['source'] = PeerLearningRequest::SOURCE_FEED;
 
+        // Refresh so database defaults (status) are visible to matching
+        // listeners running immediately after creation.
         return $this->model
             ->newQuery()
-            ->create($data);
+            ->create($data)
+            ->refresh();
     }
 
     public function createDirectForLearner(

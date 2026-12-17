@@ -44,7 +44,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
     booking(20, 'Zaw Zaw', 'pending'),
     booking(21, 'Nwe Nwe', 'rejected', { created_at: new Date(Date.parse(scheduledAt) + 21_000).toISOString() }),
     // A declined proposal with no newer attempt stays in the group with actions.
-    booking(23, 'Kyaw Kyaw', 'rejected'),
+    booking(23, 'Kyaw Kyaw', 'rejected', { peer_learning_match_id: 123 }),
     // Nwe Nwe declined earlier and the mentor reproposed: the newer live row
     // supersedes her rejected attempt for this exact session. The timestamps
     // must be explicit so "newer" is unambiguous.
@@ -54,7 +54,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
     }),
   ]
   const individual = [
-    booking(113, 'Different post', 'cancelled', { mentor_post: { ...post, id: 71 } }),
+    booking(113, 'Different post', 'completed', { mentor_post: { ...post, id: 71 } }),
     booking(112, 'Different duration', 'cancelled', { duration_minutes: 60 }),
     booking(111, 'Different mode', 'cancelled', { mode: 'in_person' }),
     booking(110, 'Different link', 'cancelled', { location_or_link: 'https://meeting.example.test/other' }),
@@ -63,6 +63,15 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
     })),
   ]
   const bookings = [...group, ...individual]
+  let acceptedMatches = [{
+    id: 123,
+    peer_learning_match_id: 123,
+    mentor_post_id: 70,
+    status: 'accepted',
+    requires_confirmation: false,
+    peer_learning_request: { learner: { id: 504, name: 'Kyaw Kyaw' } },
+    mentor_post: { id: 70, title: post.title, teaching_mode: 'online', status: 'published' },
+  }]
   let scheduleSlots = {
     start_date: new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10),
     end_date: new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString().slice(0, 10),
@@ -93,9 +102,20 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
       return send(bookings.filter((item) => (!status || item.status === status)
         && (!search || item.learner.name.toLowerCase().includes(search))))
     }
+    if (path === '/peer-learning/mentor/accepted-matches') return send(acceptedMatches)
+    if (/^\/peer-learning\/matches\/\d+\/bookings\/review-conflicts$/.test(path) && request.method === 'POST') {
+      return send({
+        total_learners: 1,
+        eligible_learners: 1,
+        conflicting_learners: 0,
+        learners: [],
+        mentor_conflicts: [],
+        review_token: 'fixture-review-token',
+      })
+    }
     if (/^\/peer-learning\/posts\/\d+\/available-matches$/.test(path)) {
       return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-        data: [{ id: 300, peer_learning_match_id: 301, mentor_post_id: 70, status: 'accepted', peer_learning_request: { learner: { id: 21, name: 'Nwe Nwe' } }, mentor_post: { id: 70, title: post.title, teaching_mode: 'online' } }],
+        data: acceptedMatches,
         meta: { mentor_post_id: 70, availability_slots: [scheduleSlots] },
       }))
     }
@@ -104,6 +124,16 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
       request.on('data', (chunk) => { body += chunk })
       return request.on('end', () => {
         proposeBodies.push(JSON.parse(body))
+        const proposal = proposeBodies.at(-1)
+        const proposedMatch = acceptedMatches.find((match) => match.id === proposal.match_ids[0])
+        if (proposedMatch) {
+          bookings.push(booking(24, 'Kyaw Kyaw', 'pending', {
+            peer_learning_match_id: proposedMatch.id,
+            scheduled_at: proposal.scheduled_at,
+            created_at: new Date().toISOString(),
+          }))
+          acceptedMatches = acceptedMatches.filter((match) => match.id !== proposedMatch.id)
+        }
         return send([])
       })
     }
@@ -190,9 +220,13 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
     assert.equal(await text(`${selector} .booking-topic-title`), item.learner.name)
     assert.equal(await text(`${selector} .booking-mentor`), item.mentor_post.title)
     assert.equal(await text(`${selector} .booking-post-topics`), 'Derivatives')
-    assert.equal(await text(`${selector} .status-badge`), 'Cancelled')
+    assert.equal(await text(`${selector} .status-badge`), item.status === 'completed' ? 'Completed' : 'Cancelled')
+    if (item.status === 'completed') {
+      assert.equal(await text(selector + ' .booking-card-status'), 'Session completed')
+      assert.equal(await evaluate(`Boolean(${button(selector, 'Reschedule')})`), false)
+    }
   }
-  assert.match(await text('.pagination-info'), /1–12 of 14 bookings/)
+  assert.match(await text('.pagination-info'), /Showing 1–12/)
   assert.equal(await evaluate("document.querySelectorAll('.group-participant').length"), 0)
 
   // The card stays compact; participants live in a modal behind one button.
@@ -290,10 +324,12 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   await proposeBodies.length === 0
   await evaluate(`${proposeButton}.click()`)
   await until(async () => proposeBodies.length === 1, 'Proposal was not submitted')
-  assert.deepEqual(proposeBodies[0].match_ids, [300])
+  assert.deepEqual(proposeBodies[0].match_ids, [123])
   assert.equal(proposeBodies[0].duration_minutes, 90)
   assert.equal(new Date(proposeBodies[0].scheduled_at).getTime() > Date.now(), true)
   await until(() => evaluate("!document.querySelector('dialog[open] #schedule-session-title')"), 'Scheduling dialog did not close')
+  assert.equal(await evaluate(`Boolean(${button(row(23), 'Reschedule')})`), false,
+    'A pending replacement booking makes the rejected attempt ineligible for rescheduling')
 
   await click(row(20), 'Cancel Booking')
   await click('.confirm-dialog[open]', 'Cancel Booking')
@@ -305,6 +341,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   // Completion is automatic on the backend, so no booking action may offer a
   // manual Complete button and no completion request may be sent.
   assert.equal(await evaluate(`Boolean(${button(row(200), 'Complete')})`), false, 'Confirmed participant must not show a manual Complete button')
+  assert.equal(await evaluate(`Boolean(${button(row(200), 'Reschedule')})`), false, 'Confirmed bookings must not show Reschedule')
   assert.equal(await evaluate(`Boolean(${button(row(22), 'Complete')})`), false, 'Pending participant must not show a manual Complete button')
   assert.equal(await evaluate(`Boolean(${button('.booking-list--current', 'Complete')})`), false, 'Booking cards must not show a manual Complete button')
   assert.deepEqual(mutations, [[20, 'cancel']], 'Only the cancellation reached the API')
@@ -312,7 +349,7 @@ test('Mentor Bookings groups matching sessions before pagination and preserves e
   await evaluate("document.querySelector('.modal-overlay .close-button').click()")
   await until(async () => !(await isModalOpen()), 'Participants modal did not close')
   await click('.base-pagination', 'Next')
-  await until(() => evaluate("document.querySelectorAll('.booking-list--current > li').length === 2"), 'Second card page did not load')
+  await until(() => evaluate("document.querySelectorAll('.booking-list--current > li').length === 3"), 'Second card page did not load')
   assert.equal(await evaluate("document.querySelectorAll('.view-participants').length"), 0)
 
   await evaluate(`import('/src/router/index.ts').then(({ default: router }) => router.push('${bookingsPath}&booking=22'))`)

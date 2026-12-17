@@ -292,11 +292,14 @@ class MentoringBookingTest extends TestCase
         $m2 = $this->acceptedMatch($post2, $learner);
         $response = $this->actingAs($mentor2)->postJson("/api/v1/peer-learning/matches/{$m2->id}/bookings/propose", [
             'match_ids' => [$m2->id],
-            'scheduled_at' => $this->date(10).'T10:30:00+06:30',
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
             'duration_minutes' => 60,
             'mode' => 'online',
         ]);
-        $response->assertStatus(409);
+        $response->assertStatus(409)
+            ->assertJsonPath('code', 'learner_booking_conflict')
+            ->assertJsonPath('conflict_review.learners.0.learner_name', $learner->name)
+            ->assertJsonPath('conflict_review.learners.0.bookings.0.title', $post->title);
         $this->assertDatabaseCount('mentoring_bookings', 1);
     }
 
@@ -319,12 +322,182 @@ class MentoringBookingTest extends TestCase
         $m2 = $this->acceptedMatch($post2, $l2);
         $response = $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$m2->id}/bookings/propose", [
             'match_ids' => [$m2->id],
-            'scheduled_at' => $this->date(10).'T10:30:00+06:30',
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
             'duration_minutes' => 60,
             'mode' => 'online',
         ]);
-        $response->assertStatus(409);
+        $response->assertStatus(409)
+            ->assertJsonPath('code', 'mentor_booking_conflict')
+            ->assertJsonPath('conflict_review.mentor_conflicts.0.title', $post1->title);
         $this->assertDatabaseCount('mentoring_bookings', 1);
+    }
+
+    public function test_group_conflict_review_allows_only_eligible_learners(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 3]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $conflictedLearner = $this->student();
+        $eligibleLearner = $this->student();
+        $first = $this->acceptedMatch($post, $conflictedLearner);
+        $second = $this->acceptedMatch($post, $eligibleLearner);
+        $this->addExistingLearnerBooking($conflictedLearner, 'pending', $this->date(10).' 03:30:00');
+
+        $payload = [
+            'match_ids' => [$first->id, $second->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ];
+        $route = "/api/v1/peer-learning/matches/{$first->id}/bookings/review-conflicts";
+        $review = $this->actingAs($mentor)->postJson($route, $payload)
+            ->assertOk()
+            ->assertJsonPath('data.total_learners', 2)
+            ->assertJsonPath('data.eligible_learners', 1)
+            ->assertJsonPath('data.conflicting_learners', 1)
+            ->assertJsonPath('data.learners.0.learner_name', $conflictedLearner->name)
+            ->assertJsonPath('data.learners.0.bookings.0.title', 'Existing learner booking');
+
+        $response = $this->postJson("/api/v1/peer-learning/matches/{$first->id}/bookings/propose", [
+            ...$payload,
+            'conflict_review_token' => $review->json('data.review_token'),
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('mentoring_bookings', [
+            'peer_learning_match_id' => $first->id,
+            'status' => 'rejected',
+        ]);
+        $this->assertDatabaseHas('mentoring_bookings', [
+            'peer_learning_match_id' => $second->id,
+            'status' => 'pending',
+        ]);
+        $this->assertSame(2, count($response->json('data')));
+        $this->assertSame(1, $response->json('summary.scheduled_learners'));
+        $this->assertSame(1, $response->json('summary.rejected_learners'));
+    }
+
+    public function test_group_where_all_learners_conflict_records_only_rejections(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $firstLearner = $this->student();
+        $secondLearner = $this->student();
+        $first = $this->acceptedMatch($post, $firstLearner);
+        $second = $this->acceptedMatch($post, $secondLearner);
+        $this->addExistingLearnerBooking($firstLearner, 'confirmed', $this->date(10).' 03:30:00');
+        $this->addExistingLearnerBooking($secondLearner, 'pending', $this->date(10).' 03:45:00');
+
+        $payload = [
+            'match_ids' => [$first->id, $second->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ];
+        $review = $this->actingAs($mentor)->postJson(
+            "/api/v1/peer-learning/matches/{$first->id}/bookings/review-conflicts",
+            $payload
+        )->assertOk()->assertJsonPath('data.eligible_learners', 0);
+
+        $this->postJson("/api/v1/peer-learning/matches/{$first->id}/bookings/propose", [
+            ...$payload,
+            'conflict_review_token' => $review->json('data.review_token'),
+        ])->assertCreated()->assertJsonPath('summary.scheduled_learners', 0)
+            ->assertJsonPath('summary.rejected_learners', 2);
+
+        $this->assertSame(2, MentoringBooking::query()->where('status', 'rejected')->count());
+        $this->assertSame(1, MentoringBooking::query()->where('status', 'pending')->count());
+        $this->assertSame(1, MentoringBooking::query()->where('status', 'confirmed')->count());
+    }
+
+    public function test_mentor_conflict_blocks_the_entire_group_review_and_proposal(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $firstPost = $this->publishedPost($profile);
+        $this->addSlot($firstPost, $this->date(10), $this->date(20));
+        $existingMatch = $this->acceptedMatch($firstPost, $this->student());
+        MentoringBooking::query()->create([
+            'peer_learning_match_id' => $existingMatch->id,
+            'scheduled_at' => $this->date(10).' 03:30:00',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+            'location_or_link' => 'https://meet.google.com/example',
+            'status' => 'confirmed',
+        ]);
+
+        $secondPost = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addSlot($secondPost, $this->date(10), $this->date(20));
+        $first = $this->acceptedMatch($secondPost, $this->student());
+        $second = $this->acceptedMatch($secondPost, $this->student());
+        $payload = [
+            'match_ids' => [$first->id, $second->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ];
+
+        $this->actingAs($mentor)->postJson(
+            "/api/v1/peer-learning/matches/{$first->id}/bookings/review-conflicts",
+            $payload
+        )->assertOk()->assertJsonCount(1, 'data.mentor_conflicts');
+
+        $this->postJson("/api/v1/peer-learning/matches/{$first->id}/bookings/propose", $payload)
+            ->assertStatus(409)->assertJsonPath('code', 'mentor_booking_conflict');
+        $this->assertSame(1, MentoringBooking::query()->count());
+    }
+
+    public function test_conflict_review_token_is_rechecked_when_confirming_group_schedule(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $conflictedLearner = $this->student();
+        $eligibleLearner = $this->student();
+        $first = $this->acceptedMatch($post, $conflictedLearner);
+        $second = $this->acceptedMatch($post, $eligibleLearner);
+        $payload = [
+            'match_ids' => [$first->id, $second->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ];
+        $review = $this->actingAs($mentor)->postJson(
+            "/api/v1/peer-learning/matches/{$first->id}/bookings/review-conflicts",
+            $payload
+        )->assertOk();
+
+        $this->addExistingLearnerBooking($conflictedLearner, 'pending', $this->date(10).' 03:30:00');
+
+        $this->postJson("/api/v1/peer-learning/matches/{$first->id}/bookings/propose", [
+            ...$payload,
+            'conflict_review_token' => $review->json('data.review_token'),
+        ])->assertStatus(409)->assertJsonPath('code', 'conflict_review_changed')
+            ->assertJsonPath('conflict_review.conflicting_learners', 1);
+
+        $this->assertSame(1, MentoringBooking::query()->count());
+    }
+
+    public function test_cancelled_and_completed_bookings_do_not_block_scheduling(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 2]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $this->addExistingLearnerBooking($learner, 'cancelled', $this->date(10).' 03:30:00');
+        $this->addExistingLearnerBooking($learner, 'completed', $this->date(10).' 03:45:00');
+        $match = $this->acceptedMatch($post, $learner);
+
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $this->date(10).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('mentoring_bookings', [
+            'peer_learning_match_id' => $match->id,
+            'status' => 'pending',
+        ]);
     }
 
     public function test_identical_group_session_overlap_allowed(): void
@@ -1459,6 +1632,23 @@ class MentoringBookingTest extends TestCase
             'end_time' => '11:00:00',
             'is_default' => false,
             'day_of_week' => null,
+        ]);
+    }
+
+    private function addExistingLearnerBooking(User $learner, string $status, string $scheduledAt): MentoringBooking
+    {
+        [, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['title' => 'Existing learner booking']);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $match = $this->acceptedMatch($post, $learner);
+
+        return MentoringBooking::query()->create([
+            'peer_learning_match_id' => $match->id,
+            'scheduled_at' => $scheduledAt,
+            'duration_minutes' => 60,
+            'mode' => 'online',
+            'location_or_link' => 'https://meet.google.com/example',
+            'status' => $status,
         ]);
     }
 

@@ -9,12 +9,12 @@ class PauseExpiredMentorPosts extends Command
 {
     protected $signature = 'mentor-posts:pause-expired';
 
-    protected $description = 'Pause expired mentor posts and resolve requests whose availability or scheduling grace period has ended.';
+    protected $description = 'Archive expired mentor posts and reject unresolved learner requests and session proposals.';
 
     public function handle(MentorPostExpirationService $service): int
     {
-        $pausedCount = $service->processExpiredPosts();
-        $this->info("Paused {$pausedCount} mentor posts with expired availability.");
+        $archivedCount = $service->processExpiredPosts();
+        $this->info("Archived {$archivedCount} mentor posts with expired availability.");
 
         return self::SUCCESS;
     }

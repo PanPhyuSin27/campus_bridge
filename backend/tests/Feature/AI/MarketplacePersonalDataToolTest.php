@@ -8,6 +8,8 @@ use App\Models\MarketplaceCategory;
 use App\Models\MarketplaceListing;
 use App\Models\User;
 use App\Services\AI\Tools\MarketplacePersonalDataTool;
+use App\Services\AI\Tools\MarketplaceOwnPostIncomingRequestsTool;
+use App\Services\AI\Tools\MarketplaceOwnPostIncomingOffersTool;
 use Illuminate\Support\Facades\DB;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
@@ -25,6 +27,10 @@ final class MarketplacePersonalDataToolTest extends TestCase
     private int $categoryId;
 
     private MarketplacePersonalDataTool $tool;
+
+    private MarketplaceOwnPostIncomingRequestsTool $incomingRequestsTool;
+
+    private MarketplaceOwnPostIncomingOffersTool $incomingOffersTool;
 
     protected function setUp(): void
     {
@@ -44,6 +50,269 @@ final class MarketplacePersonalDataToolTest extends TestCase
         $this->other = User::factory()->create(['name' => 'Lena', 'role' => 'student', 'status' => 'active']);
         $this->categoryId = MarketplaceCategory::create(['name' => 'Electronics'])->id;
         $this->tool = app(MarketplacePersonalDataTool::class);
+        $this->incomingRequestsTool = app(MarketplaceOwnPostIncomingRequestsTool::class);
+        $this->incomingOffersTool = app(MarketplaceOwnPostIncomingOffersTool::class);
+    }
+
+    #[Test]
+    public function own_wanted_post_offer_lookup_returns_total_sender_names_and_lifecycle_statuses(): void
+    {
+        $wanted = $this->listing($this->owner, 'Blackwater', 'wanted');
+        $this->transaction($this->buyer, $wanted, ListingRequest::MATCHED_OFFER, status: 'pending');
+        $this->transaction($this->other, $wanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+        $this->transaction($this->buyer, $wanted, ListingRequest::MATCHED_OFFER, status: 'rejected');
+        $foreignWanted = $this->listing($this->other, 'Other wanted post', 'wanted');
+        $this->transaction($this->owner, $foreignWanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+
+        $result = $this->incomingOffersTool->lookup($this->owner, [
+            'post_title' => 'Blackwater', 'listing_type' => 'wanted',
+        ]);
+
+        $this->assertSame('ok', $result['status']);
+        $this->assertSame('Blackwater', $result['post_title']);
+        $this->assertSame(3, $result['total_count']);
+        $this->assertSame([
+            ['post_title' => 'Blackwater', 'sender_name' => 'Omar', 'status' => 'rejected'],
+            ['post_title' => 'Blackwater', 'sender_name' => 'Lena', 'status' => 'accepted'],
+            ['post_title' => 'Blackwater', 'sender_name' => 'Omar', 'status' => 'pending'],
+        ], $result['offers']);
+        $this->assertSame(['post_title', 'sender_name', 'status'], array_keys($result['offers'][0]));
+    }
+
+    #[Test]
+    public function own_wanted_posts_can_be_searched_for_accepted_incoming_offers_without_a_title(): void
+    {
+        $firstWanted = $this->listing($this->owner, 'Blackwater', 'wanted');
+        $secondWanted = $this->listing($this->owner, 'Phone', 'wanted');
+        $this->transaction($this->buyer, $firstWanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+        $this->transaction($this->other, $secondWanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+        $this->transaction($this->buyer, $secondWanted, ListingRequest::MATCHED_OFFER, status: 'pending');
+        $this->transaction($this->other, $firstWanted, ListingRequest::MATCHED_OFFER, status: 'completed');
+
+        $foreignWanted = $this->listing($this->other, 'Foreign wanted post', 'wanted');
+        $this->transaction($this->owner, $foreignWanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+
+        $result = $this->incomingOffersTool->lookup($this->owner, ['status' => 'accepted']);
+
+        $this->assertSame('ok', $result['status']);
+        $this->assertSame(2, $result['total_count']);
+        $this->assertSame([
+            ['post_title' => 'Phone', 'sender_name' => 'Lena', 'status' => 'accepted'],
+            ['post_title' => 'Blackwater', 'sender_name' => 'Omar', 'status' => 'accepted'],
+        ], $result['offers']);
+        $this->assertArrayNotHasKey('post_title', $result);
+    }
+
+    #[Test]
+    public function accepted_history_filter_includes_completed_offers_but_exact_offer_lookup_does_not(): void
+    {
+        $wanted = $this->listing($this->owner, 'Laptop', 'wanted');
+        $this->transaction($this->buyer, $wanted, ListingRequest::MATCHED_OFFER, status: 'accepted');
+        $this->transaction($this->other, $wanted, ListingRequest::MATCHED_OFFER, status: 'completed');
+
+        $exactAccepted = $this->incomingOffersTool->lookup($this->owner, ['status' => 'accepted']);
+        $acceptedHistory = $this->history($this->owner, 'received_offers', ['status' => 'accepted']);
+
+        $this->assertSame(1, $exactAccepted['total_count']);
+        $this->assertSame(['accepted'], array_column($exactAccepted['offers'], 'status'));
+        $this->assertSame(['completed', 'accepted'], array_column($acceptedHistory['results'], 'raw_status'));
+        $this->assertSame(2, $acceptedHistory['returned_count']);
+    }
+
+    #[Test]
+    public function dedicated_incoming_request_and_offer_lookups_return_at_most_100_rows(): void
+    {
+        $sale = $this->listing($this->owner, 'Sale item');
+        $needed = $this->listing($this->owner, 'Needed item', 'wanted');
+
+        for ($number = 1; $number <= 101; $number++) {
+            $sender = User::factory()->create([
+                'name' => "Sender {$number}",
+                'role' => 'student',
+                'status' => 'active',
+            ]);
+            $this->transaction($sender, $sale, status: 'pending');
+            $this->transaction($sender, $needed, ListingRequest::MATCHED_OFFER, status: 'pending');
+        }
+
+        $requests = $this->incomingRequestsTool->lookup($this->owner, ['post_title' => 'Sale item']);
+        $offers = $this->incomingOffersTool->lookup($this->owner, ['post_title' => 'Needed item']);
+
+        foreach ([$requests, $offers] as $result) {
+            $this->assertSame(101, $result['total_count']);
+            $this->assertSame(100, $result['returned_count']);
+            $this->assertTrue($result['truncated']);
+        }
+    }
+
+    #[Test]
+    public function accepted_offer_filter_reports_no_accepted_offers_across_owned_posts(): void
+    {
+        $wanted = $this->listing($this->owner, 'Blackwater', 'wanted');
+        $this->transaction($this->buyer, $wanted, ListingRequest::MATCHED_OFFER, status: 'pending');
+        $this->transaction($this->other, $wanted, ListingRequest::MATCHED_OFFER, status: 'rejected');
+
+        $result = $this->incomingOffersTool->lookup($this->owner, ['status' => 'accepted']);
+
+        $this->assertSame('empty', $result['status']);
+        $this->assertSame(0, $result['total_count']);
+        $this->assertSame([], $result['offers']);
+    }
+
+    #[Test]
+    public function own_wanted_post_offer_lookup_handles_ambiguity_and_listing_type_disambiguation(): void
+    {
+        $wanted = $this->listing($this->owner, 'Phone', 'wanted');
+        $this->listing($this->owner, 'PHONE', 'sale');
+        $this->listing($this->owner, 'Duplicate', 'wanted');
+        $this->listing($this->owner, 'DUPLICATE', 'wanted');
+
+        $this->assertSame('ambiguous_post_title', $this->incomingOffersTool
+            ->lookup($this->owner, ['post_title' => 'Duplicate'])['error']);
+        $this->assertSame('ambiguous_post_title', $this->incomingOffersTool
+            ->lookup($this->owner, ['post_title' => 'Phone'])['error']);
+        $this->assertSame('incoming_offers_require_wanted_post', $this->incomingOffersTool
+            ->lookup($this->owner, ['post_title' => 'Phone', 'listing_type' => 'sale'])['error']);
+
+        $this->assertSame('Phone', $this->incomingOffersTool->lookup($this->owner, [
+            'post_title' => 'Phone', 'listing_type' => 'wanted',
+        ])['post_title']);
+        $this->assertGreaterThan(0, $wanted->id);
+    }
+
+    #[Test]
+    public function incoming_offer_lookup_explains_owned_sale_and_donation_titles(): void
+    {
+        $this->listing($this->owner, 'Selling headphones', 'sale');
+        $this->listing($this->owner, 'Donating a desk', 'donation');
+
+        foreach (['Selling headphones', 'Donating a desk'] as $title) {
+            $result = $this->incomingOffersTool->lookup($this->owner, ['post_title' => $title]);
+
+            $this->assertSame('error', $result['status']);
+            $this->assertSame('incoming_offers_require_wanted_post', $result['error']);
+            $this->assertStringContainsString('Sale and Donation posts send offers', $result['message']);
+            $this->assertStringContainsString('Incoming offers are received on Needed posts', $result['message']);
+            $this->assertArrayNotHasKey('offers', $result);
+        }
+    }
+
+    #[Test]
+    public function own_wanted_post_offer_lookup_hides_other_owners_offers_and_handles_empty_results(): void
+    {
+        $foreignWanted = $this->listing($this->other, 'Private Wanted Post', 'wanted');
+        $this->transaction($this->buyer, $foreignWanted, ListingRequest::MATCHED_OFFER, status: 'pending');
+        $foreignTitle = $this->incomingOffersTool->lookup($this->owner, [
+            'post_title' => 'Private Wanted Post',
+        ]);
+        $notFound = $this->incomingOffersTool->lookup($this->owner, [
+            'post_title' => 'No such owned post',
+        ]);
+        $this->assertSame('empty', $foreignTitle['status']);
+        $this->assertSame(0, $foreignTitle['total_count']);
+        $this->assertSame('empty', $notFound['status']);
+        $this->assertSame(0, $notFound['total_count']);
+
+        $ownedWanted = $this->listing($this->owner, 'Empty Wanted Post', 'wanted');
+        $empty = $this->incomingOffersTool->lookup($this->owner, ['post_title' => $ownedWanted->title]);
+        $this->assertSame('empty', $empty['status']);
+        $this->assertSame(0, $empty['total_count']);
+        $this->assertSame([], $empty['offers']);
+    }
+
+    #[Test]
+    public function own_wanted_post_offer_lookup_rejects_unauthorized_accounts_and_identifier_arguments(): void
+    {
+        $this->listing($this->owner, 'Wanted Phone', 'wanted');
+        foreach (['listing_id', 'user_id', 'transaction_id', 'source_listing_id'] as $key) {
+            $result = $this->incomingOffersTool->lookup($this->owner, [
+                'post_title' => 'Wanted Phone', $key => 1,
+            ]);
+            $this->assertSame('unexpected_arguments', $result['error']);
+        }
+
+        $this->owner->status = 'suspended';
+        $this->assertSame('forbidden', $this->incomingOffersTool
+            ->lookup($this->owner, ['post_title' => 'Wanted Phone'])['error']);
+        $this->owner->status = 'active';
+
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        $this->assertSame('forbidden', $this->incomingOffersTool
+            ->lookup($admin, ['post_title' => 'Wanted Phone'])['error']);
+    }
+
+    #[Test]
+    public function own_post_incoming_request_lookup_returns_total_names_and_statuses_only(): void
+    {
+        $post = $this->listing($this->owner, 'Phone', 'sale', 'active');
+        $this->transaction($this->buyer, $post, status: 'pending');
+        $this->transaction($this->other, $post, status: 'accepted');
+        $foreignPost = $this->listing($this->other, 'Phone');
+        $this->transaction($this->owner, $foreignPost, status: 'rejected');
+
+        $result = $this->incomingRequestsTool->lookup($this->owner, ['post_title' => ' phone ']);
+
+        $this->assertSame('ok', $result['status']);
+        $this->assertSame('Phone', $result['post_title']);
+        $this->assertSame(2, $result['total_count']);
+        $this->assertSame(2, $result['returned_count']);
+        $this->assertFalse($result['truncated']);
+        $this->assertSame([
+            ['requester_name' => 'Lena', 'status' => 'accepted'],
+            ['requester_name' => 'Omar', 'status' => 'pending'],
+        ], $result['requests']);
+        $this->assertSame(
+            ['status', 'post_title', 'total_count', 'requests', 'returned_count', 'truncated'],
+            array_keys($result),
+        );
+        $this->assertSame(['requester_name', 'status'], array_keys($result['requests'][0]));
+    }
+
+    #[Test]
+    public function own_post_request_lookup_requires_clarification_for_duplicate_titles(): void
+    {
+        $this->listing($this->owner, 'Phone', 'sale');
+        $this->listing($this->owner, 'PHONE', 'donation');
+
+        $this->assertSame('ambiguous_post_title', $this->incomingRequestsTool
+            ->lookup($this->owner, ['post_title' => 'Phone'])['error']);
+        $this->assertSame('Phone', $this->incomingRequestsTool
+            ->lookup($this->owner, ['post_title' => 'Phone', 'listing_type' => 'sale'])['post_title']);
+    }
+
+    #[Test]
+    public function own_post_request_lookup_does_not_reveal_foreign_posts_and_reports_empty_posts(): void
+    {
+        $foreign = $this->listing($this->other, 'Private phone post');
+        $this->transaction($this->buyer, $foreign, status: 'accepted');
+
+        $foreignResult = $this->incomingRequestsTool->lookup($this->owner, ['post_title' => 'Private phone post']);
+        $this->assertSame('empty', $foreignResult['status']);
+        $this->assertSame(0, $foreignResult['total_count']);
+        $this->assertSame([], $foreignResult['requests']);
+
+        $own = $this->listing($this->owner, 'My empty post');
+        $emptyResult = $this->incomingRequestsTool->lookup($this->owner, ['post_title' => $own->title]);
+        $this->assertSame('empty', $emptyResult['status']);
+        $this->assertSame(0, $emptyResult['total_count']);
+        $this->assertSame([], $emptyResult['requests']);
+    }
+
+    #[Test]
+    public function own_post_request_lookup_rejects_inactive_users_and_all_id_arguments(): void
+    {
+        $this->listing($this->owner, 'Phone');
+        $this->owner->status = 'suspended';
+        $this->assertSame('forbidden', $this->incomingRequestsTool
+            ->lookup($this->owner, ['post_title' => 'Phone'])['error']);
+
+        $this->owner->status = 'active';
+        foreach (['listing_id', 'user_id', 'transaction_id', 'source_listing_id'] as $key) {
+            $result = $this->incomingRequestsTool->lookup($this->owner, [
+                'post_title' => 'Phone', $key => 1,
+            ]);
+            $this->assertSame('unexpected_arguments', $result['error']);
+        }
     }
 
     #[Test]

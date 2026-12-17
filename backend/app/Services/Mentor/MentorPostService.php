@@ -2,6 +2,7 @@
 
 namespace App\Services\Mentor;
 
+use App\Models\Availability;
 use App\Exceptions\ApiException;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
@@ -62,6 +63,8 @@ class MentorPostService
                 ]);
             }
 
+            $this->ensureNoSiblingPostAvailabilityOverlap($profile->id, $slots);
+
             $data['custom_topic_id'] = ($data['subject_offering_id'] ?? null) !== null
                 ? null
                 : ($topicIds[0] ?? null);
@@ -82,19 +85,46 @@ class MentorPostService
         return $this->repository->reload($post);
     }
 
+    public function deleteForUser(int $userId, int $postId): void
+    {
+        DB::transaction(function () use ($userId, $postId): void {
+            $post = $this->repository->findOwnedPostForUpdate($userId, $postId);
+
+            if ($post->status !== 'archived') {
+                throw new ApiException('Only archived mentor posts can be deleted.', 'mentor_post_not_archived', 409);
+            }
+
+            // Match rows contain request and booking history and use a
+            // restrict-on-delete FK. Never remove a post that has learner history.
+            if ($post->peerLearningMatches()->exists()
+                || $post->availabilities()->whereHas('learningRequests')->exists()) {
+                throw new ApiException(
+                    'This archived mentor post has learner history and cannot be deleted.',
+                    'mentor_post_has_history',
+                    409
+                );
+            }
+
+            $post->availabilities()->delete();
+            $post->delete();
+        }, 3);
+    }
+
     public function updateForUser(int $userId, int $postId, array $data): MentorPost
     {
-        return DB::transaction(function () use ($userId, $postId, $data): MentorPost {
+        $updated = DB::transaction(function () use ($userId, $postId, $data): ?MentorPost {
             $post = $this->repository->findOwnedPostForUpdate($userId, $postId);
             $this->ensureEditable($post);
             $slotsWereProvided = array_key_exists('availability_slots', $data);
             $now = AvailabilityWindow::now();
 
-            // Expiration recovery runs first so an expired unresolved booking is
-            // released (or the post is left recoverable) before the edit lock is
-            // judged; a still-active booking keeps the post uneditable.
+            // Expiration is terminal: persist the archive/rejection transition,
+            // then refuse the attempted edit without rolling that transition back.
             if ($slotsWereProvided) {
-                $this->expiration->processLockedPost($post, $now, pausePublished: false);
+                $this->expiration->processLockedPost($post, $now);
+                if ($post->status === 'archived') {
+                    return null;
+                }
             }
 
             $this->ensureNoActiveBookings($post);
@@ -194,6 +224,12 @@ class MentorPostService
                     ]);
                 }
 
+                $this->ensureNoSiblingPostAvailabilityOverlap(
+                    $profile->id,
+                    $slots,
+                    (int) $post->id
+                );
+
                 $this->repository->syncAvailabilitySlots($post, $profile->id, $slots);
             }
 
@@ -257,6 +293,12 @@ class MentorPostService
 
             return $post;
         }, 3);
+
+        if ($updated === null) {
+            throw new ConflictHttpException('The mentor post has expired and is now archived.');
+        }
+
+        return $updated;
     }
 
     /**
@@ -300,6 +342,43 @@ class MentorPostService
             ->where('mentor_post_id', $post->id)
             ->whereIn('status', PeerLearningMatch::CONFIRMABLE_STATUSES)
             ->count();
+    }
+
+    /**
+     * Reject availability that conflicts with any other post owned by this
+     * profile. Callers hold the profile row lock inside their transaction, so
+     * concurrent create/update operations for one mentor serialize this check.
+     *
+     * @param  array<int, array<string, mixed>>  $slots
+     */
+    private function ensureNoSiblingPostAvailabilityOverlap(
+        int $profileId,
+        array $slots,
+        ?int $excludedPostId = null
+    ): void {
+        // This is a locking/current read on MySQL. An update may have executed
+        // earlier consistent reads before waiting for the profile lock; a
+        // regular SELECT could then use a repeatable-read snapshot predating a
+        // sibling post committed by the previous lock holder.
+        $existingSlots = Availability::query()
+            ->whereHas('mentorPost', function ($query) use ($profileId, $excludedPostId): void {
+                $query->where('mentor_profile_id', $profileId)
+                    ->when($excludedPostId !== null, fn ($posts) => $posts->whereKeyNot($excludedPostId));
+            })
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($slots as $index => $attributes) {
+            $candidate = new Availability($attributes);
+
+            foreach ($existingSlots as $existing) {
+                if (AvailabilityWindow::slotsOverlap($candidate, $existing)) {
+                    throw ValidationException::withMessages([
+                        "availability_slots.{$index}.start_time" => 'This availability overlaps with a slot in another one of your mentor posts.',
+                    ]);
+                }
+            }
+        }
     }
 
     public function transition(int $userId, int $postId, string $action): MentorPost
