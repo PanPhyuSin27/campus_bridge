@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import type { ArrangementSlot, ArrangementSummary, LearnerMatch } from '../interfaces/mentoringBooking.interface'
+import { formatTime12Hour } from '@/utils/time'
 
 const props = withDefaults(
   defineProps<{
@@ -29,7 +30,7 @@ function formatDate(value: string | null): string {
 }
 
 function formatTime(value: string | null): string {
-  return value ? value.slice(0, 5) : ''
+  return value ? formatTime12Hour(value) : ''
 }
 
 function formatMode(mode: string | null): string {

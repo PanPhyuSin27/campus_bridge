@@ -448,6 +448,7 @@ function closeOnBackdrop(
 .mentor-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -456,6 +457,15 @@ function closeOnBackdrop(
 
 .mentor-list li {
   min-width: 0;
+  display: flex;
+  height: 100%;
+  width: 100%;
+}
+
+.mentor-list li > :deep(.mentor-card) {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
 }
 
 .mentor-error {
@@ -563,9 +573,14 @@ function closeOnBackdrop(
   overflow: hidden;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 850px) {
   .mentor-list {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .mentor-list li > :deep(.mentor-card) {
+    min-width: 0;
+  }
 }
+
 </style>

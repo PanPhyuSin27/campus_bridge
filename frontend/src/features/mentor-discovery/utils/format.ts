@@ -3,6 +3,7 @@ import type {
   MentorNextAvailability,
   MentorTeachingMode,
 } from '../interfaces/mentorDiscovery.interface'
+import { formatTime12Hour } from '@/utils/time'
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return 'Not specified'
@@ -14,7 +15,7 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 export function formatTime(value: string | null | undefined): string {
-  return value ? value.slice(0, 5) : 'Not specified'
+  return value ? formatTime12Hour(value) : 'Not specified'
 }
 
 export function formatNextAvailability(

@@ -32,6 +32,7 @@ import { peerLearningQueryKeys } from '../queries/peerLearningQueryKeys'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import { isMentorFeedDenied } from '../utils/mentorFeedAccess'
 import { useSubjectOfferings } from '../queries/useSubjectOfferings'
+import { formatTime12Hour } from '@/utils/time'
 
 const { searchInput: search, searchTerm, clearSearch } = useDebouncedSearch()
 const academicYearId = ref<number | null>(null)
@@ -464,16 +465,16 @@ function formatDate(value: string | null): string {
                 </div>
                 <div class="details-availability__values">
                   <span v-if="selectedRequest.preferred_start_time && selectedRequest.preferred_end_time">
-                    From: {{ selectedRequest.preferred_start_time }}
+                    From: {{ formatTime12Hour(selectedRequest.preferred_start_time) }}
                   </span>
                   <span v-if="selectedRequest.preferred_start_time && selectedRequest.preferred_end_time">
-                    To: {{ selectedRequest.preferred_end_time }}
+                    To: {{ formatTime12Hour(selectedRequest.preferred_end_time) }}
                   </span>
                   <span v-else-if="selectedRequest.preferred_start_time">
-                    {{ selectedRequest.preferred_start_time }}
+                    {{ formatTime12Hour(selectedRequest.preferred_start_time) }}
                   </span>
                   <span v-else-if="selectedRequest.preferred_end_time">
-                    {{ selectedRequest.preferred_end_time }}
+                    {{ formatTime12Hour(selectedRequest.preferred_end_time) }}
                   </span>
                   <span v-else>No preferred time selected.</span>
                 </div>
