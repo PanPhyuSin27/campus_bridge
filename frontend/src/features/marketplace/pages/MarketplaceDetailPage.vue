@@ -319,7 +319,7 @@ async function deleteListing() {
 
           <!-- Listing Meta -->
           <div class="listing-meta">
-            <span>{{ listing.listing_type }}</span>
+            <span>{{ listing.listing_type === 'wanted' ? 'Needed' : listing.listing_type }}</span>
 
             <span>
               {{ conditionLabel }}
@@ -413,10 +413,10 @@ async function deleteListing() {
               v-else-if="isWantedListing"
               class="unavailable-message wanted-message"
             >
-              <strong>Wanted Post</strong>
+              <strong>Needed Post</strong>
 
               <p>
-                This is a wanted post. Students cannot send requests to wanted
+                This is a needed post. Students cannot send requests to needed
                 listings.
               </p>
             </div>
@@ -459,7 +459,7 @@ async function deleteListing() {
 
             <!-- Listing Unavailable -->
             <div v-else class="unavailable-message">
-              This listing is not currently accepting requests.
+              This item is not currently accepting requests.
             </div>
           </template>
         </section>

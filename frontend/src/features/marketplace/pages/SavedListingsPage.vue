@@ -109,12 +109,12 @@ function openListingDetails(listing: MarketplaceListing) {
             </label>
 
             <label>
-              <span class="sr-only">Listing type</span>
+              <span class="sr-only">Item type</span>
               <select v-model="selectedType">
                 <option value="">All Types</option>
                 <option value="sale">For Sale</option>
                 <option value="donation">Donation</option>
-                <option value="wanted">Wanted</option>
+                <option value="wanted">Needed</option>
               </select>
             </label>
 

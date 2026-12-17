@@ -6,10 +6,10 @@ defineProps<{ listingType: MarketplaceListing["listing_type"]; detail?: boolean 
 </script>
 
 <template>
-  <div class="image-placeholder" :class="{ 'image-placeholder--detail': detail }" role="img" aria-label="No listing photo uploaded">
+  <div class="image-placeholder" :class="{ 'image-placeholder--detail': detail }" role="img" aria-label="No item photo uploaded">
     <span class="placeholder-icon"><Package :size="29" aria-hidden="true" /></span>
     <strong>Campus community</strong>
-    <span class="placeholder-caption">{{ listingType === "wanted" ? "Wanted by a student" : "Shared by a student" }}</span>
+    <span class="placeholder-caption">{{ listingType === "wanted" ? "Needed by a student" : "Shared by a student" }}</span>
   </div>
 </template>
 

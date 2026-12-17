@@ -114,7 +114,7 @@ function closeCreateModal() {
     <PageHero
       title="Explore Marketplace"
       title-id="marketplace-title"
-      description="Buy, donate, or post a wanted listing with your campus community."
+      description="Buy, donate, or post a needed item with your campus community."
       :icon="LucideShoppingCart"
     />
 
@@ -122,17 +122,17 @@ function closeCreateModal() {
       as="section"
       padded
       class="marketplace-panel"
-      aria-label="Browse marketplace listings"
+      aria-label="Browse marketplace items"
     >
       <div
         class="marketplace-toolbar"
         role="search"
-        aria-label="Filter marketplace listings"
+        aria-label="Filter marketplace items"
       >
 
         <label class="search-wrapper">
           <Search class="search-icon" :size="17" aria-hidden="true" />
-          <span class="sr-only">Search marketplace listings</span>
+          <span class="sr-only">Search marketplace items</span>
           <input
             v-model="searchQuery"
             type="search"
@@ -143,7 +143,7 @@ function closeCreateModal() {
         <div class="marketplace-toolbar-actions">
           <div class="filter-controls">
             <label>
-              <span class="sr-only">Listing category</span>
+              <span class="sr-only">Item category</span>
               <select v-model="selectedCategory">
                 <option value="">All Categories</option>
                 <option
@@ -157,12 +157,12 @@ function closeCreateModal() {
             </label>
 
             <label>
-              <span class="sr-only">Listing type</span>
+              <span class="sr-only">Item type</span>
               <select v-model="selectedType">
                 <option value="">All Types</option>
                 <option value="sale">For Sale</option>
                 <option value="donation">Donation</option>
-                <option value="wanted">Wanted</option>
+                <option value="wanted">Needed</option>
               </select>
             </label>
 
@@ -260,7 +260,7 @@ function closeCreateModal() {
     <BaseModal
       v-model="isCreateModalOpen"
       eyebrow="Explore Marketplace"
-      title="Create marketplace listing"
+      title="Create marketplace Item"
       subtitle="Share an item with your campus community."
     >
       <CreateListingView

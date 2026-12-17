@@ -97,7 +97,7 @@ final class MarketplaceBrowseRestorationTest extends TestCase
             ->assertOk()
             ->assertJsonFragment([
                 'action_url' => '/seller/requests?tab=requests&item='.$listing->id.'&request='.$retryId,
-                'message' => 'A student has requested your listing.',
+                'message' => 'A student has requested your item.',
             ]);
     }
 
@@ -117,7 +117,7 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         $data = json_decode($notification->data, true, flags: JSON_THROW_ON_ERROR);
 
         $this->assertSame($listing->id, $data['listing_id']);
-        $this->assertSame('A student has requested your listing.', $data['message']);
+        $this->assertSame('A student has requested your item.', $data['message']);
         Event::assertDispatchedTimes(BroadcastNotificationCreated::class);
         Event::assertDispatched(
             BroadcastNotificationCreated::class,
@@ -573,7 +573,7 @@ final class MarketplaceBrowseRestorationTest extends TestCase
             'id' => $requestId,
             'status' => 'rejected',
             'rejection_reason' => 'listing_withdrawn',
-            'seller_message' => 'This listing has been closed by the seller. Your request is no longer available.',
+            'seller_message' => 'This item has been closed by the seller. Your request is no longer available.',
         ]);
     }
 
@@ -596,7 +596,7 @@ final class MarketplaceBrowseRestorationTest extends TestCase
         Sanctum::actingAs($buyer);
 
         return $this->postJson(self::ROOT.'/listings/'.$listing->id.'/requests', $data + [
-            'message' => 'Please let me know if this listing is available.',
+            'message' => 'Please let me know if this item is available.',
         ]);
     }
 

@@ -33,7 +33,7 @@ const emit = defineEmits<{
       ><strong>{{ listing.title }}</strong></button>
       <strong v-else>{{ listing.title }}</strong>
       <span class="transaction-terms">
-        <span class="listing-type">{{ listing.listing_type }}</span>
+        <span class="listing-type">{{ listing.listing_type === 'wanted' ? 'Needed' : listing.listing_type }}</span>
         <span v-if="listing.listing_type !== 'wanted'"> · {{ formatMarketplaceListingPrice(listing) }}</span>
       </span>
     </div>

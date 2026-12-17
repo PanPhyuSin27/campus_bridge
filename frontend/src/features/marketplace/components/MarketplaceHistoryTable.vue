@@ -20,9 +20,9 @@ const emit = defineEmits<{
 
 defineSlots<{ actions(props: { request: MarketplaceHistoryRow }): unknown }>();
 
-const columns = ["No.", "Listing", "Student", "Message", "Type", "Price", "Status", "Date", "Actions"];
+const columns = ["No.", "Item", "Student", "Message", "Type", "Price", "Status", "Date", "Actions"];
 const columnClasses = ["number-column"] as const;
-const listingTypes = { sale: "Sale", donation: "Donation", wanted: "Wanted" };
+const listingTypes = { sale: "Sale", donation: "Donation", wanted: "Needed" };
 const priceFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const rowOffset = computed(() => {
   const { pagination } = props;

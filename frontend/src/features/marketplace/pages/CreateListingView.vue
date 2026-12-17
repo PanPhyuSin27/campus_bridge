@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
           <div class="listing-type-heading">
             <div>
               <label>What would you like to do?</label>
-              <p>Choose your listing type to get started.</p>
+              <p>Choose your item type to get started.</p>
             </div>
           </div>
 
@@ -307,7 +307,7 @@ onBeforeUnmount(() => {
               :aria-pressed="listingType === 'wanted'"
               @click="handleListingTypeChange('wanted')"
             >
-              Wanted
+              Needed
             </BaseButton>
           </div>
         </div>
@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
             <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
 
             <span v-if="listingType === 'wanted'">
-              Photos are optional for wanted listings.
+              Photos are optional for needed listings.
             </span>
           </label>
 
@@ -471,7 +471,7 @@ onBeforeUnmount(() => {
         </BaseButton>
 
         <BaseButton type="submit" :disabled="isSubmitting || categoriesLoading">
-          {{ isSubmitting ? "Creating..." : "Create Listing" }}
+          {{ isSubmitting ? "Creating..." : "Create Item" }}
         </BaseButton>
       </div>
     </form>

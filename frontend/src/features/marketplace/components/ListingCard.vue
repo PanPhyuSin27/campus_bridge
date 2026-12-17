@@ -46,6 +46,11 @@ const isSaving = computed(
   () => saveMutation.isPending.value || unsaveMutation.isPending.value,
 );
 const formattedPrice = computed(() => formatMarketplaceListingPrice(props.listing));
+const listingTypeLabel = computed(() => ({
+  sale: "Sale",
+  donation: "Donation",
+  wanted: "Needed",
+}[props.listing.listing_type]));
 
 async function toggleSave() {
   if (isSaving.value) return;
@@ -70,7 +75,7 @@ async function toggleSave() {
       />
       <ListingImagePlaceholder v-else :listing-type="listing.listing_type" />
       <span :class="['listing-type-badge', listing.listing_type]">
-        {{ listing.listing_type }}
+        {{ listingTypeLabel }}
       </span>
       <BaseButton
         v-if="showSave && !readOnly"
