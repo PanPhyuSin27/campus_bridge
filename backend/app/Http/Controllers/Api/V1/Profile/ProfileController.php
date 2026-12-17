@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Profile;
 use App\Http\Controllers\Controller;
 
 use App\Http\Requests\Profile\ChangePasswordRequest;
+use App\Http\Requests\Profile\RemoveAvatarRequest;
 use App\Http\Requests\Profile\UploadAvatarRequest;
 use App\Http\Requests\Profile\UpdateBioRequest;
 use App\Http\Requests\Profile\VerifyCurrentPasswordRequest;
@@ -40,6 +41,18 @@ class ProfileController extends RoutingController
                 $result['student_profile']->avatar_cloudinary_public_id,
             ],
         ], 200);
+    }
+
+    public function removeAvatar(RemoveAvatarRequest $request): JsonResponse
+    {
+        $profile = $this->profileService->removeAvatar($request->user());
+
+        return response()->json([
+            'message' => 'Profile photo removed successfully.',
+            'data' => [
+                'avatar_url' => $profile->avatar_url,
+            ],
+        ]);
     }
 
     public function updateBio(UpdateBioRequest $request): JsonResponse

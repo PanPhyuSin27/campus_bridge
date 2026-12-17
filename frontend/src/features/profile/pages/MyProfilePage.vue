@@ -9,6 +9,7 @@ import {
   Pencil,
   UserCog,
   UserRound,
+  Trash2,
   X,
 } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -17,6 +18,7 @@ import BaseCard from '@/components/ui/BaseCard.vue'
 import PageHero from '@/components/layout/PageHero.vue'
 import MentorProfileManagementDialog from '@/features/mentor/components/MentorProfileManagementDialog.vue'
 import { useToast } from '@/composables/useToast'
+import { requestConfirmation } from '@/composables/useConfirmationDialog'
 import { authApi } from '@/modules/auth/api/authApi'
 import { profileApi } from '../api/profile.api'
 import type { ProfileUser } from '../interfaces/profile.interface'
@@ -27,6 +29,7 @@ const bio = ref('')
 const draftBio = ref('')
 const isLoading = ref(true)
 const isUploading = ref(false)
+const isRemovingAvatar = ref(false)
 const isSavingBio = ref(false)
 const errorMessage = ref('')
 const avatarInput = ref<HTMLInputElement | null>(null)
@@ -260,6 +263,38 @@ async function uploadAvatar(event: Event): Promise<void> {
   }
 }
 
+async function removeAvatar(): Promise<void> {
+  if (!avatarUrl.value || isRemovingAvatar.value) return
+
+  const confirmed = await requestConfirmation({
+    title: 'Remove profile photo?',
+    message: 'Your current profile photo will be removed and your initials will be shown instead.',
+    confirmLabel: 'Remove photo',
+    confirmVariant: 'danger',
+  })
+
+  if (!confirmed) return
+
+  errorMessage.value = ''
+  isRemovingAvatar.value = true
+
+  try {
+    await profileApi.removeAvatar()
+    avatarUrl.value = ''
+
+    if (user.value) {
+      user.value.avatar_url = null
+    }
+
+    toast.success('Your profile photo was removed.')
+  } catch {
+    errorMessage.value = 'Your profile photo could not be removed. Please try again.'
+    toast.error('Your profile photo could not be removed. Please try again.')
+  } finally {
+    isRemovingAvatar.value = false
+  }
+}
+
 onMounted(() => {
   void loadProfile()
   if (route.query.section === 'password') {
@@ -307,7 +342,7 @@ onMounted(() => {
                 type="button"
                 aria-label="Update profile photo"
                 title="Update profile photo"
-                :disabled="isUploading"
+                :disabled="isUploading || isRemovingAvatar"
                 @click="openAvatarPicker"
               >
                 <Camera :size="16" aria-hidden="true" />
@@ -329,6 +364,16 @@ onMounted(() => {
               <BaseButton type="button" variant="ghost" @click="openMentorProfileManagement">
                 <UserCog :size="15" aria-hidden="true" />
                 Manage Mentor Profile
+              </BaseButton>
+              <BaseButton
+                v-if="avatarUrl"
+                type="button"
+                variant="danger"
+                :disabled="isUploading || isRemovingAvatar"
+                @click="removeAvatar"
+              >
+                <Trash2 :size="15" aria-hidden="true" />
+                {{ isRemovingAvatar ? 'Removing photo…' : 'Remove Photo' }}
               </BaseButton>
             </template>
             <BaseButton type="button" variant="outline" @click="openChangePasswordDialog">

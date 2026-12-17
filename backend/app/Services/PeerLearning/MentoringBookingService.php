@@ -1018,7 +1018,11 @@ class MentoringBookingService
     {
         return $match->load([
             'peerLearningRequest.learner',
-            'mentorPost',
+            'peerLearningRequest.customTopic',
+            'peerLearningRequest.subjectOffering.subject',
+            'mentorPost.customTopic',
+            'mentorPost.customTopics',
+            'mentorPost.subjectOffering.subject',
             'mentorProfile.user',
         ]);
     }

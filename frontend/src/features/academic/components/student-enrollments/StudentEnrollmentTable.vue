@@ -55,9 +55,10 @@ function getStatusClass(status: string) {
       <template v-else>
         <!-- TABLE -->
         <div class="app-table-scroll">
-          <table class="app-table">
+        <table class="app-table">
             <thead>
               <tr>
+                <th class="number-column">No.</th>
                 <th>Student</th>
                 <th>Academic Year</th>
                 <th>Year Level</th>
@@ -70,9 +71,12 @@ function getStatusClass(status: string) {
 
             <tbody>
               <tr
-                v-for="enrollment in enrollments"
+                v-for="(enrollment, index) in enrollments"
                 :key="enrollment.id"
               >
+                <td class="number-cell">
+                  {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+                </td>
                 <!-- STUDENT -->
                 <td>
                   <div class="student-info">
@@ -125,7 +129,7 @@ function getStatusClass(status: string) {
                 </td>
 
                 <!-- ACTIONS -->
-                <td>
+                <td class="actions-column">
                   <div class="action-buttons">
                     <!-- VIEW DETAIL -->
                     <BaseButton
@@ -170,7 +174,6 @@ function getStatusClass(status: string) {
           :last-page="pagination.last_page"
           :total="pagination.total"
           :per-page="pagination.per_page"
-          :show-info="false"
           item-label="students"
           @page="emit('page', $event)"
         />
@@ -184,32 +187,33 @@ function getStatusClass(status: string) {
   min-width: 1100px;
 }
 
-.app-table th:nth-child(1) {
+.app-table th:nth-child(2) {
   width: 190px;
 }
 
-.app-table th:nth-child(2) {
-  width: 150px;
-}
-
 .app-table th:nth-child(3) {
-  width: 130px;
+  width: 150px;
 }
 
 .app-table th:nth-child(4) {
-  width: 150px;
-}
-
-.app-table th:nth-child(5) {
   width: 130px;
 }
 
+.app-table th:nth-child(5) {
+  width: 150px;
+}
+
 .app-table th:nth-child(6) {
+  width: 130px;
+}
+
+.app-table th:nth-child(7) {
   width: 120px;
 }
 
 .app-table .actions-column {
   width: 210px;
+  text-align: left;
 }
 
 /* STUDENT */

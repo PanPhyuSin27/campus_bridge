@@ -59,6 +59,7 @@ const emit = defineEmits<{
         <table class="app-table">
           <thead>
             <tr>
+              <th class="number-column">No.</th>
               <th class="subject-column">Subject</th>
               <th class="code-column">Subject Code</th>
               <th class="description-column">Description</th>
@@ -69,15 +70,14 @@ const emit = defineEmits<{
 
           <tbody>
             <tr
-              v-for="subject in sortedSubjects"
+              v-for="(subject, index) in sortedSubjects"
               :key="subject.id"
             >
+              <td class="number-cell">
+                {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+              </td>
               <td>
                 <div class="table-name">
-                  <div class="table-icon">
-                    <BookOpen :size="17" />
-                  </div>
-
                   <span>{{ subject.subject_name }}</span>
                 </div>
               </td>
@@ -152,7 +152,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="subjects"
         @page="emit('page', $event)"
       />
@@ -162,24 +161,24 @@ const emit = defineEmits<{
 
 <style scoped>
 .app-table th.subject-column {
-  width: 22%;
+  width: 21%;
 }
 
 .app-table th.code-column {
-  width: 15%;
+  width: 14%;
 }
 
 .app-table th.description-column {
-  width: 22%;
+  width: 21%;
 }
 
 .app-table th.date-column {
-  width: 15%;
+  width: 14%;
 }
 
 .app-table th.actions-column {
-  width: 26%;
-  text-align: center;
+  width: 24%;
+  text-align: left;
   white-space: nowrap;
 }
 

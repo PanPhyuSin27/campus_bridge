@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
-  ClipboardList,
   Clock3,
   FileText,
   Handshake,
@@ -456,7 +455,7 @@ function formatDate(value: string | null): string {
               :aria-label="`View details for ${request.title}`"
               @click="openDetails(request)"
             >
-              <ClipboardList :size="15" aria-hidden="true" />
+              <FileText :size="15" aria-hidden="true" />
               View
             </BaseButton>
             <BaseButton

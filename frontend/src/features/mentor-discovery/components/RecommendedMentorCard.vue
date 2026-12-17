@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Eye, Layers, Sparkles, UsersRound } from '@lucide/vue'
+import { Layers, Sparkles, UsersRound } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import {
   RECOMMENDATION_REASON_LABELS,
@@ -96,7 +96,6 @@ function capacityLabel(post: RecommendationPost): string {
         size="sm"
         @click="emit('view', recommendation.mentor.mentor_profile_id)"
       >
-        <Eye :size="15" aria-hidden="true" />
         View Profile
       </BaseButton>
     </footer>

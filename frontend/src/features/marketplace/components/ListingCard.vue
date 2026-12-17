@@ -1,11 +1,12 @@
 <script setup lang="ts" generic="T extends MarketplaceListing | MarketplaceMatchListing">
 import { computed } from "vue";
-import { Heart } from "@lucide/vue";
+import { FileText, Heart } from "@lucide/vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import BaseCard from "@/components/ui/BaseCard.vue";
 import ListingImagePlaceholder from "./ListingImagePlaceholder.vue";
 import type { MarketplaceListing } from "../types/marketplace";
 import type { MarketplaceMatchListing } from "../types/marketplaceMatches";
+import { formatMarketplaceCondition } from "../utils/formatMarketplaceCondition";
 import { formatMarketplaceListingPrice } from "../utils/formatMarketplaceListingPrice";
 import {
   useSavedListings,
@@ -106,7 +107,7 @@ async function toggleSave() {
       </p>
       <div v-if="!readOnly || listing.condition" class="listing-condition">
         <span>Condition</span>
-        <strong>{{ listing.condition || "Not specified" }}</strong>
+        <strong>{{ formatMarketplaceCondition(listing.condition) }}</strong>
       </div>
       <slot name="context" />
       <div class="listing-card-footer mt-auto">
@@ -117,12 +118,13 @@ async function toggleSave() {
           </div>
         </div>
         <div class="card-actions flex flex-wrap items-center justify-end gap-2 w-full">
-          <slot name="management-actions" :listing="listing" />
           <slot name="primary-action" :listing="listing">
-            <BaseButton type="button" variant="subtle" size="sm" @click="emit('viewDetails', listing)">
+            <BaseButton type="button" variant="ghost" size="sm" @click="emit('viewDetails', listing)">
+              <FileText :size="15" aria-hidden="true" />
               View
             </BaseButton>
           </slot>
+          <slot name="management-actions" :listing="listing" />
         </div>
       </div>
     </div>
@@ -399,7 +401,6 @@ async function toggleSave() {
 .card-actions :deep(.base-button),
 .card-actions :deep(.listing-view-trigger) {
   flex-shrink: 0;
-  min-height: 44px;
 }
 
 /* The Vue app uses scoped CSS for these card utilities. */

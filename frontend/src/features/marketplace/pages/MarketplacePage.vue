@@ -2,7 +2,7 @@
 import "../styles/listingGrid.css";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Plus, Search, Store } from "@lucide/vue";
+import { BookOpenIcon, LucideShoppingCart, Plus, Search, Store } from "@lucide/vue";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseModal from "@/components/ui/BaseModal.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
@@ -115,7 +115,7 @@ function closeCreateModal() {
       title="Explore Marketplace"
       title-id="marketplace-title"
       description="Buy, donate, or post a wanted listing with your campus community."
-      :icon="Store"
+      :icon="LucideShoppingCart"
     />
 
     <BaseCard
@@ -185,6 +185,10 @@ function closeCreateModal() {
             Create Item
           </BaseButton>
         </div>
+      </div>
+
+      <div v-if="data" class="marketplace-summary" aria-live="polite">
+        {{ totalListings }} {{ totalListings === 1 ? "listing" : "listings" }}
       </div>
 
       <BaseEmptyState
@@ -311,23 +315,25 @@ function closeCreateModal() {
 .marketplace-toolbar {
   display: flex;
   width: 100%;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .search-wrapper {
   position: relative;
   display: flex;
-  width: min(225px, 21vw);
-  min-width: 150px;
-  flex: 0 1 225px;
+  width: min(330px, 100%);
+  min-width: 180px;
+  max-width: 330px;
+  flex: 1 1 240px;
   min-height: 38px;
   align-items: center;
-  gap: 9px;
-  padding: 0 12px;
-  border: 1px solid #ded7f2;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid #e2dcf2;
+  border-radius: 9px;
   background: #fff;
   color: var(--muted);
 }
@@ -349,7 +355,17 @@ function closeCreateModal() {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.marketplace-summary {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: right;
 }
 
 .filter-controls {
@@ -363,6 +379,8 @@ function closeCreateModal() {
 .marketplace-toolbar-actions {
   display: flex;
   min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -370,15 +388,15 @@ function closeCreateModal() {
 }
 
 .filter-controls label {
-  min-width: 112px;
+  min-width: 125px;
 }
 
 .filter-controls select {
   width: 100%;
-  min-height: 34px;
-  padding: 5px 9px;
-  border: 1px solid #e1dee8;
-  border-radius: 7px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #dcd8ef;
+  border-radius: 8px;
   background: #fff;
   color: var(--text);
   font: inherit;
@@ -406,18 +424,8 @@ function closeCreateModal() {
 }
 
 @media (max-width: 1000px) {
-  .marketplace-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .search-wrapper {
-    width: min(280px, calc(100% - 100px));
-    flex: 1 1 220px;
-  }
-
   .marketplace-toolbar-actions {
     width: 100%;
-    flex-wrap: wrap;
     justify-content: flex-end;
     margin-left: 0;
   }
@@ -439,15 +447,17 @@ function closeCreateModal() {
   .marketplace-toolbar-actions {
     display: grid;
     grid-template-columns: 1fr;
+    justify-items: end;
   }
 
   .filter-controls {
     display: grid;
     grid-template-columns: 1fr;
+    width: 100%;
   }
 
   .marketplace-toolbar-actions > :deep(button) {
-    width: 100%;
+    width: auto;
   }
 }
 </style>

@@ -21,6 +21,7 @@ export interface IncomingMentorRequest {
   mentor_post: {
     id: number
     title: string
+    topic_titles?: string[]
     teaching_mode: string
     status: string
   } | null

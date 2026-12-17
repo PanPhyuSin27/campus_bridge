@@ -3,14 +3,11 @@
 import {
   Pencil,
   Trash2,
-  Tag,
 } from '@lucide/vue'
 
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
 import BasePagination from '@/components/ui/BasePagination.vue'
-
-import { ITEMS_PER_PAGE } from '@/constants/pagination'
 
 import type {
   MarketplaceCategory,
@@ -26,6 +23,7 @@ defineProps<{
   currentPage: number
   lastPage: number
   total: number
+  perPage: number
 }>()
 
 const emit = defineEmits<{
@@ -64,15 +62,11 @@ const emit = defineEmits<{
               :key="category.id"
             >
               <td class="number-cell">
-                {{ (currentPage - 1) * ITEMS_PER_PAGE + index + 1 }}
+                {{ (currentPage - 1) * perPage + index + 1 }}
               </td>
 
               <td>
                 <div class="table-name">
-                  <div class="table-icon">
-                    <Tag :size="16" />
-                  </div>
-
                   <span>
                     {{ category.name }}
                   </span>
@@ -140,7 +134,8 @@ const emit = defineEmits<{
         :current-page="currentPage"
         :last-page="lastPage"
         :total="total"
-        :show-info="false"
+        :per-page="perPage"
+        :visible-count="categories.length"
         item-label="categories"
         @page="emit('page', $event)"
       />
@@ -175,6 +170,7 @@ const emit = defineEmits<{
 
 .app-table .actions-column {
   width: 180px;
+  text-align: left;
 }
 
 .app-table .table-name {

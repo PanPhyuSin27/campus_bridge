@@ -993,7 +993,7 @@ const statusOptions = [
             :last-page="totalPages"
             :total="filteredStudents.length"
             :per-page="ITEMS_PER_PAGE"
-            :show-info="false"
+            :visible-count="paginatedStudents.length"
             item-label="students"
             label="Student list pagination"
             @page="currentPage = $event"
@@ -1426,6 +1426,7 @@ h1 {
 
 .student-table .actions-column {
   width: 300px;
+  text-align: left;
 }
 
 /* ROW CONTENT */
@@ -1466,7 +1467,7 @@ h1 {
 /* STATUS */
 .status-pill {
   display: inline-flex;
-  align-items: center;
+  align-items: left;
   gap: 6px;
   padding: 5px 9px;
   border-radius: 20px;
@@ -1503,7 +1504,7 @@ h1 {
 .table-actions {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: left;
   flex-wrap: nowrap;
   gap: 6px;
 }

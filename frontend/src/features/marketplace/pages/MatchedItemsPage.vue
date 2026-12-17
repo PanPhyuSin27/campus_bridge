@@ -22,14 +22,14 @@ const tabs = [
     id: 'items',
     label: 'Matching Items',
     resultLabel: 'matching item',
-    emptyTitle: 'No Wanted listings yet',
-    emptyDescription: 'Create a Wanted listing to discover matching items from other students.',
+    emptyTitle: 'No Wanted items yet',
+    emptyDescription: 'Create a Wanted item to discover matching items from other students.',
   },
   {
     id: 'wanted',
     label: 'Matching Wanted Posts',
     resultLabel: 'matching Wanted post',
-    emptyTitle: 'No Sale or Donation listings yet',
+    emptyTitle: 'No Sale or Donation items yet',
     emptyDescription: 'Post an item for sale or donation to find students looking for similar items.',
   },
 ] satisfies { id: MarketplaceMatchDirection; label: string; resultLabel: string; emptyTitle: string; emptyDescription: string }[]
@@ -115,11 +115,12 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
 
     <BaseCard class="match-controls">
       <div class="match-tabs" role="tablist" aria-label="Marketplace recommendations">
-        <button
+        <BaseButton
           v-for="(tab, index) in tabs"
           :id="`matches-tab-${tab.id}`"
           :key="tab.id"
-          type="button"
+          size="sm"
+          :variant="activeTab === tab.id ? 'primary' : 'ghost'"
           role="tab"
           :aria-controls="`matches-panel-${tab.id}`"
           :aria-selected="activeTab === tab.id"
@@ -128,7 +129,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           @keydown="moveTabFocus($event, index)"
         >
           {{ tab.label }}
-        </button>
+        </BaseButton>
       </div>
 
       <BaseButton variant="outline" size="sm" :disabled="isFetching || !authSession.authenticated" @click="refetch()">
@@ -185,7 +186,7 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
           >
             <template #icon><PackageSearch :size="25" /></template>
             <template #action>
-              <RouterLink :to="{ name: 'marketplace-create' }" class="match-link">Create a listing</RouterLink>
+              <RouterLink :to="{ name: 'marketplace-create' }" class="match-link">Create Item</RouterLink>
             </template>
           </BaseEmptyState>
           <div v-else-if="allGroupsEmpty" class="match-message">
@@ -276,41 +277,18 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
 }
 
 .match-tabs {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   max-width: 100%;
-  gap: 5px;
-  padding: 4px;
-  border-radius: 11px;
-  background: #f3eefb;
+  gap: 8px;
 }
 
-.match-tabs button {
-  padding: 9px 13px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: #554667;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-align: center;
-  white-space: nowrap;
-  cursor: pointer;
+.match-tabs .base-button {
+  min-height: 38px;
+  gap: 7px;
 }
 
-.match-tabs button[aria-selected='true'] {
-  border-color: #e4d9fa;
-  background: #fff;
-  color: #6134aa;
-  box-shadow: 0 1px 3px #46307813;
-}
-
-.match-tabs button:hover {
-  color: #6134aa;
-}
-
-.match-tabs button:focus-visible,
 .match-link:focus-visible,
 .match-panel:focus-visible {
   outline: 2px solid var(--purple);
@@ -390,9 +368,8 @@ function openDetails(context: MarketplaceMatchContext, listing: MarketplaceMatch
     width: 100%;
   }
 
-  .match-tabs button {
+  .match-tabs .base-button {
     flex: 1;
-    padding-inline: 8px;
     white-space: normal;
   }
 

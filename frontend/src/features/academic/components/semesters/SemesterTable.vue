@@ -41,6 +41,7 @@ const emit = defineEmits<{
         <table class="app-table">
           <thead>
             <tr>
+              <th class="number-column">No.</th>
               <th>Semester</th>
               <th>Sort Order</th>
               <th>Created Date</th>
@@ -50,15 +51,14 @@ const emit = defineEmits<{
 
           <tbody>
             <tr
-              v-for="semester in semesters"
+              v-for="(semester, index) in semesters"
               :key="semester.id"
             >
+              <td class="number-cell">
+                {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
+              </td>
               <td>
                 <div class="table-name">
-                  <div class="table-icon">
-                    <NotebookText :size="17" />
-                  </div>
-
                   <span>{{ semester.name }}</span>
                 </div>
               </td>
@@ -116,7 +116,6 @@ const emit = defineEmits<{
         :current-page="pagination.current_page"
         :last-page="pagination.last_page"
         :total="pagination.total"
-        :show-info="false"
         item-label="semesters"
         @page="emit('page', $event)"
       />
@@ -125,20 +124,20 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.app-table th:nth-child(1) {
-  width: 35%;
-}
-
 .app-table th:nth-child(2) {
-  width: 20%;
+  width: 33%;
 }
 
 .app-table th:nth-child(3) {
-  width: 25%;
+  width: 19%;
 }
 
 .app-table th:nth-child(4) {
-  width: 20%;
+  width: 24%;
+}
+
+.app-table th:nth-child(5) {
+  width: 18%;
 }
 
 .sort-order-badge {
@@ -154,7 +153,7 @@ const emit = defineEmits<{
 }
 
 .actions-column {
-  text-align: center;
+  text-align: left;
 }
 
 .app-table-loading p {

@@ -35,6 +35,7 @@ class PeerLearningMatchResource extends JsonResource
                 ? [
                     'id' => (int) $this->mentorPost->id,
                     'title' => $this->mentorPost->title,
+                    'topic_titles' => $this->mentorPostTopicTitles(),
                     'teaching_mode' => $this->mentorPost->teaching_mode,
                     'status' => $this->mentorPost->status,
                 ]
@@ -60,5 +61,36 @@ class PeerLearningMatchResource extends JsonResource
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
+    }
+
+    /** @return list<string> */
+    private function mentorPostTopicTitles(): array
+    {
+        $post = $this->mentorPost;
+        if ($post === null) {
+            return [];
+        }
+
+        $titles = [];
+
+        if ($post->relationLoaded('subjectOffering')
+            && $post->subjectOffering?->relationLoaded('subject')) {
+            $titles[] = $post->subjectOffering->subject?->subject_name;
+        }
+
+        if ($post->relationLoaded('customTopic')) {
+            $titles[] = $post->customTopic?->title;
+        }
+
+        if ($post->relationLoaded('customTopics')) {
+            foreach ($post->customTopics as $topic) {
+                $titles[] = $topic->title;
+            }
+        }
+
+        return array_values(array_unique(array_filter(
+            array_map(static fn (?string $title): string => trim((string) $title), $titles),
+            static fn (string $title): bool => $title !== ''
+        )));
     }
 }

@@ -693,7 +693,7 @@ function submitForm(): void {
 .topic-source-toggle .base-button {
   min-width: 0;
   min-height: 42px;
-  padding: 13px 10px;
+  padding: 10px 12px;
   font-size: 13px;
   line-height: 1.25;
   text-align: center;
@@ -703,8 +703,8 @@ function submitForm(): void {
 
 .academic-selection {
   display: grid;
-  gap: 8px;
-  padding: 10px;
+  gap: 10px;
+  padding: 12px;
   border: 1px solid #e9e3f7;
   border-radius: 12px;
   background: #fdfbff;
@@ -717,8 +717,20 @@ function submitForm(): void {
 
 .academic-filter-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.academic-selection .form-field {
+  gap: 5px;
+}
+
+.academic-selection .field-label {
+  font-size: 12px;
+}
+
+.academic-selection .field-control {
+  padding: 8px 10px;
 }
 
 .section-heading {
@@ -751,12 +763,14 @@ function submitForm(): void {
 
 .form-field {
   display: grid;
-  gap: 5px;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
 }
 
 .field-label {
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 750;
 }
 
@@ -768,6 +782,7 @@ function submitForm(): void {
 
 .required-mark {
   color: #dc4860;
+  font-weight: 800;
 }
 
 .optional-mark {
@@ -778,8 +793,9 @@ function submitForm(): void {
 
 .field-control {
   width: 100%;
-  min-height: 35px;
-  padding: 6px 10px;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 9px 11px;
   border: 1px solid #dcd8ef;
   border-radius: 9px;
   background: #fff;
@@ -793,8 +809,8 @@ function submitForm(): void {
 
 .field-control:focus-visible {
   border-color: var(--purple);
-  outline: 2px solid #6c2dea30;
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: 0 0 0 3px #9271ea1f;
 }
 
 textarea.field-control {
@@ -802,11 +818,11 @@ textarea.field-control {
 }
 
 .description-control {
-  min-height: 62px;
+  min-height: 96px;
 }
 
 .notes-control {
-  min-height: 50px;
+  min-height: 76px;
 }
 
 .slot-list {
@@ -845,20 +861,20 @@ textarea.field-control {
 }
 
 .form-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
   display: flex;
   justify-content: flex-end;
   gap: 9px;
-  margin: 0;
-  padding: 12px 0 0;
-  border-top: 1px solid #e7e0f4;
-  background: #fcfbff;
+  margin-top: 0;
+  padding: 16px 0 0;
+  border-top: 1px solid #f0ecf7;
 }
 
 @media (max-width: 760px) {
   .request-form {
+    grid-template-columns: 1fr;
+  }
+
+  .academic-filter-grid {
     grid-template-columns: 1fr;
   }
 
@@ -867,7 +883,7 @@ textarea.field-control {
   }
 
   .form-footer {
-    padding: 10px 0 0;
+    padding-top: 14px;
   }
 }
 </style>
