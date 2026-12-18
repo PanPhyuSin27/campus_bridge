@@ -5,6 +5,7 @@ namespace App\Services\PeerLearning;
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class PeerLearningRequestService
 {
@@ -73,21 +74,44 @@ class PeerLearningRequestService
     }
 
     /**
-     * Returns false when the request already has matches.
+     * Closed feed requests can be permanently removed with their match and
+     * booking history. Other requests remain deletable only before matching.
      */
     public function deleteForLearner(
         int $learnerId,
         int $requestId
     ): bool {
-        $request = $this->repository->findForLearner(
-            $learnerId,
-            $requestId
-        );
+        return DB::transaction(function () use ($learnerId, $requestId): bool {
+            $request = $this->repository->findForLearner($learnerId, $requestId);
+            $lockedRequest = PeerLearningRequest::query()
+                ->whereKey($request->id)
+                ->where('learner_id', $learnerId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($request->peerLearningMatches()->exists()) {
-            return false;
-        }
+            if (
+                $lockedRequest === null
+                || $lockedRequest->source !== PeerLearningRequest::SOURCE_FEED
+            ) {
+                return false;
+            }
 
-        return $this->repository->delete($request);
+            $matches = $lockedRequest->peerLearningMatches()
+                ->lockForUpdate()
+                ->get();
+
+            if ($lockedRequest->status !== 'closed' && $matches->isNotEmpty()) {
+                return false;
+            }
+
+            if ($lockedRequest->status === 'closed') {
+                foreach ($matches as $match) {
+                    $match->mentoringBookings()->lockForUpdate()->get()->each->delete();
+                    $match->delete();
+                }
+            }
+
+            return $this->repository->delete($lockedRequest);
+        });
     }
 }

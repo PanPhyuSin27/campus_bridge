@@ -36,8 +36,8 @@ defineEmits<{ close: []; submit: []; reload: [] }>()
           Offer your item to <strong>{{ pair.target.user.name || 'another student' }}</strong>. They can confirm the offer before you schedule a meeting.
         </p>
 
-        <TransactionListingSummary :listing="pair.source" label="My source listing" :image="pair.source.images[0]?.url" show-image />
-        <TransactionListingSummary :listing="pair.target" label="Recommended listing" :image="pair.target.images[0]?.url" show-image />
+        <TransactionListingSummary :listing="pair.source" label="My source item" :image="pair.source.images[0]?.url" show-image />
+        <TransactionListingSummary :listing="pair.target" label="Recommended item" :image="pair.target.images[0]?.url" show-image />
 
         <label class="transaction-field">
           <span>Message (optional)</span>

@@ -1495,7 +1495,7 @@ h1 {
 /* STATUS */
 .status-pill {
   display: inline-flex;
-  align-items: left;
+  align-items: center;
   gap: 6px;
   padding: 5px 9px;
   border-radius: 20px;

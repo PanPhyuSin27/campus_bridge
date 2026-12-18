@@ -91,11 +91,6 @@
                         :title="actionFor(match).disabled ? actionFor(match).label : undefined"
                         @click="onAction(match)"
                       >
-                        <CalendarPlus
-                          v-if="actionFor(match).kind === 'schedule' || actionFor(match).kind === 'reschedule'"
-                          :size="15"
-                          aria-hidden="true"
-                        />
                         {{ actionFor(match).label }}
                       </BaseButton>
                     </div>

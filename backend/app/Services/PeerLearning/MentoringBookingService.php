@@ -459,6 +459,8 @@ class MentoringBookingService
         $match->status = 'completed';
         $match->save();
 
+        $this->lifecycle->reconcileAfterMatchChange($match->peerLearningRequest);
+
         return true;
     }
 

@@ -4,15 +4,17 @@ namespace App\Services\PeerLearning;
 
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
+use App\Services\Mentor\AvailabilityWindow;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Keeps a learning request consistent with its own source and lifecycle after
  * one of its matches stops occupying a seat.
  *
- * Shared by booking cancellation and match cancellation so the two paths cannot
- * drift: a request is "matched" only while it has an accepted or completed
- * match. A pending match is NOT a match: the mentor has not committed yet, so
- * the request must stay open rather than be falsely marked as matched.
+ * Shared by booking completion/cancellation and match cancellation so those
+ * paths cannot drift. An accepted match keeps a feed request matched; a
+ * completed session closes it once that mentor post's availability expires.
+ * A pending match is not a commitment.
  *
  * Intentional terminal parent states are preserved: an explicitly closed or
  * cancelled feed request is never reopened. Direct anchors are private and
@@ -41,9 +43,11 @@ class PeerLearningRequestLifecycle
             return;
         }
 
+        $hasCompletedSessionOnExpiredPost = $this->hasCompletedSessionOnExpiredPost($locked);
+
         $hasAcceptedCommitment = PeerLearningMatch::query()
             ->where('peer_learning_request_id', $locked->id)
-            ->whereIn('status', ['accepted', 'completed'])
+            ->where('status', 'accepted')
             ->lockForUpdate()
             ->first(['id']) !== null;
 
@@ -57,11 +61,34 @@ class PeerLearningRequestLifecycle
             return;
         }
 
-        $target = $hasAcceptedCommitment ? 'matched' : 'open';
+        $target = $hasCompletedSessionOnExpiredPost
+            ? 'closed'
+            : ($hasAcceptedCommitment ? 'matched' : 'open');
 
         if ($locked->status !== $target) {
             $locked->status = $target;
             $locked->save();
         }
+    }
+
+    private function hasCompletedSessionOnExpiredPost(PeerLearningRequest $request): bool
+    {
+        $now = AvailabilityWindow::now();
+
+        return PeerLearningMatch::query()
+            ->where('peer_learning_request_id', $request->id)
+            ->where('status', 'completed')
+            ->whereHas('mentorPost', function (Builder $posts) use ($now): void {
+                $posts->where(function (Builder $expiredPost) use ($now): void {
+                    $expiredPost
+                        ->whereNotNull('availability_expired_at')
+                        ->orWhereDoesntHave(
+                            'availabilities',
+                            fn (Builder $slots) => AvailabilityWindow::constrainUsable($slots, $now)
+                        );
+                });
+            })
+            ->lockForUpdate()
+            ->first(['id']) !== null;
     }
 }

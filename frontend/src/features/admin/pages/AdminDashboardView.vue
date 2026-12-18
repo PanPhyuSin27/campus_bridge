@@ -12,6 +12,7 @@ import {
   UserRoundX,
   Users,
   Building2,
+  LayoutDashboard,
 } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 
@@ -406,7 +407,7 @@ const createErrorMessage = computed(() => {
         </p>
       </div>
 
-      <ShieldCheck
+      <LayoutDashboard
         class="hero-art"
         :size="72"
         stroke-width="1.7"

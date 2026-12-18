@@ -267,6 +267,10 @@ const endTimeWarning = computed(() => {
 
 const timeRangeWarning = computed(() => startTimeWarning.value || endTimeWarning.value)
 
+const minimumEndTime = computed(() => (
+  addMinutesToTime(preferredStartTime.value, MIN_SESSION_MINUTES) ?? undefined
+))
+
 const hasScheduleWarning = computed(() =>
   Boolean(startDateWarning.value || endDateWarning.value || timeRangeWarning.value),
 )
@@ -582,6 +586,7 @@ function submitForm(): void {
               class="field-control"
               type="time"
               :min="preferredStartDate === todayStr ? nowTimeStr : undefined"
+              max="23:29"
               required
               :disabled="props.submitting"
             />
@@ -596,7 +601,7 @@ function submitForm(): void {
               v-model="preferredEndTime"
               class="field-control"
               type="time"
-              :min="preferredStartTime || undefined"
+              :min="minimumEndTime"
               required
               :disabled="props.submitting"
             />

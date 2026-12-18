@@ -113,72 +113,78 @@
             </span>
           </div>
 
-          <dl class="booking-meta">
-            <div class="booking-meta-item">
-              <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
-              <dd>{{ formatDateTime(booking.scheduled_at) }}</dd>
-            </div>
-            <div class="booking-meta-item">
-              <dt><Clock3 :size="14" aria-hidden="true" /> Duration</dt>
-              <dd>{{ booking.duration_minutes }} minutes</dd>
-            </div>
-            <div class="booking-meta-item">
-              <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
-              <dd>{{ formatMode(booking.mode) }}</dd>
-            </div>
-          </dl>
+          <div class="booking-card-body">
+            <dl class="booking-meta">
+              <div class="booking-meta-item">
+                <dt><MapPin :size="14" aria-hidden="true" /> Mode</dt>
+                <dd>{{ formatMode(booking.mode) }}</dd>
+              </div>
+              <div class="booking-meta-item">
+                <dt><CalendarDays :size="14" aria-hidden="true" /> Date</dt>
+                <dd>{{ formatSessionDate(booking) }}</dd>
+              </div>
+              <div class="booking-meta-item">
+                <dt><Clock3 :size="14" aria-hidden="true" /> Time</dt>
+                <dd class="booking-meta-time">
+                  <span class="booking-meta-time-range">{{ formatSessionTime(booking) }}</span>
+                  <span class="booking-meta-duration">{{ booking.duration_minutes }} minutes</span>
+                </dd>
+              </div>
+            </dl>
+          </div>
 
-          <div class="booking-card-actions">
-            <template v-if="booking.status === 'pending'">
-              <BaseButton
-                size="sm"
-                :disabled="isPending"
-                @click="onConfirm(booking.id)"
-              >
-                {{ pendingId === booking.id ? 'Confirming...' : 'Confirm' }}
-              </BaseButton>
-              <BaseButton
-                size="sm"
-                variant="danger"
-                :disabled="isPending"
-                @click="onReject(booking.id)"
-              >
-                Decline Session
-              </BaseButton>
-            </template>
-
-            <BaseButton
-              v-if="booking.status === 'pending' || booking.status === 'confirmed'"
-              size="sm"
-              variant="danger"
-              :disabled="isPending"
-              @click="onCancel(booking.id)"
-            >
-              Cancel Booking
-            </BaseButton>
-
-            <a
-              v-if="booking.status === 'confirmed' && booking.mode === 'online' && booking.location_or_link"
-              class="join-link"
-              :href="booking.location_or_link"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Video :size="15" aria-hidden="true" />
-              Join Meeting
-            </a>
-
-            <span
-              v-if="booking.status === 'confirmed' && booking.mode === 'in_person' && booking.location_or_link"
-              class="location-chip"
-            >
-              <MapPin :size="15" aria-hidden="true" />
-              {{ booking.location_or_link }}
-            </span>
-
+          <div class="booking-card-footer">
             <p v-if="closedHint(booking.status)" class="closed-hint">
               {{ closedHint(booking.status) }}
             </p>
+            <div class="booking-card-actions">
+              <template v-if="booking.status === 'pending'">
+                <BaseButton
+                  size="sm"
+                  :disabled="isPending"
+                  @click="onConfirm(booking.id)"
+                >
+                  {{ pendingId === booking.id ? 'Confirming...' : 'Confirm' }}
+                </BaseButton>
+                <BaseButton
+                  size="sm"
+                  variant="danger"
+                  :disabled="isPending"
+                  @click="onReject(booking.id)"
+                >
+                  Decline Session
+                </BaseButton>
+              </template>
+
+              <BaseButton
+                v-if="booking.status === 'pending' || booking.status === 'confirmed'"
+                size="sm"
+                variant="danger"
+                :disabled="isPending"
+                @click="onCancel(booking.id)"
+              >
+                Cancel Booking
+              </BaseButton>
+
+              <a
+                v-if="booking.status === 'confirmed' && booking.mode === 'online' && booking.location_or_link"
+                class="join-link"
+                :href="booking.location_or_link"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Video :size="15" aria-hidden="true" />
+                Join Meeting
+              </a>
+
+              <span
+                v-if="booking.status === 'confirmed' && booking.mode === 'in_person' && booking.location_or_link"
+                class="location-chip"
+              >
+                <MapPin :size="15" aria-hidden="true" />
+                {{ booking.location_or_link }}
+              </span>
+            </div>
           </div>
         </li>
       </ul>
@@ -389,16 +395,37 @@ function refetch() {
   void query.refetch()
 }
 
-function formatDateTime(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Not available'
+const sessionDateFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Yangon',
+  dateStyle: 'medium',
+})
 
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Yangon',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    hour12: true,
-  }).format(date)
+const sessionTimeFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Yangon',
+  timeStyle: 'short',
+  hour12: true,
+})
+
+function sessionStart(booking: MentoringBooking): Date | null {
+  const raw = booking.scheduled_at.trim()
+  if (!raw) return null
+
+  const hasOffset = /Z$|[+-]\d{2}:?\d{2}$/.test(raw)
+  const start = new Date(hasOffset ? raw : `${raw.replace(' ', 'T')}Z`)
+  return Number.isNaN(start.getTime()) ? null : start
+}
+
+function formatSessionDate(booking: MentoringBooking): string {
+  const start = sessionStart(booking)
+  return start === null ? 'Not available' : sessionDateFormatter.format(start)
+}
+
+function formatSessionTime(booking: MentoringBooking): string {
+  const start = sessionStart(booking)
+  if (start === null) return 'Not available'
+
+  const end = new Date(start.getTime() + booking.duration_minutes * 60_000)
+  return `${sessionTimeFormatter.format(start)} – ${sessionTimeFormatter.format(end)}`
 }
 
 function formatMode(mode: string): string {
@@ -628,6 +655,8 @@ function onCancel(id: number) {
 .booking-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
   gap: 15px;
   margin: 0;
   padding: 0;
@@ -637,13 +666,19 @@ function onCancel(id: number) {
 .booking-card {
   display: flex;
   flex-direction: column;
-  gap: 13px;
+  gap: 11px;
   min-width: 0;
-  padding: 18px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 15px;
   border: 1px solid #e9e3f7;
   border-radius: 15px;
   background: linear-gradient(160deg, #fff, #fcfaff);
   box-shadow: 0 7px 20px #2617480a;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.4;
 }
 .booking-card:hover {
   transform: translateY(-2px);
@@ -663,7 +698,7 @@ function onCancel(id: number) {
 
 .booking-card-top {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
@@ -687,8 +722,6 @@ function onCancel(id: number) {
 }
 
 .booking-post-topics {
-  display: block;
-  margin-top: 4px;
   color: #736d86;
   font-size: 11px;
   overflow-wrap: anywhere;
@@ -723,43 +756,102 @@ function onCancel(id: number) {
 
 .booking-meta {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.45fr);
+  align-items: start;
+  gap: 8px;
   margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid #f0ecfa;
+}
+
+.booking-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.booking-card-body > .booking-meta {
+  margin-top: auto;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.booking-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
   padding-top: 11px;
   border-top: 1px solid #f0ecfa;
 }
 
 .booking-meta-item {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
 }
 
 .booking-meta-item dt {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.booking-meta-item dt svg {
+  flex: none;
+  color: #7545ce;
 }
 
 .booking-meta-item dd {
-  margin: 5px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.booking-meta-time {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.booking-meta-time-range {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.booking-meta-duration {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 .booking-card-actions {
   display: flex;
+  width: 100%;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: auto;
-  padding-top: 11px;
-  border-top: 1px solid #f0ecfa;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .join-link {
@@ -789,10 +881,10 @@ function onCancel(id: number) {
 }
 
 .closed-hint {
-  flex-basis: 100%;
   margin: 0;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.4;
 }
 
 @media (max-width: 760px) {

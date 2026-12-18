@@ -10,9 +10,9 @@ const emit = defineEmits<{
 }>();
 
 const reasonLabels: Record<string, string> = {
-  listing_changed: "A participant changed the listing terms.",
-  listing_allocated: "Another transaction reserved one of the listings.",
-  listing_withdrawn: "A participant withdrew a listing.",
+  listing_changed: "A participant changed the item terms.",
+  listing_allocated: "Another transaction reserved one of the items.",
+  listing_withdrawn: "A participant withdrew a item.",
   participant_unavailable: "A participant is unavailable.",
   recipient_declined: "The recipient declined this transaction.",
 };
@@ -31,13 +31,13 @@ const meeting = computed(() => {
         v-if="transaction.source_listing"
         :listing="transaction.source_listing"
         :listing-id="transaction.source_listing.id"
-        :label="transaction.viewer_side === 'outgoing' ? 'My source listing' : 'Their source listing'"
+        :label="transaction.viewer_side === 'outgoing' ? 'My source Item' : 'Their source item'"
         @view-listing="emit('viewListing', $event)"
       />
       <TransactionListingSummary
         :listing="transaction.target_listing"
         :listing-id="transaction.target_listing.id"
-        :label="transaction.viewer_side === 'incoming' ? 'My listing' : 'Their listing'"
+        :label="transaction.viewer_side === 'incoming' ? 'My item' : 'Their item'"
         @view-listing="emit('viewListing', $event)"
       />
     </div>

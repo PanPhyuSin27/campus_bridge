@@ -42,7 +42,13 @@ final class MentorPostExpirationService
                                 ->whereIn('status', self::PROTECTED_BOOKING_STATUSES)
                             )
                         );
-                    });
+                    })
+                    // Reconcile completed sessions against posts whose
+                    // availability expired before the close-status rule ran.
+                    ->orWhereHas('peerLearningMatches', fn (Builder $matches) => $matches
+                        ->where('status', 'completed')
+                        ->whereHas('peerLearningRequest', fn (Builder $requests) => $requests
+                            ->whereIn('status', ['open', 'matched'])));
             })
             ->whereDoesntHave('availabilities', fn (Builder $slots) => AvailabilityWindow::constrainUsable($slots, $now))
             ->select('id')
@@ -96,6 +102,15 @@ final class MentorPostExpirationService
             ->whereIn('status', $statuses)
             ->lockForUpdate()
             ->eachById(fn (PeerLearningMatch $match) => $this->expireMatch($match));
+
+        $post->peerLearningMatches()
+            ->where('status', 'completed')
+            ->with('peerLearningRequest')
+            ->lockForUpdate()
+            ->get()
+            ->each(fn (PeerLearningMatch $match) => $this->requests->reconcileAfterMatchChange(
+                $match->peerLearningRequest
+            ));
 
         return $paused;
     }

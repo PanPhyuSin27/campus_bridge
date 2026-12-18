@@ -117,7 +117,7 @@ class PeerLearningRequestController extends Controller
 
         if (! $deleted) {
             return response()->json([
-                'message' => 'This request has matches and cannot be deleted.',
+                'message' => 'Only closed learning needs or requests without matches can be deleted.',
             ], 409);
         }
 

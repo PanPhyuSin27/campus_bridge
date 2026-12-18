@@ -73,14 +73,15 @@ function canEdit(request: PeerLearningRequest): boolean {
 }
 
 /**
- * Deletion is limited to feed requests with no matches yet. A missing
- * matches_count is treated as "has matches" so deletion stays disabled rather
- * than allowing a guaranteed 409. Direct anchors are never deletable here.
+ * Closed feed requests can be hard-deleted with their completed history. Other
+ * feed requests are deletable only before any matches exist. Direct anchors
+ * are never deletable here.
  */
 function canDelete(request: PeerLearningRequest): boolean {
-  return request.source === 'feed'
-    && request.status !== 'matched'
-    && request.matches_count === 0
+  if (request.source !== 'feed') return false
+  if (request.status === 'closed') return true
+
+  return request.status !== 'matched' && request.matches_count === 0
 }
 
 function viewRecommendations(request: PeerLearningRequest): void {
@@ -323,7 +324,9 @@ async function handleDelete(request: PeerLearningRequest): Promise<void> {
 
   const shouldDelete = await requestConfirmation({
     title: 'Delete Learning Need?',
-    message: `Delete "${request.title}"? This cannot be undone.`,
+    message: request.status === 'closed' && (request.matches_count ?? 0) > 0
+      ? `Delete "${request.title}" and its mentor request and session history? This cannot be undone.`
+      : `Delete "${request.title}"? This cannot be undone.`,
     confirmLabel: 'Delete Learning Need',
   })
   if (!shouldDelete) return
@@ -373,7 +376,6 @@ function formatDate(value: string | null): string {
                 <option value="open">Open</option>
                 <option value="matched">Matched</option>
                 <option value="closed">Closed</option>
-                <option value="cancelled">Cancelled</option>
               </select>
             </div>
             <div class="filter-field">
