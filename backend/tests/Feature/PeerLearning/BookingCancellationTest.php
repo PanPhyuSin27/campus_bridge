@@ -118,6 +118,64 @@ class BookingCancellationTest extends TestCase
             'duration_minutes' => 60,
             'mode' => 'online',
         ])->assertStatus(201);
+
+        $replacement = MentoringBooking::query()
+            ->where('peer_learning_match_id', $match->id)
+            ->where('status', 'pending')
+            ->latest('id')
+            ->firstOrFail();
+        $this->actingAs($learner)
+            ->postJson("/api/v1/peer-learning/bookings/{$replacement->id}/reject")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $this->date(12).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertStatus(201);
+    }
+
+    public function test_rejected_history_is_not_reschedulable_again_while_a_replacement_is_confirmed(): void
+    {
+        [$mentor, $profile] = $this->mentor();
+        $post = $this->publishedPost($profile, ['max_participants' => 1]);
+        $this->addSlot($post, $this->date(10), $this->date(20));
+        $learner = $this->student();
+        $match = $this->acceptedMatch($post, $learner);
+
+        $first = $this->propose($mentor, [$match->id]);
+        $this->actingAs($learner)
+            ->postJson("/api/v1/peer-learning/bookings/{$first->id}/reject")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected');
+
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $this->date(12).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertStatus(201);
+
+        $replacement = MentoringBooking::query()
+            ->where('peer_learning_match_id', $match->id)
+            ->where('status', 'pending')
+            ->firstOrFail();
+        $this->actingAs($learner)
+            ->postJson("/api/v1/peer-learning/bookings/{$replacement->id}/confirm")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed');
+
+        // The rejected attempt remains visible as history, while the backend
+        // remains authoritative if a stale client tries to propose again.
+        $this->assertDatabaseHas('mentoring_bookings', ['id' => $first->id, 'status' => 'rejected']);
+        $this->actingAs($mentor)->postJson("/api/v1/peer-learning/matches/{$match->id}/bookings/propose", [
+            'match_ids' => [$match->id],
+            'scheduled_at' => $this->date(13).'T10:00:00+06:30',
+            'duration_minutes' => 60,
+            'mode' => 'online',
+        ])->assertStatus(409)->assertJsonPath('code', 'duplicate_booking');
     }
 
     public function test_a_cancelled_match_cannot_be_rescheduled(): void

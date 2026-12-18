@@ -55,6 +55,11 @@ Route::prefix('v1/mentor')
             'update',
         ]);
 
+        Route::delete('/posts/{post}', [
+            MentorPostController::class,
+            'destroy',
+        ]);
+
         Route::post('/posts/{post}/publish', [
             MentorPostController::class,
             'publish',

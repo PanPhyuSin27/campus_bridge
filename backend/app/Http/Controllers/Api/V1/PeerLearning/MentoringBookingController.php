@@ -49,10 +49,43 @@ class MentoringBookingController extends Controller
             $request->validated()
         );
 
+        $summary = [
+            'total_learners' => count($bookings),
+            'scheduled_learners' => count(array_filter($bookings, fn (MentoringBooking $booking): bool => $booking->status === 'pending')),
+            'rejected_learners' => count(array_filter($bookings, fn (MentoringBooking $booking): bool => $booking->status === 'rejected')),
+        ];
+
         return MentoringBookingResource::collection($bookings)
-            ->additional(['message' => 'Session proposed successfully.'])
+            ->additional(['message' => 'Session proposed successfully.', 'summary' => $summary])
             ->response()
             ->setStatusCode(201);
+    }
+
+    /**
+     * Review current scheduling conflicts before the mentor confirms a session.
+     */
+    public function reviewConflicts(
+        ProposeMentoringSessionRequest $request,
+        PeerLearningMatch $match
+    ): JsonResponse {
+        $mentorUserId = (int) $request->user()->getAuthIdentifier();
+        $matchIds = array_map('intval', $request->validated('match_ids'));
+
+        if (! in_array((int) $match->id, $matchIds, true)) {
+            throw new ApiException(
+                'The route match must be included in the selected match IDs.',
+                'route_match_mismatch',
+                422
+            );
+        }
+
+        $review = $this->service->reviewSession(
+            $mentorUserId,
+            (int) $match->mentor_post_id,
+            $request->validated()
+        );
+
+        return response()->json(['data' => $review]);
     }
 
     /**

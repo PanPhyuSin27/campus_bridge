@@ -92,6 +92,9 @@ class MentorPostRepository implements MentorPostRepositoryInterface
                         ...PeerLearningMatch::CONFIRMABLE_STATUSES,
                         ...PeerLearningMatch::OCCUPYING_STATUSES,
                     ])),
+                'peerLearningMatches as has_learner_history',
+                'availabilities as has_availability_requests' => fn (Builder $query) => $query
+                    ->whereHas('learningRequests'),
             ])
             ->withCount([
                 'peerLearningMatches as unresolved_pending_matches_count' => fn (Builder $query) => $query
@@ -296,6 +299,9 @@ class MentorPostRepository implements MentorPostRepositoryInterface
                         ...PeerLearningMatch::CONFIRMABLE_STATUSES,
                         ...PeerLearningMatch::OCCUPYING_STATUSES,
                     ])),
+                'peerLearningMatches as has_learner_history',
+                'availabilities as has_availability_requests' => fn (Builder $query) => $query
+                    ->whereHas('learningRequests'),
             ])
             ->loadCount([
                 'peerLearningMatches as unresolved_pending_matches_count' => fn (Builder $query) => $query

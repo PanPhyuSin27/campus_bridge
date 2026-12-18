@@ -9,24 +9,24 @@ final class MentorRequestExpired extends Notification
 {
     use BroadcastsDatabaseNotification;
 
-    public function __construct(private readonly PeerLearningMatch $match) {}
+    public function __construct(
+        private readonly PeerLearningMatch $match,
+        private readonly bool $acceptanceExpired = false,
+    ) {}
 
     /**
      * @return array<string, mixed>
      */
     public function toDatabase(object $notifiable): array
     {
-        $cancelled = $this->match->status === 'cancelled';
         $postTitle = $this->match->mentorPost?->title ?? 'the mentor post';
 
         return [
-            'event' => $cancelled
+            'event' => $this->acceptanceExpired
                 ? 'peer_learning.mentor_acceptance_expired'
                 : 'peer_learning.mentor_request_expired',
-            'title' => $cancelled ? 'Unscheduled mentoring cancelled' : 'Mentor request expired',
-            'message' => $cancelled
-                ? "Your acceptance for \"{$postTitle}\" was cancelled because no session was confirmed within seven days of the post expiring."
-                : "Your request for \"{$postTitle}\" was rejected because the post's availability ended.",
+            'title' => $this->acceptanceExpired ? 'Mentor acceptance expired' : 'Mentor request expired',
+            'message' => "Your mentoring request or session proposal for \"{$postTitle}\" was rejected because the Mentor Post has expired and is now archived.",
             'action_url' => '/peer-learning/requests?request='.$this->match->peer_learning_request_id,
             'decision' => $this->match->status,
             'peer_learning_match_id' => (int) $this->match->id,

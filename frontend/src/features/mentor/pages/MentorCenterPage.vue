@@ -14,6 +14,7 @@ import {
   Plus,
   Power,
   Search,
+  Trash2,
   X,
   UsersRound,
   Video,
@@ -41,6 +42,7 @@ import { useIncomingMentorRequests } from '../queries/useIncomingMentorRequests'
 import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
 import {
   useCampusLocations,
+  useDeleteMentorPost,
   useMentorPost,
   useMentorPosts,
   useMentorProfile,
@@ -191,6 +193,7 @@ const locationsQuery = useCampusLocations()
 
 const postSave = useSaveMentorPost()
 const postTransition = useTransitionMentorPost()
+const postDelete = useDeleteMentorPost()
 
 const postDialog = ref<HTMLDialogElement | null>(null)
 const postDetailsDialog = ref<HTMLDialogElement | null>(null)
@@ -200,6 +203,7 @@ const schedulePostId = ref<number | null>(null)
 const selectedMatchId = ref<number | null>(null)
 const transitionTarget = ref<MentorPost | null>(null)
 const transitionAction = ref<'pause' | 'archive' | null>(null)
+const deleteTarget = ref<MentorPost | null>(null)
 
 /**
  * Booking deep link: `?section=bookings&booking=<id>`.
@@ -461,7 +465,8 @@ const pastDetailSlots = computed(() =>
 )
 const isBusy = computed(() =>
   postSave.isPending.value
-  || postTransition.isPending.value,
+  || postTransition.isPending.value
+  || postDelete.isPending.value,
 )
 
 const postsLoading = computed(() => postsQuery.isPending.value)
@@ -853,6 +858,20 @@ function confirmTransition(): void {
   transitionAction.value = null
 }
 
+function requestDelete(post: MentorPost): void {
+  if (post.status !== 'archived' || post.can_delete !== true) return
+  deleteTarget.value = post
+}
+
+function confirmDelete(): void {
+  const post = deleteTarget.value
+  if (!post || postDelete.isPending.value) return
+
+  postDelete.mutate(post.id, {
+    onSuccess: () => { deleteTarget.value = null },
+  })
+}
+
 /** Human-readable summary of what still blocks archiving this post. */
 function archiveBlockerSummary(post: MentorPost | null): string {
   const blockers = post?.archive_blockers
@@ -1169,6 +1188,17 @@ function profileErrorMessage(): string {
       @confirm="confirmTransition"
       @cancel="closeTransitionDialog"
     />
+    <ConfirmDialog
+      :open="deleteTarget !== null"
+      title="Delete archived mentor post?"
+      message="This permanently deletes the archived post and its availability. Posts with any learner request, match, or booking history cannot be deleted."
+      confirm-label="Delete Post"
+      cancel-label="Keep Post"
+      confirm-variant="danger"
+      :busy="postDelete.isPending.value"
+      @confirm="confirmDelete"
+      @cancel="deleteTarget = null"
+    />
     <MentorProfileManagementDialog ref="mentorProfileManager" :show-status-controls="false" />
 
     <BaseCard
@@ -1376,7 +1406,7 @@ function profileErrorMessage(): string {
             </div>
           </div>
           <div
-            v-if="post.availability_expired"
+            v-if="post.availability_expired && post.status !== 'archived'"
             class="availability-warning"
             role="status"
           >
@@ -1464,7 +1494,19 @@ function profileErrorMessage(): string {
                   Archive
                 </BaseButton>
               </template>
-              <span v-else class="read-only-label">View only · Archived</span>
+              <template v-else>
+                <BaseButton
+                  v-if="post.can_delete"
+                  variant="danger"
+                  size="sm"
+                  :disabled="isBusy"
+                  @click="requestDelete(post)"
+                >
+                  <Trash2 :size="15" aria-hidden="true" />
+                  Delete
+                </BaseButton>
+                <span v-else class="read-only-label">View only · Archived</span>
+              </template>
             </div>
           </div>
         </li>

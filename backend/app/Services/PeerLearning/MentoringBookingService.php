@@ -26,6 +26,55 @@ class MentoringBookingService
     ) {}
 
     /**
+     * Preview conflicts for the selected learners and session. The report is
+     * scoped to the authenticated mentor's post and selected learners only.
+     *
+     * @param  array{match_ids: array<int, int>, scheduled_at: string, duration_minutes: int, mode: 'online'|'in_person'}  $data
+     * @return array<string, mixed>
+     */
+    public function reviewSession(
+        int $mentorUserId,
+        int $mentorPostId,
+        array $data
+    ): array {
+        $participantUserIds = $this->participantUserIdsForProposal(
+            $mentorUserId,
+            $mentorPostId,
+            $data['match_ids']
+        );
+
+        return DB::transaction(function () use (
+            $mentorUserId,
+            $mentorPostId,
+            $data,
+            $participantUserIds
+        ): array {
+            $this->lockParticipantUsers($participantUserIds);
+            $post = $this->matchRepository->lockMentorPost($mentorPostId);
+            $this->assertMentorOwnsPost($post, $mentorUserId);
+            $this->assertPostAllowsScheduling($post, $data['match_ids']);
+            $matches = $this->validateAndLockMatches($post, $data['match_ids']);
+            $this->assertNoDuplicateActiveBookings($matches);
+
+            $scheduledAt = $this->parseAndValidateScheduledAt($data['scheduled_at']);
+            $this->validateDuration($data['duration_minutes']);
+            $this->validateMode($post, $data['mode']);
+            $this->validateSessionFitsAvailability($post, $scheduledAt, $data['duration_minutes']);
+            $locationOrLink = $this->determineLocation($post, $data['mode']);
+
+            return $this->buildConflictReview(
+                $mentorUserId,
+                $post,
+                $matches,
+                $scheduledAt,
+                $data['duration_minutes'],
+                $data['mode'],
+                $locationOrLink
+            );
+        });
+    }
+
+    /**
      * Mentor proposes a session for one or more accepted matches on their post.
      *
      * @param  array{match_ids: array<int, int>, scheduled_at: string, duration_minutes: int, mode: 'online'|'in_person'}  $data
@@ -78,19 +127,74 @@ class MentoringBookingService
             $this->validateMode($post, $data['mode']);
             $this->validateSessionFitsAvailability($post, $scheduledAt, $data['duration_minutes']);
 
-            // Check for conflicts
+            // Build a current, privacy-limited conflict report after acquiring
+            // participant locks. A changed report invalidates the review and
+            // requires the mentor to confirm the refreshed details.
             $this->assertNoDuplicateActiveBookings($matches);
-            $this->assertNoLearnerConflicts($matches, $scheduledAt, $data['duration_minutes']);
-            // Determine location/link from the mentor post
             $locationOrLink = $this->determineLocation($post, $data['mode']);
+            $review = $this->buildConflictReview(
+                $mentorUserId,
+                $post,
+                $matches,
+                $scheduledAt,
+                $data['duration_minutes'],
+                $data['mode'],
+                $locationOrLink
+            );
+            $mentorConflicts = $review['mentor_conflicts'];
+            $learnerConflicts = $review['learners'];
 
-            $this->assertNoMentorConflict($mentorUserId, $mentorPostId, $scheduledAt, $data['duration_minutes'], $data['mode'], $locationOrLink);
+            if ($mentorConflicts !== []) {
+                throw new ApiException(
+                    'This session conflicts with an existing booking on your schedule. Review the booking details and choose a different time.',
+                    'mentor_booking_conflict',
+                    409,
+                    [],
+                    ['conflict_review' => $review]
+                );
+            }
+
+            if (count($matches) === 1 && $learnerConflicts !== []) {
+                $conflict = $learnerConflicts[0];
+                $name = $conflict['learner_name'];
+                throw new ApiException(
+                    "This session conflicts with an existing booking for {$name}. Review the booking details and choose a different time.",
+                    'learner_booking_conflict',
+                    409,
+                    [],
+                    ['conflict_review' => $review]
+                );
+            }
+
+            $reviewedToken = $data['conflict_review_token'] ?? null;
+            if ($reviewedToken !== null && ! hash_equals($review['review_token'], $reviewedToken)) {
+                throw new ApiException(
+                    'Scheduling conflicts changed since they were reviewed. Review the updated details before confirming.',
+                    'conflict_review_changed',
+                    409,
+                    [],
+                    ['conflict_review' => $review]
+                );
+            }
+
+            if (count($matches) > 1 && $learnerConflicts !== [] && $reviewedToken === null) {
+                throw new ApiException(
+                    'Review the learner scheduling conflicts before confirming this group session.',
+                    'conflict_review_required',
+                    409,
+                    [],
+                    ['conflict_review' => $review]
+                );
+            }
+
+            $conflictsByMatch = collect($learnerConflicts)->keyBy('match_id');
 
             // Create batch bookings
             $bookingData = array_map(function (PeerLearningMatch $match) use (
                 $scheduledAt,
                 $data,
-                $locationOrLink
+                $locationOrLink,
+                $conflictsByMatch
             ): array {
                 return [
                     'peer_learning_match_id' => (int) $match->id,
@@ -99,7 +203,7 @@ class MentoringBookingService
                     'mode' => $data['mode'],
                     'location_or_link' => $locationOrLink,
                     'notes' => null,
-                    'status' => 'pending',
+                    'status' => $conflictsByMatch->has((int) $match->id) ? 'rejected' : 'pending',
                 ];
             }, $matches);
 
@@ -113,6 +217,10 @@ class MentoringBookingService
             );
 
             foreach ($bookings as $booking) {
+                if ($booking->status !== 'pending') {
+                    continue;
+                }
+
                 $learner = $booking->peerLearningMatch?->peerLearningRequest?->learner;
 
                 if ($learner !== null) {
@@ -940,50 +1048,161 @@ class MentoringBookingService
     }
 
     /**
+     * Conflict detection is based only on existing pending/confirmed booking
+     * rows. Selected learners are evaluated independently, so participants in
+     * this proposed group are never compared with one another.
+     *
      * @param  array<int, PeerLearningMatch>  $matches
+     * @return array<string, mixed>
      */
-    private function assertNoLearnerConflicts(
-        array $matches,
-        CarbonImmutable $scheduledAt,
-        int $durationMinutes
-    ): void {
-        foreach ($matches as $match) {
-            $learnerId = (int) $match->peerLearningRequest->learner_id;
-
-            if ($this->repository->hasLearnerBookingConflict(
-                $learnerId,
-                $scheduledAt->format('Y-m-d H:i:s'),
-                $durationMinutes
-            )) {
-                throw new ApiException(
-                    'One or more selected learners have a conflicting booking.',
-                    'learner_booking_conflict'
-                );
-            }
-        }
-    }
-
-    private function assertNoMentorConflict(
+    private function buildConflictReview(
         int $mentorUserId,
-        int $mentorPostId,
+        MentorPost $post,
+        array $matches,
         CarbonImmutable $scheduledAt,
         int $durationMinutes,
         string $mode,
         ?string $locationOrLink
-    ): void {
-        if ($this->repository->hasMentorBookingConflict(
-            $mentorUserId,
-            $mentorPostId,
-            $scheduledAt->format('Y-m-d H:i:s'),
-            $durationMinutes,
-            $mode,
-            $locationOrLink
-        )) {
-            throw new ApiException(
-                'You have another session that overlaps with this time.',
-                'mentor_booking_conflict'
-            );
+    ): array {
+        $start = $scheduledAt->utc();
+        $end = $start->addMinutes($durationMinutes);
+        $mentorBookings = $this->repository->activeBookingsForMentor($mentorUserId)
+            ->merge($this->repository->activeBookingsForLearner($mentorUserId))
+            ->unique('id')
+            ->filter(function (MentoringBooking $booking) use (
+                $mentorUserId,
+                $post,
+                $start,
+                $end,
+                $scheduledAt,
+                $durationMinutes,
+                $mode,
+                $locationOrLink
+            ): bool {
+                if (! $this->bookingOverlaps($booking, $start, $end)) {
+                    return false;
+                }
+
+                $match = $booking->peerLearningMatch;
+                $isMentorRole = (int) ($match?->mentorProfile?->user_id) === $mentorUserId;
+                $isLearnerRole = (int) ($match?->peerLearningRequest?->learner_id) === $mentorUserId;
+
+                if (
+                    $isMentorRole
+                    && ! $isLearnerRole
+                    && (int) $match?->mentor_post_id === (int) $post->id
+                    && $booking->getRawOriginal('scheduled_at') === $scheduledAt->format('Y-m-d H:i:s')
+                    && (int) $booking->duration_minutes === $durationMinutes
+                    && $booking->mode === $mode
+                    && $booking->location_or_link === $locationOrLink
+                ) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->values();
+
+        $mentorConflicts = $mentorBookings
+            ->map(fn (MentoringBooking $booking): array => $this->conflictBookingDetails($booking))
+            ->all();
+        $learnerConflicts = [];
+        $learnerConflictRefs = [];
+
+        foreach ($matches as $match) {
+            $learner = $match->peerLearningRequest?->learner;
+            $learnerId = (int) ($match->peerLearningRequest?->learner_id ?? 0);
+            if ($learnerId === 0) {
+                continue;
+            }
+
+            $conflictingBookings = $this->repository->activeBookingsForLearner($learnerId)
+                ->merge($this->repository->activeBookingsForMentor($learnerId))
+                ->unique('id')
+                ->filter(fn (MentoringBooking $booking): bool => $this->bookingOverlaps($booking, $start, $end))
+                ->values();
+
+            if ($conflictingBookings->isNotEmpty()) {
+                $learnerConflictRefs[(int) $match->id] = $conflictingBookings
+                    ->map(fn (MentoringBooking $booking): array => $this->bookingFingerprint($booking))
+                    ->sortBy('id')->values()->all();
+                $learnerConflicts[] = [
+                    'match_id' => (int) $match->id,
+                    'learner_id' => $learnerId,
+                    'learner_name' => $learner?->name ?? 'Learner',
+                    'bookings' => $conflictingBookings
+                        ->map(fn (MentoringBooking $booking): array => $this->conflictBookingDetails($booking))
+                        ->all(),
+                ];
+            }
         }
+
+        $matchIds = array_values(array_map(fn (PeerLearningMatch $match): int => (int) $match->id, $matches));
+        sort($matchIds);
+        $fingerprint = [
+            'post_id' => (int) $post->id,
+            'match_ids' => $matchIds,
+            'scheduled_at' => $start->format('Y-m-d H:i:s'),
+            'duration_minutes' => $durationMinutes,
+            'mode' => $mode,
+            'location_or_link' => $locationOrLink,
+            'mentor_bookings' => $mentorBookings
+                ->map(fn (MentoringBooking $booking): array => $this->bookingFingerprint($booking))
+                ->sortBy('id')->values()->all(),
+            'learner_booking_ids' => $learnerConflictRefs,
+        ];
+
+        return [
+            'total_learners' => count($matches),
+            'eligible_learners' => count($matches) - count($learnerConflicts),
+            'conflicting_learners' => count($learnerConflicts),
+            'learners' => $learnerConflicts,
+            'mentor_conflicts' => $mentorConflicts,
+            'review_token' => hash_hmac(
+                'sha256',
+                json_encode($fingerprint, JSON_THROW_ON_ERROR),
+                (string) config('app.key')
+            ),
+        ];
+    }
+
+    private function bookingOverlaps(
+        MentoringBooking $booking,
+        CarbonImmutable $start,
+        CarbonImmutable $end
+    ): bool {
+        $bookingStart = CarbonImmutable::parse(
+            (string) $booking->getRawOriginal('scheduled_at'),
+            'UTC'
+        );
+        $bookingEnd = $bookingStart->addMinutes((int) $booking->duration_minutes);
+
+        return $bookingStart < $end && $bookingEnd > $start;
+    }
+
+    /** @return array{id: int, scheduled_at: string, duration_minutes: int, status: string, title: string} */
+    private function bookingFingerprint(MentoringBooking $booking): array
+    {
+        return [
+            'id' => (int) $booking->id,
+            'scheduled_at' => (string) $booking->getRawOriginal('scheduled_at'),
+            'duration_minutes' => (int) $booking->duration_minutes,
+            'status' => (string) $booking->status,
+            'title' => $booking->peerLearningMatch?->mentorPost?->title ?? 'Mentoring session',
+        ];
+    }
+
+    /** @return array{title: string, scheduled_at: string, duration_minutes: int} */
+    private function conflictBookingDetails(MentoringBooking $booking): array
+    {
+        return [
+            'title' => $booking->peerLearningMatch?->mentorPost?->title ?? 'Mentoring session',
+            'scheduled_at' => CarbonImmutable::parse(
+                (string) $booking->getRawOriginal('scheduled_at'),
+                'UTC'
+            )->toISOString(),
+            'duration_minutes' => (int) $booking->duration_minutes,
+        ];
     }
 
     private function determineLocation(MentorPost $post, string $mode): string

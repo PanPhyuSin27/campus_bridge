@@ -67,6 +67,19 @@ class MentorPostController extends Controller
         );
     }
 
+    public function destroy(Request $request, MentorPost $post): JsonResponse
+    {
+        $this->authorize('update', $post);
+        $user = $request->user();
+        if (! $user instanceof User) {
+            abort(403);
+        }
+
+        $this->service->deleteForUser((int) $user->getAuthIdentifier(), $post->id);
+
+        return response()->json(['message' => 'Mentor post deleted.']);
+    }
+
     public function publish(Request $request, MentorPost $post): MentorPostOwnerResource
     {
         return $this->transition($request, $post, 'publish');

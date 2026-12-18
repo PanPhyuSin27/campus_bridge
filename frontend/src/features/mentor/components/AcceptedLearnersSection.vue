@@ -49,7 +49,7 @@
           >
             <template #colgroup>
               <colgroup>
-                <col class="col-number" />
+                <col class="number-column" />
                 <col class="col-topic-title" />
                 <col class="col-topic-name" />
                 <col class="col-learner-name" />
@@ -78,6 +78,7 @@
                         :disabled="isCancelling"
                         @click="requestCancel(match)"
                       >
+                        <UserX :size="15" aria-hidden="true" />
                         Cancel Acceptance
                       </BaseButton>
                       <BaseButton
@@ -161,6 +162,7 @@ import {
   CalendarCheck,
   RotateCcw,
   UserRoundCheck,
+  UserX,
 } from '@lucide/vue'
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'

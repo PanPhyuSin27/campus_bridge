@@ -79,7 +79,6 @@ class StudyMaterialSearchTool
     private function formatMaterial(StudyMaterial $material): array
     {
         return [
-            'id' => $material->id,
             'title' => $material->title,
             'description' => $material->description,
             'original_filename' => $material->original_filename,

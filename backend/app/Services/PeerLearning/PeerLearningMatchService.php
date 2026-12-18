@@ -9,8 +9,8 @@ use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
 use App\Notifications\PeerLearning\LearnerCancelledAcceptedRequest;
-use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
+use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Notifications\PeerLearning\MentorRequestReceived;
 use App\Notifications\PeerLearning\MentorRequestResponded;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
@@ -228,9 +228,8 @@ class PeerLearningMatchService
                     409
                 );
             }
-
-            $wasAwaitingArrangementConfirmation = $locked->requiresReconfirmation();
             $wasAccepted = $locked->status === 'accepted';
+            $wasAwaitingArrangementConfirmation = $locked->requiresReconfirmation();
 
             $locked->status = 'cancelled';
             $locked->save();

@@ -22,6 +22,7 @@ class MentorPostMatchNotifier
         if (
             $request->source !== PeerLearningRequest::SOURCE_FEED
             || $request->status !== 'open'
+            || ! $this->hasEligibleLearner($request)
         ) {
             return;
         }
@@ -91,11 +92,11 @@ class MentorPostMatchNotifier
 
     private function notifyOnce(PeerLearningRequest $request, MentorPost $post): void
     {
-        $learner = $request->learner;
-
-        if ($learner === null) {
+        if (! $this->hasEligibleLearner($request)) {
             return;
         }
+
+        $learner = $request->learner;
 
         $alreadyNotified = $learner->notifications()
             ->where('type', LearnerMentorPostMatched::class)
@@ -106,5 +107,14 @@ class MentorPostMatchNotifier
         if (! $alreadyNotified) {
             $learner->notify(new LearnerMentorPostMatched($request, $post));
         }
+    }
+
+    private function hasEligibleLearner(PeerLearningRequest $request): bool
+    {
+        $learner = $request->learner;
+
+        return $learner !== null
+            && $learner->role === 'student'
+            && $learner->status === 'active';
     }
 }

@@ -163,6 +163,29 @@ final class MarketplaceSummaryToolTest extends TestCase
     }
 
     #[Test]
+    public function received_offer_summary_separates_exact_status_counts_from_accepted_ui_filter_count(): void
+    {
+        $wanted = $this->listing($this->viewer, 'wanted');
+
+        foreach ([['accepted', $this->other], ['completed', $this->viewer]] as [$status, $sender]) {
+            ListingRequest::create([
+                'listing_id' => $wanted->id,
+                'requester_id' => $sender->id,
+                'status' => $status,
+                'confirmation' => false,
+                'intent' => ListingRequest::MATCHED_OFFER,
+            ]);
+        }
+
+        $result = $this->tool()->summarize($this->viewer, ['scope' => 'received_offers']);
+
+        $this->assertSame(1, $result['raw_status_counts']['accepted']);
+        $this->assertSame(1, $result['raw_status_counts']['completed']);
+        $this->assertSame(2, $result['ui_filter_counts']['accepted']);
+        $this->assertSame(1, $result['ui_filter_counts']['completed']);
+    }
+
+    #[Test]
     public function only_supported_scopes_are_advertised(): void
     {
         $this->assertSame([

@@ -47,6 +47,7 @@ class ProposeMentoringSessionRequest extends FormRequest
                 'required',
                 Rule::in(['online', 'in_person']),
             ],
+            'conflict_review_token' => ['sometimes', 'nullable', 'string', 'size:64'],
 
             // Server-controlled fields - prohibited from client
             'peer_learning_match_id' => ['prohibited'],

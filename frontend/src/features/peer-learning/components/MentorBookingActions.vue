@@ -8,6 +8,7 @@ import type { MentoringBooking } from '../interfaces/mentoringBooking.interface'
 defineProps<{
   booking: MentoringBooking
   busy: boolean
+  canReschedule?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -28,7 +29,7 @@ const emit = defineEmits<{
       Cancel Booking
     </BaseButton>
     <BaseButton
-      v-if="booking.status === 'rejected' && booking.mentor_post !== null"
+      v-if="booking.status === 'rejected' && booking.mentor_post !== null && canReschedule"
       size="sm"
       variant="outline"
       :disabled="busy"

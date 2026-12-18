@@ -17,6 +17,59 @@
       />
 
       <div class="dialog-content">
+        <section v-if="conflictReview" class="conflict-review" aria-labelledby="conflict-review-title">
+          <h2 id="conflict-review-title">
+            {{ selectedMatchIds.length > 1 ? 'Group Session Conflict Review' : 'Individual Session Conflict' }}
+          </h2>
+          <dl v-if="selectedMatchIds.length > 1" class="conflict-summary">
+            <div><dt>Total learners</dt><dd>{{ conflictReview.total_learners }}</dd></div>
+            <div><dt>Available</dt><dd>{{ conflictReview.eligible_learners }}</dd></div>
+            <div><dt>Conflicting</dt><dd>{{ conflictReview.conflicting_learners }}</dd></div>
+          </dl>
+          <p v-if="selectedMatchIds.length > 1 && conflictReview.conflicting_learners > 0" class="conflict-notice" role="status">
+            {{ conflictReview.conflicting_learners }} learners have scheduling conflicts. Review the conflict details before confirming.
+          </p>
+          <p v-if="conflictReview.mentor_conflicts.length" class="conflict-notice conflict-notice--blocked" role="alert">
+            Your schedule conflicts with this session. Resolve this conflict before scheduling any learners.
+          </p>
+          <ul v-if="conflictReview.mentor_conflicts.length" class="conflict-details-list">
+            <li v-for="(booking, index) in conflictReview.mentor_conflicts" :key="`mentor-${index}`">
+              {{ booking.title }} · {{ formatConflictBooking(booking) }}
+            </li>
+          </ul>
+          <div class="conflict-table-wrap">
+            <table class="conflict-table">
+              <thead><tr><th>Learner</th><th>Status</th><th>Conflicting booking</th></tr></thead>
+              <tbody>
+                <tr v-for="match in selectedMatches" :key="match.id">
+                  <td>{{ match.peer_learning_request?.learner?.name ?? 'Learner' }}</td>
+                  <td>{{ learnerConflict(match.id) ? 'Conflict' : 'Available' }}</td>
+                  <td>
+                    <template v-if="learnerConflict(match.id)">
+                      <span v-for="(booking, index) in learnerConflict(match.id)?.bookings" :key="`${match.id}-${index}`" class="conflict-booking-detail">
+                        {{ booking.title }} · {{ formatConflictBooking(booking) }}
+                      </span>
+                    </template>
+                    <span v-else>None</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="dialog-actions conflict-review-actions">
+            <BaseButton variant="outline" :disabled="propose.isPending.value || review.isPending.value" @click="backToScheduling">
+              {{ selectedMatchIds.length > 1 ? 'Back' : 'Choose a different time' }}
+            </BaseButton>
+            <BaseButton
+              v-if="selectedMatchIds.length > 1"
+              :disabled="Boolean(conflictReview.mentor_conflicts.length) || propose.isPending.value"
+              @click="confirmReviewedSession"
+            >
+              {{ propose.isPending.value ? 'Scheduling...' : 'Confirm and Schedule' }}
+            </BaseButton>
+          </div>
+        </section>
+        <template v-else>
         <BaseEmptyState
           v-if="matchesLoading"
           title="Loading accepted learners..."
@@ -154,9 +207,10 @@
 
           <div class="dialog-actions">
             <BaseButton :disabled="!canSubmit" @click="submit">
-              {{ propose.isPending.value ? 'Proposing...' : 'Propose Session' }}
+              {{ review.isPending.value ? 'Checking conflicts...' : propose.isPending.value ? 'Proposing...' : 'Review and Continue' }}
             </BaseButton>
           </div>
+        </template>
         </template>
       </div>
     </section>
@@ -168,7 +222,12 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FormDialogHeader from '@/components/ui/FormDialogHeader.vue'
 import BaseEmptyState from '@/components/ui/BaseEmptyState.vue'
-import { useAvailableMatches, useProposeMentoringSession } from '../queries/useMentoringBooking'
+import { useToast } from '@/composables/useToast'
+import {
+  useAvailableMatches,
+  useProposeMentoringSession,
+  useReviewMentoringSession,
+} from '../queries/useMentoringBooking'
 import { getPeerLearningApiErrorMessage } from '../utils/apiErrorMessage'
 import {
   MAX_DURATION_MINUTES,
@@ -188,7 +247,13 @@ import {
   usableWindows,
   yangonDateTimeToMs,
 } from '../utils/sessionAvailability'
-import type { BookingMode, AvailableMatch } from '../interfaces/mentoringBooking.interface'
+import type {
+  BookingConflictDetail,
+  BookingMode,
+  AvailableMatch,
+  ProposeSessionPayload,
+  SessionConflictReview,
+} from '../interfaces/mentoringBooking.interface'
 
 const props = defineProps<{
   mentorPostId: number | null
@@ -206,6 +271,8 @@ const endTime = ref('')
 const mode = ref<BookingMode>('online')
 const selectionError = ref('')
 const validationError = ref('')
+const conflictReview = ref<SessionConflictReview | null>(null)
+const reviewedPayload = ref<ProposeSessionPayload | null>(null)
 
 /**
  * Ticking clock (ms) so the start-time bounds and the selected values are
@@ -259,6 +326,8 @@ const loadErrorMessage = computed(() =>
 )
 
 const propose = useProposeMentoringSession()
+const review = useReviewMentoringSession()
+const toast = useToast()
 const proposeErrorMessage = computed(() =>
   getPeerLearningApiErrorMessage(propose.error.value, 'propose the session'),
 )
@@ -532,7 +601,25 @@ const canSubmit = computed(() => {
     && endTimeError.value === null
     && preview.value.fitsAvailability
     && !propose.isPending.value
+    && !review.isPending.value
 })
+
+const selectedMatches = computed(() => matches.value.filter((match) => selectedMatchIds.value.includes(match.id)))
+
+function learnerConflict(matchId: number) {
+  return conflictReview.value?.learners.find((conflict) => conflict.match_id === matchId)
+}
+
+function formatConflictBooking(booking: BookingConflictDetail): string {
+  const start = new Date(booking.scheduled_at)
+  const end = new Date(start.getTime() + booking.duration_minutes * 60_000)
+  const formatter = new Intl.DateTimeFormat('en', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Yangon',
+  })
+  return `${formatter.format(start)}–${formatter.format(end)} (Myanmar Time)`
+}
 
 function toggleMatch(matchId: number, checked: boolean): void {
   selectionError.value = ''
@@ -631,21 +718,83 @@ function submit(): void {
     ? (selectedMatchIds.value[0] as number)
     : (matches.value[0]?.id as number)
 
-  propose.mutate(
-    {
-      matchId: routeMatchId,
-      payload: {
-        match_ids: selectedMatchIds.value,
-        scheduled_at: scheduledAt,
-        duration_minutes: duration,
-        mode: mode.value,
-      },
+  const payload: ProposeSessionPayload = {
+    match_ids: [...selectedMatchIds.value],
+    scheduled_at: scheduledAt,
+    duration_minutes: duration,
+    mode: mode.value,
+  }
+  reviewedPayload.value = payload
+  review.mutate({ matchId: routeMatchId, payload }, {
+    onSuccess: (report) => {
+      conflictReview.value = report
+
+      if (payload.match_ids.length > 1) {
+        if (report.conflicting_learners > 0) {
+          toast.error(`${report.conflicting_learners} learners have scheduling conflicts. Review the conflict details before confirming.`)
+        }
+        return
+      }
+
+      if (report.mentor_conflicts.length > 0) {
+        toast.error('This session conflicts with an existing booking on your schedule. Review the booking details and choose a different time.')
+        return
+      }
+
+      if (report.learners.length > 0) {
+        const name = report.learners[0]?.learner_name ?? 'the learner'
+        toast.error(`This session conflicts with an existing booking for ${name}. Review the booking details and choose a different time.`)
+        return
+      }
+
+      sendProposal(payload, routeMatchId, report.review_token)
     },
-    { onSuccess: () => close() },
-  )
+    onError: (error) => {
+      validationError.value = getPeerLearningApiErrorMessage(error, 'review scheduling conflicts')
+    },
+  })
+}
+
+function sendProposal(payload: ProposeSessionPayload, routeMatchId: number, token: string): void {
+  propose.mutate({
+    matchId: routeMatchId,
+    payload: { ...payload, conflict_review_token: token },
+  }, {
+    onSuccess: () => close(),
+    onError: (error) => {
+      const response = (error as { response?: { data?: { code?: string; conflict_review?: SessionConflictReview } } })
+        ?.response?.data
+      if (response?.conflict_review) {
+        conflictReview.value = response.conflict_review
+        if (response.code === 'learner_booking_conflict') {
+          const name = response.conflict_review.learners[0]?.learner_name ?? 'the learner'
+          toast.error(`This session conflicts with an existing booking for ${name}. Review the booking details and choose a different time.`)
+        } else if (response.code === 'mentor_booking_conflict') {
+          toast.error('This session conflicts with an existing booking on your schedule. Review the booking details and choose a different time.')
+        } else if (response.code === 'conflict_review_changed') {
+          toast.error('Scheduling conflicts changed. Review the updated details before confirming.')
+        }
+      }
+    },
+  })
+}
+
+function confirmReviewedSession(): void {
+  if (!conflictReview.value || !reviewedPayload.value || conflictReview.value.mentor_conflicts.length > 0) return
+  const routeMatchId = reviewedPayload.value.match_ids[0]
+  if (routeMatchId === undefined) return
+  sendProposal(reviewedPayload.value, routeMatchId, conflictReview.value.review_token)
+}
+
+function backToScheduling(): void {
+  conflictReview.value = null
+  reviewedPayload.value = null
+  if (propose.isError.value) propose.reset()
 }
 
 function close(): void {
+  conflictReview.value = null
+  reviewedPayload.value = null
   emit('close')
 }
 
@@ -844,6 +993,86 @@ onUnmounted(() => {
   background: #fff;
   border-top: 1px solid #f0ecfa;
   border-radius: 0 0 16px 16px;
+}
+
+.conflict-review h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.conflict-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.conflict-summary div {
+  padding: 12px;
+  border: 1px solid #e7e0f5;
+  border-radius: 10px;
+  background: #faf9ff;
+}
+
+.conflict-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.conflict-summary dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.conflict-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #f2d5a2;
+  border-radius: 10px;
+  background: #fff9ed;
+  color: #80520b;
+}
+
+.conflict-notice--blocked {
+  border-color: #ffd4dc;
+  background: #fff7f8;
+  color: #b4233a;
+}
+
+.conflict-details-list {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.conflict-table-wrap {
+  overflow-x: auto;
+}
+
+.conflict-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.conflict-table th,
+.conflict-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #eeeaf5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.conflict-table th {
+  color: var(--muted);
+}
+
+.conflict-booking-detail {
+  display: block;
+}
+
+.conflict-review-actions {
+  justify-content: space-between;
 }
 
 @media (max-width: 560px) {
