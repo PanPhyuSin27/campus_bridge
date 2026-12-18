@@ -2,15 +2,15 @@
 
 namespace App\Services\PeerLearning;
 
-use App\Notifications\PeerLearning\LearnerCancelledAcceptedRequest;
-use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Exceptions\ApiException;
 use App\Models\Availability;
 use App\Models\MentoringBooking;
 use App\Models\MentorPost;
 use App\Models\PeerLearningMatch;
 use App\Models\PeerLearningRequest;
+use App\Notifications\PeerLearning\LearnerCancelledAcceptedRequest;
 use App\Notifications\PeerLearning\LearnerRespondedToArrangement;
+use App\Notifications\PeerLearning\MentorCancelledAcceptance;
 use App\Notifications\PeerLearning\MentorRequestReceived;
 use App\Notifications\PeerLearning\MentorRequestResponded;
 use App\Repositories\Contracts\PeerLearning\PeerLearningMatchRepositoryInterface;
