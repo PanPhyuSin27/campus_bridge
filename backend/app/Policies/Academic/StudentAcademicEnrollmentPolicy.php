@@ -35,6 +35,12 @@ class StudentAcademicEnrollmentPolicy
             && $user->status === 'active';
     }
 
+    public function completeAll(User $user): bool
+    {
+        return $user->role === 'admin'
+            && $user->status === 'active';
+    }
+
     public function delete(
         User $user,
         StudentAcademicEnrollment $enrollment

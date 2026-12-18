@@ -70,6 +70,8 @@ export interface MentorPost {
   /** Availability changes are refused while a proposed/confirmed booking exists. */
   availability_change_locked: boolean;
   status: MentorPostStatus;
+  /** True only for archived posts without any learner request or match history. */
+  can_delete?: boolean;
   /**
    * Unresolved learner commitments that block archiving. `total === 0` means
    * the post can be archived; history alone never counts here.

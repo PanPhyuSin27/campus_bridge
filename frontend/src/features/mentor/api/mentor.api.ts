@@ -98,6 +98,10 @@ export async function updateMentorPost(
   return response.data.data;
 }
 
+export async function deleteMentorPost(id: number): Promise<void> {
+  await http.delete(`/mentor/posts/${id}`);
+}
+
 export async function transitionMentorPost(
   id: number,
   action: "publish" | "pause" | "resume" | "archive",

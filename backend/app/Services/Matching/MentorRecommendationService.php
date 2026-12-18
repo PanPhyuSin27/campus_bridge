@@ -42,6 +42,26 @@ final class MentorRecommendationService
         );
     }
 
+    /**
+     * Whether an owned learning need currently has at least one eligible mentor
+     * recommendation. Read-only: uses the same strategy as the recommendation
+     * endpoint, without applying the UI result limit.
+     */
+    public function hasRecommendations(PeerLearningRequest $request): bool
+    {
+        if (
+            $request->source !== PeerLearningRequest::SOURCE_FEED
+            || $request->status !== 'open'
+        ) {
+            return false;
+        }
+
+        return $this->strategy->candidates([
+            'learner_id' => (int) $request->learner_id,
+            'request_id' => (int) $request->id,
+        ]) !== [];
+    }
+
     public function clamp(int $limit): int
     {
         return max(self::MIN_LIMIT, min(self::MAX_LIMIT, $limit));

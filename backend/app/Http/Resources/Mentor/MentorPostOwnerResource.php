@@ -89,15 +89,24 @@ class MentorPostOwnerResource extends JsonResource
                 ?? $this->hasActiveBookings()
             ),
             'status' => $this->status,
+            // Deletion is allowed only for an archived post with no learner
+            // history. The service rechecks both conditions under lock.
+            'can_delete' => $this->status === 'archived'
+                && ! (bool) ($this->has_learner_history
+                    ?? $this->peerLearningMatches()->exists())
+                && ! (bool) ($this->has_availability_requests
+                    ?? $this->availabilities()->whereHas('learningRequests')->exists()),
             // Authoritative archive gate for the owner UI. The server re-checks
             // the same counts under the post lock before archiving, so this is
             // only an explanation aid, never the enforcement point.
             'archive_blockers' => $this->archiveBlockers(),
             'availability_expired_at' => $this->availability_expired_at?->toISOString(),
-            'availability_expired' => in_array($this->status, ['draft', 'published', 'paused'], true)
-                && $this->relationLoaded('availabilities')
-                && ($this->availability_expired_at !== null || AvailabilityWindow::hasCompleteSlot($this->availabilities))
-                && ! AvailabilityWindow::hasUsableSlot($this->availabilities),
+            'availability_expired' => $this->status === 'archived'
+                ? $this->availability_expired_at !== null
+                : in_array($this->status, ['draft', 'published', 'paused'], true)
+                    && $this->relationLoaded('availabilities')
+                    && ($this->availability_expired_at !== null || AvailabilityWindow::hasCompleteSlot($this->availabilities))
+                    && ! AvailabilityWindow::hasUsableSlot($this->availabilities),
             'max_participants' => (int) $this->max_participants,
             'occupied_participants_count' => (int) ($this->occupied_participants_count ?? 0),
             'availability_slots' => $this->whenLoaded(

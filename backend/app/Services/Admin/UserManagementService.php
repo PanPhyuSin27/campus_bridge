@@ -84,7 +84,7 @@ class UserManagementService
 
         return $user->refresh();
     }
-    
+
     public function delete(User $user): void
     {
         DB::transaction(function () use ($user) {

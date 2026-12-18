@@ -320,7 +320,9 @@ function submitListing() {
           const unassigned: string[] = [];
           for (const [key, messages] of Object.entries(response.errors)) {
             const field = fieldMap[key];
-            if (field && messages.length) fieldErrors[field] = messages[0];
+            if (field && messages.length && messages[0]) {
+              fieldErrors[field] = messages[0];
+            }
             else unassigned.push(...messages);
           }
           errorMessage.value = unassigned.join(" ");

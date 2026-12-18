@@ -73,6 +73,11 @@ Route::prefix('v1/peer-learning')
             'propose',
         ]);
 
+        Route::post('matches/{match}/bookings/review-conflicts', [
+            MentoringBookingController::class,
+            'reviewConflicts',
+        ]);
+
         Route::get('/my-bookings', [
             MentoringBookingController::class,
             'learnerBookings',

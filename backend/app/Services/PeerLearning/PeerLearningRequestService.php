@@ -4,6 +4,7 @@ namespace App\Services\PeerLearning;
 
 use App\Models\PeerLearningRequest;
 use App\Repositories\Contracts\PeerLearning\PeerLearningRequestRepositoryInterface;
+use App\Services\Matching\MentorRecommendationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,8 @@ class PeerLearningRequestService
 {
     public function __construct(
         protected PeerLearningRequestRepositoryInterface $repository,
-        protected MentorPostMatchNotifier $matchNotifier
+        protected MentorPostMatchNotifier $matchNotifier,
+        protected MentorRecommendationService $recommendations
     ) {}
 
     public function getAllForLearner(
@@ -19,11 +21,18 @@ class PeerLearningRequestService
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
-        return $this->repository->paginateForLearner(
+        $requests = $this->repository->paginateForLearner(
             $learnerId,
             $filters,
             $perPage
         );
+
+        $requests->through(
+            fn (PeerLearningRequest $request): PeerLearningRequest => $this
+                ->attachRecommendationAvailability($request)
+        );
+
+        return $requests;
     }
 
     public function getOpenRequestsForFeed(
@@ -42,7 +51,9 @@ class PeerLearningRequestService
         int $learnerId,
         int $requestId
     ): PeerLearningRequest {
-        return $this->repository->findForLearner($learnerId, $requestId);
+        return $this->attachRecommendationAvailability(
+            $this->repository->findForLearner($learnerId, $requestId)
+        );
     }
 
     public function createForLearner(
@@ -69,6 +80,17 @@ class PeerLearningRequestService
         $request = $this->repository->update($request, $data);
 
         $this->matchNotifier->notifyForRequest($request);
+
+        return $request;
+    }
+
+    private function attachRecommendationAvailability(
+        PeerLearningRequest $request
+    ): PeerLearningRequest {
+        $request->setAttribute(
+            'has_recommendations',
+            $this->recommendations->hasRecommendations($request)
+        );
 
         return $request;
     }

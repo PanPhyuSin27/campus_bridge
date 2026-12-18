@@ -8,7 +8,19 @@ import type {
   LearnerBookingFilters,
   LearnerMatchFilters,
   MentorBookingFilters,
+  SessionConflictReview,
 } from '../interfaces/mentoringBooking.interface'
+
+export async function reviewMentoringSession(
+  matchId: number,
+  payload: ProposeSessionPayload,
+): Promise<SessionConflictReview> {
+  const response = await http.post<{ data: SessionConflictReview }>(
+    `/peer-learning/matches/${matchId}/bookings/review-conflicts`,
+    payload,
+  )
+  return response.data.data
+}
 
 export async function confirmArrangement(
   matchId: number,

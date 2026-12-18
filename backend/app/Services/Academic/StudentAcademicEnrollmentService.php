@@ -140,6 +140,20 @@ class StudentAcademicEnrollmentService
     }
 
     /**
+     * Complete all active student academic enrollments.
+     */
+    public function completeAll(): int
+    {
+        return DB::transaction(function () {
+            return StudentAcademicEnrollment::query()
+                ->where('status', 'active')
+                ->update([
+                    'status' => 'completed',
+                ]);
+        });
+    }
+
+    /**
      * Delete a student academic enrollment.
      */
     public function delete(StudentAcademicEnrollment $enrollment): bool

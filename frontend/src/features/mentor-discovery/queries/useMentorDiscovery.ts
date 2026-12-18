@@ -10,6 +10,7 @@ import {
 } from "../api/mentorDiscovery.api";
 import type { MentorDiscoveryFilters } from "../interfaces/mentorDiscovery.interface";
 import { mentorDiscoveryQueryKeys } from "./mentorDiscoveryQueryKeys";
+import { isMentorRecommendationNotOpenError } from "../utils/apiErrorMessage";
 import { fetchPublishedMentorPosts } from "../../mentor/api/mentor.api";
 import type { PublishedMentorPostsParams } from "../../mentor/interfaces/mentor.interface";
 
@@ -82,6 +83,10 @@ export function useMentorRecommendations(
     ),
     queryFn: () => fetchMentorRecommendations(id.value as number, limit),
     enabled: computed(() => id.value !== null),
+    // A closed/matched Learning Need is a terminal business state, not a
+    // transient failure. Other errors keep the client's existing retry policy.
+    retry: (failureCount, error) =>
+      !isMentorRecommendationNotOpenError(error) && failureCount < 1,
   });
 }
 

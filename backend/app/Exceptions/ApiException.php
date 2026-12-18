@@ -14,12 +14,14 @@ class ApiException extends RuntimeException
 {
     /**
      * @param  array<string, array<int, string>>  $errors
+     * @param  array<string, mixed>  $data
      */
     public function __construct(
         string $message,
         public readonly string $errorCode,
         public readonly int $status = 409,
-        public readonly array $errors = []
+        public readonly array $errors = [],
+        public readonly array $data = []
     ) {
         parent::__construct($message);
     }
@@ -33,6 +35,10 @@ class ApiException extends RuntimeException
 
         if ($this->errors !== []) {
             $payload['errors'] = $this->errors;
+        }
+
+        if ($this->data !== []) {
+            $payload = array_merge($payload, $this->data);
         }
 
         return response()->json($payload, $this->status);

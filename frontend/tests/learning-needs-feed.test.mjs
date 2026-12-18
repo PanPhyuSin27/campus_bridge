@@ -45,6 +45,57 @@ function fixtureApi(profiles, feed) {
     }
   }
 
+  function fixtureRecommendationPost() {
+    return {
+      id: 107,
+      title: 'Recommended Post Fixture',
+      description: 'A post offered by the recommendation fixture.',
+      mentor: {
+        id: 7,
+        name: 'Recommended Mentor Fixture',
+        avatar_url: null,
+        introduction: 'Mentor fixture introduction',
+        experience: 'Mentor fixture experience',
+        academic_summary: null,
+        user_id: 8,
+      },
+      topics: [{ type: 'official', id: 1, title: 'Mathematics', subtitle: null }],
+      teaching_mode: 'online',
+      meeting_platform: 'Google Meet',
+      campus_location: null,
+      max_participants: 3,
+      occupied_participants_count: 1,
+      remaining_capacity: 2,
+      is_full: false,
+      availability_slots: [],
+      has_upcoming_availability: false,
+      next_available_at: null,
+      status: 'published',
+    }
+  }
+
+  function fixtureRecommendationCard() {
+    const post = fixtureRecommendationPost()
+    return {
+      mentor: { mentor_profile_id: 7, user_id: 8, name: 'Recommended Mentor Fixture' },
+      rank: [0],
+      reasons: ['official_subject_match'],
+      compatible_posts_count: 1,
+      compatible_posts: [{
+        id: post.id,
+        title: post.title,
+        teaching_mode: post.teaching_mode,
+        topics: post.topics,
+        availability_slots: post.availability_slots,
+        next_available_at: post.next_available_at,
+        max_participants: post.max_participants,
+        occupied_participants_count: post.occupied_participants_count,
+        remaining_capacity: post.remaining_capacity,
+        is_full: post.is_full,
+      }],
+    }
+  }
+
   return async (request, response, next) => {
     const url = new URL(request.url, 'http://127.0.0.1')
     const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -79,6 +130,68 @@ function fixtureApi(profiles, feed) {
     if (path === '/auth/logout') {
       feed.logoutAttempts = (feed.logoutAttempts ?? 0) + 1
       return send(feed.logoutStatus ?? 200, {})
+    }
+    const recommendationMatch = /^\/peer-learning\/requests\/(\d+)\/mentor-recommendations$/.exec(path)
+    if (request.method === 'GET' && recommendationMatch) {
+      const requestId = Number(recommendationMatch[1])
+      const record = {
+        account,
+        requestId,
+        limit: Number(url.searchParams.get('limit')),
+        status: 200,
+      }
+      feed.recommendationRequests.push(record)
+      if (feed.recommendationError === 'server_error') {
+        record.status = 500
+        return send(500, { message: 'Recommendation service unavailable.' })
+      }
+      if ((feed.learningNeedMatched && requestId === 88) || feed.recommendationError === 'request_not_open') {
+        record.status = 409
+        return send(409, {
+          message: 'This learning request is no longer open for mentor recommendations.',
+          code: 'request_not_open',
+        })
+      }
+      return send(200, {
+        meta: {
+          peer_learning_request_id: requestId,
+          generated_at: '2026-12-07T00:00:00Z',
+          requested_limit: record.limit,
+          returned_count: 1,
+        },
+        data: [fixtureRecommendationCard()],
+      })
+    }
+    const mentorMatchWrite = /^\/peer-learning\/requests\/(\d+)\/matches$/.exec(path)
+    if (request.method === 'POST' && mentorMatchWrite) {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const payload = JSON.parse(body)
+      const requestId = Number(mentorMatchWrite[1])
+      feed.mentorRequestWrites.push({ account, requestId, ...payload })
+      if (requestId === 88) feed.learningNeedMatched = true
+      return send(201, {
+        message: 'Mentor request sent successfully!',
+        data: { id: 501, status: 'pending', mentor_post_id: payload.mentor_post_id },
+      })
+    }
+    if (request.method === 'GET' && path === '/mentors/7') {
+      return send(200, {
+        data: {
+          id: 7,
+          name: 'Recommended Mentor Fixture',
+          avatar_url: null,
+          introduction: 'Mentor fixture introduction',
+          experience: 'Mentor fixture experience',
+          academic_summary: null,
+          published_posts_count: 1,
+          topics: [],
+          teaching_modes: ['online'],
+          next_available_at: null,
+          has_upcoming_availability: false,
+          posts: [fixtureRecommendationPost()],
+        },
+      })
     }
     if (request.method === 'POST' && (path === ownNeedsPath || path === '/marketplace/listings/90/requests')) {
       let body = ''
@@ -209,6 +322,14 @@ function fixtureApi(profiles, feed) {
       })
     }
     if (path.startsWith('/mentors/posts/')) {
+      if (path === '/mentors/posts/107') {
+        return send(200, {
+          data: {
+            ...fixtureRecommendationPost(),
+            viewer_request_status: feed.learningNeedMatched ? 'pending' : null,
+          },
+        })
+      }
       return send(200, { data: publishedPost(account, Number(path.split('/').at(-1))) })
     }
     if (request.method === 'POST' && path === '/peer-learning/bookings/101/confirm') {
@@ -238,12 +359,14 @@ function fixtureApi(profiles, feed) {
       return sendFeed()
     }
     if (path === ownNeedsPath) {
+      feed.ownNeedRequests.push(account)
+      const data = feed.ownNeeds ?? Array.from({ length: 8 }, (_, index) => ({
+        id: index + 1, title: `${account} own learning need ${index + 1}`, source: 'feed', status: 'open',
+        matches_count: 0, created_at: '2026-12-07T00:00:00Z',
+      }))
       return send(200, {
-        data: Array.from({ length: 8 }, (_, index) => ({
-          id: index + 1, title: `${account} own learning need ${index + 1}`, source: 'feed', status: 'open',
-          matches_count: 0, created_at: '2026-12-07T00:00:00Z',
-        })),
-        meta: { total: 8, current_page: 1, last_page: 1 },
+        data,
+        meta: { total: data.length, current_page: 1, last_page: 1 },
       })
     }
     if (path === '/mentor/posts' && account === 'mentor') {
@@ -279,7 +402,8 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   ])
   const feed = {
     requests: [], profileStatusChanges: [], unreadRequests: [], marketplaceRequests: [], writes: [],
-    notificationWrites: [], notificationRequests: [], publishedRequests: [],
+    notificationWrites: [], notificationRequests: [], publishedRequests: [], ownNeedRequests: [],
+    recommendationRequests: [], mentorRequestWrites: [],
     inboxes: new Map(), inboxReads: [], notificationDetailRequests: [],
   }
   const server = await createServer({
@@ -785,6 +909,172 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
     window.currentPeerWrite, window.currentMarketplaceWrite, window.retryingWrite,
   ].forEach((handle) => handle.stop())`)
 
+  await t.test('My Learning Needs shows For you only for currently eligible needs and refreshes on live match notifications', async () => {
+    const need = (id, title, overrides = {}) => ({
+      id,
+      title,
+      description: 'Recommendation eligibility fixture.',
+      learning_goal: null,
+      preferred_mode: 'online',
+      preferred_availability: null,
+      preferred_start_date: null,
+      preferred_end_date: null,
+      preferred_start_time: null,
+      preferred_end_time: null,
+      subject_offering_id: 1,
+      custom_topic_id: null,
+      custom_topic: null,
+      learner_id: accountIds.mentor,
+      source: 'feed',
+      status: 'open',
+      matches_count: 0,
+      has_recommendations: false,
+      created_at: '2026-12-07T00:00:00Z',
+      updated_at: '2026-12-07T00:00:00Z',
+      ...overrides,
+    })
+    const needs = [
+      need(21, 'Eligible recommendation need', { has_recommendations: true }),
+      need(22, 'No recommendation need'),
+      need(23, 'Closed recommendation need', { status: 'closed', has_recommendations: true }),
+      need(24, 'Missing flag need', {}),
+      need(25, 'Direct recommendation need', { source: 'direct', has_recommendations: true }),
+      need(26, 'Live match need'),
+      need(27, 'Event-only match need'),
+    ]
+    delete needs[3].has_recommendations
+    feed.ownNeeds = needs
+    await tab.evaluate(`import('/src/services/queryClient.ts').then(({ queryClient }) =>
+      queryClient.invalidateQueries({ queryKey: ['peer-learning', 'requests', 'list'] }))`)
+    await until(() => hasText('body', 'Eligible recommendation need'), 'Custom learning needs did not load')
+
+    const cardForYou = (title) => tab.evaluate(`(() => {
+      const card = [...document.querySelectorAll('.feed-card')]
+        .find((item) => item.querySelector('h2')?.textContent.trim() === ${JSON.stringify(title)})
+      return Boolean(card) && [...card.querySelectorAll('button')]
+        .some((button) => button.textContent.trim() === 'For you')
+    })()`)
+
+    assert.equal(await cardForYou('Eligible recommendation need'), true)
+    assert.equal(await cardForYou('No recommendation need'), false)
+    assert.equal(await cardForYou('Closed recommendation need'), false)
+    assert.equal(await cardForYou('Missing flag need'), false)
+    assert.equal(await cardForYou('Direct recommendation need'), false)
+    assert.equal(await cardForYou('Live match need'), false)
+    assert.equal(await cardForYou('Event-only match need'), false)
+
+    await tab.evaluate(`(() => {
+      const card = [...document.querySelectorAll('.feed-card')]
+        .find((item) => item.querySelector('h2')?.textContent.trim() === 'Eligible recommendation need')
+      ;[...card.querySelectorAll('button')].find((button) => button.textContent.trim() === 'For you').click()
+    })()`)
+    await until(() => tab.evaluate(`location.pathname === '/peer-learning/mentors'
+      && new URLSearchParams(location.search).get('learningRequest') === '21'`),
+    'The For you action did not open that need’s recommendations')
+    await navigateInApp(ownNeedsPath)
+    await until(() => hasText('body', 'Eligible recommendation need'), 'My Learning Needs did not return')
+    await until(() => currentSocket(2), 'The learner socket was not subscribed before live events')
+
+    feed.ownNeeds = needs.map((item) =>
+      item.id === 26 || item.id === 27 ? { ...item, has_recommendations: true } : item)
+    const ownRequestsBefore = feed.ownNeedRequests.length
+    await tab.evaluate(`window.fixtureSockets.at(-1).handler({
+      id: 'live-learner-match',
+      type: 'App\\\\Notifications\\\\PeerLearning\\\\LearnerMentorPostMatched',
+      event: 'peer_learning.mentor_post_match_found',
+    })`)
+    await until(() => cardForYou('Live match need'), 'A live match notification did not reveal For you')
+    await until(() => feed.ownNeedRequests.length > ownRequestsBefore,
+      'A live match notification did not refresh the learning needs list')
+    assert.equal(await cardForYou('No recommendation need'), false)
+
+    const ownRequestsBeforeEventOnly = feed.ownNeedRequests.length
+    await tab.evaluate(`window.fixtureSockets.at(-1).handler({
+      id: 'live-learner-match-event-only',
+      event: 'peer_learning.mentor_post_match_found',
+    })`)
+    await until(() => cardForYou('Event-only match need'), 'An event-only match notification did not reveal For you')
+    await until(() => feed.ownNeedRequests.length > ownRequestsBeforeEventOnly,
+      'An event-only match notification did not refresh the learning needs list')
+
+    const ownRequestsBeforeUnrelated = feed.ownNeedRequests.length
+    await tab.evaluate(`window.fixtureSockets.at(-1).handler({
+      id: 'unrelated-peer-event',
+      type: 'peer_learning.mentor_response',
+    })`)
+    await delay(150)
+    assert.equal(feed.ownNeedRequests.length, ownRequestsBeforeUnrelated)
+    delete feed.ownNeeds
+  })
+
+  await t.test('recommendation refetch after a successful mentor request treats request_not_open as a terminal state', async () => {
+    feed.learningNeedMatched = false
+    feed.recommendationError = undefined
+    await switchAccount('mentor')
+    await navigateInApp('/peer-learning/mentors?learningRequest=88')
+    await until(() => hasText('.find-mentors', 'Recommended Post Fixture'), 'Recommendation fixture did not load')
+    assert.equal(await tab.evaluate(`document.querySelectorAll('.rec-card').length`), 1)
+    const request88 = () => feed.recommendationRequests.filter(({ requestId }) => requestId === 88)
+    assert.equal(request88().length, 1)
+    assert.equal(request88()[0].limit, 6)
+
+    await clickButton('View Profile', '.rec-card')
+    await until(() => hasText('.mentor-dialog--profile[open]', 'Recommended Post Fixture'),
+      'Profile did not open for the recommended mentor')
+    await clickButton('View', '.profile-post-card')
+    await until(() => hasText('.mentor-dialog--post[open]', 'Request Mentor'),
+      'Post detail did not open for the recommended post')
+    await until(() => tab.evaluate(`[...document.querySelectorAll('.mentor-dialog--post[open] button')]
+      .some(button => button.textContent.trim() === 'Send Request' && !button.disabled)`),
+    'Send Request was not ready')
+
+    const recBeforeSend = request88().length
+    await clickButton('Send Request', '.mentor-dialog--post[open]')
+    await until(() => feed.mentorRequestWrites.some(({ requestId, mentor_post_id }) =>
+      requestId === 88 && mentor_post_id === 107), 'Mentor request POST did not reach the fixture')
+    await until(() => hasText('.mentor-dialog--post[open]', 'Request sent.'),
+      'Successful request did not update the post status')
+    await until(() => request88().length > recBeforeSend,
+      'Recommendation query was not invalidated and refetched after the request')
+    await until(() => hasText('.mentor-notice', 'This learning request is no longer open for recommendations.'),
+      'The terminal recommendation state was not displayed')
+    const refetched = request88()
+    assert.equal(refetched.length, recBeforeSend + 1)
+    assert.equal(refetched.at(-1).status, 409)
+    await delay(1300)
+    assert.equal(request88().length, recBeforeSend + 1,
+      'A request_not_open recommendation response was automatically retried')
+
+    await clickCloseButton('Close mentor post details', '.mentor-dialog--post[open]')
+    await until(async () => !(await dialogIsOpen('.mentor-dialog--post')), 'Post dialog did not close')
+    assert.equal(await tab.evaluate(`document.querySelectorAll('.rec-card').length`), 0,
+      'The requested mentor reappeared after the successful request')
+    assert.equal(await hasText('.find-mentors', 'Recommended Mentor Fixture'), false,
+      'The requested mentor remained visible after the successful request')
+    assert.equal(await tab.evaluate(`Boolean(document.querySelector('.mentor-notice[role="status"]'))`), true)
+    assert.equal(await tab.evaluate(`[...document.querySelectorAll('.mentor-notice button, .find-mentors .mentor-error button')]
+      .some(button => button.textContent.trim() === 'Try again')`),
+    false, 'The terminal recommendation state displayed a retry button')
+    assert.equal(await hasText('.mentor-notice', 'could not be loaded'), false)
+
+    feed.recommendationError = 'server_error'
+    await navigateInApp('/peer-learning/mentors?learningRequest=89')
+    await until(() => hasText('.mentor-error', 'Recommended mentors could not be loaded.'),
+      'A generic recommendation error was not displayed')
+    assert.equal(await hasText('.mentor-error', 'The server could not load recommended mentors. Check the Laravel log for details.'), true)
+    const request89 = () => feed.recommendationRequests.filter(({ requestId }) => requestId === 89)
+    await until(() => request89().length >= 2, 'A non-terminal recommendation error was not retried')
+    assert.equal(await tab.evaluate(`[...document.querySelectorAll('.mentor-error button')]
+      .some(button => button.textContent.trim() === 'Try again')`), true)
+    assert.equal(await tab.evaluate(`document.querySelectorAll('.mentor-notice').length`), 0)
+
+    feed.recommendationError = undefined
+    await clickButton('Try again', '.mentor-error')
+    await until(() => hasText('.find-mentors', 'Recommended Post Fixture'),
+      'Retry did not recover from a transient recommendation error')
+    delete feed.learningNeedMatched
+  })
+
   await t.test('Marketplace inbox pages, navigation, and realtime are scoped to the current account', async () => {
     const path = '/notifications/marketplace'
     feed.notificationScenario = true
@@ -1128,7 +1418,7 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
   })
 
   await t.test('when Echo cannot start, login feedback and notification polling still work', async () => {
-    feed.inboxes.set('admin', [])
+    feed.inboxes.set('learner', [])
     await openLogin()
     await watchPopups()
     await tab.evaluate(`(() => {
@@ -1137,22 +1427,22 @@ test('Learning Needs navigation and displayed data follow mentor eligibility and
       window.setInterval = (callback, timeout, ...args) =>
         nativeSetInterval(callback, timeout === 30000 ? 200 : timeout, ...args)
     })()`)
-    await submitLogin('admin')
-    await until(() => at('/admin/dashboard'), 'Administrator login did not reach its dashboard')
-    await until(() => hasToast('Welcome back, admin!'), 'Welcome was coupled to Echo startup')
+    await submitLogin('learner')
+    await until(() => at('/dashboard'), 'Learner login did not reach the dashboard')
+    await until(() => hasToast('Welcome back, learner!'), 'Welcome was coupled to Echo startup')
     await tab.evaluate('document.querySelector(".notification-bell").click()')
-    await until(() => hasText('.notifications-panel', 'No notifications yet'), 'Administrator inbox did not load')
+    await until(() => hasText('.notifications-panel', 'No notifications yet'), 'Learner inbox did not load')
     const readsBeforePolling = feed.unreadRequests.length
 
     const polled = notification('offline-socket', 'peer_learning.mentor_response', 'New activity while Echo is down')
-    addToInbox('admin', polled)
+    addToInbox('learner', polled)
     await until(() => bellShows(1), 'Polling did not discover the new unread count')
     await until(() => hasText('.notification-list', polled.data.title), 'Polling did not update the inbox')
-    assert.ok(feed.unreadRequests.slice(readsBeforePolling).includes('admin'))
+    assert.ok(feed.unreadRequests.slice(readsBeforePolling).includes('learner'))
     assert.equal(await tab.evaluate('window.fixtureSockets?.length ?? 0'), 0)
     assert.deepEqual(feed.notificationDetailRequests, [])
     const popups = await tab.evaluate('window.popups')
     assert.equal(popups.length, 1)
-    assert.match(popups[0], /Welcome back, admin!/)
+    assert.match(popups[0], /Welcome back, learner!/)
   })
 })

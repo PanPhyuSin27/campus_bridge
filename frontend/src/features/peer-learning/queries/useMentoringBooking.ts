@@ -2,6 +2,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import {
   proposeMentoringSession,
+  reviewMentoringSession,
   fetchLearnerBookings,
   fetchMentorBookings,
   fetchBookingDetails,
@@ -216,14 +217,44 @@ export function useProposeMentoringSession() {
       matchId: number
       payload: Parameters<typeof proposeMentoringSession>[1]
     }) => proposeMentoringSession(matchId, payload),
-    onSuccess: async () => {
+    onSuccess: async (bookings) => {
       await invalidateBookingSurfaces(queryClient)
       await queryClient.invalidateQueries({ queryKey: peerLearningQueryKeys.requestLists() })
-      toast.success('Session proposed successfully!')
+      if (bookings.length > 1) {
+        const joined = bookings.filter((booking) => booking.status === 'pending').length
+        const rejected = bookings.filter((booking) => booking.status === 'rejected').length
+        if (joined === 0) {
+          toast.error(`No learners joined the group session. ${rejected} learners were rejected due to scheduling conflicts.`)
+        } else {
+          toast.success(`Group session scheduled. ${joined} learners joined and ${rejected} learners were rejected due to scheduling conflicts.`)
+        }
+      } else {
+        toast.success('Session proposed successfully!')
+      }
     },
     onError: (error: Error) => {
+      const responseCode = (error as { response?: { data?: { code?: string } } })
+        ?.response?.data?.code
+      if ([
+        'learner_booking_conflict',
+        'mentor_booking_conflict',
+        'conflict_review_required',
+        'conflict_review_changed',
+      ].includes(responseCode ?? '')) return
       toast.error(getPeerLearningApiErrorMessage(error, 'propose the session'))
     },
+  })
+}
+
+export function useReviewMentoringSession() {
+  return useMutation({
+    mutationFn: ({
+      matchId,
+      payload,
+    }: {
+      matchId: number
+      payload: Parameters<typeof reviewMentoringSession>[1]
+    }) => reviewMentoringSession(matchId, payload),
   })
 }
 

@@ -1,12 +1,14 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter, type Ref } from 'vue'
 import { authSession, isAuthSessionCurrent } from '@/modules/auth/authToken'
+import { useToast } from '@/composables/useToast'
 import { mentorDiscoveryQueryKeys } from '@/features/mentor-discovery/queries/mentorDiscoveryQueryKeys'
 import { peerLearningQueryKeys } from '@/features/peer-learning/queries/peerLearningQueryKeys'
 import {
   createMentorPost,
   createMentorProfile,
   deactivateMentorProfile,
+  deleteMentorPost,
   fetchActiveCampusLocations,
   fetchMentorPost,
   fetchMentorPosts,
@@ -166,6 +168,22 @@ export function useTransitionMentorPost() {
       }
 
       await invalidateMentorPostLifecycleSurfaces(queryClient)
+    },
+  })
+}
+
+export function useDeleteMentorPost() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+
+  return useMutation({
+    mutationFn: (id: number) => deleteMentorPost(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: mentorQueryKeys.posts() })
+      toast.success('Mentor post deleted.')
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Unable to delete this mentor post.')
     },
   })
 }

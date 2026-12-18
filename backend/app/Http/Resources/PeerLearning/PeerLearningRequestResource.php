@@ -60,6 +60,11 @@ class PeerLearningRequestResource extends JsonResource
             'status' => $this->status,
             'source' => $this->source,
             'matches_count' => $this->whenCounted('peerLearningMatches'),
+            // Derived dynamically from the recommendation strategy for owned
+            // requests; absent on feed items and treated as false.
+            'has_recommendations' => (bool) (
+                $this->resource->getAttribute('has_recommendations') ?? false
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

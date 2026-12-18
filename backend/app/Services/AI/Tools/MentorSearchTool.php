@@ -93,49 +93,39 @@ class MentorSearchTool
             ->limit(10)
             ->get();
 
-        return $posts->map(function (MentorPost $post): array {
-            return [
-                'mentor_name' => $post->mentorProfile?->user?->name,
+        return $posts
+            ->map(fn (MentorPost $post): array => $this->formatPost($post))
+            ->values()
+            ->all();
+    }
 
-                'mentor_profile_id' => $post->mentor_profile_id,
-
-                'post_id' => $post->id,
-
-                'title' => $post->title,
-
-                'description' => $post->description,
-
-                'subject' => $post->subjectOffering?->subject?->subject_name,
-
-                'subject_code' => $post->subjectOffering?->subject?->subject_code,
-
-                'custom_topic' => $post->customTopic?->title,
-
-                'additional_topics' => $post->customTopics
-                    ->pluck('title')
-                    ->values()
-                    ->all(),
-
-                'teaching_mode' => $post->teaching_mode,
-
-                'meeting_platform' => $post->meeting_platform,
-
-                'campus_location' => $post->campusLocation?->name,
-
-                'status' => $post->status,
-
-                'max_participants' => $post->max_participants,
-
-                'availability' => $post->availabilities
-                    ->map(fn($availability) => [
-                        'start_date' => $availability->start_date,
-                        'end_date' => $availability->end_date,
-                        'start_time' => $availability->start_time,
-                        'end_time' => $availability->end_time,
-                    ])
-                    ->values()
-                    ->all(),
-            ];
-        })->values()->all();
+    private function formatPost(MentorPost $post): array
+    {
+        return [
+            'mentor_name' => $post->mentorProfile?->user?->name,
+            'title' => $post->title,
+            'description' => $post->description,
+            'subject' => $post->subjectOffering?->subject?->subject_name,
+            'subject_code' => $post->subjectOffering?->subject?->subject_code,
+            'custom_topic' => $post->customTopic?->title,
+            'additional_topics' => $post->customTopics
+                ->pluck('title')
+                ->values()
+                ->all(),
+            'teaching_mode' => $post->teaching_mode,
+            'meeting_platform' => $post->meeting_platform,
+            'campus_location' => $post->campusLocation?->name,
+            'status' => $post->status,
+            'max_participants' => $post->max_participants,
+            'availability' => $post->availabilities
+                ->map(fn ($availability) => [
+                    'start_date' => $availability->start_date,
+                    'end_date' => $availability->end_date,
+                    'start_time' => $availability->start_time,
+                    'end_time' => $availability->end_time,
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 }

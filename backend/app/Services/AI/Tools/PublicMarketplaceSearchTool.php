@@ -113,10 +113,15 @@ class PublicMarketplaceSearchTool
     private function formatListing(MarketplaceListing $listing): array
     {
         return [
-            'id' => $listing->id,
             'title' => $listing->title,
             'description' => $listing->description,
             'listing_type' => $listing->listing_type,
+            'listing_type_label' => match ($listing->listing_type) {
+                'wanted' => 'Needed',
+                'sale' => 'Sale',
+                'donation' => 'Donation',
+                default => $listing->listing_type,
+            },
             'price' => $listing->price,
             'condition' => $listing->condition,
             'status' => $listing->status,

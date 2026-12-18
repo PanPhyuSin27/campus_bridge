@@ -173,6 +173,7 @@ class MentorPostTest extends TestCase
         $this->postJson(self::ENDPOINT, $this->validPayload([
             'subject_offering_id' => null,
             'custom_topic_id' => $customTopicId,
+            'availability_slots' => [$this->slot(10, '16:00', '17:00')],
         ]))->assertCreated()
             ->assertJsonPath('data.selected_topic.type', 'custom');
 
@@ -233,12 +234,14 @@ class MentorPostTest extends TestCase
             'meeting_platform' => null,
             'meeting_url' => null,
             'campus_location_id' => $locationId,
+            'availability_slots' => [$this->slot(10, '16:00', '17:00')],
         ]))->assertCreated()
             ->assertJsonPath('data.teaching_mode', 'in_person');
 
         $this->postJson(self::ENDPOINT, $this->validPayload([
             'teaching_mode' => 'both',
             'campus_location_id' => $locationId,
+            'availability_slots' => [$this->slot(10, '17:00', '18:00')],
         ]))->assertCreated()
             ->assertJsonPath('data.teaching_mode', 'both');
 
@@ -297,6 +300,107 @@ class MentorPostTest extends TestCase
             'availability_slots' => [$this->slot(12, '16:00', '16:00')],
         ]))->assertUnprocessable()
             ->assertJsonValidationErrors(['availability_slots.0.end_time']);
+    }
+
+    public function test_create_rejects_exact_and_partial_overlaps_with_sibling_posts(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $this->createPost($mentor, ['availability_slots' => [$this->slot(10, '15:00', '16:00')]]);
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [$this->slot(10, '15:00', '16:00')],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.start_time']);
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [$this->slot(10, '15:30', '16:30')],
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.start_time']);
+    }
+
+    public function test_create_allows_adjacent_times_and_non_overlapping_dates(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $this->createPost($mentor, ['availability_slots' => [$this->slot(10, '15:00', '16:00')]]);
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [$this->slot(10, '16:00', '17:00')],
+            ]))
+            ->assertCreated();
+
+        $this->postJson(self::ENDPOINT, $this->validPayload([
+            'availability_slots' => [$this->slot(12, '15:00', '16:00', 0)],
+        ]))
+            ->assertCreated();
+    }
+
+    public function test_date_ranges_sharing_an_endpoint_date_overlap_across_posts(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $first = $this->slot(10, '15:00', '16:00', 1);
+        $this->createPost($mentor, ['availability_slots' => [$first]]);
+        $sharedDate = $first['end_date'];
+
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [[
+                    'start_date' => $sharedDate,
+                    'end_date' => $sharedDate,
+                    'start_time' => '15:30',
+                    'end_time' => '16:30',
+                ]],
+            ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.start_time']);
+    }
+
+    public function test_update_rejects_sibling_overlap_but_allows_non_conflicting_edits(): void
+    {
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $first = $this->createPost($mentor, ['availability_slots' => [$this->slot(10, '15:00', '16:00')]]);
+        $second = $this->createPost($mentor, ['availability_slots' => [$this->slot(20, '15:00', '16:00')]]);
+
+        $this->actingAs($mentor, 'sanctum')
+            ->patchJson(self::ENDPOINT.'/'.$second->id, [
+                'availability_slots' => [$this->slot(10, '15:30', '16:30')],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['availability_slots.0.start_time']);
+
+        $this->assertDatabaseHas('availability', [
+            'mentor_post_id' => $second->id,
+            'start_date' => $this->slot(20, '15:00', '16:00')['start_date'],
+        ]);
+
+        $this->patchJson(self::ENDPOINT.'/'.$second->id, [
+            'title' => 'Safe title edit',
+            'availability_slots' => [$this->slot(20, '15:00', '16:00')],
+        ])->assertOk()->assertJsonPath('data.title', 'Safe title edit');
+
+        $this->assertNotSame($first->id, $second->id);
+    }
+
+    public function test_another_mentors_overlapping_availability_does_not_block_creation(): void
+    {
+        $otherMentor = $this->student();
+        $this->profileFor($otherMentor);
+        $this->createPost($otherMentor, ['availability_slots' => [$this->slot(10, '15:00', '16:00')]]);
+
+        $mentor = $this->student();
+        $this->profileFor($mentor);
+        $this->actingAs($mentor, 'sanctum')
+            ->postJson(self::ENDPOINT, $this->validPayload([
+                'availability_slots' => [$this->slot(10, '15:00', '16:00')],
+            ]))
+            ->assertCreated();
     }
 
     public function test_availability_slots_synchronize_without_touching_legacy_rows(): void
@@ -797,6 +901,31 @@ class MentorPostTest extends TestCase
             ->assertConflict();
     }
 
+    public function test_owner_can_delete_only_archived_posts_with_no_learner_history(): void
+    {
+        $owner = $this->student();
+        $this->profileFor($owner);
+        $post = $this->createPost($owner, ['availability_slots' => [$this->slot(10)]]);
+        $this->actingAs($owner, 'sanctum')
+            ->postJson(self::ENDPOINT.'/'.$post->id.'/archive')
+            ->assertOk();
+
+        $this->getJson(self::ENDPOINT)
+            ->assertOk()
+            ->assertJsonPath('data.0.can_delete', true);
+
+        $otherUser = $this->student();
+        $this->actingAs($otherUser, 'sanctum')
+            ->deleteJson(self::ENDPOINT.'/'.$post->id)
+            ->assertForbidden();
+        $this->assertDatabaseHas('mentor_posts', ['id' => $post->id, 'status' => 'archived']);
+
+        $this->actingAs($owner, 'sanctum')
+            ->deleteJson(self::ENDPOINT.'/'.$post->id)
+            ->assertOk();
+        $this->assertDatabaseMissing('mentor_posts', ['id' => $post->id]);
+    }
+
     public function test_publishing_requires_active_profile_and_future_availability(): void
     {
         $student = $this->student();
@@ -818,7 +947,7 @@ class MentorPostTest extends TestCase
             ->assertConflict();
     }
 
-    public function test_expiration_command_pauses_only_published_posts_with_no_usable_availability(): void
+    public function test_expiration_command_archives_published_and_paused_posts_with_no_usable_availability(): void
     {
         $now = CarbonImmutable::parse('2026-03-10 12:00:00', 'Asia/Yangon');
         Carbon::setTestNow($now);
@@ -827,36 +956,36 @@ class MentorPostTest extends TestCase
         $student = $this->student();
         $this->profileFor($student);
 
-        $expiredPost = $this->createPost($student);
+        $expiredPost = $this->createPost($student, ['availability_slots' => [$this->slot(10, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/publish')->assertOk();
         $this->setAvailability($expiredPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
 
-        $rangePost = $this->createPost($student);
+        $rangePost = $this->createPost($student, ['availability_slots' => [$this->slot(12, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$rangePost->id.'/publish')->assertOk();
         $this->setAvailability($rangePost, '2026-03-09', '2026-03-11', '08:00', '09:00');
 
-        $todayExpiredPost = $this->createPost($student);
+        $todayExpiredPost = $this->createPost($student, ['availability_slots' => [$this->slot(14, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$todayExpiredPost->id.'/publish')->assertOk();
         $this->setAvailability($todayExpiredPost, '2026-03-10', '2026-03-10', '08:00', '11:59');
 
-        $invalidWindowPost = $this->createPost($student);
+        $invalidWindowPost = $this->createPost($student, ['availability_slots' => [$this->slot(16, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$invalidWindowPost->id.'/publish')->assertOk();
         $this->setAvailability($invalidWindowPost, '2026-03-11', '2026-03-12', '17:00', '16:00');
 
-        $pausedPost = $this->createPost($student);
+        $pausedPost = $this->createPost($student, ['availability_slots' => [$this->slot(18, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$pausedPost->id.'/publish')->assertOk();
         $this->postJson(self::ENDPOINT.'/'.$pausedPost->id.'/pause')->assertOk();
         $this->setAvailability($pausedPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
 
-        $archivedPost = $this->createPost($student);
+        $archivedPost = $this->createPost($student, ['availability_slots' => [$this->slot(20, '15:00', '16:00')]]);
         $this->postJson(self::ENDPOINT.'/'.$archivedPost->id.'/publish')->assertOk();
         $this->postJson(self::ENDPOINT.'/'.$archivedPost->id.'/archive')->assertOk();
         $this->setAvailability($archivedPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
 
-        $draftPost = $this->createPost($student);
+        $draftPost = $this->createPost($student, ['availability_slots' => [$this->slot(22, '15:00', '16:00')]]);
         $this->setAvailability($draftPost, '2026-03-01', '2026-03-09', '13:00', '14:00');
 
-        $validDraftPost = $this->createPost($student);
+        $validDraftPost = $this->createPost($student, ['availability_slots' => [$this->slot(24, '15:00', '16:00')]]);
 
         $mixedDraftPost = $this->createPost($student, [
             'availability_slots' => [$this->slot(10), $this->slot(12)],
@@ -880,13 +1009,11 @@ class MentorPostTest extends TestCase
             'day_of_week' => null,
         ]);
 
-        $this->artisan('mentor-posts:pause-expired')
-            ->expectsOutput('Paused 3 mentor posts with expired availability.')
-            ->assertExitCode(0);
+        $this->artisan('mentor-posts:pause-expired')->assertSuccessful();
 
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $expiredPost->id,
-            'status' => 'paused',
+            'status' => 'archived',
         ]);
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $rangePost->id,
@@ -894,15 +1021,15 @@ class MentorPostTest extends TestCase
         ]);
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $todayExpiredPost->id,
-            'status' => 'paused',
+            'status' => 'archived',
         ]);
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $invalidWindowPost->id,
-            'status' => 'paused',
+            'status' => 'archived',
         ]);
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $pausedPost->id,
-            'status' => 'paused',
+            'status' => 'archived',
         ]);
         $this->assertDatabaseHas('mentor_posts', [
             'id' => $archivedPost->id,
@@ -957,21 +1084,14 @@ class MentorPostTest extends TestCase
             ->assertJsonPath('data.status', 'published');
 
         $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/resume')
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['availability_slots']);
+            ->assertConflict();
 
         $this->patchJson(self::ENDPOINT.'/'.$expiredPost->id, [
-            'availability_slots' => [$this->slot(10)],
-        ])->assertOk()
-            ->assertJsonPath('data.status', 'paused')
-            ->assertJsonPath('data.availability_expired', false);
-
-        $this->postJson(self::ENDPOINT.'/'.$expiredPost->id.'/resume')
-            ->assertOk()
-            ->assertJsonPath('data.status', 'published');
+            'availability_slots' => [$this->slot(26)],
+        ])->assertConflict();
 
         $this->artisan('mentor-posts:pause-expired')
-            ->expectsOutput('Paused 0 mentor posts with expired availability.')
+            ->expectsOutput('Archived 0 mentor posts with expired availability.')
             ->assertExitCode(0);
     }
 
@@ -1040,6 +1160,7 @@ class MentorPostTest extends TestCase
 
         $this->postJson(self::ENDPOINT, $this->validPayload([
             'max_participants' => 30,
+            'availability_slots' => [$this->slot(10, '16:00', '17:00')],
         ]))->assertCreated()
             ->assertJsonPath('data.max_participants', 30);
 
@@ -1050,7 +1171,10 @@ class MentorPostTest extends TestCase
                 ->assertJsonValidationErrors(['max_participants']);
         }
 
-        $post = $this->createPost($student, ['max_participants' => 5]);
+        $post = $this->createPost($student, [
+            'max_participants' => 5,
+            'availability_slots' => [$this->slot(12, '15:00', '16:00')],
+        ]);
 
         $this->patchJson(self::ENDPOINT.'/'.$post->id, [
             'max_participants' => 0,
@@ -1084,6 +1208,7 @@ class MentorPostTest extends TestCase
         $twoTopics = $this->postJson(self::ENDPOINT, $this->validPayload([
             'subject_offering_id' => null,
             'custom_topic_ids' => [$first, $second],
+            'availability_slots' => [$this->slot(10, '16:00', '17:00')],
         ]))->assertCreated()
             ->assertJsonCount(2, 'data.custom_topics');
 
@@ -1101,6 +1226,7 @@ class MentorPostTest extends TestCase
         $this->postJson(self::ENDPOINT, $this->validPayload([
             'subject_offering_id' => null,
             'custom_topic_ids' => [$first, $second, $third],
+            'availability_slots' => [$this->slot(10, '17:00', '18:00')],
         ]))->assertCreated()
             ->assertJsonCount(3, 'data.custom_topics')
             ->assertJsonPath('data.custom_topic_ids', [$first, $second, $third]);
@@ -1173,6 +1299,7 @@ class MentorPostTest extends TestCase
             'subject_offering_id' => null,
             'custom_topic_id' => $first,
             'custom_topic_ids' => [$first, $second],
+            'availability_slots' => [$this->slot(10, '16:00', '17:00')],
         ]))->assertCreated()
             ->assertJsonCount(2, 'data.custom_topics')
             ->assertJsonPath('data.custom_topic_id', $first);
@@ -1328,18 +1455,19 @@ class MentorPostTest extends TestCase
             'status' => 'published',
         ]);
 
-        // Supplying valid future availability repairs the post without any
-        // automatic pausing or status change.
+        // Attempting to repair after expiry commits archival and rejects the edit.
         $this->patchJson(self::ENDPOINT.'/'.$post->id, [
             'title' => 'Repaired title',
             'availability_slots' => [
                 array_merge(['id' => $slot->id], $this->slot(10, '13:00', '14:00')),
             ],
-        ])->assertOk()
-            ->assertJsonPath('data.title', 'Repaired title')
-            ->assertJsonPath('data.status', 'published')
-            ->assertJsonPath('data.availability_expired', false);
+        ])->assertConflict();
 
+        $this->assertDatabaseHas('mentor_posts', [
+            'id' => $post->id,
+            'title' => 'Mentor session',
+            'status' => 'archived',
+        ]);
         $this->assertDatabaseHas('availability', [
             'id' => $slot->id,
             'mentor_post_id' => $post->id,

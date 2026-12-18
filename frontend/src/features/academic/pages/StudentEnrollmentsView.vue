@@ -329,6 +329,13 @@ const selectedDeleteEnrollment = ref<StudentEnrollment | null>(null)
 const showDeleteModal = ref(false)
 
 // ==========================================
+// COMPLETE ALL CONFIRMATION STATE
+// ==========================================
+
+const showCompleteAllModal = ref(false)
+const isCompletingAll = ref(false)
+
+// ==========================================
 // FILTER OPTIONS
 // ==========================================
 
@@ -661,6 +668,51 @@ async function handleDelete() {
 }
 
 // ==========================================
+// COMPLETE ALL ENROLLMENTS
+// ==========================================
+
+async function handleCompleteAll() {
+  if (isCompletingAll.value) return
+
+  isCompletingAll.value = true
+
+  try {
+    const result = await studentEnrollmentApi.completeAll()
+
+    showCompleteAllModal.value = false
+
+    await queryClient.invalidateQueries({
+      queryKey: studentEnrollmentKeys.all,
+    })
+
+    currentPage.value = 1
+
+    if (result.updated_count > 0) {
+      toast.success(
+        `${result.updated_count} student enrollment(s) completed successfully.`,
+      )
+    } else {
+      toast.warning('There are no active student enrollments to complete.')
+    }
+
+    if (props.student) {
+      emit('completed')
+    }
+  } catch (error: unknown) {
+    console.error('Failed to complete all student enrollments:', error)
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to complete student enrollments. Please try again.',
+      ),
+    )
+  } finally {
+    isCompletingAll.value = false
+  }
+}
+
+// ==========================================
 // SEARCH AND FILTERS
 // ==========================================
 
@@ -713,6 +765,7 @@ function handlePageChange(page: number) {
         </div>
 
         <div class="list-header-actions">
+
           <!-- DOWNLOAD TEMPLATE BUTTON -->
           <BaseButton
             type="button"
@@ -738,6 +791,22 @@ function handlePageChange(page: number) {
           >
             <Upload :size="18" aria-hidden="true" />
             Bulk Import
+          </BaseButton>
+
+          <!-- COMPLETE ALL ENROLLMENTS BUTTON -->
+          <BaseButton
+            v-if="!student"
+            type="button"
+            variant="outline"
+            class="complete-all-button"
+            :disabled="isCompletingAll"
+            @click="showCompleteAllModal = true"
+          >
+            {{
+              isCompletingAll
+                ? 'Completing...'
+                : 'Complete All Enrollments'
+            }}
           </BaseButton>
 
           <!-- ADD ENROLL BUTTON -->
@@ -929,6 +998,19 @@ function handlePageChange(page: number) {
         @close="closeDetailModal"
       />
     </BaseModal>
+
+    <!-- COMPLETE ALL CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showCompleteAllModal"
+      title="Complete All Student Enrollments"
+      message="Are you sure you want to complete all active student enrollments in the system? Every active enrollment will be changed to completed. Withdrawn and suspended enrollments will remain unchanged."
+      confirm-label="Complete All"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="isCompletingAll"
+      @confirm="handleCompleteAll"
+      @cancel="showCompleteAllModal = false"
+    />
 
     <!-- DELETE CONFIRMATION DIALOG -->
     <BaseConfirmDialog
@@ -1276,4 +1358,33 @@ function handlePageChange(page: number) {
     width: 100%;
   }
 }
+
+/* COMPLETE ALL ENROLLMENTS BUTTON */
+.complete-all-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.complete-all-button:hover:not(:disabled) {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+}
+
+.complete-all-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 </style>
