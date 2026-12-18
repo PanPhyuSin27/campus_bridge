@@ -1,5 +1,7 @@
-@import './base.css';
-@import './variables.css';
+@import "./base.css";
+@import "./variables.css";
+@import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap");
+@import "@fontsource-variable/inter";
 
 :root {
   --button-primary-background: linear-gradient(115deg, #8233f4, #5727ce);
@@ -495,4 +497,20 @@ body.modal-open {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Global Font: Times New Roman */
+* {
+  font-family: "Inter Variable", sans-serif !important;
+}
+
+html,
+body,
+#app {
+  font-family: "Inter Variable", sans-serif;
+
+  font-optical-sizing: auto;
+  font-size: 14px;
+  margin: 0;
+  padding: 0;
 }
