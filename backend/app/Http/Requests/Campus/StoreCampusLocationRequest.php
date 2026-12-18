@@ -14,7 +14,12 @@ class StoreCampusLocationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:150'],
+            'name' => [
+                'required',
+                'string',
+                'max:150',
+                'unique:campus_locations,name',
+            ],
             'building' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string'],
             'is_active' => ['sometimes', 'boolean'],

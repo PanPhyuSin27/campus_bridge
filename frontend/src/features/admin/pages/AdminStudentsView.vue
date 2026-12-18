@@ -462,7 +462,6 @@ function closeCreateDialog() {
   showCreateStudentModal.value = false;
 }
 
-
 function handleCreateDialogClose() {
   // If the enrollment form is open, return to the create student form.
   if (showEnrollmentForm.value) {
@@ -479,7 +478,6 @@ function handleCreateDialogClose() {
   showEnrollmentForm.value = false;
   resetEnrollmentData();
 }
-
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
@@ -538,7 +536,6 @@ async function handleCreateEnrollment() {
 }
 
 // CANCEL CREATE / ENROLLMENT
-
 function cancelEnrollment() {
   if (createStudentWithEnrollmentMutation.isPending.value) return;
 
@@ -546,13 +543,17 @@ function cancelEnrollment() {
   showCreateStudentForm.value = true;
 }
 
-
 function cancelCreateStudent() {
   closeCreateDialog();
 }
 
 // CREATE ENROLLMENT FOR EXISTING STUDENT
 function openCreateEnrollmentModal(student: AdminStudent) {
+  // Only active students can create an enrollment.
+  if (student.status !== "active") {
+    return;
+  }
+
   selectedEnrollmentStudent.value = student;
 
   enrollmentFormData.value = {
@@ -577,7 +578,12 @@ function handleCreateEnrollmentModalClose() {
 async function handleCreateEnrollmentForStudent() {
   const student = selectedEnrollmentStudent.value;
 
-  if (!student || createEnrollmentMutation.isPending.value) {
+  // Prevent enrollment creation for suspended or inactive students.
+  if (!student || student.status !== "active") {
+    return;
+  }
+
+  if (createEnrollmentMutation.isPending.value) {
     return;
   }
 
@@ -816,16 +822,48 @@ const statusOptions = [
     <!-- STUDENT TABLE -->
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
-        <!-- LIST HEADER -->
+        <!-- LIST HEADER + SEARCH AND FILTER + ACTIONS -->
         <div class="list-header">
+          <form
+            class="filters-toolbar"
+            aria-label="Student search and filters"
+            @submit.prevent="currentPage = 1"
+          >
+            <!-- SEARCH -->
+            <label class="search-input-wrapper">
+              <Search :size="17" aria-hidden="true" />
+              <input
+                v-model="searchQuery"
+                type="search"
+                placeholder="Search student name, email or roll no..."
+                aria-label="Search students"
+              />
+            </label>
 
-          <div class="list-heading">
-          <p>
-            View and manage all registered students on campus.
-          </p>
-        </div>
+            <!-- FILTER -->
+            <div class="filter-group">
+              <select
+                v-model="statusFilter"
+                class="filter-input"
+                aria-label="Filter students by account status"
+              >
+                <option
+                  v-for="option in statusOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
 
-          <div class="list-header-actions">
+            <!-- CLEAR FILTERS -->
+            <BaseClearFiltersButton
+              v-if="searchQuery || statusFilter !== 'all'"
+              @clear="clearFilters"
+            />
+
+            <!-- DOWNLOAD TEMPLATE -->
             <BaseButton
               type="button"
               variant="outline"
@@ -834,12 +872,10 @@ const statusOptions = [
               @click="handleDownloadStudentTemplate"
             >
               <Download :size="18" aria-hidden="true" />
-              {{
-                isDownloadingTemplate ? "Downloading..." : "Download Template"
-              }}
+              {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
             </BaseButton>
 
-            <!-- BULK IMPORT BUTTON -->
+            <!-- BULK IMPORT -->
             <BaseButton
               type="button"
               variant="outline"
@@ -850,53 +886,13 @@ const statusOptions = [
               Bulk Import
             </BaseButton>
 
+            <!-- CREATE STUDENT -->
             <BaseButton type="button" @click="openCreateStudentForm">
               <Plus :size="16" aria-hidden="true" />
               Create Student
             </BaseButton>
-          </div>
+          </form>
         </div>
-
-        <!-- SEARCH AND FILTER -->
-        <form
-          class="filters-toolbar"
-          aria-label="Student search and filters"
-          @submit.prevent="currentPage = 1"
-        >
-          <label class="search-input-wrapper">
-            <Search :size="17" aria-hidden="true" />
-
-            <input
-              v-model="searchQuery"
-              type="search"
-              placeholder="Search student name, email or roll no..."
-              aria-label="Search students by name, email or roll number"
-            />
-          </label>
-
-          <div class="filter-group">
-            <select
-              v-model="statusFilter"
-              class="filter-input"
-              aria-label="Filter students by account status"
-            >
-              <option
-                v-for="option in statusOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{
-                  option.label === "All statuses" ? "All statuses" : option.label
-                }}
-              </option>
-            </select>
-          </div>
-
-          <BaseClearFiltersButton
-            v-if="searchQuery || statusFilter !== 'all'"
-            @clear="clearFilters"
-          />
-        </form>
 
         <div class="admin-list-summary" aria-live="polite">
           {{ filteredStudents.length }} {{ filteredStudents.length === 1 ? "student" : "students" }}
@@ -975,7 +971,12 @@ const statusOptions = [
                         type="button"
                         variant="ghost"
                         size="sm"
-                        title="Create enrollment"
+                        :disabled="student.status !== 'active'"
+                        :title="
+                          student.status === 'active'
+                            ? 'Create enrollment'
+                            : 'Cannot create enrollment for suspended or inactive students'
+                        "
                         @click="openCreateEnrollmentModal(student)"
                       >
                         <Plus :size="14" aria-hidden="true" />
@@ -1423,10 +1424,9 @@ h1 {
   min-width: 75px;
   height: 39px;
   min-height: 39px;
-  justify-self: start;
+  flex-shrink: 0;
   padding: 0 6px;
 }
-
 
 /* GLOBAL TABLE OVERRIDES */
 .student-table {
@@ -1455,7 +1455,6 @@ h1 {
   width: 31%;
   text-align: left;
 }
-
 
 /* ROW CONTENT */
 .number-cell {
@@ -1624,7 +1623,6 @@ h1 {
 .empty-state-wrap {
   margin-top: 20px;
 }
-
 
 @media (max-width: 640px) {
   .page-header {
@@ -1913,5 +1911,4 @@ h1 {
   min-width: 0;
   overflow-x: hidden;
 }
-
 </style>
