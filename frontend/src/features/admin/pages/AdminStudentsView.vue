@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   Download,
@@ -49,6 +49,13 @@ import type {
 
 import { studentEnrollmentApi } from "@/features/academic/api/studentEnrollment.api";
 
+import { useAcademicYears } from "@/features/academic/queries/academicYear.queries";
+import { useYearLevels } from "@/features/academic/queries/yearLevel.queries";
+import { useMajors } from "@/features/academic/queries/major.queries";
+import { useSemesters } from "@/features/academic/queries/semester.queries";
+import { useSubjects } from "@/features/academic/queries/subject.queries";
+import { useSubjectOfferings } from "@/features/academic/queries/subjectOffering.queries";
+
 import CreateStudentForm from "../components/CreateStudentForm.vue";
 import StudentEnrollmentForm from "@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue";
 
@@ -56,8 +63,12 @@ import type { StudentEnrollmentFormData } from "@/features/academic/interfaces/s
 
 // INITIALIZATION
 const route = useRoute();
+const router = useRouter();
 const queryClient = useQueryClient();
 const toast = useToast();
+
+// ACADEMIC MANAGEMENT REQUIRED DIALOG
+const showAcademicRequiredDialog = ref(false);
 
 // PAGE STATE
 const searchQuery = ref("");
@@ -222,6 +233,49 @@ const selectedStudent = computed(
     students.value.find((student) => student.id === selectedStudentId.value) ??
     null,
 );
+
+// ACADEMIC MANAGEMENT SETUP CHECK
+const { data: academicYearsData } = useAcademicYears({ per_page: 100 });
+const { data: yearLevelsData } = useYearLevels({ per_page: 100 });
+const { data: majorsData } = useMajors({ per_page: 100 });
+const { data: semestersData } = useSemesters({ per_page: 100 });
+const { data: subjectsData } = useSubjects({ per_page: 100 });
+const { data: subjectOfferingsData } = useSubjectOfferings({ per_page: 100 });
+
+const academicYears = computed(() => academicYearsData.value?.data ?? []);
+const yearLevels = computed(() => yearLevelsData.value?.data ?? []);
+const majors = computed(() => majorsData.value?.data ?? []);
+const semesters = computed(() => semestersData.value?.data ?? []);
+const subjects = computed(() => subjectsData.value?.data ?? []);
+const subjectOfferings = computed(() => subjectOfferingsData.value?.data ?? []);
+
+function isActiveAcademicYear(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+const hasActiveAcademicYear = computed(() =>
+  academicYears.value.some((year) => isActiveAcademicYear(year.is_active)),
+);
+
+const hasAcademicManagementData = computed(
+  () =>
+    hasActiveAcademicYear.value &&
+    yearLevels.value.length > 0 &&
+    majors.value.length > 0 &&
+    semesters.value.length > 0 &&
+    subjects.value.length > 0 &&
+    subjectOfferings.value.length > 0,
+);
+
+// ACADEMIC MANAGEMENT REQUIRED DIALOG ACTIONS
+function handleCancelAcademicRequired() {
+  showAcademicRequiredDialog.value = false;
+}
+
+function handleGoToAcademicManagement() {
+  showAcademicRequiredDialog.value = false;
+  router.push({ name: "admin-academics" });
+}
 
 // DOWNLOAD STUDENT IMPORT TEMPLATE
 async function handleDownloadStudentTemplate() {
@@ -449,6 +503,12 @@ const editModalSubtitle = computed(() =>
 
 // CREATE STUDENT MODAL
 function openCreateStudentForm() {
+  // Check whether Academic Management has been configured.
+  if (!hasAcademicManagementData.value) {
+    showAcademicRequiredDialog.value = true;
+    return;
+  }
+
   resetEnrollmentData();
 
   showEnrollmentForm.value = false;
@@ -1227,6 +1287,18 @@ const statusOptions = [
       :busy="updateMutation.isPending.value"
       @confirm="confirmStatusAction"
       @cancel="clearConfirmationState"
+    />
+
+    <!-- ACADEMIC MANAGEMENT REQUIRED -->
+    <ConfirmDialog
+      :open="showAcademicRequiredDialog"
+      title="Academic Management Required"
+      message="Before creating a student, please complete the Academic Management setup. You need an active Academic Year, Year Level, Major, Semester, Subject, and Subject Offering first."
+      confirm-label="Go to Academic Management"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      @cancel="handleCancelAcademicRequired"
+      @confirm="handleGoToAcademicManagement"
     />
   </section>
 </template>
