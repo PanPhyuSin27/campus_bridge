@@ -5,6 +5,7 @@ namespace App\Services\Campus;
 use App\Models\CampusLocation;
 use Illuminate\Database\Eloquent\Collection;
 use App\Repositories\Contracts\Campus\CampusLocationRepositoryInterface;
+use Illuminate\Validation\ValidationException;
 
 class CampusLocationService
 {

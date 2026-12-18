@@ -759,9 +759,6 @@ function handlePageChange(page: number) {
       <!-- LIST HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <p>
-            View and manage student academic enrollments across academic years and semesters.
-          </p>
         </div>
 
         <div class="list-header-actions">

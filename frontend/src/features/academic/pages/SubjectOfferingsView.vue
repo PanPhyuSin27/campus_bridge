@@ -894,7 +894,6 @@ function handlePageChange(page: number) {
       <!-- SECTION HEADER -->
       <div class="list-header">
         <div class="list-heading">
-          <p>View and manage all subject offerings.</p>
         </div>
 
         <div class="list-header-actions">

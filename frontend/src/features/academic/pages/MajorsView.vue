@@ -424,8 +424,18 @@ function handlePageChange(page: number) {
       <!-- SECTION HEADER -->
       <div class="list-header">
 
-        <div class="list-heading">
-          <p>View and manage all majors.</p>
+        <!-- SEARCH -->
+        <div class="search-form">
+
+          <div class="search-input-wrapper">
+            <Search :size="17" />
+
+            <input
+              v-model="search"
+              type="search"
+              placeholder="Search major..."
+            />
+          </div>
         </div>
 
         <BaseButton
@@ -436,21 +446,6 @@ function handlePageChange(page: number) {
           <Plus :size="18" />
           Create Major
         </BaseButton>
-
-      </div>
-
-      <!-- SEARCH -->
-      <div class="search-form">
-
-        <div class="search-input-wrapper">
-          <Search :size="17" />
-
-          <input
-            v-model="search"
-            type="search"
-            placeholder="Search major..."
-          />
-        </div>
 
       </div>
 
@@ -644,13 +639,14 @@ function handlePageChange(page: number) {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 9px;
-  margin-bottom: 19px;
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
 }
 
 .search-input-wrapper {
   display: flex;
-  width: 260px;
+  width: 280px;
   height: 39px;
   align-items: center;
   gap: 9px;
@@ -661,6 +657,7 @@ function handlePageChange(page: number) {
   color: #9b93ac;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
+
 
 .search-input-wrapper:focus-within {
   border-color: #8233f4;
