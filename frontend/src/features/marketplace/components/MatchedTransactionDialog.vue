@@ -30,7 +30,7 @@ defineEmits<{ close: []; submit: []; reload: [] }>()
       <p v-if="loading" role="status">Loading current listing details…</p>
       <template v-if="pair">
         <p v-if="intent === 'matched_request'">
-          Request this item from <strong>{{ pair.target.user.name || 'another student' }}</strong> using your Wanted listing.
+          Request this item from <strong>{{ pair.target.user.name || 'another student' }}</strong> using your Needed listing.
         </p>
         <p v-else>
           Offer your item to <strong>{{ pair.target.user.name || 'another student' }}</strong>. They can confirm the offer before you schedule a meeting.

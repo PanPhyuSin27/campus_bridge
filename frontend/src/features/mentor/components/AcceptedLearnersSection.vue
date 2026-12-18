@@ -511,14 +511,13 @@ function refetch() {
 }
 
 .accepted-learners-table {
-  /* Fit the card on desktop; only narrow screens scroll the table. Cells wrap
-     their text, so the column widths below are sizing preferences rather than
-     rigid caps. */
-  min-width: 0;
+  /* Keep the column and action layout readable; the surrounding scroll region
+     handles viewports narrower than the table. */
+  min-width: 920px;
   table-layout: fixed;
   /* Cancel Acceptance + gap + Schedule Session at their natural width, so the
      Actions column is sized to exactly that pair plus its cell padding. */
-  --actions-pair-width: 322px;
+  --actions-pair-width: 340px;
 }
 
 /* Short-content columns stay compact; the action pair gets exactly the room
@@ -530,6 +529,10 @@ function refetch() {
   width: 17%;
 }
 
+.panel :deep(.accepted-learners-table .col-number) {
+  width: 55px;
+}
+
 .panel :deep(.accepted-learners-table .col-topic-name),
 .panel :deep(.accepted-learners-table .col-learner-name) {
   width: 12%;
@@ -537,6 +540,10 @@ function refetch() {
 
 .panel :deep(.accepted-learners-table .col-actions) {
   width: calc(var(--actions-pair-width) + 24px);
+}
+
+.panel :deep(.accepted-learners-table .col-request-message) {
+  width: 22%;
 }
 
 .panel :deep(.accepted-learners-table th) {
@@ -612,22 +619,10 @@ function refetch() {
 }
 
 @media (max-width: 900px) {
-  /* Tablet widths cannot hold the full button pair beside four readable text
-     columns. Let the pair wrap inside its cell instead of crushing the text. */
-  .panel :deep(.accepted-learners-table .col-actions) {
-    width: 42%;
-  }
-}
-
-@media (max-width: 640px) {
-  /* On phones the five columns need a readable minimum width; the table
-     scrolls inside its wrapper rather than crushing the text. */
+  /* Preserve readable cells and keep the table itself inside its horizontal
+     scroller instead of letting the action buttons escape the panel. */
   .accepted-learners-table {
-    min-width: 720px;
-  }
-
-  .panel :deep(.accepted-learners-table .col-actions) {
-    width: calc(var(--actions-pair-width) + 24px);
+    min-width: 920px;
   }
 }
 

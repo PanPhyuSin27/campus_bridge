@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { Lock, Pencil } from "@lucide/vue";
 import { isAxiosError } from "axios";
@@ -67,13 +67,21 @@ const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
 const errorBanner = ref<HTMLElement>();
+const fieldErrors = reactive({ title: "", category_id: "", price: "", images: "" });
+
+function clearFieldErrors() {
+  fieldErrors.title = "";
+  fieldErrors.category_id = "";
+  fieldErrors.price = "";
+  fieldErrors.images = "";
+}
 
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
 // Do not allow editing when the listing has been accepted and scheduled.
 const isScheduled = computed(() => listing.value?.status === "reserved");
 
-const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Wanted" };
+const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Needed" };
 const canSave = computed(() => Boolean(listing.value && !isScheduled.value && !isSubmitting.value
   && !categoriesLoading.value && categoryId.value));
 const currentFields = computed(() => JSON.stringify([title.value, description.value, categoryId.value, price.value, condition.value]));
@@ -148,12 +156,13 @@ function handleImageChange(event: Event) {
   const files = Array.from(target.files ?? []);
 
   errorMessage.value = "";
+  fieldErrors.images = "";
 
   const totalImages =
     existingImages.value.length + selectedImages.value.length + files.length;
 
   if (totalImages > 5) {
-    errorMessage.value = "You can have a maximum of 5 images.";
+    fieldErrors.images = "You can have a maximum of 5 images.";
     target.value = "";
     return;
   }
@@ -162,13 +171,13 @@ function handleImageChange(event: Event) {
 
   for (const file of files) {
     if (!allowedTypes.includes(file.type)) {
-      errorMessage.value = "Only JPG, JPEG, PNG and WEBP images are allowed.";
+      fieldErrors.images = "Only JPG, JPEG, PNG and WEBP images are allowed.";
       target.value = "";
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      errorMessage.value = "Each image must be smaller than 5 MB.";
+      fieldErrors.images = "Each image must be smaller than 5 MB.";
       target.value = "";
       return;
     }
@@ -215,6 +224,7 @@ function cancelForm() {
 function submitListing() {
   if (!listing.value || isSubmitting.value) return;
   errorMessage.value = "";
+  clearFieldErrors();
 
   // Extra protection: do not submit scheduled listings.
   if (isScheduled.value) {
@@ -224,12 +234,12 @@ function submitListing() {
   }
 
   if (!categoryId.value) {
-    errorMessage.value = "Please select a category.";
+    fieldErrors.category_id = "Please select a category.";
     return;
   }
 
   if (!title.value.trim()) {
-    errorMessage.value = "Please enter the item title.";
+    fieldErrors.title = "Please enter the item title.";
     return;
   }
 
@@ -240,7 +250,7 @@ function submitListing() {
       !Number.isInteger(price.value) ||
       price.value < 0
     ) {
-      errorMessage.value = "Please enter a valid whole number price.";
+      fieldErrors.price = "Please enter a valid whole number price.";
       return;
     }
   }
@@ -299,9 +309,26 @@ function submitListing() {
       onError: (error) => {
         const response = isAxiosError<{ errors?: Record<string, string[]>; message?: string }>(error)
           ? error.response?.data : undefined;
-        errorMessage.value = response?.errors
-          ? Object.values(response.errors).flat().join(" ")
-          : response?.message ?? "Failed to update listing. Please try again.";
+        if (response?.errors) {
+          const fieldMap: Record<string, keyof typeof fieldErrors> = {
+            title: "title",
+            category_id: "category_id",
+            price: "price",
+            images: "images",
+            "images.0": "images",
+          };
+          const unassigned: string[] = [];
+          for (const [key, messages] of Object.entries(response.errors)) {
+            const field = fieldMap[key];
+            if (field && messages.length && messages[0]) {
+              fieldErrors[field] = messages[0];
+            }
+            else unassigned.push(...messages);
+          }
+          errorMessage.value = unassigned.join(" ");
+        } else {
+          errorMessage.value = response?.message ?? "Failed to update listing. Please try again.";
+        }
       },
     },
   );
@@ -370,12 +397,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="form-group">
-        <strong>Listing type</strong>
+        <strong>Item type</strong>
         <span class="locked-listing-type">
           <Lock :size="14" aria-hidden="true" />
           {{ typeLabels[listingType] }}
         </span>
-        <small class="field-hint">Listing type is fixed after posting.</small>
+        <small class="field-hint">Item type is fixed after posting.</small>
       </div>
 
       <!-- Title -->
@@ -389,7 +416,11 @@ onBeforeUnmount(() => {
           maxlength="180"
           placeholder="e.g. Scientific Calculator"
           required
+          :aria-invalid="Boolean(fieldErrors.title)"
+          :aria-describedby="fieldErrors.title ? 'edit-listing-title-error' : undefined"
+          @input="fieldErrors.title = ''"
         />
+        <small v-if="fieldErrors.title" id="edit-listing-title-error" class="field-error" role="alert">{{ fieldErrors.title }}</small>
       </div>
 
       <!-- Description -->
@@ -413,6 +444,9 @@ onBeforeUnmount(() => {
           v-model="categoryId"
           :disabled="categoriesLoading"
           required
+          :aria-invalid="Boolean(fieldErrors.category_id)"
+          :aria-describedby="fieldErrors.category_id ? 'edit-listing-category-error' : undefined"
+          @change="fieldErrors.category_id = ''"
         >
           <option value="" disabled>
             {{
@@ -428,6 +462,8 @@ onBeforeUnmount(() => {
             {{ category.name }}
           </option>
         </select>
+
+        <small v-if="fieldErrors.category_id" id="edit-listing-category-error" class="field-error" role="alert">{{ fieldErrors.category_id }}</small>
 
         <small v-if="categoriesError" class="field-error">
           Unable to load categories. Please refresh the page.
@@ -446,7 +482,12 @@ onBeforeUnmount(() => {
           step="1"
           placeholder="Enter price"
           required
+          :aria-invalid="Boolean(fieldErrors.price)"
+          :aria-describedby="fieldErrors.price ? 'edit-listing-price-error' : undefined"
+          @input="fieldErrors.price = ''"
         />
+
+        <small v-if="fieldErrors.price" id="edit-listing-price-error" class="field-error" role="alert">{{ fieldErrors.price }}</small>
 
         <small class="field-hint">
           Enter a whole number only. Decimal values are not allowed.
@@ -469,7 +510,7 @@ onBeforeUnmount(() => {
 
       <!-- Existing and newly selected images -->
       <div class="form-group">
-        <label for="images">Listing Images</label>
+        <label for="images">Item Images</label>
 
         <div
           v-if="existingImages.length || imagePreviews.length"
@@ -533,6 +574,8 @@ onBeforeUnmount(() => {
           @change="handleImageChange"
         />
 
+        <small v-if="fieldErrors.images" class="field-error" role="alert">{{ fieldErrors.images }}</small>
+
         <small>
           {{ existingImages.length + selectedImages.length }}
           / 5 total images
@@ -541,9 +584,6 @@ onBeforeUnmount(() => {
 
       <!-- Actions -->
       <div v-if="!embedded" class="form-actions">
-        <BaseButton type="button" variant="outline" @click="cancelForm">
-          Cancel
-        </BaseButton>
 
         <BaseButton
           type="submit"

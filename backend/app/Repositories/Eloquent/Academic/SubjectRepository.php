@@ -36,7 +36,7 @@ class SubjectRepository implements SubjectRepositoryInterface
                     });
                 }
             )
-            ->orderBy('subject_name')
+            ->orderByDesc('created_at')
             ->paginate($filters['per_page'] ?? 10)
             ->withQueryString();
     }

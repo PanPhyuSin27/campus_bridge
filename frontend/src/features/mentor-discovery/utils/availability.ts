@@ -4,6 +4,8 @@
  * place that decides which slot is shown first, how it is formatted, and how
  * the remaining-slot count is worded.
  */
+import { formatTime12Hour } from '@/utils/time'
+
 export interface AvailabilitySlotLike {
   start_date?: string | null
   end_date?: string | null
@@ -99,9 +101,12 @@ export function availabilityDateRange(summary: AvailabilitySlotSummary): string 
 export function availabilityTimeRange(summary: AvailabilitySlotSummary): string | null {
   if (!summary.startTime && !summary.endTime) return null
 
-  if (summary.startTime && summary.endTime) return `${summary.startTime} – ${summary.endTime}`
+  if (summary.startTime && summary.endTime) {
+    return `${formatTime12Hour(summary.startTime)} – ${formatTime12Hour(summary.endTime)}`
+  }
 
-  return summary.startTime ?? summary.endTime
+  const time = summary.startTime ?? summary.endTime
+  return time ? formatTime12Hour(time) : null
 }
 
 /** Full one-line slot label: "dd/mm/yyyy – dd/mm/yyyy · hh:mm – hh:mm". */

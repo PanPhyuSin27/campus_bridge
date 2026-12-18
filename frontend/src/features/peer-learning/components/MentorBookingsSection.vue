@@ -609,6 +609,7 @@ function formatDateTime(value: string): string {
     timeZone: 'Asia/Yangon',
     dateStyle: 'medium',
     timeStyle: 'short',
+    hour12: true,
   }).format(date)
 }
 
@@ -620,6 +621,7 @@ const sessionDateFormatter = new Intl.DateTimeFormat('en-US', {
 const sessionTimeFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Yangon',
   timeStyle: 'short',
+  hour12: true,
 })
 
 function sessionStart(booking: MentoringBooking): Date | null {

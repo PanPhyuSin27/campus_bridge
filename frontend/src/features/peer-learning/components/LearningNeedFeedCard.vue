@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { CalendarDays, Clock3, FileText, UserRound, UsersRound, Video } from '@lucide/vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import { formatTime12Hour } from '@/utils/time'
 import type {
   LearningNeedFeedItem,
   PeerLearningRequest,
@@ -113,16 +114,16 @@ function formatLearnerAcademicInformation(): string {
         <Clock3 :size="16" class="feed-meta-icon" aria-hidden="true" />
         <div class="feed-meta-values">
           <strong v-if="request.preferred_start_time && request.preferred_end_time">
-            From: {{ request.preferred_start_time }}
+            From: {{ formatTime12Hour(request.preferred_start_time) }}
           </strong>
           <strong v-if="request.preferred_start_time && request.preferred_end_time">
-            To: {{ request.preferred_end_time }}
+            To: {{ formatTime12Hour(request.preferred_end_time) }}
           </strong>
           <strong v-else-if="request.preferred_start_time">
-            Time: {{ request.preferred_start_time }}
+            Time: {{ formatTime12Hour(request.preferred_start_time) }}
           </strong>
           <strong v-else-if="request.preferred_end_time">
-            Time: {{ request.preferred_end_time }}
+            Time: {{ formatTime12Hour(request.preferred_end_time) }}
           </strong>
           <strong v-else class="feed-meta-empty">No preferred time</strong>
         </div>

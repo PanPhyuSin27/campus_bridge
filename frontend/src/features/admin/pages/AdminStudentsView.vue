@@ -462,11 +462,24 @@ function closeCreateDialog() {
   showCreateStudentModal.value = false;
 }
 
+
 function handleCreateDialogClose() {
+  // If the enrollment form is open, return to the create student form.
+  if (showEnrollmentForm.value) {
+    showEnrollmentForm.value = false;
+    showCreateStudentForm.value = true;
+
+    // Keep the modal open after clicking the close button.
+    showCreateStudentModal.value = true;
+    return;
+  }
+
+  // If the create student form is open, close the modal normally.
   showCreateStudentForm.value = false;
   showEnrollmentForm.value = false;
   resetEnrollmentData();
 }
+
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
@@ -525,9 +538,14 @@ async function handleCreateEnrollment() {
 }
 
 // CANCEL CREATE / ENROLLMENT
+
 function cancelEnrollment() {
-  closeCreateDialog();
+  if (createStudentWithEnrollmentMutation.isPending.value) return;
+
+  showEnrollmentForm.value = false;
+  showCreateStudentForm.value = true;
 }
+
 
 function cancelCreateStudent() {
   closeCreateDialog();
@@ -801,6 +819,12 @@ const statusOptions = [
         <!-- LIST HEADER -->
         <div class="list-header">
 
+          <div class="list-heading">
+          <p>
+            View and manage all registered students on campus.
+          </p>
+        </div>
+
           <div class="list-header-actions">
             <BaseButton
               type="button"
@@ -892,7 +916,7 @@ const statusOptions = [
 
         <template v-else>
           <!-- GLOBAL TABLE -->
-          <div class="app-table-scroll">
+          <div class="student-table-container">
             <table class="app-table student-table">
               <caption class="sr-only">
                 Students
@@ -1036,7 +1060,7 @@ const statusOptions = [
       @close="handleCreateDialogClose"
     >
       <!-- STEP 1: CREATE STUDENT FORM -->
-      <div v-if="showCreateStudentForm">
+      <div v-show="showCreateStudentForm">
         <CreateStudentForm
           :submitting="false"
           @submit="handleCreateStudent"
@@ -1044,7 +1068,7 @@ const statusOptions = [
         />
       </div>
 
-      <div v-else-if="showEnrollmentForm">
+      <div v-show="showEnrollmentForm">
         <StudentEnrollmentForm
           v-model="enrollmentFormData"
           :student="enrollmentStudent"
@@ -1403,31 +1427,35 @@ h1 {
   padding: 0 6px;
 }
 
+
 /* GLOBAL TABLE OVERRIDES */
 .student-table {
-  min-width: 1050px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
 }
 
 .student-table th:nth-child(1) {
-  width: 65px;
+  width: 9%;
 }
 
 .student-table th:nth-child(2) {
-  width: 170px;
+  width: 18%;
 }
 
 .student-table th:nth-child(3) {
-  width: 360px;
+  width: 25%;
 }
 
 .student-table th:nth-child(4) {
-  width: 150px;
+  width: 17%;
 }
 
 .student-table .actions-column {
-  width: 300px;
+  width: 31%;
   text-align: left;
 }
+
 
 /* ROW CONTENT */
 .number-cell {
@@ -1597,16 +1625,6 @@ h1 {
   margin-top: 20px;
 }
 
-/* RESPONSIVE */
-@media (max-width: 900px) {
-  .filters-toolbar {
-    grid-template-columns: minmax(0, 1fr) 180px 100px;
-  }
-
-  .student-table {
-    min-width: 1000px;
-  }
-}
 
 @media (max-width: 640px) {
   .page-header {
@@ -1889,4 +1907,11 @@ h1 {
   outline: none;
   box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
 }
+
+.student-table-container {
+  width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
 </style>

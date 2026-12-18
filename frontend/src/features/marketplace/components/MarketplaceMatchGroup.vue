@@ -25,9 +25,9 @@ const emit = defineEmits<{
 
 const source = computed(() => props.group.source_listing)
 const sourceLabels = {
-  wanted: 'My Wanted listing',
-  sale: 'My Sale listing',
-  donation: 'My Donation listing',
+  wanted: 'My Needed item',
+  sale: 'My Sale item',
+  donation: 'My Donation item',
 }
 
 const reasonLabels = new Map([

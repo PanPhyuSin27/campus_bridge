@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 
 import { http } from '@/services/http'
 
-import { Search } from '@lucide/vue'
+import { Search, Download, Upload } from '@lucide/vue'
 
 import BaseCard from '@/components/ui/BaseCard.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseConfirmDialog from '@/components/ui/ConfirmDialog.vue'
 import BaseClearFiltersButton from '@/components/ui/ClearFiltersButton.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BulkImport from '@/components/common/BulkImport.vue'
 
 import { useToast } from '@/composables/useToast'
 
@@ -17,7 +19,10 @@ import StudentEnrollmentForm from '../components/student-enrollments/StudentEnro
 import StudentEnrollmentTable from '../components/student-enrollments/StudentEnrollmentTable.vue'
 import StudentEnrollmentDetailModal from '../components/student-enrollments/StudentEnrollmentDetailModal.vue'
 
-import { useStudentEnrollments } from '../queries/studentEnrollment.queries'
+import { useStudentEnrollments, studentEnrollmentKeys } from '../queries/studentEnrollment.queries'
+
+import { studentEnrollmentApi } from '../api/studentEnrollment.api'
+import type { StudentEnrollmentImportResult } from '../api/studentEnrollment.api'
 
 import {
   useCreateStudentEnrollment,
@@ -45,6 +50,7 @@ import type { AdminStudent } from '@/features/admin/api/adminStudents.api'
 // ==========================================
 
 const toast = useToast()
+const queryClient = useQueryClient()
 
 // ==========================================
 // API ERROR MESSAGE
@@ -118,6 +124,82 @@ function getApiErrorMessage(
   }
 
   return data?.message || fallback
+}
+
+// ==========================================
+// BULK IMPORT STATE
+// ==========================================
+
+const showBulkImportModal = ref(false)
+const isDownloadingTemplate = ref(false)
+
+// ==========================================
+// DOWNLOAD STUDENT ENROLLMENT TEMPLATE
+// ==========================================
+
+async function handleDownloadStudentEnrollmentTemplate() {
+  if (isDownloadingTemplate.value) return
+
+  isDownloadingTemplate.value = true
+
+  try {
+    await studentEnrollmentApi.downloadImportTemplate()
+
+    toast.success('Student enrollment template downloaded successfully.')
+  } catch (error: unknown) {
+    console.error('Failed to download student enrollment template:', error)
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to download student enrollment template. Please try again.',
+      ),
+    )
+  } finally {
+    isDownloadingTemplate.value = false
+  }
+}
+
+// ==========================================
+// STUDENT ENROLLMENT IMPORT
+// ==========================================
+
+function previewStudentEnrollmentImport(file: File) {
+  return studentEnrollmentApi.previewImport(file)
+}
+
+function confirmStudentEnrollmentImport(file: File) {
+  return studentEnrollmentApi.confirmImport(file)
+}
+
+function downloadStudentEnrollmentErrorReport(file: File) {
+  return studentEnrollmentApi.downloadErrorReport(file)
+}
+
+function getStudentEnrollmentImportSuccessMessage(
+  result: StudentEnrollmentImportResult,
+): string {
+  return `${result.enrollments_created} student enrollment(s) imported successfully.`
+}
+
+function getStudentEnrollmentImportFailureMessage(
+  result: StudentEnrollmentImportResult,
+): string {
+  return `Import cancelled. ${result.invalid_rows} invalid row(s) found. Please download the error report.`
+}
+
+async function handleStudentEnrollmentImported() {
+  await queryClient.invalidateQueries({
+    queryKey: studentEnrollmentKeys.all,
+  })
+
+  currentPage.value = 1
+
+  showBulkImportModal.value = false
+
+  if (props.student) {
+    emit('completed')
+  }
 }
 
 // ==========================================
@@ -245,6 +327,13 @@ const formData = ref<StudentEnrollmentFormData>(
 const selectedDeleteEnrollment = ref<StudentEnrollment | null>(null)
 
 const showDeleteModal = ref(false)
+
+// ==========================================
+// COMPLETE ALL CONFIRMATION STATE
+// ==========================================
+
+const showCompleteAllModal = ref(false)
+const isCompletingAll = ref(false)
 
 // ==========================================
 // FILTER OPTIONS
@@ -579,6 +668,51 @@ async function handleDelete() {
 }
 
 // ==========================================
+// COMPLETE ALL ENROLLMENTS
+// ==========================================
+
+async function handleCompleteAll() {
+  if (isCompletingAll.value) return
+
+  isCompletingAll.value = true
+
+  try {
+    const result = await studentEnrollmentApi.completeAll()
+
+    showCompleteAllModal.value = false
+
+    await queryClient.invalidateQueries({
+      queryKey: studentEnrollmentKeys.all,
+    })
+
+    currentPage.value = 1
+
+    if (result.updated_count > 0) {
+      toast.success(
+        `${result.updated_count} student enrollment(s) completed successfully.`,
+      )
+    } else {
+      toast.warning('There are no active student enrollments to complete.')
+    }
+
+    if (props.student) {
+      emit('completed')
+    }
+  } catch (error: unknown) {
+    console.error('Failed to complete all student enrollments:', error)
+
+    toast.error(
+      getApiErrorMessage(
+        error,
+        'Unable to complete student enrollments. Please try again.',
+      ),
+    )
+  } finally {
+    isCompletingAll.value = false
+  }
+}
+
+// ==========================================
 // SEARCH AND FILTERS
 // ==========================================
 
@@ -621,10 +755,61 @@ function handlePageChange(page: number) {
 
     <!-- STUDENT ENROLLMENT LIST -->
     <BaseCard padded class="academic-list-card">
+
       <!-- LIST HEADER -->
       <div class="list-header">
+        <div class="list-heading">
+          <p>
+            View and manage student academic enrollments across academic years and semesters.
+          </p>
+        </div>
 
         <div class="list-header-actions">
+
+          <!-- DOWNLOAD TEMPLATE BUTTON -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            class="download-template-button"
+            :disabled="isDownloadingTemplate"
+            @click="handleDownloadStudentEnrollmentTemplate"
+          >
+            <Download :size="18" aria-hidden="true" />
+            {{
+              isDownloadingTemplate
+                ? 'Downloading...'
+                : 'Download Template'
+            }}
+          </BaseButton>
+
+          <!-- BULK IMPORT BUTTON -->
+          <BaseButton
+            type="button"
+            variant="outline"
+            class="bulk-import-button"
+            @click="showBulkImportModal = true"
+          >
+            <Upload :size="18" aria-hidden="true" />
+            Bulk Import
+          </BaseButton>
+
+          <!-- COMPLETE ALL ENROLLMENTS BUTTON -->
+          <BaseButton
+            v-if="!student"
+            type="button"
+            variant="outline"
+            class="complete-all-button"
+            :disabled="isCompletingAll"
+            @click="showCompleteAllModal = true"
+          >
+            {{
+              isCompletingAll
+                ? 'Completing...'
+                : 'Complete All Enrollments'
+            }}
+          </BaseButton>
+
+          <!-- ADD ENROLL BUTTON -->
           <button
             v-if="student"
             type="button"
@@ -733,7 +918,12 @@ function handlePageChange(page: number) {
       </div>
 
       <div class="admin-list-summary" aria-live="polite">
-        {{ pagination.total }} {{ pagination.total === 1 ? 'student enrollment' : 'student enrollments' }}
+        {{ pagination.total }}
+        {{
+          pagination.total === 1
+            ? 'student enrollment'
+            : 'student enrollments'
+        }}
       </div>
 
       <!-- TABLE -->
@@ -747,6 +937,29 @@ function handlePageChange(page: number) {
         @page="handlePageChange"
       />
     </BaseCard>
+
+    <!-- BULK IMPORT MODAL -->
+    <BaseModal
+      v-model="showBulkImportModal"
+      eyebrow="BULK IMPORT"
+      title="Import Student Enrollments"
+      subtitle="Upload an Excel file to create student academic enrollments."
+      :manage-focus="true"
+      @close="showBulkImportModal = false"
+    >
+      <BulkImport
+        title="Student Enrollment Import"
+        description="Upload the completed student enrollment Excel template. Only .xlsx files up to 5 MB are supported."
+        :preview-import="previewStudentEnrollmentImport"
+        :confirm-import="confirmStudentEnrollmentImport"
+        :download-error-report="downloadStudentEnrollmentErrorReport"
+        :get-success-message="getStudentEnrollmentImportSuccessMessage"
+        :get-failure-message="getStudentEnrollmentImportFailureMessage"
+        :get-error-message="getApiErrorMessage"
+        :on-imported="handleStudentEnrollmentImported"
+        @close="showBulkImportModal = false"
+      />
+    </BaseModal>
 
     <!-- CREATE / EDIT ENROLLMENT MODAL -->
     <BaseModal
@@ -785,6 +998,19 @@ function handlePageChange(page: number) {
         @close="closeDetailModal"
       />
     </BaseModal>
+
+    <!-- COMPLETE ALL CONFIRMATION DIALOG -->
+    <BaseConfirmDialog
+      :open="showCompleteAllModal"
+      title="Complete All Student Enrollments"
+      message="Are you sure you want to complete all active student enrollments in the system? Every active enrollment will be changed to completed. Withdrawn and suspended enrollments will remain unchanged."
+      confirm-label="Complete All"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      :busy="isCompletingAll"
+      @confirm="handleCompleteAll"
+      @cancel="showCompleteAllModal = false"
+    />
 
     <!-- DELETE CONFIRMATION DIALOG -->
     <BaseConfirmDialog
@@ -847,6 +1073,7 @@ function handlePageChange(page: number) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  width: 100%;
   margin-bottom: 22px;
 }
 
@@ -862,7 +1089,7 @@ function handlePageChange(page: number) {
 }
 
 .list-heading p {
-  margin: 5px 0 0;
+  margin: 0;
   color: #8a849b;
   font-size: 12px;
 }
@@ -871,7 +1098,9 @@ function handlePageChange(page: number) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
 }
 
 .total-badge {
@@ -909,6 +1138,66 @@ function handlePageChange(page: number) {
   color: #7138e5;
   font-size: 15px;
   font-weight: 750;
+}
+
+/* DOWNLOAD TEMPLATE BUTTON */
+.download-template-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.download-template-button:hover:not(:disabled) {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.download-template-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
+}
+
+/* BULK IMPORT BUTTON */
+.bulk-import-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.bulk-import-button:hover {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+  border-color: #6c2dea !important;
+}
+
+.bulk-import-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(108, 45, 234, 0.15);
 }
 
 .add-enroll-button {
@@ -1050,7 +1339,7 @@ function handlePageChange(page: number) {
 
   .list-header-actions {
     width: 100%;
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 
   .filters-toolbar {
@@ -1069,4 +1358,33 @@ function handlePageChange(page: number) {
     width: 100%;
   }
 }
+
+/* COMPLETE ALL ENROLLMENTS BUTTON */
+.complete-all-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid #6c2dea !important;
+  border-radius: 10px;
+  background-color: #ffffff !important;
+  color: #6c2dea !important;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.complete-all-button:hover:not(:disabled) {
+  background-color: #6c2dea !important;
+  color: #ffffff !important;
+}
+
+.complete-all-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 </style>

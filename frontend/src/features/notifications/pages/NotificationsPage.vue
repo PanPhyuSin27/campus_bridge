@@ -72,6 +72,7 @@ function formatDate(value: string | null): string {
     timeZone: 'Asia/Yangon',
     dateStyle: 'medium',
     timeStyle: 'short',
+    hour12: true,
   }).format(date)
 }
 

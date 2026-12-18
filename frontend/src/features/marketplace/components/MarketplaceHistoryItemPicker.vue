@@ -19,7 +19,7 @@ const searchInput = ref<HTMLInputElement>();
 const open = ref(false);
 const search = ref("");
 const highlightedId = ref<number | null>(null);
-const typeLabels = { sale: "Sale", donation: "Donation", wanted: "Wanted" };
+const typeLabels = { sale: "Sale", donation: "Donation", wanted: "Needed" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Yangon" });
 const allItems = { id: null, label: "All My Items", detail: "" };
 

@@ -27,6 +27,10 @@ function formatFileSize(size: number): string {
 
 <template>
   <article class="material-card">
+    <div v-if="$slots.bookmark" class="card-top-actions">
+      <slot name="bookmark" />
+    </div>
+
     <div class="card-copy">
       <h3>{{ material.title }}</h3>
       <p
@@ -84,6 +88,12 @@ function formatFileSize(size: number): string {
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 8px 22px #2413440a;
+}
+.card-top-actions {
+  display: flex;
+  min-height: 30px;
+  justify-content: flex-end;
+  align-items: flex-start;
 }
 .material-card:hover {
   transform: translateY(-2px);

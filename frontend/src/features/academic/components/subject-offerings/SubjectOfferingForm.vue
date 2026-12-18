@@ -402,7 +402,6 @@ function handleSubmit() {
 
     <!-- ACTIONS -->
     <div class="form-actions">
-
       <BaseButton
         variant="primary"
         type="submit"

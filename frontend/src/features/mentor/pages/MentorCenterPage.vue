@@ -69,7 +69,7 @@ import {
   sortUpcomingSlots,
   upcomingSlots,
 } from '@/features/mentor-discovery/utils/availability'
-import { addMinutesToTime } from '@/utils/time'
+import { addMinutesToTime, formatTime12Hour } from '@/utils/time'
 import {
   getMentorApiError,
   getMentorValidationErrors,
@@ -971,6 +971,7 @@ function formatCreatedAt(value: string | null): string {
   return new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
+    hour12: true,
   }).format(date)
 }
 
@@ -1055,7 +1056,6 @@ function profileErrorMessage(): string {
           :disabled="profileQuery.isPending.value || hasProfileQueryError || profileStatus.busy.value"
           @click="openMentorProfileManagement"
         >
-          <Pencil :size="15" aria-hidden="true" />
           {{ profile ? 'Manage Profile' : 'Create Profile' }}
         </BaseButton>
         <BaseButton
@@ -1397,9 +1397,9 @@ function profileErrorMessage(): string {
             <div class="post-meta-item">
               <Clock :size="16" class="post-meta-icon" aria-hidden="true" />
               <div v-if="primarySlot(post)?.start_time" class="post-meta-values">
-                <strong>From: {{ primarySlot(post)!.start_time }}</strong>
+                <strong>From: {{ formatTime12Hour(primarySlot(post)!.start_time) }}</strong>
                 <strong v-if="primarySlot(post)!.end_time">
-                  To: {{ primarySlot(post)!.end_time }}
+                  To: {{ formatTime12Hour(primarySlot(post)!.end_time) }}
                 </strong>
               </div>
               <strong v-else class="post-meta-empty">No time</strong>
