@@ -2,7 +2,7 @@
 import {
   Pencil,
   Trash2,
-  ClipboardList,
+  FileText,
 } from '@lucide/vue'
 
 import BaseButton from '../../../../components/ui/BaseButton.vue'
@@ -137,7 +137,7 @@ function getStatusClass(status: string) {
                       size="sm"
                       @click="emit('viewDetail', enrollment)"
                     >
-                      <ClipboardList :size="14" />
+                      <FileText :size="14" />
                       View
                     </BaseButton>
 

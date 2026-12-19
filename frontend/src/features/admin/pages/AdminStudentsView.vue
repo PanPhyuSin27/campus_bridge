@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import {
   Download,
@@ -49,6 +49,13 @@ import type {
 
 import { studentEnrollmentApi } from "@/features/academic/api/studentEnrollment.api";
 
+import { useAcademicYears } from "@/features/academic/queries/academicYear.queries";
+import { useYearLevels } from "@/features/academic/queries/yearLevel.queries";
+import { useMajors } from "@/features/academic/queries/major.queries";
+import { useSemesters } from "@/features/academic/queries/semester.queries";
+import { useSubjects } from "@/features/academic/queries/subject.queries";
+import { useSubjectOfferings } from "@/features/academic/queries/subjectOffering.queries";
+
 import CreateStudentForm from "../components/CreateStudentForm.vue";
 import StudentEnrollmentForm from "@/features/academic/components/student-enrollments/StudentEnrollmentForm.vue";
 
@@ -56,8 +63,12 @@ import type { StudentEnrollmentFormData } from "@/features/academic/interfaces/s
 
 // INITIALIZATION
 const route = useRoute();
+const router = useRouter();
 const queryClient = useQueryClient();
 const toast = useToast();
+
+// ACADEMIC MANAGEMENT REQUIRED DIALOG
+const showAcademicRequiredDialog = ref(false);
 
 // PAGE STATE
 const searchQuery = ref("");
@@ -222,6 +233,49 @@ const selectedStudent = computed(
     students.value.find((student) => student.id === selectedStudentId.value) ??
     null,
 );
+
+// ACADEMIC MANAGEMENT SETUP CHECK
+const { data: academicYearsData } = useAcademicYears({ per_page: 100 });
+const { data: yearLevelsData } = useYearLevels({ per_page: 100 });
+const { data: majorsData } = useMajors({ per_page: 100 });
+const { data: semestersData } = useSemesters({ per_page: 100 });
+const { data: subjectsData } = useSubjects({ per_page: 100 });
+const { data: subjectOfferingsData } = useSubjectOfferings({ per_page: 100 });
+
+const academicYears = computed(() => academicYearsData.value?.data ?? []);
+const yearLevels = computed(() => yearLevelsData.value?.data ?? []);
+const majors = computed(() => majorsData.value?.data ?? []);
+const semesters = computed(() => semestersData.value?.data ?? []);
+const subjects = computed(() => subjectsData.value?.data ?? []);
+const subjectOfferings = computed(() => subjectOfferingsData.value?.data ?? []);
+
+function isActiveAcademicYear(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+const hasActiveAcademicYear = computed(() =>
+  academicYears.value.some((year) => isActiveAcademicYear(year.is_active)),
+);
+
+const hasAcademicManagementData = computed(
+  () =>
+    hasActiveAcademicYear.value &&
+    yearLevels.value.length > 0 &&
+    majors.value.length > 0 &&
+    semesters.value.length > 0 &&
+    subjects.value.length > 0 &&
+    subjectOfferings.value.length > 0,
+);
+
+// ACADEMIC MANAGEMENT REQUIRED DIALOG ACTIONS
+function handleCancelAcademicRequired() {
+  showAcademicRequiredDialog.value = false;
+}
+
+function handleGoToAcademicManagement() {
+  showAcademicRequiredDialog.value = false;
+  router.push({ name: "admin-academics" });
+}
 
 // DOWNLOAD STUDENT IMPORT TEMPLATE
 async function handleDownloadStudentTemplate() {
@@ -449,6 +503,12 @@ const editModalSubtitle = computed(() =>
 
 // CREATE STUDENT MODAL
 function openCreateStudentForm() {
+  // Check whether Academic Management has been configured.
+  if (!hasAcademicManagementData.value) {
+    showAcademicRequiredDialog.value = true;
+    return;
+  }
+
   resetEnrollmentData();
 
   showEnrollmentForm.value = false;
@@ -461,7 +521,6 @@ function closeCreateDialog() {
 
   showCreateStudentModal.value = false;
 }
-
 
 function handleCreateDialogClose() {
   // If the enrollment form is open, return to the create student form.
@@ -479,7 +538,6 @@ function handleCreateDialogClose() {
   showEnrollmentForm.value = false;
   resetEnrollmentData();
 }
-
 
 // CREATE STUDENT - STEP 1
 function handleCreateStudent(payload: CreateStudentPayload) {
@@ -538,7 +596,6 @@ async function handleCreateEnrollment() {
 }
 
 // CANCEL CREATE / ENROLLMENT
-
 function cancelEnrollment() {
   if (createStudentWithEnrollmentMutation.isPending.value) return;
 
@@ -546,13 +603,17 @@ function cancelEnrollment() {
   showCreateStudentForm.value = true;
 }
 
-
 function cancelCreateStudent() {
   closeCreateDialog();
 }
 
 // CREATE ENROLLMENT FOR EXISTING STUDENT
 function openCreateEnrollmentModal(student: AdminStudent) {
+  // Only active students can create an enrollment.
+  if (student.status !== "active") {
+    return;
+  }
+
   selectedEnrollmentStudent.value = student;
 
   enrollmentFormData.value = {
@@ -577,7 +638,12 @@ function handleCreateEnrollmentModalClose() {
 async function handleCreateEnrollmentForStudent() {
   const student = selectedEnrollmentStudent.value;
 
-  if (!student || createEnrollmentMutation.isPending.value) {
+  // Prevent enrollment creation for suspended or inactive students.
+  if (!student || student.status !== "active") {
+    return;
+  }
+
+  if (createEnrollmentMutation.isPending.value) {
     return;
   }
 
@@ -816,16 +882,48 @@ const statusOptions = [
     <!-- STUDENT TABLE -->
     <BaseCard v-else class="student-list-card" padded>
       <div class="student-list-wrap" aria-label="Student list">
-        <!-- LIST HEADER -->
+        <!-- LIST HEADER + SEARCH AND FILTER + ACTIONS -->
         <div class="list-header">
+          <form
+            class="filters-toolbar"
+            aria-label="Student search and filters"
+            @submit.prevent="currentPage = 1"
+          >
+            <!-- SEARCH -->
+            <label class="search-input-wrapper">
+              <Search :size="17" aria-hidden="true" />
+              <input
+                v-model="searchQuery"
+                type="search"
+                placeholder="Search student name, email or roll no..."
+                aria-label="Search students"
+              />
+            </label>
 
-          <div class="list-heading">
-          <p>
-            View and manage all registered students on campus.
-          </p>
-        </div>
+            <!-- FILTER -->
+            <div class="filter-group">
+              <select
+                v-model="statusFilter"
+                class="filter-input"
+                aria-label="Filter students by account status"
+              >
+                <option
+                  v-for="option in statusOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
 
-          <div class="list-header-actions">
+            <!-- CLEAR FILTERS -->
+            <BaseClearFiltersButton
+              v-if="searchQuery || statusFilter !== 'all'"
+              @clear="clearFilters"
+            />
+
+            <!-- DOWNLOAD TEMPLATE -->
             <BaseButton
               type="button"
               variant="outline"
@@ -834,12 +932,10 @@ const statusOptions = [
               @click="handleDownloadStudentTemplate"
             >
               <Download :size="18" aria-hidden="true" />
-              {{
-                isDownloadingTemplate ? "Downloading..." : "Download Template"
-              }}
+              {{ isDownloadingTemplate ? "Downloading..." : "Download Template" }}
             </BaseButton>
 
-            <!-- BULK IMPORT BUTTON -->
+            <!-- BULK IMPORT -->
             <BaseButton
               type="button"
               variant="outline"
@@ -850,53 +946,13 @@ const statusOptions = [
               Bulk Import
             </BaseButton>
 
+            <!-- CREATE STUDENT -->
             <BaseButton type="button" @click="openCreateStudentForm">
               <Plus :size="16" aria-hidden="true" />
               Create Student
             </BaseButton>
-          </div>
+          </form>
         </div>
-
-        <!-- SEARCH AND FILTER -->
-        <form
-          class="filters-toolbar"
-          aria-label="Student search and filters"
-          @submit.prevent="currentPage = 1"
-        >
-          <label class="search-input-wrapper">
-            <Search :size="17" aria-hidden="true" />
-
-            <input
-              v-model="searchQuery"
-              type="search"
-              placeholder="Search student name, email or roll no..."
-              aria-label="Search students by name, email or roll number"
-            />
-          </label>
-
-          <div class="filter-group">
-            <select
-              v-model="statusFilter"
-              class="filter-input"
-              aria-label="Filter students by account status"
-            >
-              <option
-                v-for="option in statusOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{
-                  option.label === "All statuses" ? "All statuses" : option.label
-                }}
-              </option>
-            </select>
-          </div>
-
-          <BaseClearFiltersButton
-            v-if="searchQuery || statusFilter !== 'all'"
-            @clear="clearFilters"
-          />
-        </form>
 
         <div class="admin-list-summary" aria-live="polite">
           {{ filteredStudents.length }} {{ filteredStudents.length === 1 ? "student" : "students" }}
@@ -975,7 +1031,12 @@ const statusOptions = [
                         type="button"
                         variant="ghost"
                         size="sm"
-                        title="Create enrollment"
+                        :disabled="student.status !== 'active'"
+                        :title="
+                          student.status === 'active'
+                            ? 'Create enrollment'
+                            : 'Cannot create enrollment for suspended or inactive students'
+                        "
                         @click="openCreateEnrollmentModal(student)"
                       >
                         <Plus :size="14" aria-hidden="true" />
@@ -1227,6 +1288,18 @@ const statusOptions = [
       @confirm="confirmStatusAction"
       @cancel="clearConfirmationState"
     />
+
+    <!-- ACADEMIC MANAGEMENT REQUIRED -->
+    <ConfirmDialog
+      :open="showAcademicRequiredDialog"
+      title="Academic Management Required"
+      message="Before creating a student, please complete the Academic Management setup. You need an active Academic Year, Year Level, Major, Semester, Subject, and Subject Offering first."
+      confirm-label="Go to Academic Management"
+      cancel-label="Cancel"
+      confirm-variant="primary"
+      @cancel="handleCancelAcademicRequired"
+      @confirm="handleGoToAcademicManagement"
+    />
   </section>
 </template>
 
@@ -1423,10 +1496,9 @@ h1 {
   min-width: 75px;
   height: 39px;
   min-height: 39px;
-  justify-self: start;
+  flex-shrink: 0;
   padding: 0 6px;
 }
-
 
 /* GLOBAL TABLE OVERRIDES */
 .student-table {
@@ -1455,7 +1527,6 @@ h1 {
   width: 31%;
   text-align: left;
 }
-
 
 /* ROW CONTENT */
 .number-cell {
@@ -1624,7 +1695,6 @@ h1 {
 .empty-state-wrap {
   margin-top: 20px;
 }
-
 
 @media (max-width: 640px) {
   .page-header {
@@ -1913,5 +1983,4 @@ h1 {
   min-width: 0;
   overflow-x: hidden;
 }
-
 </style>

@@ -364,12 +364,20 @@ watch(
     <!-- Category List -->
     <BaseCard padded class="category-list-card">
       <div class="list-header">
-        <div class="list-heading">
-          <p>
-            View and manage all marketplace categories.
-          </p>
+        <!-- Search -->
+        <div class="search-form">
+          <div class="search-input-wrapper">
+            <Search :size="17" />
+
+            <input
+              v-model="search"
+              type="search"
+              placeholder="Search category..."
+            />
+          </div>
         </div>
 
+        <!-- Create Category -->
         <BaseButton
           variant="primary"
           :disabled="isSubmitting || isDeleting"
@@ -378,19 +386,6 @@ watch(
           <Plus :size="18" />
           Create Category
         </BaseButton>
-      </div>
-
-      <!-- Search -->
-      <div class="search-form">
-        <div class="search-input-wrapper">
-          <Search :size="17" />
-
-          <input
-            v-model="search"
-            type="search"
-            placeholder="Search category..."
-          />
-        </div>
       </div>
 
       <div v-if="!isLoading" class="admin-list-summary" aria-live="polite">
@@ -513,8 +508,9 @@ watch(
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 9px;
-  margin-bottom: 19px;
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
 }
 
 .search-input-wrapper {
