@@ -964,7 +964,7 @@ const statusOptions = [
                       class="status-pill"
                       :class="`status-${student.status}`"
                     >
-                      <span class="status-dot" />
+                      <span />
                       {{ student.status }}
                     </span>
                   </td>

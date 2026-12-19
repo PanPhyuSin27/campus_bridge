@@ -114,7 +114,7 @@ function confirmDelete() {
                   class="status-badge"
                   :class="location.is_active ? 'active' : 'inactive'"
                 >
-                  <span class="status-dot" />
+                  <span/>
                   {{ location.is_active ? 'Active' : 'Inactive' }}
                 </span>
               </td>

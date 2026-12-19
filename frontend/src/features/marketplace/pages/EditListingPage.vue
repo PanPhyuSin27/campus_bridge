@@ -1,5 +1,5 @@
-<script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+﻿<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { Lock, Pencil } from "@lucide/vue";
 import { isAxiosError } from "axios";
@@ -8,6 +8,7 @@ import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
 import PageHero from "@/components/layout/PageHero.vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
+import MarketplaceListingForm from "../components/MarketplaceListingForm.vue";
 
 import {
   useMarketplaceCategories,
@@ -66,7 +67,6 @@ const selectedImages = ref<File[]>([]);
 const imagePreviews = ref<string[]>([]);
 
 const errorMessage = ref("");
-const errorBanner = ref<HTMLElement>();
 const fieldErrors = reactive({ title: "", category_id: "", price: "", images: "" });
 
 function clearFieldErrors() {
@@ -76,27 +76,23 @@ function clearFieldErrors() {
   fieldErrors.images = "";
 }
 
+function clearFieldError(key: keyof typeof fieldErrors) {
+  fieldErrors[key] = "";
+}
+
 const isSubmitting = computed(() => updateMutation.isPending.value);
 
 // Do not allow editing when the listing has been accepted and scheduled.
 const isScheduled = computed(() => listing.value?.status === "reserved");
 
-const typeLabels = { sale: "For Sale", donation: "Donation", wanted: "Needed" };
 const canSave = computed(() => Boolean(listing.value && !isScheduled.value && !isSubmitting.value
   && !categoriesLoading.value && categoryId.value));
-const currentFields = computed(() => JSON.stringify([title.value, description.value, categoryId.value, price.value, condition.value]));
+const currentFields = computed(() => JSON.stringify([title.value, description.value, categoryId.value, listingType.value, price.value, condition.value]));
 const savedFields = ref("");
 const draftListingId = ref<number>();
 const hasChanges = computed(() => draftListingId.value !== undefined && (
   savedFields.value !== currentFields.value || removedImageIds.value.length > 0 || selectedImages.value.length > 0
 ));
-
-watch(errorMessage, async (message) => {
-  if (!message) return;
-  await nextTick();
-  errorBanner.value?.focus({ preventScroll: true });
-  errorBanner.value?.scrollIntoView({ block: "nearest" });
-});
 
 async function confirmDiscard() {
   if (!hasChanges.value) return true;
@@ -198,6 +194,7 @@ function removeExistingImage(imageId: number) {
   existingImages.value = existingImages.value.filter(
     (image) => image.id !== imageId,
   );
+  fieldErrors.images = "";
 }
 
 function removeNewImage(index: number) {
@@ -209,6 +206,16 @@ function removeNewImage(index: number) {
 
   selectedImages.value.splice(index, 1);
   imagePreviews.value.splice(index, 1);
+  fieldErrors.images = "";
+}
+
+function handleListingTypeChange(type: "sale" | "donation" | "wanted") {
+  listingType.value = type;
+
+  if (type !== "sale") {
+    price.value = null;
+    fieldErrors.price = "";
+  }
 }
 
 function cancelForm() {
@@ -253,6 +260,11 @@ function submitListing() {
       fieldErrors.price = "Please enter a valid whole number price.";
       return;
     }
+  }
+
+  if (listingType.value !== "wanted" && existingImages.value.length + selectedImages.value.length === 0) {
+    fieldErrors.images = "Please keep or upload at least one image.";
+    return;
   }
 
   const formData = new FormData();
@@ -348,12 +360,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="create-listing-page"
-    :class="{
-      'create-listing-page--embedded': embedded,
-    }"
-  >
+  <div class="create-listing-page" :class="{ 'create-listing-page--modal': embedded }">
     <PageHero
       v-if="!embedded"
       title="Edit Item"
@@ -362,331 +369,74 @@ onBeforeUnmount(() => {
       :icon="Pencil"
     />
 
-    <!-- Loading -->
     <div v-if="listingLoading" class="alert" role="status">Loading listing...</div>
 
-    <!-- Listing error -->
     <div v-else-if="!listing" class="alert error-alert" role="alert">
       <p>Unable to load this listing.</p>
       <BaseButton variant="outline" size="sm" @click="refetchListing()">Try again</BaseButton>
     </div>
 
-    <!-- Scheduled listing: editing is not allowed -->
     <div v-else-if="isScheduled" class="scheduled-notice">
-      <div class="scheduled-icon">
-        <Lock :size="28" />
-      </div>
-
+      <div class="scheduled-icon"><Lock :size="28" /></div>
       <h2>Listing Cannot Be Edited</h2>
-
       <p>
         This listing has already been accepted and scheduled with a buyer. You
         cannot edit this listing while the schedule is active.
       </p>
-
-      <BaseButton v-if="!embedded" type="button" variant="outline" @click="cancelForm">
-        Back
-      </BaseButton>
+      <BaseButton type="button" variant="outline" @click="cancelForm">Cancel</BaseButton>
     </div>
 
-    <!-- Edit form -->
-    <form v-else :id="formId" class="listing-form" @submit.prevent="submitListing">
-      <!-- Error message -->
-      <div v-if="errorMessage" ref="errorBanner" class="alert error-alert" role="alert" tabindex="-1">
-        {{ errorMessage }}
-      </div>
-
-      <div class="form-group">
-        <strong>Item type</strong>
-        <span class="locked-listing-type">
-          <Lock :size="14" aria-hidden="true" />
-          {{ typeLabels[listingType] }}
-        </span>
-        <small class="field-hint">Item type is fixed after posting.</small>
-      </div>
-
-      <!-- Title -->
-      <div class="form-group">
-        <label for="title">Item Title <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
-
-        <input
-          id="title"
-          v-model="title"
-          type="text"
-          maxlength="180"
-          placeholder="e.g. Scientific Calculator"
-          required
-          :aria-invalid="Boolean(fieldErrors.title)"
-          :aria-describedby="fieldErrors.title ? 'edit-listing-title-error' : undefined"
-          @input="fieldErrors.title = ''"
-        />
-        <small v-if="fieldErrors.title" id="edit-listing-title-error" class="field-error" role="alert">{{ fieldErrors.title }}</small>
-      </div>
-
-      <!-- Description -->
-      <div class="form-group">
-        <label for="description">Description</label>
-
-        <textarea
-          id="description"
-          v-model="description"
-          rows="4"
-          placeholder="Describe your item..."
-        ></textarea>
-      </div>
-
-      <!-- Category -->
-      <div class="form-group">
-        <label for="category">Category <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
-
-        <select
-          id="category"
-          v-model="categoryId"
-          :disabled="categoriesLoading"
-          required
-          :aria-invalid="Boolean(fieldErrors.category_id)"
-          :aria-describedby="fieldErrors.category_id ? 'edit-listing-category-error' : undefined"
-          @change="fieldErrors.category_id = ''"
-        >
-          <option value="" disabled>
-            {{
-              categoriesLoading ? "Loading categories..." : "Select category"
-            }}
-          </option>
-
-          <option
-            v-for="category in categories"
-            :key="category.id"
-            :value="String(category.id)"
-          >
-            {{ category.name }}
-          </option>
-        </select>
-
-        <small v-if="fieldErrors.category_id" id="edit-listing-category-error" class="field-error" role="alert">{{ fieldErrors.category_id }}</small>
-
-        <small v-if="categoriesError" class="field-error">
-          Unable to load categories. Please refresh the page.
-        </small>
-      </div>
-
-      <!-- Price -->
-      <div v-if="listingType === 'sale'" class="form-group">
-        <label for="price">Price (MMK) <span class="marketplace-required-mark" aria-hidden="true">*</span></label>
-
-        <input
-          id="price"
-          v-model.number="price"
-          type="number"
-          min="0"
-          step="1"
-          placeholder="Enter price"
-          required
-          :aria-invalid="Boolean(fieldErrors.price)"
-          :aria-describedby="fieldErrors.price ? 'edit-listing-price-error' : undefined"
-          @input="fieldErrors.price = ''"
-        />
-
-        <small v-if="fieldErrors.price" id="edit-listing-price-error" class="field-error" role="alert">{{ fieldErrors.price }}</small>
-
-        <small class="field-hint">
-          Enter a whole number only. Decimal values are not allowed.
-        </small>
-      </div>
-
-      <!-- Condition -->
-      <div class="form-group">
-        <label for="condition">Condition</label>
-
-        <select id="condition" v-model="condition">
-          <option value="">Select condition</option>
-          <option value="new">New</option>
-          <option value="like_new">Like New</option>
-          <option value="good">Good</option>
-          <option value="fair">Fair</option>
-          <option value="poor">Poor</option>
-        </select>
-      </div>
-
-      <!-- Existing and newly selected images -->
-      <div class="form-group">
-        <label for="images">Item Images</label>
-
-        <div
-          v-if="existingImages.length || imagePreviews.length"
-          class="image-grid"
-        >
-          <!-- Existing images -->
-          <div
-            v-for="image in existingImages"
-            :key="image.id"
-            class="image-preview"
-          >
-            <img :src="image.url" alt="Current listing image" />
-
-            <button
-              type="button"
-              class="remove-image"
-              aria-label="Remove current image"
-              @click="removeExistingImage(image.id)"
-            >
-              ×
-            </button>
-          </div>
-
-          <!-- New images -->
-          <div
-            v-for="(preview, index) in imagePreviews"
-            :key="preview"
-            class="image-preview"
-          >
-            <img :src="preview" alt="New selected image" />
-
-            <button
-              type="button"
-              class="remove-image"
-              aria-label="Remove newly selected image"
-              @click="removeNewImage(index)"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <small v-else> No images added yet. </small>
-
-        <label class="upload-area" for="images">
-          <span class="upload-icon">+</span>
-
-          <strong>Add photos</strong>
-
-          <span> JPG, PNG, WEBP · Maximum 5 images · 5 MB each </span>
-
-          <span> New photos are added alongside current images. </span>
-        </label>
-
-        <input
-          id="images"
-          class="sr-only file-input"
-          type="file"
-          accept=".jpg,.jpeg,.png,.webp"
-          multiple
-          @change="handleImageChange"
-        />
-
-        <small v-if="fieldErrors.images" class="field-error" role="alert">{{ fieldErrors.images }}</small>
-
-        <small>
-          {{ existingImages.length + selectedImages.length }}
-          / 5 total images
-        </small>
-      </div>
-
-      <!-- Actions -->
-      <div v-if="!embedded" class="form-actions">
-
-        <BaseButton
-          type="submit"
-          :disabled="!canSave"
-        >
-          {{ isSubmitting ? "Updating..." : "Save Changes" }}
-        </BaseButton>
-      </div>
-    </form>
+    <MarketplaceListingForm
+      v-else
+      v-model:title="title"
+      v-model:description="description"
+      v-model:category-id="categoryId"
+      v-model:listing-type="listingType"
+      v-model:price="price"
+      v-model:condition="condition"
+      :form-id="formId"
+      mode="edit"
+      :embedded="embedded"
+      show-cancel
+      :categories="categories"
+      :categories-loading="categoriesLoading"
+      :categories-error="categoriesError"
+      :field-errors="fieldErrors"
+      :error-message="errorMessage"
+      :is-submitting="isSubmitting"
+      :submit-disabled="!canSave"
+      :existing-images="existingImages"
+      :image-previews="imagePreviews"
+      :image-count="existingImages.length + selectedImages.length"
+      @clear-error="clearFieldError"
+      @image-change="handleImageChange"
+      @remove-existing-image="removeExistingImage"
+      @remove-new-image="removeNewImage"
+      @cancel="cancelForm"
+      @submit="submitListing"
+    />
   </div>
 </template>
 
 <style scoped>
 .create-listing-page {
+  display: grid;
+  gap: 18px;
   max-width: 850px;
   margin: 0 auto;
   padding: 30px;
 }
 
-.create-listing-page--embedded {
+.create-listing-page--modal {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   max-width: none;
   margin: 0;
   padding: 0;
 }
 
-.create-listing-page--embedded .listing-form {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-}
-
-.listing-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #fff;
-}
-
-/* Form fields */
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.form-group > label:not(.upload-area) {
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.form-group label .marketplace-required-mark {
-  color: #d94055 !important;
-}
-
-.form-group input:not([type="file"]),
-.form-group select,
-.form-group textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  outline: none;
-  background: #f8fafc;
-  color: var(--text);
-  font-size: 13px;
-}
-
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
-  border-color: var(--purple);
-  background: #fff;
-}
-
-.form-group textarea {
-  resize: vertical;
-}
-
-.field-hint {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.locked-listing-type {
-  display: inline-flex;
-  width: fit-content;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #f2eeff;
-  color: #5736a4;
-  font-size: 13px;
-  font-weight: 750;
-}
-
-/* Scheduled notice */
 .scheduled-notice {
   display: flex;
   flex-direction: column;
@@ -724,84 +474,6 @@ onBeforeUnmount(() => {
   line-height: 1.7;
 }
 
-/* Image upload */
-.upload-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 28px;
-  border: 2px dashed #cbd5e1;
-  border-radius: 12px;
-  background: #f8fafc;
-  cursor: pointer;
-  text-align: center;
-}
-
-.upload-area:hover {
-  border-color: var(--purple);
-  background: #f2eeff;
-}
-
-.upload-icon {
-  color: var(--purple);
-  font-size: 30px;
-}
-
-.upload-area strong {
-  color: var(--text);
-  font-size: 13px;
-}
-
-.upload-area span:last-child {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.form-group:has(.file-input:focus-visible) .upload-area {
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
-}
-
-.image-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.image-preview {
-  position: relative;
-  display: grid;
-  aspect-ratio: 1;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 9px;
-  background: #f3f3f5;
-}
-
-.image-preview img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center;
-}
-
-.remove-image {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 25px;
-  height: 25px;
-  border: none;
-  border-radius: 50%;
-  background: #dc2626;
-  color: #fff;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-/* Alerts */
 .alert {
   padding: 12px 14px;
   border-radius: 9px;
@@ -813,40 +485,9 @@ onBeforeUnmount(() => {
   color: #dc2626;
 }
 
-.field-error {
-  color: #dc2626 !important;
-}
-
-.form-group small {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-/* Actions */
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-/* Responsive */
 @media (max-width: 600px) {
-  .create-listing-page {
+  .create-listing-page:not(.create-listing-page--modal) {
     padding: 16px;
-  }
-
-  .create-listing-page--embedded {
-    padding: 0;
-  }
-
-  .listing-form {
-    padding: 18px;
-  }
-
-  .image-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 </style>

@@ -418,12 +418,12 @@ body.modal-open {
   color: #817993;
 }
 
-.app-table .status-dot {
+/* .app-table .status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: currentColor;
-}
+} */
 
 /* Actions */
 

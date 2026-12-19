@@ -472,8 +472,9 @@ async function deleteListing(listing: MarketplaceListing) {
 
     <BaseModal
       :model-value="isEditModalOpen"
-      title="Edit Item"
-      subtitle="Update your item information and photos."
+      eyebrow="My Posts"
+      title="Edit marketplace listing"
+      subtitle="Update your item information for the campus community."
       manage-focus
       close-on-escape
       :dismissible="!editForm?.isSubmitting"
@@ -488,11 +489,6 @@ async function deleteListing(listing: MarketplaceListing) {
         @close="closeEditModal"
         @updated="handleListingUpdated"
       />
-      <template #footer>
-        <BaseButton type="submit" :form="editFormId" :disabled="!editForm?.canSave">
-          {{ editForm?.isSubmitting ? "Saving…" : "Save Changes" }}
-        </BaseButton>
-      </template>
     </BaseModal>
 
     <ListingDetailsModal
