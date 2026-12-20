@@ -135,11 +135,11 @@ class StudyMaterialController extends Controller
         return response()->json(['message' => 'Study material bookmarked.']);
     }
 
-    public function removeBookmark(Request $request, StudyMaterial $studyMaterial): JsonResponse
+    public function removeBookmark(Request $request, int $studyMaterial): JsonResponse
     {
         $this->service->removeBookmark(
             (int) $request->user()->getAuthIdentifier(),
-            $studyMaterial->id
+            $studyMaterial
         );
 
         return response()->json(['message' => 'Study material bookmark removed.']);

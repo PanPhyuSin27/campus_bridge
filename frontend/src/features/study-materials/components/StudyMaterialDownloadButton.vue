@@ -5,6 +5,8 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 defineProps<{
   materialTitle: string
   downloading?: boolean
+  disabled?: boolean
+  disabledReason?: string
 }>()
 
 const emit = defineEmits<{
@@ -16,10 +18,10 @@ const emit = defineEmits<{
   <BaseButton
     size="sm"
     variant="ghost"
-    :title="downloading ? 'Downloading material' : 'Download material'"
-    :aria-label="downloading ? `Downloading ${materialTitle}` : `Download ${materialTitle}`"
+    :title="disabled ? (disabledReason ?? 'Download unavailable') : downloading ? 'Downloading material' : 'Download material'"
+    :aria-label="disabled ? `${materialTitle} download unavailable` : downloading ? `Downloading ${materialTitle}` : `Download ${materialTitle}`"
     :aria-busy="downloading"
-    :disabled="downloading"
+    :disabled="disabled || downloading"
     @click="emit('click', $event)"
   >
     <LoaderCircle v-if="downloading" class="download-spinner" :size="15" aria-hidden="true" />

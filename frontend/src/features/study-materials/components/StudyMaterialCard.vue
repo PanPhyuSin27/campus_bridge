@@ -45,6 +45,9 @@ function formatFileSize(size: number): string {
           || (material.subject_offering_id !== null ? `Subject offering #${material.subject_offering_id}` : 'Personal resource') }}
       </p>
       <p class="description">{{ material.description || 'No description provided.' }}</p>
+      <p v-if="material.deleted_at" class="deleted-material-notice" role="status">
+        The owner removed this material.
+      </p>
     </div>
 
     <div class="file-meta">
@@ -151,6 +154,14 @@ function formatFileSize(size: number): string {
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.deleted-material-notice {
+  margin: 9px 0 0;
+  color: #9b3544;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
 }
 
 .file-meta {

@@ -458,7 +458,7 @@ watch(
             </div>
 
             <div v-else class="request-message">
-              This item is not currently accepting requests.
+              This item is not currently accepting requests. (or) This post is deleted !
             </div>
           </template>
         </div>

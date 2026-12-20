@@ -110,6 +110,7 @@ function closeDetails(): void {
 }
 
 function openPreview(material: BookmarkedStudyMaterial): void {
+  if (material.deleted_at) return
   void previewDialog.value?.open(material)
 }
 
@@ -123,6 +124,7 @@ function removeBookmark(material: BookmarkedStudyMaterial): void {
 }
 
 async function downloadMaterial(material: BookmarkedStudyMaterial): Promise<void> {
+  if (material.deleted_at) return
   if (downloadingMaterialIds.value.has(material.id)) return
 
   downloadingMaterialIds.value.add(material.id)

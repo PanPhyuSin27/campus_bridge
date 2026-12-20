@@ -102,7 +102,15 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
         array $filters = [],
         ?int $perPage = null
     ): LengthAwarePaginator {
-        $query = $this->baseQuery()
+        $query = StudyMaterial::withTrashed()
+            ->with([
+                'uploader:id,name',
+                'subjectOffering.academicYear',
+                'subjectOffering.yearLevel',
+                'subjectOffering.major',
+                'subjectOffering.semester',
+                'subjectOffering.subject',
+            ])
             ->select(
                 'study_materials.*',
                 'material_bookmarks.created_at as bookmarked_at'
@@ -117,7 +125,10 @@ class StudyMaterialRepository implements StudyMaterialRepositoryInterface
                     )->where('material_bookmarks.user_id', $userId);
                 }
             )
-            ->where('study_materials.status', 'active');
+            ->where(function (Builder $query): void {
+                $query->where('study_materials.status', 'active')
+                    ->orWhereNotNull('study_materials.deleted_at');
+            });
 
         $this->applyFilters($query, $filters);
         $this->withBookmarkState($query, $userId);

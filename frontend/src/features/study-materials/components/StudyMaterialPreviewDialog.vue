@@ -40,6 +40,7 @@ const officeViewerSrc = computed(() =>
 )
 
 async function open(selectedMaterial: StudyMaterial): Promise<void> {
+  if (selectedMaterial.deleted_at) return
   reset()
   material.value = selectedMaterial
   await nextTick()
@@ -122,7 +123,7 @@ function revokePreviewUrl(): void {
 }
 
 async function download(): Promise<void> {
-  if (!material.value || isDownloading.value) return
+  if (!material.value || material.value.deleted_at || isDownloading.value) return
 
   const target = material.value
   isDownloading.value = true
@@ -165,6 +166,8 @@ defineExpose({ open, close })
           <StudyMaterialDownloadButton
             :material-title="material.original_filename"
             :downloading="isDownloading"
+            :disabled="Boolean(material.deleted_at)"
+            disabled-reason="This material was deleted by its owner"
             @click="download"
           />
           <BaseButton

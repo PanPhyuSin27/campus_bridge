@@ -125,12 +125,19 @@ class StudyMaterialService
 
     public function delete(StudyMaterial $material): bool
     {
+        $publicId = $material->cloudinary_public_id;
         $deleted = DB::transaction(
-            fn () => $this->repository->delete($material)
+            function () use ($material): bool {
+                // Keep the material row for existing bookmarks while making its file reusable.
+                $material->file_hash = null;
+                $material->save();
+
+                return $this->repository->delete($material);
+            }
         );
 
         if ($deleted) {
-            $this->deleteRemovedAsset($material->cloudinary_public_id);
+            $this->deleteRemovedAsset($publicId);
         }
 
         return $deleted;

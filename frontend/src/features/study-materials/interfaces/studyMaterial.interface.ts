@@ -50,6 +50,7 @@ export interface StudyMaterial {
   mime_type: string
   file_size: number
   status: StudyMaterialStatus
+  deleted_at?: string | null
   is_bookmarked?: boolean
   created_at: string | null
   updated_at: string | null

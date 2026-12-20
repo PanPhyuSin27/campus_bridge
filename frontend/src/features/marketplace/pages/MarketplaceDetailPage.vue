@@ -459,7 +459,7 @@ async function deleteListing() {
 
             <!-- Listing Unavailable -->
             <div v-else class="unavailable-message">
-              This item is not currently accepting requests.
+              This item is not currently accepting requests. (or) This post is deleted !
             </div>
           </template>
         </section>

@@ -33,6 +33,8 @@ const emit = defineEmits<{
         size="sm"
         variant="ghost"
         :aria-label="`Preview ${material.title}`"
+        :title="material.deleted_at ? 'This material was deleted by its owner' : 'Preview material'"
+        :disabled="Boolean(material.deleted_at)"
         @click="emit('preview', material)"
       >
         <Eye :size="15" aria-hidden="true" />Preview
@@ -42,6 +44,8 @@ const emit = defineEmits<{
       <StudyMaterialDownloadButton
         :material-title="material.title"
         :downloading="downloading"
+        :disabled="Boolean(material.deleted_at)"
+        disabled-reason="This material was deleted by its owner"
         @click="emit('download', material)"
       />
     </template>
