@@ -1503,7 +1503,7 @@ h1 {
 /* GLOBAL TABLE OVERRIDES */
 .student-table {
   width: 100%;
-  min-width: 0;
+  min-width: 940px;
   table-layout: fixed;
 }
 
@@ -1524,8 +1524,10 @@ h1 {
 }
 
 .student-table .actions-column {
-  width: 31%;
+  width: 320px;
+  min-width: 320px;
   text-align: left;
+  white-space: nowrap;
 }
 
 /* ROW CONTENT */
@@ -1606,6 +1608,7 @@ h1 {
   justify-content: left;
   flex-wrap: nowrap;
   gap: 6px;
+  min-width: 0;
 }
 
 .table-actions :deep(.base-button) {
@@ -1981,6 +1984,7 @@ h1 {
 .student-table-container {
   width: 100%;
   min-width: 0;
-  overflow-x: hidden;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
 }
 </style>

@@ -55,7 +55,7 @@ function getStatusClass(status: string) {
       <template v-else>
         <!-- TABLE -->
         <div class="app-table-scroll">
-        <table class="app-table">
+        <table class="app-table student-enrollment-table">
             <thead>
               <tr>
                 <th class="number-column">No.</th>
@@ -183,8 +183,8 @@ function getStatusClass(status: string) {
 </template>
 
 <style scoped>
-.app-table {
-  min-width: 1100px;
+.student-enrollment-table {
+  min-width: 1200px;
 }
 
 .app-table th:nth-child(2) {
@@ -211,9 +211,11 @@ function getStatusClass(status: string) {
   width: 120px;
 }
 
-.app-table .actions-column {
-  width: 210px;
+.student-enrollment-table .actions-column {
+  width: 270px;
+  min-width: 270px;
   text-align: left;
+  white-space: nowrap;
 }
 
 /* STUDENT */
@@ -305,8 +307,9 @@ function getStatusClass(status: string) {
 .app-table .action-buttons {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
+  min-width: 250px;
   gap: 6px;
 }
 </style>

@@ -470,6 +470,56 @@ body.modal-open {
   }
 }
 
+/* Keep admin student tables scrollable without wrapping their action controls. */
+#app .app-table.student-enrollment-table {
+  min-width: 1200px;
+}
+
+#app .app-table.student-enrollment-table .actions-column {
+  width: 270px;
+  min-width: 270px;
+  white-space: nowrap;
+}
+
+#app .app-table.student-enrollment-table .action-buttons {
+  min-width: 250px;
+  max-width: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+#app .app-table.student-enrollment-table .action-buttons .base-button {
+  max-width: none;
+  white-space: nowrap;
+}
+
+#app .student-table-container {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+#app .app-table.student-table {
+  min-width: 940px;
+}
+
+#app .app-table.student-table .actions-column {
+  width: 320px;
+  min-width: 320px;
+  white-space: nowrap;
+}
+
+#app .app-table.student-table .action-buttons {
+  min-width: 300px;
+  max-width: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+#app .app-table.student-table .action-buttons .base-button {
+  max-width: none;
+  white-space: nowrap;
+}
+
 /* Loading */
 
 .app-table-loading {
