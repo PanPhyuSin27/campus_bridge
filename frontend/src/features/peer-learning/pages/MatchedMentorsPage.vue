@@ -530,7 +530,7 @@ watch(
   },
   { immediate: true },
 )
-const loading = computed(() => query.isPending.value)
+const loading = computed(() => query.isLoading.value)
 useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 

@@ -67,9 +67,13 @@ const filters = computed(() => ({
 const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
 )
-const { data: bookmarkPage, isPending: isBookmarksPending } =
+const {
+  data: bookmarkPage,
+  isPending: isBookmarksPending,
+  isLoading: isBookmarksLoading,
+} =
   useBookmarkedStudyMaterials(filters)
-useInitialLoadingOverlay(isBookmarksPending)
+useInitialLoadingOverlay(isBookmarksLoading)
 const { mutate: removeBookmarkMutation } = useRemoveStudyMaterialBookmark()
 const toast = useToast()
 
@@ -221,7 +225,7 @@ function formatFileSize(size: number): string {
       <p v-if="notice" class="action-notice" role="status">{{ notice }}</p>
 
       <BaseEmptyState
-        v-if="!isBookmarksPending && !bookmarkPage?.data.length"
+        v-if="!isBookmarksLoading && !bookmarkPage?.data.length"
         :title="hasActiveFilters ? 'No matching bookmarks' : 'No bookmarked materials yet'"
         :description="hasActiveFilters
           ? 'Try different filters or clear them to see all your bookmarks.'
@@ -235,7 +239,7 @@ function formatFileSize(size: number): string {
         </template>
       </BaseEmptyState>
 
-      <div v-else class="bookmarks-grid">
+      <div v-else-if="!isBookmarksLoading" class="bookmarks-grid">
         <BookmarkedMaterialCard
           v-for="material in bookmarkPage?.data ?? []"
           :key="material.id"
@@ -248,7 +252,7 @@ function formatFileSize(size: number): string {
         />
       </div>
       <BasePagination
-        v-if="!isBookmarksPending && (bookmarkPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        v-if="!isBookmarksLoading && (bookmarkPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
         label="Bookmarked materials pagination"
         :current-page="currentPage"
         :last-page="bookmarkPage?.meta.last_page ?? 1"
@@ -350,6 +354,7 @@ function formatFileSize(size: number): string {
   font-weight: 650;
   text-align: right;
 }
+
 
 .bookmarks-toolbar-actions {
   display: flex;

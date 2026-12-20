@@ -161,11 +161,12 @@ function clearFilters(): void {
 const {
   data: postPage,
   isPending,
+  isLoading,
   isError,
   error,
   refetch,
 } = usePublishedMentorPosts(currentPage, perPage, postFilters);
-useInitialLoadingOverlay(isPending)
+useInitialLoadingOverlay(isLoading)
 
 // Safely access pagination data
 const paginationMeta = computed(() => postPage.value?.meta ?? null);

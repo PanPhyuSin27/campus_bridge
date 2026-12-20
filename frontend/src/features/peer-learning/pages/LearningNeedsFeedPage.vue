@@ -109,10 +109,11 @@ const hasActiveFilters = computed(() =>
 const {
   data: feedPage,
   isPending,
+  isLoading,
   isError,
   error,
 } = useLearningNeedsFeed(filters, canViewFeed)
-useInitialLoadingOverlay(computed(() => profile.isPending.value || isPending.value))
+useInitialLoadingOverlay(computed(() => profile.isLoading.value || isLoading.value))
 
 function leaveFeed(): void {
   if (accessDenied.value || !isAuthSessionCurrent(sessionVersion)) return

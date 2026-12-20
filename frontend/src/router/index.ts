@@ -13,7 +13,6 @@ import { isMentorFeedDenied } from '../features/peer-learning/utils/mentorFeedAc
 import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
 import { queryClient } from '../services/queryClient'
 import { readHistoryStatusFilter, requestLinkId } from '../features/marketplace/utils/marketplaceTransactionMessages'
-import { beginLoadingActivity } from '../composables/loadingOverlay'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -469,68 +468,10 @@ function expiredLoginLocation(fullPath: string) {
 /** One redirect per expiry, even if several requests fail together. */
 let redirectingAfterExpiry = false
 
-type NavigationActivity = {
-  finish: () => void
-  paths: Set<string>
-}
-
-const navigationActivities = new Map<string, NavigationActivity[]>()
-
-function addNavigationActivityPath(activity: NavigationActivity, fullPath: string): void {
-  const activities = navigationActivities.get(fullPath) ?? []
-  if (!activities.includes(activity)) activities.push(activity)
-  navigationActivities.set(fullPath, activities)
-  activity.paths.add(fullPath)
-}
-
-function finishNavigationActivity(activity: NavigationActivity): void {
-  activity.finish()
-
-  for (const fullPath of activity.paths) {
-    const activities = navigationActivities.get(fullPath)
-    if (!activities) continue
-
-    const activityIndex = activities.indexOf(activity)
-    if (activityIndex !== -1) activities.splice(activityIndex, 1)
-    if (activities.length === 0) navigationActivities.delete(fullPath)
-  }
-}
-
-function finishRouteActivities(fullPath: string, redirectedFrom?: string): void {
-  const activity = navigationActivities.get(fullPath)?.at(-1)
-    ?? (redirectedFrom ? navigationActivities.get(redirectedFrom)?.at(-1) : undefined)
-  if (activity) finishNavigationActivity(activity)
-}
-
-router.beforeEach((to) => {
-  const redirectedFrom = to.redirectedFrom?.fullPath
-  const existingActivity = redirectedFrom
-    ? navigationActivities.get(redirectedFrom)?.at(-1)
-    : undefined
-
-  if (existingActivity) {
-    addNavigationActivityPath(existingActivity, to.fullPath)
-    return
-  }
-
-  const activity: NavigationActivity = {
-    finish: beginLoadingActivity(),
-    paths: new Set(),
-  }
-  addNavigationActivityPath(activity, to.fullPath)
-  if (redirectedFrom) addNavigationActivityPath(activity, redirectedFrom)
-})
-
 router.afterEach((to, _from, failure) => {
-  finishRouteActivities(to.fullPath, to.redirectedFrom?.fullPath)
-
   if (!failure && to.meta.authorizedSession === authSession.value.version) {
     protectedSessionVersion.value = authSession.value.version
   }
-})
-
-router.onError((_error, to) => {
-  finishRouteActivities(to.fullPath, to.redirectedFrom?.fullPath)
 })
 
 watch(authSession, (session) => {

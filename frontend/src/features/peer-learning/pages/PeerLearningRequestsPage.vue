@@ -147,10 +147,11 @@ const hasActiveFilters = computed(() =>
 const {
   data: requestPage,
   isPending: isRequestsPending,
+  isLoading: isRequestsLoading,
   isError: isRequestsError,
   error: requestsError,
 } = usePeerLearningRequests(requestFilters)
-useInitialLoadingOverlay(isRequestsPending)
+useInitialLoadingOverlay(isRequestsLoading)
 
 watch(
   [searchTerm, status, topicType, academicYearId, yearLevelId],

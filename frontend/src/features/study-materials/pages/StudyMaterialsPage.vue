@@ -80,9 +80,14 @@ const filters = computed(() => ({
 const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
 )
-const { data: materialPage, isPending: isMaterialsPending, isError: isMaterialsError } =
+const {
+  data: materialPage,
+  isPending: isMaterialsPending,
+  isLoading: isMaterialsLoading,
+  isError: isMaterialsError,
+} =
   useStudyMaterials(filters)
-useInitialLoadingOverlay(isMaterialsPending)
+useInitialLoadingOverlay(isMaterialsLoading)
 const {
   mutate: uploadMaterial,
   isPending: isUploading,
@@ -294,7 +299,7 @@ watch(
       <p v-if="materialNotice" class="upload-notice" role="status">{{ materialNotice }}</p>
 
       <BaseEmptyState
-        v-if="isMaterialsError || (!isMaterialsPending && !materialPage?.data.length)"
+        v-if="isMaterialsError || (!isMaterialsLoading && !materialPage?.data.length)"
         :title="isMaterialsError ? 'Study materials could not be loaded' : 'No study materials to show yet'"
         :description="isMaterialsError
           ? 'Please try again later.'
@@ -302,7 +307,7 @@ watch(
       >
         <template #icon><Inbox :size="38" /></template>
         <template #action>
-          <BaseButton v-if="!isMaterialsPending" size="sm" @click="openUploadDialog">
+          <BaseButton size="sm" @click="openUploadDialog">
             <Upload :size="15" aria-hidden="true" />
             Upload Material
           </BaseButton>
@@ -310,7 +315,7 @@ watch(
       </BaseEmptyState>
 
       <div
-        v-else-if="!isMaterialsPending && !isMaterialsError && materialPage"
+        v-else-if="!isMaterialsLoading && !isMaterialsError && materialPage"
         class="materials-grid"
       >
         <StudyMaterialCard
@@ -346,7 +351,7 @@ watch(
         </StudyMaterialCard>
       </div>
       <BasePagination
-        v-if="!isMaterialsPending && !isMaterialsError && (materialPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        v-if="!isMaterialsLoading && !isMaterialsError && (materialPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
         label="Study materials pagination"
         :current-page="currentPage"
         :last-page="materialPage?.meta.last_page ?? 1"
@@ -434,6 +439,7 @@ watch(
   font-weight: 650;
   text-align: right;
 }
+
 
 .materials-toolbar-actions {
   display: flex;

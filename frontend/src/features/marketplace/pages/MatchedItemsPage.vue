@@ -49,10 +49,11 @@ const {
   isFetchingNextPage,
   isFetchNextPageError,
   isPending,
+  isLoading,
   isRefetchError,
   refetch,
 } = useMarketplaceMatches(activeTab)
-useInitialLoadingOverlay(isPending)
+useInitialLoadingOverlay(isLoading)
 
 const canCreate = computed(() => data.value?.pages[0]?.meta.matched_creation_enabled === true && !isRefetchError.value)
 const {

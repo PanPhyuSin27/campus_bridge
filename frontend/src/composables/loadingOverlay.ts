@@ -52,20 +52,26 @@ export function beginLoadingActivity(): () => void {
 }
 
 export function useInitialLoadingOverlay(
-  isPending: MaybeRefOrGetter<boolean>,
+  isLoading: MaybeRefOrGetter<boolean>,
 ): void {
   let initialLoadComplete = false
+  let initialLoadStarted = false
   let finishActivity: (() => void) | undefined
 
   const stopWatching = watch(
-    () => toValue(isPending),
-    (pending) => {
+    () => toValue(isLoading),
+    (loading) => {
       if (initialLoadComplete) return
 
-      if (pending) {
+      if (loading) {
+        initialLoadStarted = true
         finishActivity ??= beginLoadingActivity()
         return
       }
+
+      // A query can start disabled and remain idle with no data. Do not
+      // treat that idle state as a completed request or show the overlay.
+      if (!initialLoadStarted) return
 
       initialLoadComplete = true
       finishActivity?.()

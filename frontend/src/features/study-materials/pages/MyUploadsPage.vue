@@ -71,8 +71,12 @@ const hasActiveFilters = computed(() =>
   Boolean(searchInput.value.trim() || materialType.value || academicYearId.value || yearLevelId.value),
 )
 
-const { data: uploadPage, isPending: isUploadsPending } = useMyStudyMaterials(filters)
-useInitialLoadingOverlay(isUploadsPending)
+const {
+  data: uploadPage,
+  isPending: isUploadsPending,
+  isLoading: isUploadsLoading,
+} = useMyStudyMaterials(filters)
+useInitialLoadingOverlay(isUploadsLoading)
 const { mutate: updateMaterial, isPending: isUpdating } = useUpdateStudyMaterial()
 const { mutate: deleteMaterial } = useDeleteStudyMaterial()
 
@@ -234,7 +238,7 @@ function formatFileSize(size: number): string {
       </div>
 
       <BaseEmptyState
-        v-if="!isUploadsPending && !uploadPage?.data.length"
+        v-if="!isUploadsLoading && !uploadPage?.data.length"
         :title="hasActiveFilters ? 'No matching uploads' : 'No uploads yet'"
         :description="hasActiveFilters
           ? 'Try different filters or clear them to see all your uploads.'
@@ -243,7 +247,7 @@ function formatFileSize(size: number): string {
         <template #icon><Inbox :size="38" /></template>
       </BaseEmptyState>
 
-      <div v-else-if="!isUploadsPending && uploadPage" class="uploads-grid">
+      <div v-else-if="!isUploadsLoading && uploadPage" class="uploads-grid">
         <MyUploadCard
           v-for="material in uploadPage.data"
           :key="material.id"
@@ -255,7 +259,7 @@ function formatFileSize(size: number): string {
         />
       </div>
       <BasePagination
-        v-if="!isUploadsPending && (uploadPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
+        v-if="!isUploadsLoading && (uploadPage?.meta.total ?? 0) > ITEMS_PER_PAGE"
         label="My study uploads pagination"
         :current-page="currentPage"
         :last-page="uploadPage?.meta.last_page ?? 1"
@@ -382,6 +386,7 @@ function formatFileSize(size: number): string {
   font-weight: 650;
   text-align: right;
 }
+
 
 .uploads-toolbar-actions {
   display: flex;

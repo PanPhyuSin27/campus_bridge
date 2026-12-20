@@ -75,6 +75,7 @@ const filters = computed<MentorDiscoveryFilters>(() => ({
 const {
   data: mentorPage,
   isPending,
+  isLoading,
   isError,
   error,
 } = useMentorDiscovery(filters)
@@ -82,6 +83,7 @@ const {
 const {
   data: filterOptions,
   isPending: filtersPending,
+  isLoading: filtersLoading,
   isError: filtersError,
   error: filterOptionsError,
   refetch: refetchFilterOptions,
@@ -90,14 +92,15 @@ const {
 const {
   data: recommendationResult,
   isPending: recommendationsPending,
+  isLoading: recommendationsLoading,
   isError: recommendationsError,
   error: recommendationsErrorValue,
   refetch: refetchRecommendations,
 } = useMentorRecommendations(recommendationRequestId)
 useInitialLoadingOverlay(computed(() =>
-  isPending.value
-  || filtersPending.value
-  || (isRecommendationMode.value && recommendationsPending.value),
+  isLoading.value
+  || filtersLoading.value
+  || (isRecommendationMode.value && recommendationsLoading.value),
 ))
 
 const recommendationsNotOpen = computed(() =>

@@ -382,7 +382,7 @@ const postFilterOptions = computed(() => {
 
   return [...options].map(([id, label]) => ({ id, label }))
 })
-const loading = computed(() => query.isPending.value)
+const loading = computed(() => query.isLoading.value)
 useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)
