@@ -18,3 +18,8 @@ Schedule::command('mentoring-bookings:complete-elapsed')
     ->withoutOverlapping();
 
 Schedule::command('marketplace:prune-expired-embeddings')->daily();
+
+// Automatically deactivate expired academic years daily.
+Schedule::command('academic-years:deactivate-expired')
+    ->dailyAt('00:05')
+    ->withoutOverlapping();

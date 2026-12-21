@@ -35,6 +35,9 @@ export function useAcademicYears(
 
     queryFn: () =>
       academicYearsApi.getAll(currentFilters.value),
+
+    // Refresh every 5 minutes
+    refetchInterval: 5 * 60 * 1000,
   })
 }
 
