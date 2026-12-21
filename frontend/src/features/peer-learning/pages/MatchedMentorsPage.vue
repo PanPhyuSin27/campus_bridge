@@ -511,6 +511,11 @@ const deepLinkedMatchId = computed<number | null>(() => {
 })
 let lastOpenedDeepLinkedMatchId: number | null = null
 
+function matchPage(matchId: number, currentMatches: LearnerMatch[]): number {
+  const index = currentMatches.findIndex((item) => item.id === matchId)
+  return index < 0 ? 1 : Math.floor(index / ITEMS_PER_PAGE) + 1
+}
+
 watch(
   [deepLinkedMatchId, matches],
   ([matchId, currentMatches]) => {
@@ -524,11 +529,12 @@ watch(
     if (!match) return
 
     lastOpenedDeepLinkedMatchId = matchId
+    currentPage.value = matchPage(matchId, currentMatches)
     if (match.requires_confirmation) {
       openReview(match)
     }
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 )
 const loading = computed(() => query.isLoading.value)
 useInitialLoadingOverlay(loading)

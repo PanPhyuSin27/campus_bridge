@@ -10,10 +10,8 @@ import { Eye, EyeOff, Mail, LockKeyhole } from '@lucide/vue'
 import BaseButton from '../../../components/ui/BaseButton.vue'
 import { loginSchema } from '../schemas/loginSchema'
 import { useLogin } from '../composables/useLogin'
-import { authSession } from '../authToken'
-import { SESSION_INACTIVE_REASON } from '../api/authApi'
 
-const INACTIVITY_MESSAGE = 'Your session ended after 5 hours of inactivity. Sign in again to continue.'
+const authStatus = ref('')
 
 // Vue Router
 const router = useRouter()
@@ -21,10 +19,6 @@ const route = useRoute()
 
 // Password Visibility
 const showPassword = ref(false)
-
-// Login Status Message
-const inactivityExpired = authSession.value.expired || route.query.reason === SESSION_INACTIVE_REASON
-const authStatus = ref(inactivityExpired ? INACTIVITY_MESSAGE : '')
 
 // TanStack Query Login Mutation
 const login = useLogin()

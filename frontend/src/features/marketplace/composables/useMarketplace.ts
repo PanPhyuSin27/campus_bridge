@@ -90,7 +90,12 @@ export function useMarketplaceListing(id: MaybeRefOrGetter<number>) {
 
     queryFn: () => marketplaceApi.getListing(toValue(id)),
 
-    enabled: computed(() => toValue(id) > 0),
+    enabled: computed(() => Number.isSafeInteger(toValue(id)) && toValue(id) > 0),
+
+    retry: (failureCount, error) => {
+      if (isAxiosError(error) && error.response?.status === 404) return false;
+      return failureCount < 1;
+    },
   });
 }
 
