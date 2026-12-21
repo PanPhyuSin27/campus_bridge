@@ -158,7 +158,6 @@ const emit = defineEmits<{
         type="date"
         :min="academicYearParts?.startMin"
         :max="academicYearParts?.startMax"
-        :disabled="!canSubmit"
         required
         class="form-input"
       />
@@ -176,7 +175,6 @@ const emit = defineEmits<{
         type="date"
         :min="academicYearParts?.endMin"
         :max="academicYearParts?.endMax"
-        :disabled="!canSubmit"
         required
         class="form-input"
       />
@@ -187,7 +185,7 @@ const emit = defineEmits<{
       <BaseButton
         variant="primary"
         type="submit"
-        :disabled="loading || !canSubmit"
+        :disabled="loading"
       >
         {{ loading ? 'Saving...' : submitLabel }}
       </BaseButton>

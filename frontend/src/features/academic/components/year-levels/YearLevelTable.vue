@@ -57,7 +57,6 @@ const emit = defineEmits<{
               <tr>
                 <th class="number-column">No.</th>
                 <th>Year Level</th>
-                <th>Sort Order</th>
                 <th>Created Date</th>
                 <th class="actions-column">Actions</th>
               </tr>
@@ -71,16 +70,11 @@ const emit = defineEmits<{
                 <td class="number-cell">
                   {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
                 </td>
+
                 <td>
                   <div class="table-name">
                     <span>{{ yearLevel.name }}</span>
                   </div>
-                </td>
-
-                <td>
-                  <span class="sort-order-badge">
-                    {{ yearLevel.sort_order }}
-                  </span>
                 </td>
 
                 <td>
@@ -132,42 +126,31 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.sort-order-badge {
-  display: inline-flex;
-  min-width: 30px;
-  justify-content: center;
-  padding: 5px 10px;
-  border-radius: 20px;
-  background: #f2ecff;
-  color: #7138e5;
-  font-size: 12px;
-  font-weight: 700;
-}
 
 .app-table {
   width: 100%;
+  min-width: 650px;
   table-layout: fixed;
 }
 
-.app-table th:nth-child(2) {
-  width: 23.5%;
+.app-table th:nth-child(1),
+.app-table td:nth-child(1) {
+  width: 15%;
 }
 
-.app-table th:nth-child(3) {
-  width: 23.5%;
-  text-align: center;
+.app-table th:nth-child(2),
+.app-table td:nth-child(2) {
+  width: 30%;
 }
 
-.app-table th:nth-child(4) {
-  width: 23.5%;
-}
-
-.app-table th:nth-child(5) {
-  width: 23.5%;
-}
-
+.app-table th:nth-child(3),
 .app-table td:nth-child(3) {
-  text-align: center;
+  width: 30%;
+}
+
+.app-table th:nth-child(4),
+.app-table td:nth-child(4) {
+  width: 25%;
 }
 
 .app-table th,
@@ -189,4 +172,5 @@ const emit = defineEmits<{
   align-items: center;
   gap: 8px;
 }
+
 </style>

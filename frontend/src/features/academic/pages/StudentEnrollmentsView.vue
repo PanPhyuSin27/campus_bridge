@@ -802,7 +802,7 @@ function handlePageChange(page: number) {
             {{
               isCompletingAll
                 ? 'Completing...'
-                : 'Complete All Enrollments'
+                : 'Completed All Enrollments'
             }}
           </BaseButton>
 
@@ -842,8 +842,6 @@ function handlePageChange(page: number) {
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="completed">Completed</option>
-            <option value="withdrawn">Withdrawn</option>
-            <option value="suspended">Suspended</option>
           </select>
         </div>
 

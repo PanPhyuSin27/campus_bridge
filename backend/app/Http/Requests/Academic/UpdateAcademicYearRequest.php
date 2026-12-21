@@ -5,6 +5,7 @@ namespace App\Http\Requests\Academic;
 use App\Models\AcademicYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class UpdateAcademicYearRequest extends FormRequest
 {
@@ -39,17 +40,12 @@ class UpdateAcademicYearRequest extends FormRequest
                 'required',
                 'date',
             ],
-
-            'is_active' => [
-                'sometimes',
-                'boolean',
-            ],
         ];
     }
 
-    public function withValidator($validator): void
+    public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
+        $validator->after(function (Validator $validator) {
 
             $academicYearId = $this->route('academic_year');
 

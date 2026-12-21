@@ -33,11 +33,6 @@ class AcademicYearController extends RoutingController
                 'max:100',
             ],
 
-            'is_active' => [
-                'sometimes',
-                'boolean',
-            ],
-
             'per_page' => [
                 'sometimes',
                 'integer',

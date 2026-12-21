@@ -691,8 +691,6 @@ function handleSubmit() {
       >
         <option value="active">Active</option>
         <option value="completed">Completed</option>
-        <option value="withdrawn">Withdrawn</option>
-        <option value="suspended">Suspended</option>
       </select>
     </div>
 

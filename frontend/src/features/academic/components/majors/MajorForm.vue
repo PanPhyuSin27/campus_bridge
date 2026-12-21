@@ -102,7 +102,7 @@ function handleSubmit() {
         v-model.trim="form.code"
         type="text"
         maxlength="10"
-        placeholder="e.g. CSE"
+        placeholder="e.g. CST"
         required
         class="form-input"
         :class="{ 'form-input-error': errors.code }"
@@ -132,7 +132,7 @@ function handleSubmit() {
         v-model.trim="form.name"
         type="text"
         maxlength="100"
-        placeholder="e.g. Computer Science and Engineering"
+        placeholder="e.g. Computer Science and Technology"
         required
         class="form-input"
         :class="{ 'form-input-error': errors.name }"

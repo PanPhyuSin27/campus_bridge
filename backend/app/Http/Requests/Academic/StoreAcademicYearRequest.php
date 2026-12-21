@@ -5,6 +5,7 @@ namespace App\Http\Requests\Academic;
 use App\Models\AcademicYear;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreAcademicYearRequest extends FormRequest
 {
@@ -32,7 +33,7 @@ class StoreAcademicYearRequest extends FormRequest
             'end_date' => [
                 'required',
                 'date',
-                'after_or_equal:start_date',
+                'after:start_date',
             ],
 
             'is_active' => [
@@ -42,9 +43,9 @@ class StoreAcademicYearRequest extends FormRequest
         ];
     }
 
-    public function withValidator($validator): void
+    public function withValidator(Validator $validator): void
     {
-        $validator->after(function ($validator) {
+        $validator->after(function (Validator $validator) {
 
             $name = $this->input('name');
 
