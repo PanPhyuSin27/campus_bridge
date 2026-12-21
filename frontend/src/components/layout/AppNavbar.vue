@@ -13,9 +13,11 @@ withDefaults(
     sidebarOpen?: boolean
     pageTitle: string
     currentUser: AuthUser | null
+    showAiAssistant?: boolean
   }>(),
   {
     sidebarOpen: false,
+    showAiAssistant: true,
   },
 )
 
@@ -65,6 +67,7 @@ const pageIcon = computed(() => getNavigationIcon(route.name))
     </div>
 
     <button
+      v-if="showAiAssistant"
       type="button"
       class="ai-assistant-link"
       :class="{ active: route.name === 'ai-assistant' }"

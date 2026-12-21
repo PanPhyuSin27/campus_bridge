@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Marketplace;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class UpdateMarketplaceListingRequest extends FormRequest
 {
@@ -47,6 +48,23 @@ class UpdateMarketplaceListingRequest extends FormRequest
                 'distinct',
                 'exists:marketplace_listing_images,id',
             ],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (! $this->has('listing_type')) {
+                    return;
+                }
+
+                $listing = $this->route('listing');
+
+                if ($listing !== null && $this->input('listing_type') !== $listing->listing_type) {
+                    $validator->errors()->add('listing_type', 'The item type cannot be changed after posting.');
+                }
+            },
         ];
     }
 }

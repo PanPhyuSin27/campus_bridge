@@ -16,8 +16,10 @@ type LearningNeedCardRequest = Omit<PeerLearningRequest, 'matches_count'> & {
 const props = withDefaults(defineProps<{
   request: LearningNeedCardRequest
   showLearnerProfile?: boolean
+  showStatus?: boolean
 }>(), {
   showLearnerProfile: true,
+  showStatus: true,
 })
 
 const emit = defineEmits<{
@@ -55,7 +57,11 @@ function formatLearnerAcademicInformation(): string {
       <span class="topic-chip">
         {{ request.topic_title || request.custom_topic?.title || 'Peer learning topic' }}
       </span>
-      <span class="request-status">{{ request.status }}</span>
+      <span
+        v-if="showStatus"
+        class="request-status"
+        :class="`request-status--${request.status}`"
+      >{{ request.status }}</span>
     </header>
 
     <div class="feed-card-copy">
@@ -190,6 +196,26 @@ function formatLearnerAcademicInformation(): string {
   font-size: 11px;
   font-weight: 750;
   text-transform: capitalize;
+}
+
+.request-status--closed {
+  background: #fff1f3;
+  color: #b43a52;
+}
+
+.request-status--cancelled {
+  background: #f3f1f7;
+  color: #6b6580;
+}
+
+.request-status--open {
+  background: #e9f7f1;
+  color: #197b5d;
+}
+
+.request-status--matched {
+  background: #e7f0ff;
+  color: #1f5fbf;
 }
 
 .feed-card-copy {

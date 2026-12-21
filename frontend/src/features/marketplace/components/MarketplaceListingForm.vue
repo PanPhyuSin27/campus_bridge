@@ -1,13 +1,28 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import type { MarketplaceImage } from "../types/marketplace";
 
 type ListingType = "sale" | "donation" | "wanted";
 type FieldErrorKey = "title" | "category_id" | "price" | "images";
+type TypeOption = { value: ListingType; label: string };
+
+const LISTING_TYPE_OPTIONS: TypeOption[] = [
+  { value: "sale", label: "For Sale" },
+  { value: "donation", label: "Donation" },
+  { value: "wanted", label: "Needed" },
+];
+
+const LISTING_TYPE_LABELS: Record<ListingType, string> = {
+  sale: "For Sale",
+  donation: "Donation",
+  wanted: "Needed",
+};
 
 const props = withDefaults(defineProps<{
   mode: "create" | "edit";
+  /** Set when the listing type is fixed (edit mode) and cannot be changed. */
+  typeLocked?: boolean;
   formId?: string;
   embedded?: boolean;
   showCancel?: boolean;
@@ -22,6 +37,7 @@ const props = withDefaults(defineProps<{
   imagePreviews?: string[];
   imageCount: number;
 }>(), {
+  typeLocked: false,
   embedded: false,
   showCancel: false,
   existingImages: () => [],
@@ -47,7 +63,21 @@ const emit = defineEmits<{
 const fields = ref<HTMLElement>();
 const errorAlert = ref<HTMLElement>();
 
+// A listing's type cannot be changed after it was posted. In edit mode the type
+// toggle stays visible in its locked state, with only the stored type active.
+const isTypeLocked = computed(() => props.mode === "edit" || props.typeLocked);
+const listingTypeGroupLabel = computed(() =>
+  isTypeLocked.value
+    ? `Listing type (locked): ${LISTING_TYPE_LABELS[listingType.value]}`
+    : "Listing type",
+);
+
+function isTypeOptionLocked(option: ListingType): boolean {
+  return isTypeLocked.value && option !== listingType.value;
+}
+
 function handleListingTypeChange(type: ListingType) {
+  if (isTypeLocked.value) return;
   listingType.value = type;
   if (type !== "sale") {
     price.value = null;
@@ -78,33 +108,32 @@ watch(() => props.errorMessage, async (message) => {
       <div class="listing-type-section">
         <div class="listing-type-heading">
           <div>
-            <label>What would you like to do?</label>
-            <p>Choose your item type to get started.</p>
+            <label>{{ isTypeLocked ? "Item type" : "What would you like to do?" }}</label>
+            <p>
+              {{ isTypeLocked
+                ? "Item type is fixed after posting."
+                : "Choose your item type to get started." }}
+            </p>
           </div>
         </div>
 
-        <div class="listing-type-toggle" role="group" aria-label="Listing type">
+        <div
+          class="listing-type-toggle"
+          :class="{ 'listing-type-toggle--locked': isTypeLocked }"
+          role="group"
+          :aria-label="listingTypeGroupLabel"
+        >
           <BaseButton
+            v-for="option in LISTING_TYPE_OPTIONS"
+            :key="option.value"
             size="sm"
-            :variant="listingType === 'sale' ? 'primary' : 'outline'"
+            :variant="listingType === option.value ? 'primary' : 'outline'"
             class="listing-type-tab"
-            :aria-pressed="listingType === 'sale'"
-            @click="handleListingTypeChange('sale')"
-          >For Sale</BaseButton>
-          <BaseButton
-            size="sm"
-            :variant="listingType === 'donation' ? 'primary' : 'outline'"
-            class="listing-type-tab"
-            :aria-pressed="listingType === 'donation'"
-            @click="handleListingTypeChange('donation')"
-          >Donation</BaseButton>
-          <BaseButton
-            size="sm"
-            :variant="listingType === 'wanted' ? 'primary' : 'outline'"
-            class="listing-type-tab"
-            :aria-pressed="listingType === 'wanted'"
-            @click="handleListingTypeChange('wanted')"
-          >Needed</BaseButton>
+            :aria-pressed="listingType === option.value"
+            :aria-disabled="isTypeOptionLocked(option.value) ? 'true' : undefined"
+            :title="isTypeOptionLocked(option.value) ? 'Item type cannot be changed after posting.' : undefined"
+            @click="handleListingTypeChange(option.value)"
+          >{{ option.label }}</BaseButton>
         </div>
       </div>
 
@@ -325,6 +354,24 @@ watch(() => props.errorMessage, async (message) => {
   text-align: center;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+.listing-type-toggle--locked {
+  background: #f7f6fb;
+}
+
+.listing-type-toggle--locked .listing-type-tab {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.listing-type-toggle--locked .listing-type-tab:not([aria-pressed="true"]):hover {
+  filter: none;
+}
+
+.listing-type-toggle--locked .listing-type-tab[aria-pressed="true"] {
+  cursor: default;
+  opacity: 1;
 }
 
 .form-group {

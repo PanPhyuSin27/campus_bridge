@@ -289,6 +289,7 @@ function formatDate(value: string | null): string {
             v-for="request in feedPage.data"
             :key="request.id"
             :request="request"
+            :show-status="false"
             @view="openDetails(request)"
           />
         </ul>

@@ -473,7 +473,7 @@ async function deleteListing(listing: MarketplaceListing) {
     <BaseModal
       :model-value="isEditModalOpen"
       eyebrow="My Posts"
-      title="Edit marketplace listing"
+      title="Edit marketplace item"
       subtitle="Update your item information for the campus community."
       manage-focus
       close-on-escape

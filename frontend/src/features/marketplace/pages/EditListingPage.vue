@@ -61,6 +61,10 @@ const listingType = ref<"sale" | "donation" | "wanted">("sale");
 const price = ref<number | null>(null);
 const condition = ref("");
 
+// The stored listing type is fixed for the lifetime of the listing, so the edit
+// form must not be able to drift from the value loaded from the server.
+const originalListingType = ref<"sale" | "donation" | "wanted" | null>(null);
+
 const existingImages = ref<MarketplaceImage[]>([]);
 const removedImageIds = ref<number[]>([]);
 const selectedImages = ref<File[]>([]);
@@ -137,6 +141,7 @@ watch(
     description.value = value.description ?? "";
     categoryId.value = String(value.category.id);
     listingType.value = value.listing_type;
+    originalListingType.value = value.listing_type;
     price.value = value.price !== null ? Number(value.price) : null;
     condition.value = value.condition ?? "";
 
@@ -210,6 +215,9 @@ function removeNewImage(index: number) {
 }
 
 function handleListingTypeChange(type: "sale" | "donation" | "wanted") {
+  // Listing type is locked in edit mode; ignore any attempted change.
+  if (originalListingType.value !== null) return;
+
   listingType.value = type;
 
   if (type !== "sale") {
@@ -272,8 +280,14 @@ function submitListing() {
   formData.append("category_id", categoryId.value);
   formData.append("title", title.value.trim());
 
-  // Keep the original listing type.
-  // The user cannot change it from this page.
+  // Keep the original listing type. The form never exposes the type picker in
+  // edit mode, and any programmatic change is reverted before sending.
+  if (
+    originalListingType.value !== null
+    && listingType.value !== originalListingType.value
+  ) {
+    listingType.value = originalListingType.value;
+  }
   formData.append("listing_type", listingType.value);
 
   formData.append("description", description.value.trim());

@@ -129,6 +129,7 @@ onBeforeUnmount(() => {
       :sidebar-open="sidebarOpen"
       :page-title="pageTitle"
       :current-user="currentUser"
+      :show-ai-assistant="variant !== 'admin'"
       @toggle-sidebar="toggleSidebar"
     />
     <main class="content">
