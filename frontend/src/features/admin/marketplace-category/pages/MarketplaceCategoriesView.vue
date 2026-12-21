@@ -458,6 +458,7 @@ watch(
 
 .page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
@@ -551,6 +552,7 @@ watch(
 @media (max-width: 640px) {
   .page-header {
     align-items: flex-start;
+    flex-direction: column;
   }
 
   .list-header {

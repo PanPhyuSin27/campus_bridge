@@ -207,7 +207,9 @@
           v-for="card in visibleHistoryCards"
           :key="card.key"
           class="booking-card booking-card--history"
+          :class="{ 'booking-card--focused': cardContains(card, focusedBookingId) }"
           :data-booking-id="card.kind === 'individual' ? card.booking.id : undefined"
+          :tabindex="card.kind === 'individual' && card.booking.id === focusedBookingId ? -1 : undefined"
         >
           <div class="booking-card-top">
             <div class="booking-topic">
@@ -346,7 +348,11 @@ import type {
   MentoringBooking,
 } from '../interfaces/mentoringBooking.interface'
 
-const emit = defineEmits<{ (e: 'reschedule', mentorPostId: number): void }>()
+const emit = defineEmits<{
+  (e: 'reschedule', mentorPostId: number): void
+  /** The deep-linked booking is absent from a successful unfiltered lookup. */
+  (e: 'missing-booking'): void
+}>()
 
 const props = withDefaults(
   defineProps<{
@@ -547,6 +553,15 @@ const loading = computed(() =>
   query.isPending.value || (hasAppliedFilters.value && unfilteredQuery.isPending.value),
 )
 const error = computed(() => query.isError.value)
+// Only an unfiltered successful lookup is authoritative about a booking's
+// existence; a filtered list naturally omits it.
+const unfilteredReady = computed(() =>
+  !hasAppliedFilters.value && query.isSuccess.value && !query.isFetching.value,
+)
+const unfilteredBookingIds = computed(() => {
+  const source = hasAppliedFilters.value ? unfilteredQuery : query
+  return new Set((source.data.value ?? []).map((booking) => booking.id))
+})
 const isPending = computed(() => pendingId.value !== null)
 
 const loadErrorMessage = computed(() =>
@@ -559,40 +574,122 @@ function cardContains(card: (typeof bookingCards.value)[number], id: number | nu
     : card.booking.id === id
 }
 
-const linkedCardIndex = computed(() =>
-  bookingCards.value.findIndex((card) => cardContains(card, props.focusBookingId)),
+/**
+ * Locate the requested booking in the two rendered collections. Current cards
+ * are paginated, so their page is derived from their own index; superseded
+ * attempts live in the separate (unpaginated) history list and must never have
+ * a current-list page index applied to them.
+ */
+const linkedCard = computed<{
+  card: MentorBookingCard
+  kind: 'current' | 'history'
+  index: number
+} | null>(() => {
+  const id = props.focusBookingId
+  if (id == null) return null
+
+  const currentIndex = currentCards.value.findIndex((card) => cardContains(card, id))
+  if (currentIndex >= 0) {
+    return { card: currentCards.value[currentIndex]!, kind: 'current', index: currentIndex }
+  }
+
+  const historyIndex = historyCards.value.findIndex((card) => cardContains(card, id))
+  if (historyIndex >= 0) {
+    return { card: historyCards.value[historyIndex]!, kind: 'history', index: historyIndex }
+  }
+
+  return null
+})
+const linkedCardKey = computed(() => linkedCard.value?.card.key)
+const linkedCardKind = computed(() => linkedCard.value?.kind)
+const linkedCardPage = computed(() =>
+  linkedCard.value?.kind === 'current'
+    ? Math.floor(linkedCard.value.index / ITEMS_PER_PAGE) + 1
+    : null,
 )
-const linkedCardKey = computed(() => bookingCards.value[linkedCardIndex.value]?.key)
 
 /**
- * Focus the requested booking once it is present in the loaded list.
- *
- * Ownership is inherent: this list is scoped server-side to the authenticated
- * mentor's posts, so an id belonging to another mentor (or a deleted booking)
- * is never found and is silently ignored.
+ * Resolve the requested booking only once the booking lists (including the
+ * unfiltered list used to keep groups identifiable while filtering, which the
+ * section reports as loading) have finished loading. A stale or foreign id is
+ * simply ignored rather than erroring.
  */
+const linkedCardResolved = computed(() => {
+  if (loading.value) return null
+  const id = props.focusBookingId
+  const linked = linkedCard.value
+  if (id == null || linked === null || linkedCardKey.value === undefined) return null
+  return {
+    id,
+    linked,
+    key: linkedCardKey.value,
+    kind: linked.kind,
+    page: linkedCardPage.value,
+    // Including the counts in the watch key makes a filter change that moves
+    // the booking between rendered cards (or removes it entirely) re-run
+    // focusing and clear a stale highlight.
+    currentCount: currentCards.value.length,
+    historyCount: historyCards.value.length,
+  }
+})
+
 watch(
-  [() => props.focusBookingId, linkedCardIndex, linkedCardKey, loading],
-  async ([id, index, key, isLoading]) => {
-    if (isLoading) return
-    if (id == null || index < 0 || key === undefined) {
+  linkedCardResolved,
+  async (resolved) => {
+    if (resolved === null) {
       focusedBookingId.value = null
+      // A filter can hide the deep-linked booking from the rendered cards; once
+      // the unfiltered lookup is authoritative the missing-booking watcher
+      // below decides whether this is a dead link or merely filtered out.
       return
     }
 
+    const { id, linked, kind, page } = resolved
     focusedBookingId.value = id
-    currentPage.value = Math.floor(index / ITEMS_PER_PAGE) + 1
-    const card = bookingCards.value[index]
-    if (card?.kind === 'group') activeGroupKey.value = card.key
+
+    if (kind === 'current' && page !== null) {
+      currentPage.value = page
+    } else if (kind === 'history') {
+      // Superseded attempts are rendered in the unpaginated history section.
+      historyExpanded.value = true
+    }
 
     await nextTick()
 
-    const target = card?.kind === 'group'
+    // A group participant is always present in the modal; open the group only
+    // when the participant is actually among its current cards (never for a
+    // superseded booking that fell back to the history list).
+    if (kind === 'current' && linked.card.kind === 'group') activeGroupKey.value = linked.card.key
+    await nextTick()
+
+    const target = linked.card.kind === 'group' && kind === 'current'
       ? document.querySelector<HTMLElement>(`dialog[open] [data-booking-id="${id}"]`)
-      : listElement.value?.querySelector<HTMLElement>(`[data-booking-id="${id}"]`)
+      : kind === 'history'
+        ? document.querySelector<HTMLElement>(`.booking-history [data-booking-id="${id}"]`)
+        : listElement.value?.querySelector<HTMLElement>(`[data-booking-id="${id}"]`)
 
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     target?.focus({ preventScroll: true })
+  },
+  { immediate: true },
+)
+
+/**
+ * Report a dead booking deep link only after the unfiltered list has loaded
+ * successfully and confirmed the booking is not owned by this mentor. A 401,
+ * 403 or generic load failure is left to the section's existing error state.
+ */
+watch(
+  [
+    () => props.focusBookingId,
+    unfilteredReady,
+    unfilteredBookingIds,
+    error,
+  ],
+  ([id, ready, ids, loadError]) => {
+    if (id === null || !ready || loadError) return
+    if (ids.has(id)) return
+    emit('missing-booking')
   },
   { immediate: true },
 )

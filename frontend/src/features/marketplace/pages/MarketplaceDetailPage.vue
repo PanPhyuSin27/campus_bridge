@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { useRoute, useRouter } from "vue-router";
+import { useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
+import { isAxiosError } from "axios";
 import { Pencil, Trash2 } from "@lucide/vue";
 
 import BaseBackButton from "@/components/ui/BaseBackButton.vue";
@@ -36,7 +37,18 @@ const router = useRouter();
 const toast = useToast();
 const closeListingMutation = useDeleteListing();
 
-const listingId = computed(() => Number(route.params.id));
+const NOT_FOUND_LOCATION: RouteLocationRaw = { path: "/404" };
+
+const listingId = computed<number | null>(() => {
+  const rawId = Array.isArray(route.params.id)
+    ? route.params.id[0]
+    : route.params.id;
+  if (typeof rawId !== "string" || !/^[1-9]\d*$/.test(rawId)) return null;
+
+  const parsedId = Number(rawId);
+  return Number.isSafeInteger(parsedId) ? parsedId : null;
+});
+
 const hasHistoryOrigin = computed(() => {
   if (route.name !== "marketplace-detail") return false;
   const back = router.options.history.state.back;
@@ -51,12 +63,43 @@ const hasHistoryOrigin = computed(() => {
 // ============================================
 
 const {
-  data: listing,
+  data: listingResponse,
   isLoading,
   isError,
   error,
   refetch,
-} = useMarketplaceListing(listingId);
+} = useMarketplaceListing(computed(() => listingId.value ?? 0));
+
+// Never render a cached or mismatched listing for an invalid route id.
+const listing = computed(() => {
+  const requestedId = listingId.value;
+  const loadedListing = listingResponse.value;
+
+  if (requestedId === null || !loadedListing || loadedListing.id !== requestedId) {
+    return undefined;
+  }
+
+  return loadedListing;
+});
+
+const isListingNotFound = computed(() => {
+  if (listingId.value === null) return true;
+  if (isLoading.value) return false;
+  if (isError.value) {
+    return isAxiosError(error.value) && error.value.response?.status === 404;
+  }
+
+  // A successful response must contain the exact listing that was requested.
+  return !listing.value;
+});
+
+watch(
+  isListingNotFound,
+  (notFound) => {
+    if (notFound) void router.replace(NOT_FOUND_LOCATION);
+  },
+  { immediate: true },
+);
 
 // ============================================
 // Current User

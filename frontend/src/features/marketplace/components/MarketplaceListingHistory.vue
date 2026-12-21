@@ -13,6 +13,7 @@ import ListingDetailsModal from "./ListingDetailsModal.vue";
 import { useToast } from "@/composables/useToast";
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { authSession } from "@/modules/auth/authToken";
+import { redirectToNotFound } from "@/router/notFoundHandling";
 import { MARKETPLACE_ITEMS_PER_PAGE } from "@/constants/pagination";
 import MatchedRequestDialog from "./MatchedRequestDialog.vue";
 import {
@@ -212,11 +213,20 @@ const visibleLinkedRequestId = computed(() => {
 });
 
 watchEffect(() => {
-  if (pendingRequestId.value !== null && visibleLinkedRequestId.value === null
-    && requests.data.value?.meta.current_page === page.value
-    && page.value < lastPage.value && !requests.isFetching.value && !requests.isError.value) {
+  if (pendingRequestId.value === null || visibleLinkedRequestId.value !== null) return;
+
+  const meta = requests.data.value?.meta;
+  if (!meta || requests.isError.value || requests.isFetching.value) return;
+  if (meta.current_page !== page.value) return;
+
+  if (page.value < lastPage.value) {
     page.value += 1;
+    return;
   }
+
+  // The complete authorized history was scanned and the requested request is
+  // not present anywhere in it.
+  redirectToNotFound(router);
 });
 
 watch([listingId, visibleLinkedRequestId], async ([, id], _, onCleanup) => {

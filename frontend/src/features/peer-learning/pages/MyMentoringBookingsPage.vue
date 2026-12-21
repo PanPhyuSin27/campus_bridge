@@ -219,7 +219,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { isHttpNotFoundError, redirectToNotFound } from '@/router/notFoundHandling'
+import { isPositiveSafeIntegerRouteId } from '@/router/routeValidation'
 import {
   CalendarDays,
   Clock3,
@@ -254,10 +256,10 @@ import type {
 
 const { searchInput, searchTerm, clearSearch } = useDebouncedSearch()
 const route = useRoute()
-const focusedBookingId = computed(() => {
-  const value = Number(route.query.booking)
-  return Number.isInteger(value) && value > 0 ? value : null
-})
+const router = useRouter()
+const focusedBookingId = computed<number | null>(() =>
+  isPositiveSafeIntegerRouteId(route.query.booking),
+)
 const mentorPostId = ref<number | null>(null)
 const modeFilter = ref<BookingMode | ''>('')
 const statusFilter = ref<BookingStatus | ''>('')
@@ -332,6 +334,9 @@ const confirmDialogCancelLabel = computed(() => (
   confirmDialogIsCancel.value ? 'Keep Booking' : 'Go Back'
 ))
 
+const allBookings = computed<MentoringBooking[]>(() =>
+  sortBookingsByLatestActivity(allBookingsQuery.data.value ?? []),
+)
 const bookings = computed<MentoringBooking[]>(() =>
   sortBookingsByLatestActivity(query.data.value ?? []),
 )
@@ -349,22 +354,58 @@ watch(bookings, () => {
   }
 })
 
+const loading = computed(() => query.isPending.value)
 let lastScrolledBookingId: number | null = null
 
 watch(
-  [focusedBookingId, bookings],
-  async ([bookingId, currentBookings]) => {
-    if (!bookingId || bookingId === lastScrolledBookingId) return
+  [focusedBookingId, bookings, loading],
+  async ([bookingId, currentBookings, isLoading]) => {
+    if (isLoading || bookingId === null || bookingId === lastScrolledBookingId) return
     const bookingIndex = currentBookings.findIndex((booking) => booking.id === bookingId)
     if (bookingIndex < 0) return
 
     currentPage.value = Math.floor(bookingIndex / ITEMS_PER_PAGE) + 1
+    // Pagination is a separate render step; wait for it before scrolling.
+    await nextTick()
     await nextTick()
     document.getElementById(`learner-booking-${bookingId}`)?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     })
     lastScrolledBookingId = bookingId
+  },
+  { immediate: true },
+)
+
+/**
+ * A booking deep link that is absent from an authoritative successful unfiltered
+ * lookup is a dead link. Authorization (401/403) and generic failures keep the
+ * page's retryable error state instead of being flattened into a 404.
+ */
+const unfilteredBookingsReady = computed(() =>
+  allBookingsQuery.isSuccess.value && !allBookingsQuery.isFetching.value,
+)
+
+watch(
+  [
+    focusedBookingId,
+    unfilteredBookingsReady,
+    () => allBookingsQuery.isError.value,
+    () => allBookingsQuery.error.value,
+    allBookings,
+  ],
+  ([bookingId, ready, isError, loadError, loadedBookings]) => {
+    if (bookingId === null) return
+    if (isError) {
+      // Only a real backend 404 is a dead link; 401/403 and generic failures
+      // keep the page's authorization and retryable error behavior.
+      if (isHttpNotFoundError(loadError)) redirectToNotFound(router)
+      return
+    }
+    if (!ready) return
+    if (!loadedBookings.some((booking) => booking.id === bookingId)) {
+      redirectToNotFound(router)
+    }
   },
   { immediate: true },
 )
@@ -382,7 +423,7 @@ const postFilterOptions = computed(() => {
 
   return [...options].map(([id, label]) => ({ id, label }))
 })
-const loading = computed(() => query.isLoading.value)
+
 useInitialLoadingOverlay(loading)
 const error = computed(() => query.isError.value)
 const isPending = computed(() => pendingId.value !== null)

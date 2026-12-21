@@ -2,6 +2,8 @@
 import BasePagination from '@/components/ui/BasePagination.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isHttpNotFoundError, redirectToNotFound } from '@/router/notFoundHandling'
+import { isPositiveSafeIntegerRouteId } from '@/router/routeValidation'
 import { useInitialLoadingOverlay } from '@/composables/loadingOverlay'
 import {
   GraduationCap,
@@ -39,12 +41,9 @@ const router = useRouter()
  * Recommendation context: set when arriving from "View Recommended Mentors"
  * on a Learning Request. Absent for the normal discovery experience.
  */
-const recommendationRequestId = computed<number | null>(() => {
-  const raw = route.query.learningRequest
-  const parsed = typeof raw === 'string' ? Number.parseInt(raw, 10) : NaN
-
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-})
+const recommendationRequestId = computed<number | null>(() =>
+  isPositiveSafeIntegerRouteId(route.query.learningRequest),
+)
 const isRecommendationMode = computed(() => recommendationRequestId.value !== null)
 
 const search = ref('')
@@ -105,6 +104,20 @@ useInitialLoadingOverlay(computed(() =>
 
 const recommendationsNotOpen = computed(() =>
   isMentorRecommendationNotOpenError(recommendationsErrorValue.value),
+)
+const recommendationsNotFound = computed(() =>
+  isHttpNotFoundError(recommendationsErrorValue.value),
+)
+
+// A learning request the backend does not recognize (missing, foreign or
+// deleted) is a dead deep link: send it to the full-screen not-found route
+// instead of showing a retryable error for a resource that will never exist.
+watch(
+  recommendationsNotFound,
+  (missing) => {
+    if (missing) redirectToNotFound(router)
+  },
+  { immediate: true },
 )
 const recommendationsErrorMessage = computed(() =>
   getMentorDiscoveryApiError(
@@ -266,7 +279,7 @@ function closeOnBackdrop(
         <p>You can check its progress from My Learning Needs or Sent Learning Requests.</p>
       </div>
 
-      <div v-else-if="recommendationsError" class="mentor-error" role="alert">
+      <div v-else-if="recommendationsError && !recommendationsNotFound" class="mentor-error" role="alert">
         <strong>Recommended mentors could not be loaded.</strong>
         <p>{{ recommendationsErrorMessage }}</p>
         <BaseButton variant="outline" size="sm" @click="refetchRecommendations()">
