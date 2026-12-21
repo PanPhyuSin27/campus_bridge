@@ -13,6 +13,17 @@ import { isMentorFeedDenied } from '../features/peer-learning/utils/mentorFeedAc
 import { peerLearningQueryKeys } from '../features/peer-learning/queries/peerLearningQueryKeys'
 import { queryClient } from '../services/queryClient'
 import { readHistoryStatusFilter, requestLinkId } from '../features/marketplace/utils/marketplaceTransactionMessages'
+import { beginLoadingActivity } from '../composables/loadingOverlay'
+import {
+  NOT_FOUND_LOCATION,
+  buildQueryPreservingUnknown,
+  hasValidDynamicRouteParams,
+  isLegacySentRequestsQueryValid,
+  isLegacySellerRequestsQueryValid,
+  isPositiveSafeIntegerRouteId,
+  isRouteQueryValid,
+} from './routeValidation'
+
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -206,7 +217,27 @@ const router = createRouter({
           },
         },
         {
-          path: "marketplace/:id",
+          path: "marketplace/create",
+          name: "marketplace-create",
+          component: () =>
+            import("../features/marketplace/pages/CreateListingView.vue"),
+          meta: {
+            title: "Create item",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "marketplace/saved",
+          name: "saved-listings",
+          component: () =>
+            import("../features/marketplace/pages/SavedListingsPage.vue"),
+          meta: {
+            title: "Saved Posts",
+            requiresAuth: true,
+          },
+        },
+        {
+          path: "marketplace/:id(\\d+)",
           name: "marketplace-detail",
           component: () =>
             import("../features/marketplace/pages/MarketplaceDetailPage.vue"),
@@ -230,7 +261,7 @@ const router = createRouter({
 
         // INCOMING REQUESTS PAGE
         {
-          path: "marketplace/my-listings/:id/requests",
+          path: "marketplace/my-listings/:id(\\d+)/requests",
           name: "seller-requests",
           component: () =>
             import("../features/marketplace/pages/SellerRequestsView.vue"),
@@ -249,27 +280,7 @@ const router = createRouter({
           },
         },
         {
-          path: "marketplace/create",
-          name: "marketplace-create",
-          component: () =>
-            import("../features/marketplace/pages/CreateListingView.vue"),
-          meta: {
-            title: "Create item",
-            requiresAuth: true,
-          },
-        },
-        {
-          path: "marketplace/saved",
-          name: "saved-listings",
-          component: () =>
-            import("../features/marketplace/pages/SavedListingsPage.vue"),
-          meta: {
-            title: "Saved Posts",
-            requiresAuth: true,
-          },
-        },
-        {
-          path: "/marketplace/:id/edit",
+          path: "/marketplace/:id(\\d+)/edit",
           name: "marketplace-edit",
           component: () =>
             import("../features/marketplace/pages/EditListingPage.vue"),
@@ -443,7 +454,12 @@ const router = createRouter({
     // UNKNOWN ROUTES
     {
       path: "/:pathMatch(.*)*",
-      redirect: "/",
+      name: "not-found",
+      component: () => import("../views/errors/NotFoundView.vue"),
+      meta: {
+        title: "Page Not Found",
+        requiresAuth: false,
+      },
     },
   ],
 });
@@ -493,28 +509,51 @@ watch(authSession, (session) => {
 router.beforeEach(async (to) => {
   const { item, request, transaction, status, search, page, view } = to.query
   const validId = (value: unknown) => requestLinkId(value)?.toString()
-  const historyQuery = {
+  const normalizedHistoryQuery = {
+    item: validId(item),
     request: validId(request),
     transaction: validId(transaction),
     status: readHistoryStatusFilter(status) || undefined,
     search: typeof search === 'string' ? search.trim().slice(0, 255) || undefined : undefined,
     page: validId(page),
   }
-  if (to.name === 'seller-requests' && (view === undefined || view === 'incoming-requests' || view === 'sent-offers' || view === 'received-offers')) {
-    const listing = validId(to.params.id)
-    if (listing) {
+
+  // Legacy listing-scoped URLs are rewritten only when every supported value
+  // is valid. Invalid URLs fall through to the auth/validation guard so they
+  // are never silently normalized into a different page.
+  if (to.name === 'seller-requests'
+    && (view === undefined || view === 'incoming-requests' || view === 'sent-offers' || view === 'received-offers')
+    && isLegacySellerRequestsQueryValid(to.query)) {
+    const listing = isPositiveSafeIntegerRouteId(to.params.id)
+    if (listing !== null) {
       const direction = view === 'sent-offers' ? 'sent' : view === 'received-offers' ? 'received' : undefined
       return {
         name: 'seller-requests-list',
-        query: { tab: direction ? 'offers' : 'requests', direction, item: listing, ...historyQuery },
+        query: buildQueryPreservingUnknown(
+          to.query,
+          ['view', 'tab', 'direction', 'item', 'request', 'transaction', 'status', 'search', 'page'],
+                    {
+            tab: direction ? 'offers' : 'requests',
+            direction,
+            ...normalizedHistoryQuery,
+            item: String(listing),
+          },
+        ),
         hash: to.hash,
       }
     }
   }
-  if (to.name === 'seller-requests-list' && to.query.tab === 'requests' && to.query.direction === 'sent') {
+  if (to.name === 'seller-requests-list'
+    && to.query.tab === 'requests'
+    && to.query.direction === 'sent'
+    && isLegacySentRequestsQueryValid(to.query)) {
     return {
       name: 'my-requests',
-      query: { item: validId(item), ...historyQuery },
+      query: buildQueryPreservingUnknown(
+        to.query,
+        ['tab', 'direction', 'item', 'request', 'transaction', 'status', 'search', 'page'],
+        normalizedHistoryQuery,
+      ),
       hash: to.hash,
     }
   }
@@ -529,8 +568,16 @@ router.beforeEach(async (to) => {
     (record) => record.meta.requiresAdmin === true,
   );
 
+  // Public pages with explicitly invalid supported query values are 404s.
+  if (isLoginPage && !isRouteQueryValid(to.name, to.query)) {
+    return NOT_FOUND_LOCATION
+  }
+
   // Allow public routes
   if (!requiresAuth && !isLoginPage) {
+    if (!hasValidDynamicRouteParams(to) || !isRouteQueryValid(to.name, to.query)) {
+      return NOT_FOUND_LOCATION
+    }
     return true;
   }
 
@@ -590,6 +637,13 @@ router.beforeEach(async (to) => {
         path: "/admin/dashboard",
         replace: true,
       };
+    }
+
+    // Validate dynamic params and supported query values only after the
+    // session and role checks, so unauthenticated protected routes still
+    // redirect to login and forbidden roles keep their existing behavior.
+    if (!hasValidDynamicRouteParams(to) || !isRouteQueryValid(to.name, to.query)) {
+      return NOT_FOUND_LOCATION
     }
 
     if (to.meta.requiresActiveMentorProfile) {

@@ -40,6 +40,8 @@ import { useMentorAcceptedMatches } from '../../peer-learning/queries/useMentori
 import { useSubjectOfferings } from '../../peer-learning/queries/useSubjectOfferings'
 import { useIncomingMentorRequests } from '../queries/useIncomingMentorRequests'
 import OfficialSubjectPicker from '@/features/peer-learning/components/OfficialSubjectPicker.vue'
+import { redirectToNotFound } from '@/router/notFoundHandling'
+import { isPositiveSafeIntegerRouteId } from '@/router/routeValidation'
 import {
   useCampusLocations,
   useDeleteMentorPost,
@@ -207,18 +209,18 @@ const deleteTarget = ref<MentorPost | null>(null)
 
 /**
  * Booking deep link: `?section=bookings&booking=<id>`.
- * A stale, malformed or foreign id resolves to null and is simply ignored by
- * the bookings section, which only ever lists this mentor's own bookings.
+ * Parsed with the shared strict positive-integer validator. The bookings
+ * section resolves the id against this mentor's own authoritative list and
+ * reports a missing booking only after a successful unfiltered lookup; the
+ * list query's own 401/403 and generic error handling stays intact.
  */
-const focusedBookingId = computed<number | null>(() => {
-  const raw = route.query.booking
-  const value = Array.isArray(raw) ? raw[0] : raw
+const focusedBookingId = computed<number | null>(() =>
+  isPositiveSafeIntegerRouteId(route.query.booking),
+)
 
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null
-
-  const parsed = Number(value)
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
-})
+function onMissingLinkedBooking(): void {
+  redirectToNotFound(router)
+}
 const showScheduleDialog = ref(false)
 const scheduleNotice = ref('')
 const acceptedMatchesQuery = useMentorAcceptedMatches()
@@ -1150,6 +1152,7 @@ function profileErrorMessage(): string {
       <MentorBookingsSection
         :focus-booking-id="focusedBookingId"
         @reschedule="openScheduleById"
+        @missing-booking="onMissingLinkedBooking"
       />
     </div>
 

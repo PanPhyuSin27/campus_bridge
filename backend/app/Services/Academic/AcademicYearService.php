@@ -87,7 +87,7 @@ class AcademicYearService
             return $this->academicYearRepository->create($data);
         });
     }
-
+    
     /**
      * Update an existing academic year.
      */
@@ -104,8 +104,20 @@ class AcademicYearService
                 'Inactive academic years cannot be edited.'
             );
 
-            // Do not allow changing active status through update
-            unset($data['is_active']);
+            // Determine status based on the updated end date
+            $endDate = $data['end_date']
+                ?? $academicYear->end_date->toDateString();
+
+            $data['is_active'] = $endDate > today()->toDateString();
+
+            // Deactivate other academic years if this one remains active
+            if ($data['is_active']) {
+                AcademicYear::query()
+                    ->where('id', '!=', $academicYear->id)
+                    ->update([
+                        'is_active' => false,
+                    ]);
+            }
 
             return $this->academicYearRepository->update(
                 $academicYear,

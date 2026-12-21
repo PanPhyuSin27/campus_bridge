@@ -17,6 +17,7 @@ import {
   useMarketplaceRequestHistory,
   useCancelListingRequest,
   useConfirmListingRequest,
+  useMarketplaceListing,
 } from "../composables/useMarketplace";
 
 import { useTransactionHistory } from "../composables/useMarketplaceTransactions";
@@ -31,6 +32,7 @@ import type {
 import ListingDetailsModal from "../components/ListingDetailsModal.vue";
 import MatchedRequestDialog from "../components/MatchedRequestDialog.vue";
 import { formatTransactionDate, historyStatusQuery, needsListingReview, readHistoryStatusFilter, requestLinkId, transactionError, type HistoryStatusFilter } from "../utils/marketplaceTransactionMessages";
+import { isHttpNotFoundError, redirectToNotFound } from "@/router/notFoundHandling";
 
 const route = useRoute();
 const router = useRouter();
@@ -50,6 +52,30 @@ const requestFilters = computed<MarketplaceRequestHistoryFilters>(() => ({
 
 const allRequests = useMarketplaceRequestHistory(
   () => null, () => requestFilters.value, () => page.value, () => sourceListingId.value === null,
+);
+const sourceListingQuery = useMarketplaceListing(() => sourceListingId.value ?? 0);
+
+// A scoped item link points at a real marketplace listing. Distinguish a
+// missing listing (404) from an authorization or transient failure, which keep
+// the page's existing retryable/error handling.
+watch(
+  [
+    () => sourceListingId.value,
+    () => sourceListingQuery.isError.value,
+    () => sourceListingQuery.error.value,
+    () => sourceListingQuery.isSuccess.value,
+    () => sourceListingQuery.isFetching.value,
+    () => sourceListingQuery.data.value,
+  ],
+  ([id, isError, error, isSuccess, isFetching, listing]) => {
+    if (id === null) return;
+    if (isError) {
+      if (isHttpNotFoundError(error)) redirectToNotFound(router);
+      return;
+    }
+    if (isSuccess && !isFetching && listing?.id !== id) redirectToNotFound(router);
+  },
+  { immediate: true },
 );
 const itemRequests = useTransactionHistory(
   () => ({
@@ -135,7 +161,14 @@ watch([browseRequestId, requests, isFetching, lastPage], async ([id, currentRequ
   if (id === null || fetching) return;
   const request = currentRequests.find((entry) => entry.id === id && entry.intent === "browse_request");
   if (!request) {
-    if (page.value < pages) page.value += 1;
+    if (history.value.isError.value) return;
+    const meta = requestsResponse.value?.meta;
+    if (!meta || meta.current_page !== page.value) return;
+    if (page.value < pages) {
+      page.value += 1;
+      return;
+    }
+    redirectToNotFound(router);
     return;
   }
   if (request.intent !== "browse_request" || lastOpenedBrowseRequestId.value === id || !request.listing) return;

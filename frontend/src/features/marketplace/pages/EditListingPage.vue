@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { Lock, Pencil } from "@lucide/vue";
 import { isAxiosError } from "axios";
+import { isHttpNotFoundError, redirectToNotFound } from "@/router/notFoundHandling";
+import { isPositiveSafeIntegerRouteId } from "@/router/routeValidation";
 
 import { requestConfirmation } from "@/composables/useConfirmationDialog";
 import { useToast } from "@/composables/useToast";
@@ -36,13 +38,42 @@ const emit = defineEmits<{
   updated: [];
 }>();
 
-const listingId = computed(() => props.listingId ?? Number(route.params.id));
+const routeListingId = computed(() => isPositiveSafeIntegerRouteId(route.params.id));
+const listingId = computed(() => props.listingId ?? routeListingId.value ?? 0);
 
 const {
-  data: listing,
+  data: listingResponse,
   isLoading: listingLoading,
+  isError: listingError,
+  error: listingErrorValue,
   refetch: refetchListing,
 } = useMarketplaceListing(listingId);
+
+// Never edit a cached or mismatched listing from another route id.
+const listing = computed(() => {
+  const requestedId = listingId.value;
+  const loadedListing = listingResponse.value;
+  if (requestedId <= 0 || !loadedListing || loadedListing.id !== requestedId) {
+    return undefined;
+  }
+  return loadedListing;
+});
+
+const isListingNotFound = computed(() => {
+  if (props.embedded) return false;
+  if (routeListingId.value === null) return true;
+  if (listingLoading.value) return false;
+  if (listingError.value) return isHttpNotFoundError(listingErrorValue.value);
+  return !listing.value;
+});
+
+watch(
+  isListingNotFound,
+  (notFound) => {
+    if (notFound) redirectToNotFound(router);
+  },
+  { immediate: true },
+);
 
 const {
   data: categoriesResponse,

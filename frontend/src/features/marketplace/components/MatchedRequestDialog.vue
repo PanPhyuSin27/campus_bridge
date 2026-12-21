@@ -23,6 +23,7 @@ import type {
   TransactionBox,
 } from "../types/marketplaceTransactions";
 import { transactionError } from "../utils/marketplaceTransactionMessages";
+import { isHttpNotFoundError, redirectToNotFound } from "@/router/notFoundHandling";
 
 const props = defineProps<{
   transactionId: number;
@@ -37,6 +38,16 @@ const router = useRouter();
 const toast = useToast();
 
 const transactionDetail = useTransactionDetail(() => props.transactionId);
+
+// A missing transaction is a real 404; 401/403 and transient failures keep
+// their retryable in-dialog error state.
+watch(
+  [() => transactionDetail.isError.value, () => transactionDetail.error.value],
+  ([isError, error]) => {
+    if (isError && isHttpNotFoundError(error)) redirectToNotFound(router);
+  },
+  { immediate: true },
+);
 const selectedListingId = ref<number | null>(null);
 const listingDetails = useMarketplaceListing(() => selectedListingId.value ?? 0);
 const listingDetailsError = computed(() => listingDetails.isError.value

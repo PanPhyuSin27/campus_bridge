@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import BaseButton from "@/components/ui/BaseButton.vue";
 import MarketplaceListingHistory from "./MarketplaceListingHistory.vue";
 import { useOwnedItemsForHistory } from "../composables/useMarketplace";
 import type { MarketplaceListing } from "../types/marketplace";
 import { requestLinkId } from "../utils/marketplaceTransactionMessages";
+import { redirectToNotFound } from "@/router/notFoundHandling";
 
 const props = defineProps<{ kind: "requests" | "offers" }>();
 const views = {
@@ -35,13 +36,31 @@ function isEligible(listing: MarketplaceListing, mode: HistoryView["mode"]) {
   return !wanted || (mode === "incoming-requests" && listing.has_legacy_requests === true);
 }
 
-const eligibleItems = computed(() => (catalog.data.value ?? []).filter((item) => isEligible(item, view.value.mode)));
+const allOwnedItems = computed(() => catalog.data.value ?? []);
+const ownedItem = computed(() => allOwnedItems.value.find((item) => item.id === itemId.value));
+const eligibleItems = computed(() => allOwnedItems.value.filter((item) => isEligible(item, view.value.mode)));
 const selectedItem = computed(() => eligibleItems.value.find((item) => item.id === itemId.value));
-const itemUnavailable = computed(() => hasItemScope.value && !selectedItem.value
-  && (itemId.value === null || (catalog.isSuccess.value && !catalog.isFetching.value)));
+const missingOwnedItem = computed(() => {
+  if (!hasItemScope.value) return false;
+  if (itemId.value === null) return true;
+  return catalog.isSuccess.value && !catalog.isFetching.value && !ownedItem.value;
+});
+
+// Only a successfully loaded catalog proves an owned item does not exist.
+// Catalog 401/403/network errors keep their retryable scope-error state.
+watch(
+  missingOwnedItem,
+  (missing) => {
+    if (missing) redirectToNotFound(router);
+  },
+  { immediate: true },
+);
+
+const itemUnavailable = computed(() => hasItemScope.value && !selectedItem.value && ownedItem.value !== undefined);
 const scopeState = computed(() => {
   if (props.kind === "offers" && route.query.direction !== undefined && !selectedDirection.value) return "error";
   if (!hasItemScope.value || selectedItem.value) return "ready";
+  if (missingOwnedItem.value) return "loading";
   return catalog.isError.value || itemUnavailable.value ? "error" : "loading";
 });
 function changeScope(next: HistoryView["direction"], item: number | null) {
