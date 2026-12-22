@@ -97,7 +97,7 @@ async function handleImport() {
 
       if (previewResult.invalid_rows === 0) {
         toast.warning(
-          "Empty Data ဖြစ်နေပါတယ်ခဗျာ Excel File တွင် Data ထည့်ရန်လိုအပ်ပါတယ်ခဗျာ",
+          "The Excel file is empty. Please add data to the file and try again.",
         );
       }
 

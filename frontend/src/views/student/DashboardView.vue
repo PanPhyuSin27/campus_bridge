@@ -177,7 +177,7 @@ const quickActions: {
   <section class="dashboard" aria-labelledby="dashboard-title">
     <header class="dashboard-hero" aria-labelledby="dashboard-title">
       <div class="dashboard-hero__copy">
-        <p class="dashboard-hero__eyebrow"><span aria-hidden="true"></span> UCS PYAY · CAMPUSBRIDGE</p>
+        <p class="dashboard-hero__eyebrow"><span aria-hidden="true"></span> UCS (Pyay, Yangon, Taungoo) · CAMPUSBRIDGE</p>
         <h1 id="dashboard-title">Welcome to <span>CampusBridge</span></h1>
         <p class="dashboard-hero__description">
           Exchange resources, learn from peers, and make the most of your campus community.

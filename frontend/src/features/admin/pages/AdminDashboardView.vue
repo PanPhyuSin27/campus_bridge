@@ -395,7 +395,7 @@ const createErrorMessage = computed(() => {
   <section class="dashboard" aria-labelledby="admin-dashboard-title">
     <header class="hero">
       <div class="hero-copy">
-        <div class="eyebrow">UCS PYAY · ADMIN PORTAL</div>
+        <div class="eyebrow">UCS (Pyay, Yangon, Taungoo) · ADMIN PORTAL</div>
 
         <h1 id="admin-dashboard-title">
           Welcome back, Admin.

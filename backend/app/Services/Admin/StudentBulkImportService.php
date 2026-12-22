@@ -352,7 +352,7 @@ class StudentBulkImportService
 
             if (! $sheet) {
                 throw ValidationException::withMessages([
-                    'file' => 'Excel File မှားနေပါသည် ပထမဆုံးအနေနဲ့ Template File download လုပ်ပြီး Template ထဲမာ Dataတွေဖြည့်ပါခဗျာ',
+                    'file' => 'Invalid Excel file. Please download the template first and fill in your data using the provided template.',
                 ]);
             }
 

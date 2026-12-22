@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Marketplace;
 
+use App\Models\MarketplaceListing;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -59,9 +60,17 @@ class UpdateMarketplaceListingRequest extends FormRequest
                     return;
                 }
 
-                $listing = $this->route('listing');
+                // The listings API route uses `{listing}` as a plain route ID;
+                // it is not implicitly bound to a MarketplaceListing model.
+                $listingId = $this->route('listing');
+                $listing = is_numeric($listingId)
+                    ? MarketplaceListing::query()->find((int) $listingId)
+                    : null;
 
-                if ($listing !== null && $this->input('listing_type') !== $listing->listing_type) {
+                if (
+                    $listing !== null
+                    && $this->input('listing_type') !== $listing->listing_type
+                ) {
                     $validator->errors()->add('listing_type', 'The item type cannot be changed after posting.');
                 }
             },
