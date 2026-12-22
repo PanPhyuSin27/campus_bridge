@@ -47,20 +47,10 @@ watch(
 function validateForm(): boolean {
   errors.name = ''
 
-  const name = form.name.trim().toLowerCase()
-
-  const allowedNames = [
-    'first',
-    'first semester',
-    'second',
-    'second semester',
-  ]
+  const name = form.name.trim()
 
   if (!name) {
     errors.name = 'Semester name is required.'
-  } else if (!allowedNames.includes(name)) {
-    errors.name =
-      'Only First, First Semester, Second, and Second Semester are allowed.'
   }
 
   return !errors.name
@@ -69,12 +59,13 @@ function validateForm(): boolean {
 function handleSubmit() {
   if (!validateForm()) return
 
-  const name = form.name.trim().toLowerCase()
+  const name = form.name.trim()
+  const normalizedName = name.toLowerCase()
 
-  const isFirst = name.startsWith('first')
+  const isFirst = normalizedName.startsWith('first')
 
   emit('submit', {
-    name: form.name.trim().replace(/\b\w/g, (char) => char.toUpperCase()),
+    name: name.replace(/\b\w/g, (char) => char.toUpperCase()),
     sort_order: isFirst ? 1 : 2,
   })
 }
@@ -94,7 +85,7 @@ function handleSubmit() {
         type="text"
         class="form-input"
         :class="{ 'input-error': errors.name }"
-        placeholder="Enter First or Second"
+        placeholder="Enter semester name"
         maxlength="30"
         required
         :disabled="isSubmitting"
@@ -103,15 +94,10 @@ function handleSubmit() {
       <p v-if="errors.name" class="field-error">
         {{ errors.name }}
       </p>
-
-      <p v-else class="field-hint">
-        'Only First, First Semester, Second, and Second Semester are allowed.'
-      </p>
     </div>
 
     <!-- Actions -->
     <div class="form-actions">
-
       <BaseButton
         type="submit"
         variant="primary"

@@ -39,7 +39,7 @@ class AcademicYearRepository implements AcademicYearRepositoryInterface
                 }
             )
             ->orderByDesc('id')
-            ->paginate($filters['per_page'] ?? 10)
+            ->paginate($filters['per_page'] ?? 12)
             ->withQueryString();
     }
 

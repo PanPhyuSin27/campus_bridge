@@ -43,7 +43,6 @@ const emit = defineEmits<{
             <tr>
               <th class="number-column">No.</th>
               <th>Semester</th>
-              <th>Sort Order</th>
               <th>Created Date</th>
               <th class="actions-column">Actions</th>
             </tr>
@@ -57,16 +56,11 @@ const emit = defineEmits<{
               <td class="number-cell">
                 {{ (pagination.current_page - 1) * pagination.per_page + index + 1 }}
               </td>
+
               <td>
                 <div class="table-name">
                   <span>{{ semester.name }}</span>
                 </div>
-              </td>
-
-              <td>
-                <span class="sort-order-badge">
-                  {{ semester.sort_order }}
-                </span>
               </td>
 
               <td>
@@ -124,36 +118,50 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.app-table th:nth-child(2) {
-  width: 33%;
+.app-table {
+  width: 100%;
+  min-width: 650px;
+  table-layout: fixed;
 }
 
-.app-table th:nth-child(3) {
-  width: 19%;
+.app-table th:nth-child(1),
+.app-table td:nth-child(1) {
+  width: 15%;
 }
 
-.app-table th:nth-child(4) {
-  width: 24%;
+.app-table th:nth-child(2),
+.app-table td:nth-child(2) {
+  width: 30%;
 }
 
-.app-table th:nth-child(5) {
-  width: 18%;
+.app-table th:nth-child(3),
+.app-table td:nth-child(3) {
+  width: 30%;
 }
 
-.sort-order-badge {
-  display: inline-flex;
-  min-width: 30px;
-  justify-content: center;
-  padding: 5px 10px;
-  border-radius: 20px;
-  background: #f2ecff;
-  color: #7138e5;
-  font-size: 12px;
-  font-weight: 700;
+.app-table th:nth-child(4),
+.app-table td:nth-child(4) {
+  width: 25%;
 }
 
-.actions-column {
+.app-table th,
+.app-table td {
+  vertical-align: middle;
+}
+
+.app-table .actions-column {
   text-align: left;
+  white-space: nowrap;
+}
+
+.app-table td:last-child {
+  white-space: nowrap;
+}
+
+.action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .app-table-loading p {

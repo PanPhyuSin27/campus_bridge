@@ -30,7 +30,7 @@ class SemesterRepository implements SemesterRepositoryInterface
                 }
             )
             ->orderBy('sort_order')
-            ->paginate($filters['per_page'] ?? 10)
+            ->paginate($filters['per_page'] ?? 12)
             ->withQueryString();
     }
 

@@ -33,39 +33,11 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
-const standardNames = [
-  'first year',
-  'second year',
-  'third year',
-  'fourth year',
-  'fifth year',
-]
-
-const isFinalName = computed(() => {
-  return /\bfinal\b/i.test(formData.value.name.trim())
-})
-
-const wasAlreadyFinal = computed(() => {
-  return /\bfinal\b/i.test(props.originalName.trim())
-})
-
 function handleSubmit() {
   const name = formData.value.name.trim()
-  const normalizedName = name.toLowerCase()
 
-  const isStandardName = standardNames.includes(normalizedName)
-
-  // Standard year names can be submitted directly.
-  if (isStandardName) {
-    emit('submit')
-    return
-  }
-
-  // Reject custom names that do not contain "Final".
-  if (!isFinalName.value) {
-    toast.warning(
-      'Only First Year to Fifth Year or a custom name containing "Final" is allowed.',
-    )
+  if (!name) {
+    toast.warning('Please enter a Year Level name.')
     return
   }
 
@@ -86,16 +58,13 @@ function handleSubmit() {
         id="year-level-name"
         v-model.trim="formData.name"
         type="text"
-        placeholder="e.g. First Year or Final Stage"
+        placeholder="e.g. First Year"
         maxlength="30"
         required
         class="form-input"
         :disabled="loading"
       />
 
-      <small class="field-hint">
-        Use First Year to Fifth Year, or a custom name containing "Final".
-      </small>
     </div>
 
     <!-- Actions -->

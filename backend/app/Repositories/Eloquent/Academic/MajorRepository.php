@@ -37,7 +37,7 @@ class MajorRepository implements MajorRepositoryInterface
                 }
             )
             ->orderBy('name')
-            ->paginate($filters['per_page'] ?? 10)
+            ->paginate($filters['per_page'] ?? 12)
             ->withQueryString();
     }
 

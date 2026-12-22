@@ -170,7 +170,8 @@ function getApiErrorMessage(
 
     case 409:
       return (
-        data?.message || "This subject offering conflicts with existing data."
+        data?.message ||
+        "This subject offering cannot be deleted because it is currently being used by other records."
       );
 
     case 422:

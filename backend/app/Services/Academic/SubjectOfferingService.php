@@ -7,6 +7,7 @@ use App\Models\SubjectOffering;
 use App\Repositories\Contracts\Academic\SubjectOfferingRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class SubjectOfferingService
 {
@@ -74,11 +75,18 @@ class SubjectOfferingService
         );
     }
 
-    /**
-     * Delete a subject offering.
-     */
     public function delete(SubjectOffering $subjectOffering): bool
     {
+        if (
+            $subjectOffering->studyMaterials()->exists() ||
+            $subjectOffering->peerLearningRequests()->exists() ||
+            $subjectOffering->mentorProfiles()->exists()
+        ) {
+            throw new ConflictHttpException(
+                'This subject offering cannot be deleted because it is currently being used by other records.'
+            );
+        }
+
         return $this->subjectOfferingRepository->delete($subjectOffering);
     }
 }

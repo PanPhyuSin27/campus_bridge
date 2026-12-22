@@ -76,13 +76,8 @@ class AcademicYearService
                 ]);
             }
 
-            // Deactivate all existing academic years
-            AcademicYear::query()->update([
-                'is_active' => false,
-            ]);
-
-            // Activate the new academic year
-            $data['is_active'] = true;
+            // Determine status based on the end date
+            $data['is_active'] = $data['end_date'] > today()->toDateString();
 
             return $this->academicYearRepository->create($data);
         });
@@ -109,15 +104,6 @@ class AcademicYearService
                 ?? $academicYear->end_date->toDateString();
 
             $data['is_active'] = $endDate > today()->toDateString();
-
-            // Deactivate other academic years if this one remains active
-            if ($data['is_active']) {
-                AcademicYear::query()
-                    ->where('id', '!=', $academicYear->id)
-                    ->update([
-                        'is_active' => false,
-                    ]);
-            }
 
             return $this->academicYearRepository->update(
                 $academicYear,

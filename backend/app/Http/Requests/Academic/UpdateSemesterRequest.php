@@ -16,17 +16,8 @@ class UpdateSemesterRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if ($this->has('name')) {
-            $name = strtolower(trim((string) $this->input('name')));
-
-            $names = [
-                'first' => 'First',
-                'first semester' => 'First Semester',
-                'second' => 'Second',
-                'second semester' => 'Second Semester',
-            ];
-
             $this->merge([
-                'name' => $names[$name] ?? $this->input('name'),
+                'name' => trim((string) $this->input('name')),
             ]);
         }
     }
@@ -45,12 +36,6 @@ class UpdateSemesterRequest extends FormRequest
                 'required',
                 'string',
                 'max:30',
-                Rule::in([
-                    'First',
-                    'First Semester',
-                    'Second',
-                    'Second Semester',
-                ]),
                 Rule::unique('semesters', 'name')->ignore($semesterId),
             ],
         ];
