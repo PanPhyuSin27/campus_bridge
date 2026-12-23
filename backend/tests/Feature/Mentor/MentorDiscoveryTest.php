@@ -1228,6 +1228,7 @@ class MentorDiscoveryTest extends TestCase
             $table->string('title', 180);
             $table->string('status')->default('open');
             $table->string('source')->default('feed');
+            $table->unsignedBigInteger('availability_id')->nullable();
             $table->timestamps();
         });
 

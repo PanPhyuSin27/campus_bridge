@@ -292,6 +292,8 @@ class StudyMaterialFilteringTest extends TestCase
             $table->string('original_filename', 255);
             $table->string('status')->default('pending');
             $table->timestamps();
+            $table->softDeletes();
+            $table->index('deleted_at', 'idx_study_materials_deleted_at');
         });
 
         Schema::create('material_bookmarks', function (Blueprint $table): void {
