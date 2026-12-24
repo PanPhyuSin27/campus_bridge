@@ -47,6 +47,8 @@ class StudyMaterialUploadTest extends TestCase
             $table->string('file_hash', 64)->nullable();
             $table->string('status', 20)->default('pending');
             $table->timestamps();
+            $table->softDeletes();
+            $table->index('deleted_at', 'idx_study_materials_deleted_at');
         });
 
         DB::table('users')->insert([
