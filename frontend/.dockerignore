@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+!.env.example
+node_modules
+dist
+coverage
+*.log
+.DS_Store
+.vscode
+.idea
+.cursor
+tests
+**/*.test.mjs
+README.md

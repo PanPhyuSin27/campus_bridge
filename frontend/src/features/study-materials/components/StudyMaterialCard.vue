@@ -8,7 +8,7 @@ const props = withDefaults(
     material: StudyMaterial
     uploaderLabel?: string
   }>(),
-  { uploaderLabel: 'Shared by' },
+  { uploaderLabel: 'Shared by ' },
 )
 
 const uploaderName = computed(() => props.material.uploader?.name || 'Campus learner')

@@ -298,7 +298,7 @@ function formatFileSize(size: number): string {
                   || (selectedMaterial.subject_offering_id ? `Offering #${selectedMaterial.subject_offering_id}` : 'Custom Material') }}
               </dd>
             </div>
-            <div><dt>Shared by</dt><dd>{{ selectedMaterial.uploader?.name || 'Campus learner' }}</dd></div>
+            <div><dt>Shared by &nbsp;</dt><dd>{{ selectedMaterial.uploader?.name || 'Campus learner' }}</dd></div>
             <div><dt>Filename</dt><dd>{{ selectedMaterial.original_filename }}</dd></div>
             <div><dt>File type</dt><dd>{{ selectedMaterial.file_type.toUpperCase() }}</dd></div>
             <div><dt>File size</dt><dd>{{ formatFileSize(selectedMaterial.file_size) }}</dd></div>
